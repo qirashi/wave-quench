@@ -1,0 +1,368 @@
+#include "changes_view.hpp"
+
+#include "application.hpp"
+#include "blocks.hpp"
+#include "icons.hpp"
+#include "qt_text.hpp"
+#include "session.hpp"
+#include "style.hpp"
+
+#include "core/node_text.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSettings>
+#include <QSplitter>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace wwgui {
+namespace {
+
+const QString kTargetKey = QStringLiteral("save/inPlace");
+const QString kFolderKey = QStringLiteral("save/folder");
+const QString kStructureKey = QStringLiteral("save/keepStructure");
+const QString kVerifyKey = QStringLiteral("save/verify");
+
+QLabel* section(const QString& text) {
+    auto* label = new QLabel(text);
+    label->setObjectName(QStringLiteral("sectionTitle"));
+    return label;
+}
+
+// The HIRC object (or chunk) a field belongs to, for the description.
+QString field_owner(const wwiser::Field& field) {
+    for (const wwiser::Node* up = field.parent(); up; up = up->parent()) {
+        const auto* parent = up->parent();
+        if (up->kind() == wwiser::NodeKind::Object &&
+            (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
+            const auto& object = static_cast<const wwiser::Object&>(*up);
+            const auto* id = wwtools::id_field(object);
+            return id ? QStringLiteral("%1 %2").arg(qs(wwtools::object_kind(object)),
+                                                    qs(wwiser::python_str(id->value())))
+                      : qs(object.name());
+        }
+    }
+    return {};
+}
+
+QString change_text(const wwtools::Workspace& workspace, const wwtools::Change& change) {
+    if (change.kind == wwtools::ChangeKind::Field) {
+        return ChangesView::tr("%1 · %2: %3 → %4")
+            .arg(field_owner(*change.field), qs(change.field->name()), qs(wwiser::python_str(change.original_value)),
+                 qs(wwiser::python_str(change.value)));
+    }
+    QString text = ChangesView::tr("%1.wem → %2  (%3 → %4)")
+                       .arg(change.location.id)
+                       .arg(qs(change.source.filename()), qs(wwtools::size_text(change.original.size())),
+                            qs(wwtools::size_text(change.replacement.size())));
+    if (change.location.prefetch) {
+        text += ChangesView::tr(", в банке только начало");
+    }
+    if (change.file.kind == wwtools::FileKind::Package) {
+        text += QStringLiteral(" · ") + qs(workspace.location_name(change.location));
+    }
+    return text;
+}
+
+QString issue_text(const wwtools::Workspace& workspace, const wwtools::Issue& issue) {
+    const auto& change = workspace.changes()[issue.change];
+    const QString wem = QStringLiteral("%1.wem").arg(change.location.id);
+    switch (issue.kind) {
+        case wwtools::IssueKind::NotWem:
+            return ChangesView::tr("%1: %2 — не RIFF .wem, игра его не прочитает")
+                .arg(wem, qs(change.source.filename()));
+        case wwtools::IssueKind::CodecChanged:
+            return ChangesView::tr("%1: кодек %2 вместо %3").arg(wem, qs(issue.after->codec()), qs(issue.before->codec()));
+        case wwtools::IssueKind::ChannelsChanged:
+            return ChangesView::tr("%1: каналов %2 вместо %3")
+                .arg(wem)
+                .arg(issue.after->channels)
+                .arg(issue.before->channels);
+        case wwtools::IssueKind::SampleRateChanged:
+            return ChangesView::tr("%1: %2 Гц вместо %3 Гц")
+                .arg(wem)
+                .arg(issue.after->sample_rate)
+                .arg(issue.before->sample_rate);
+        case wwtools::IssueKind::StreamedPartMissing:
+            return ChangesView::tr("%1: банк хранит только начало звука, остальное — в потоковом файле. Откройте "
+                                   ".pck или .wem с ним, иначе мод будет неполным")
+                .arg(wem);
+    }
+    return {};
+}
+
+}  // namespace
+
+ChangesView::ChangesView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(with_inspector(make_list(), make_options(), this));
+
+    load_settings();
+    refresh();
+}
+
+QWidget* ChangesView::make_list() {
+    auto* panel = new QWidget(this);
+    summary_ = new QLabel(panel);
+    summary_->setObjectName(QStringLiteral("title"));
+
+    changes_ = new QTreeWidget(panel);
+    changes_->setColumnCount(2);
+    changes_->setHeaderLabels({tr("Изменение"), QString()});
+    changes_->header()->setStretchLastSection(false);
+    changes_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    changes_->header()->setSectionResizeMode(1, QHeaderView::Fixed);
+    changes_->setColumnWidth(1, 110);
+    changes_->setRootIsDecorated(true);
+    changes_->setSelectionMode(QAbstractItemView::NoSelection);
+
+    issues_ = new QListWidget(panel);
+    issues_->setWordWrap(true);
+    issues_->setMaximumHeight(170);
+
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    layout->addWidget(summary_);
+    layout->addWidget(list_block(changes_, panel), 1);
+    layout->addWidget(section(tr("Проверка перед сохранением")));
+    layout->addWidget(list_block(issues_, panel));
+    return panel;
+}
+
+QWidget* ChangesView::make_options() {
+    auto* panel = new QWidget(this);
+    panel->setMinimumWidth(320);
+
+    target_ = new QComboBox(panel);
+    target_->addItem(tr("В папку мода"));
+    target_->addItem(tr("Поверх оригиналов (рядом .bak)"));
+
+    folder_ = new QLineEdit(panel);
+    folder_->setPlaceholderText(tr("Папка мода"));
+    browse_ = new QPushButton(icons::get(QStringLiteral("open")), QString(), panel);
+    browse_->setToolTip(tr("Выбрать папку"));
+    auto* folder_row = new QHBoxLayout();
+    folder_row->addWidget(folder_, 1);
+    folder_row->addWidget(browse_);
+
+    keep_structure_ = new QCheckBox(tr("Сохранить структуру папок игры"), panel);
+    verify_ = new QCheckBox(tr("Перечитать файлы после записи"), panel);
+    outputs_ = new QLabel(panel);
+    outputs_->setWordWrap(true);
+    outputs_->setFont(monoFont());
+    outputs_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    save_ = new QPushButton(icons::get(QStringLiteral("save")), QString(), panel);
+    save_->setDefault(true);
+    auto* project = new QPushButton(tr("Сохранить как проект мода · позже"), panel);
+    project->setEnabled(false);
+
+    auto* target_group = new QGroupBox(tr("Куда сохранить"), panel);
+    auto* target_layout = new QVBoxLayout(target_group);
+    target_layout->setContentsMargins(10, 0, 10, 8);
+    target_layout->addWidget(target_);
+    target_layout->addLayout(folder_row);
+    target_layout->addWidget(keep_structure_);
+    target_layout->addWidget(verify_);
+
+    auto* outputs_group = new QGroupBox(tr("Будут записаны"), panel);
+    auto* outputs_layout = new QVBoxLayout(outputs_group);
+    outputs_layout->setContentsMargins(10, 0, 10, 8);
+    outputs_layout->addWidget(outputs_);
+
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(4, 4, 8, 4);
+    layout->setSpacing(8);
+    layout->addWidget(target_group);
+    layout->addWidget(outputs_group);
+    layout->addStretch();
+    layout->addWidget(save_);
+    layout->addWidget(project);
+
+    const auto changed = [this] {
+        folder_->setEnabled(!in_place());
+        browse_->setEnabled(!in_place());
+        keep_structure_->setEnabled(!in_place());
+        store_settings();
+        fill_outputs();
+    };
+    connect(target_, &QComboBox::currentIndexChanged, this, changed);
+    connect(folder_, &QLineEdit::textChanged, this, changed);
+    connect(keep_structure_, &QCheckBox::toggled, this, changed);
+    connect(verify_, &QCheckBox::toggled, this, changed);
+    connect(browse_, &QPushButton::clicked, this, &ChangesView::choose_folder);
+    connect(save_, &QPushButton::clicked, this, &ChangesView::save);
+    return panel;
+}
+
+void ChangesView::load_settings() {
+    const QSettings& settings = wwgui::settings();
+    {
+        // the handlers store the settings: not before all of them are read
+        const QSignalBlocker block_target(target_), block_path(folder_), block_structure(keep_structure_),
+            block_verify(verify_);
+        target_->setCurrentIndex(settings.value(kTargetKey, false).toBool() ? 1 : 0);
+        folder_->setText(settings.value(kFolderKey).toString());
+        keep_structure_->setChecked(settings.value(kStructureKey, true).toBool());
+        verify_->setChecked(settings.value(kVerifyKey, true).toBool());
+    }
+    folder_->setEnabled(!in_place());
+    browse_->setEnabled(!in_place());
+    keep_structure_->setEnabled(!in_place());
+}
+
+bool ChangesView::in_place() const {
+    return target_->currentIndex() == 1;
+}
+
+void ChangesView::store_settings() const {
+    QSettings& settings = wwgui::settings();
+    settings.setValue(kTargetKey, in_place());
+    settings.setValue(kFolderKey, folder_->text());
+    settings.setValue(kStructureKey, keep_structure_->isChecked());
+    settings.setValue(kVerifyKey, verify_->isChecked());
+}
+
+void ChangesView::choose_folder() {
+    const QString folder = QFileDialog::getExistingDirectory(this, tr("Папка мода"), folder_->text());
+    if (!folder.isEmpty()) {
+        folder_->setText(QDir::toNativeSeparators(folder));
+    }
+}
+
+wwtools::SaveOptions ChangesView::options() const {
+    wwtools::SaveOptions options;
+    options.target = in_place() ? wwtools::SaveTarget::InPlace : wwtools::SaveTarget::ModFolder;
+    options.folder = to_path(QDir::fromNativeSeparators(folder_->text().trimmed()));
+    options.keep_structure = keep_structure_->isChecked();
+    options.verify = verify_->isChecked();
+    return options;
+}
+
+void ChangesView::refresh() {
+    fill_changes();
+    fill_issues();
+    fill_outputs();
+}
+
+void ChangesView::fill_changes() {
+    const auto& workspace = session_.workspace();
+    const auto& changes = workspace.changes();
+    changes_->clear();
+    const auto files = workspace.changed_files();
+    summary_->setText(changes.empty() ? tr("Изменений нет")
+                                      : tr("Изменений: %1 в %2 файл(ах)").arg(changes.size()).arg(files.size()));
+    for (const auto& file : files) {
+        auto* group = new QTreeWidgetItem(changes_);
+        int count = 0;
+        for (std::size_t i = 0; i < changes.size(); ++i) {
+            if (!(changes[i].file == file)) {
+                continue;
+            }
+            ++count;
+            auto* item = new QTreeWidgetItem(group);
+            item->setText(0, change_text(workspace, changes[i]));
+            item->setToolTip(0, qs(changes[i].source));
+            auto* revert = new QPushButton(icons::get(QStringLiteral("undo")), tr("Откатить"));
+            // queued: the refresh after the revert deletes this button
+            connect(revert, &QPushButton::clicked, this, [this, i] { session_.revert(i); }, Qt::QueuedConnection);
+            changes_->setItemWidget(item, 1, revert);
+        }
+        group->setText(0, tr("%1  ·  %2 изм.").arg(qs(workspace.file_name(file))).arg(count));
+        group->setForeground(0, colors::modified());
+        group->setIcon(0, icons::get(icons::file_icon(file.kind)));
+        group->setToolTip(0, qs(workspace.input(file).file));
+        group->setExpanded(true);
+    }
+}
+
+void ChangesView::fill_issues() {
+    const auto& workspace = session_.workspace();
+    issues_->clear();
+    if (workspace.changes().empty()) {
+        return;
+    }
+    const auto issues = workspace.check();
+    for (const auto& issue : issues) {
+        auto* item = new QListWidgetItem(QStringLiteral("⚠  ") + issue_text(workspace, issue), issues_);
+        item->setForeground(issue.kind == wwtools::IssueKind::NotWem ? colors::error() : colors::modified());
+    }
+    if (issues.empty()) {
+        const bool media = std::ranges::any_of(workspace.changes(), [](const wwtools::Change& change) {
+            return change.kind == wwtools::ChangeKind::Media;
+        });
+        auto* item = new QListWidgetItem(media ? tr("✓  Новые .wem того же формата, что и оригиналы")
+                                               : tr("✓  Замечаний нет"),
+                                         issues_);
+        item->setForeground(colors::added());
+    }
+}
+
+void ChangesView::fill_outputs() {
+    const auto& workspace = session_.workspace();
+    const auto files = workspace.changed_files();
+    const auto settings = options();
+    QStringList lines;
+    for (const auto& file : files) {
+        // zero-width spaces let the label break long paths at the separators
+        lines << QDir::toNativeSeparators(qs(workspace.output_path(file, settings)))
+                     .replace(QLatin1Char('\\'), QStringLiteral("\\​"));
+    }
+    const bool no_folder = settings.target == wwtools::SaveTarget::ModFolder && settings.folder.empty();
+    outputs_->setText(files.empty() ? tr("—") : no_folder ? tr("Выберите папку мода") : lines.join(QLatin1Char('\n')));
+    save_->setText(tr("Сохранить файлов: %1").arg(files.size()));
+    save_->setEnabled(!files.empty());
+}
+
+bool ChangesView::save() {
+    const auto& workspace = session_.workspace();
+    if (workspace.changes().empty()) {
+        return false;
+    }
+    if (!in_place() && folder_->text().trimmed().isEmpty()) {
+        choose_folder();
+        if (folder_->text().trimmed().isEmpty()) {
+            return false;
+        }
+    }
+    const bool has_errors = std::ranges::any_of(
+        workspace.check(), [](const wwtools::Issue& issue) { return issue.kind == wwtools::IssueKind::NotWem; });
+    if (has_errors && QMessageBox::question(this, tr("Сохранение"),
+                                            tr("Некоторые новые файлы — не .wem. Всё равно сохранить?")) !=
+                          QMessageBox::Yes) {
+        return false;
+    }
+    if (in_place() &&
+        QMessageBox::question(this, tr("Сохранение"),
+                              tr("Записать поверх оригиналов? Копия каждого файла останется рядом с "
+                                 "расширением .bak.")) != QMessageBox::Yes) {
+        return false;
+    }
+    const auto report = session_.save(options());
+    if (!report.errors.empty()) {
+        QStringList errors;
+        for (const auto& error : report.errors) {
+            errors << qs(error);
+        }
+        QMessageBox::warning(this, tr("Сохранение"), errors.join(QLatin1Char('\n')));
+        return false;
+    }
+    session_.log(wwiser::LogLevel::Info, tr("Сохранено файлов: %1").arg(report.written.size()));
+    return true;
+}
+
+}  // namespace wwgui

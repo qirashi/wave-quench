@@ -1,0 +1,313 @@
+// wwtool: the command line side of wwiser tools.
+//   wwtool info    <files...>
+//   wwtool events  <files...>
+//   wwtool extract <files...> -o <folder>
+//   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
+//   wwtool dump    <files...> -o <file.xml>
+// Files are banks, packages, loose .wem or folders with them. Names are
+// loaded from the files next to the banks and wwnames.db3 next to wwtool.
+
+#include "core/event_tree.hpp"
+#include "core/loader.hpp"
+#include "core/node_text.hpp"
+#include "core/wem_info.hpp"
+#include "core/workspace.hpp"
+
+#include <wwiser/parser.hpp>
+#include <wwiser/xml_dumper.hpp>
+
+#include <charconv>
+#include <exception>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace {
+
+using wwiser::path_to_utf8;
+
+struct Options {
+    std::string command;
+    std::vector<std::filesystem::path> inputs;
+    std::filesystem::path output;
+    std::filesystem::path wem;
+    std::optional<std::int64_t> id;
+    std::filesystem::path program_folder;
+};
+
+int usage() {
+    std::cerr << "usage:\n"
+                 "  wwtool info    <files...>\n"
+                 "  wwtool events  <files...>\n"
+                 "  wwtool extract <files...> -o <folder>\n"
+                 "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  wwtool dump    <files...> -o <file.xml>\n"
+                 "files are .bnk, .pck, <id>.wem or folders with them\n";
+    return 2;
+}
+
+std::optional<std::int64_t> parse_id(const std::string& text) {
+    std::uint32_t id = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return id;
+}
+
+std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>& args) {
+    if (args.empty()) {
+        return std::nullopt;
+    }
+    Options options;
+    options.command = path_to_utf8(args[0]);
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string arg = path_to_utf8(args[i]);
+        const bool has_value = i + 1 < args.size();
+        if (arg == "-o" && has_value) {
+            options.output = args[++i];
+        } else if (arg == "--wem" && has_value) {
+            options.wem = args[++i];
+        } else if (arg == "--id" && has_value) {
+            options.id = parse_id(path_to_utf8(args[++i]));
+            if (!options.id) {
+                return std::nullopt;
+            }
+        } else {
+            options.inputs.push_back(args[i]);
+        }
+    }
+    if (options.inputs.empty()) {
+        return std::nullopt;
+    }
+    return options;
+}
+
+void print_log(wwiser::LogLevel level, std::string_view message) {
+    if (level >= wwiser::LogLevel::Warning) {
+        std::cerr << (level == wwiser::LogLevel::Error ? "error: " : "warning: ") << message << '\n';
+    }
+}
+
+wwtools::Workspace open_workspace(const Options& options) {
+    wwtools::Workspace workspace(print_log);
+    const auto inputs = wwtools::collect_inputs(options.inputs);
+    workspace.add(wwtools::load_inputs(inputs, print_log));
+
+    wwtools::NameSources sources;
+    sources.lists.push_back(options.program_folder / "wwnames.txt");
+    sources.database = wwtools::load_name_db(options.program_folder / "wwnames.db3", print_log);
+    const auto roots = workspace.roots();
+    auto names = wwtools::load_names(roots, sources, print_log);
+    const auto coverage = wwtools::name_coverage(roots, *names);
+    workspace.set_names(std::move(names), coverage);
+    return workspace;
+}
+
+std::string wem_text(std::span<const std::uint8_t> bytes) {
+    const auto info = wwtools::read_wem_info(bytes);
+    if (!info) {
+        return "not a RIFF .wem";
+    }
+    const auto seconds = info->seconds();
+    return std::format("{}, {} ch, {} Hz{}", info->codec(), info->channels, info->sample_rate,
+                       seconds ? std::format(", {}{:.2f} s", info->exact_length() ? "" : "~", *seconds) : "");
+}
+
+std::string issue_text(const wwtools::Issue& issue) {
+    switch (issue.kind) {
+        case wwtools::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
+        case wwtools::IssueKind::CodecChanged:
+            return std::format("codec {} instead of {}", issue.after->codec(), issue.before->codec());
+        case wwtools::IssueKind::ChannelsChanged:
+            return std::format("{} channels instead of {}", issue.after->channels, issue.before->channels);
+        case wwtools::IssueKind::SampleRateChanged:
+            return std::format("{} Hz instead of {}", issue.after->sample_rate, issue.before->sample_rate);
+        case wwtools::IssueKind::StreamedPartMissing:
+            return "the bank keeps only the start of this .wem: load the .pck or .wem with the rest too";
+    }
+    return {};
+}
+
+// ---------------------------------------------------------------- commands
+
+int info(const wwtools::Workspace& workspace) {
+    for (const auto& bank : workspace.banks()) {
+        const auto& root = *bank.root;
+        const auto media = workspace.file_media({wwtools::FileKind::Bank, workspace.bank_index(root).value()});
+        std::cout << std::format("{}: bank v{}, id {}, {} errors, {} .wem\n", root.filename(), root.version(),
+                                 root.id().value_or(0), root.error_count(), media.size());
+    }
+    for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+        const auto& package = *workspace.packages()[i].package;
+        std::cout << std::format("{}: package v{}, {} banks, {} .wem, {} externals, {} languages\n",
+                                 workspace.file_name({wwtools::FileKind::Package, i}), package.version(),
+                                 package.entries(wwiser::PackageTable::Banks).size(),
+                                 package.entries(wwiser::PackageTable::Sounds).size(),
+                                 package.entries(wwiser::PackageTable::Externals).size(), package.languages().size());
+    }
+    if (!workspace.media_files().empty()) {
+        std::cout << workspace.media_files().size() << " loose .wem\n";
+    }
+    const auto coverage = workspace.coverage();
+    std::cout << std::format("names: {} of {} objects\n", coverage.named, coverage.total);
+    return 0;
+}
+
+std::string node_line(const wwtools::Workspace& workspace, const wwtools::EventNode& node) {
+    if (node.media) {
+        const auto locations = workspace.locate_media(node.media->source_id);
+        std::string places;
+        for (const auto& location : locations) {
+            places += (places.empty() ? "" : ", ") + workspace.location_name(location);
+        }
+        return std::format("{}.wem [{}] {}", node.media->source_id, wwtools::storage_name(node.media->storage),
+                           places.empty() ? "(not loaded)" : places);
+    }
+    const auto& object = *node.object;
+    const auto* id = wwtools::id_field(object);
+    const auto name = wwtools::object_name(object);
+    const auto action = wwtools::action_type(object);
+    return std::format("{}{} {}{}", wwtools::object_kind(object), action.empty() ? "" : " " + action,
+                       id ? wwiser::python_str(id->value()) : "?", name.empty() ? "" : " " + name);
+}
+
+void print_tree(const wwtools::Workspace& workspace, const wwtools::EventNode& node, int depth,
+                std::unordered_set<const wwiser::Object*>& path) {
+    std::cout << std::string(static_cast<std::size_t>(depth) * 2, ' ') << node_line(workspace, node) << '\n';
+    if (node.media || !path.insert(node.object).second) {
+        return;
+    }
+    for (const auto& child : wwtools::event_children(workspace.hierarchy(), node)) {
+        print_tree(workspace, child, depth + 1, path);
+    }
+    path.erase(node.object);
+}
+
+int events(const wwtools::Workspace& workspace) {
+    for (const auto* event : workspace.hierarchy().events()) {
+        std::unordered_set<const wwiser::Object*> path;
+        print_tree(workspace, {event, std::nullopt}, 0, path);
+    }
+    return 0;
+}
+
+void write_file(const std::filesystem::path& file, std::span<const std::uint8_t> data) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream out(file, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+}
+
+int extract(const wwtools::Workspace& workspace, const Options& options) {
+    if (options.output.empty()) {
+        return usage();
+    }
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
+        const wwtools::FileRef file{wwtools::FileKind::Bank, i};
+        const auto folder = options.output / workspace.banks()[i].input.file.stem();
+        for (const auto& location : workspace.file_media(file)) {
+            write_file(folder / std::format("{}.wem", location.id), workspace.media_bytes(location));
+            ++count;
+        }
+    }
+    for (const auto& package : workspace.packages()) {
+        count += package.package->extract(options.output / package.input.file.stem());
+    }
+    std::cout << std::format("{} files written to {}\n", count, path_to_utf8(options.output));
+    return 0;
+}
+
+std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("can't open " + path_to_utf8(file));
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+int replace(wwtools::Workspace& workspace, const Options& options) {
+    if (!options.id || options.wem.empty() || options.output.empty()) {
+        return usage();
+    }
+    auto data = read_file(options.wem);
+    std::cout << std::format("new: {}\n", wem_text(data));
+    const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
+    if (copies == 0) {
+        std::cerr << std::format("{}.wem isn't in the loaded files\n", *options.id);
+        return 1;
+    }
+    for (const auto& issue : workspace.check()) {
+        std::cerr << "warning: " << issue_text(issue) << '\n';
+    }
+    wwtools::SaveOptions save;
+    save.folder = options.output;
+    const auto report = workspace.save(save);
+    for (const auto& file : report.written) {
+        std::cout << "written " << path_to_utf8(file) << '\n';
+    }
+    return report.errors.empty() ? 0 : 1;
+}
+
+int dump(const wwtools::Workspace& workspace, const Options& options) {
+    const auto output = options.output.empty() ? std::filesystem::path("banks.xml") : options.output;
+    wwiser::write_xml_file(workspace.roots(), output);
+    std::cout << "written " << path_to_utf8(output) << '\n';
+    return 0;
+}
+
+int run(Options& options) {
+    if (options.command != "info" && options.command != "events" && options.command != "extract" &&
+        options.command != "replace" && options.command != "dump") {
+        return usage();
+    }
+    auto workspace = open_workspace(options);
+    if (workspace.empty()) {
+        std::cerr << "nothing loaded\n";
+        return 1;
+    }
+    if (options.command == "info") {
+        return info(workspace);
+    }
+    if (options.command == "events") {
+        return events(workspace);
+    }
+    if (options.command == "extract") {
+        return extract(workspace, options);
+    }
+    if (options.command == "replace") {
+        return replace(workspace, options);
+    }
+    return dump(workspace, options);
+}
+
+}  // namespace
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    SetConsoleOutputCP(CP_UTF8);
+#else
+int main(int argc, char** argv) {
+#endif
+    auto options = parse_arguments({argv + 1, argv + argc});
+    if (!options) {
+        return usage();
+    }
+    options->program_folder = std::filesystem::path(argv[0]).parent_path();
+    try {
+        return run(*options);
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << '\n';
+        return 1;
+    }
+}

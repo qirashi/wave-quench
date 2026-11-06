@@ -1,0 +1,240 @@
+#include "tree_model.hpp"
+
+#include "qt_text.hpp"
+#include "session.hpp"
+#include "style.hpp"
+
+#include "core/node_text.hpp"
+
+#include <wwiser/node.hpp>
+
+#include <vector>
+
+namespace wwgui {
+namespace {
+
+using wwiser::NodeKind;
+
+const wwiser::Field* as_field(const wwiser::Node& node) {
+    return node.kind() == NodeKind::Field ? static_cast<const wwiser::Field*>(&node) : nullptr;
+}
+
+// Offset of a node: its own, or the first one of a field inside it.
+std::optional<std::size_t> node_offset(const wwiser::Node& node) {
+    if (const auto* field = as_field(node)) {
+        return field->offset();
+    }
+    if (node.kind() == NodeKind::Skip) {
+        return static_cast<const wwiser::SkipNode&>(node).offset();
+    }
+    for (const auto& child : node.children()) {
+        if (const auto offset = node_offset(*child)) {
+            return offset;
+        }
+    }
+    return std::nullopt;
+}
+
+QString value_text(const wwiser::Field& field) {
+    QString text = qs(wwtools::field_text(field));
+    const auto name = wwtools::id_name(field);
+    if (!name.empty()) {
+        text += QStringLiteral("  ·  ") + qs(name);
+    }
+    return text;
+}
+
+}  // namespace
+
+TreeModel::TreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
+
+void TreeModel::set_bank(const wwiser::Root* bank) {
+    beginResetModel();
+    bank_ = bank;
+    rows_.clear();
+    endResetModel();
+}
+
+void TreeModel::refresh_rows(const QModelIndex& parent) {
+    const int rows = rowCount(parent);
+    if (rows == 0) {
+        return;
+    }
+    emit dataChanged(index(0, 0, parent), index(rows - 1, ColumnCount - 1, parent));
+}
+
+void TreeModel::refresh() {
+    // values and marks of fields; rows stay as they are
+    for (const auto& [node, row] : rows_) {
+        if (node->kind() != NodeKind::Field) {
+            continue;
+        }
+        emit dataChanged(createIndex(row, 0, const_cast<wwiser::Node*>(node)),
+                         createIndex(row, ColumnCount - 1, const_cast<wwiser::Node*>(node)));
+    }
+    refresh_rows({});
+}
+
+const wwiser::Node* TreeModel::node(const QModelIndex& index) const {
+    return index.isValid() ? static_cast<const wwiser::Node*>(index.internalPointer()) : nullptr;
+}
+
+const wwiser::Node& TreeModel::parent_node(const QModelIndex& parent) const {
+    return parent.isValid() ? *node(parent) : static_cast<const wwiser::Node&>(*bank_);
+}
+
+int TreeModel::row_of(const wwiser::Node& node) const {
+    if (const auto it = rows_.find(&node); it != rows_.end()) {
+        return it->second;
+    }
+    const auto& siblings = node.parent()->children();
+    for (std::size_t i = 0; i < siblings.size(); ++i) {
+        if (siblings[i].get() == &node) {
+            rows_.emplace(&node, static_cast<int>(i));
+            return static_cast<int>(i);
+        }
+    }
+    return 0;
+}
+
+QModelIndex TreeModel::index_of(const wwiser::Node* target) const {
+    if (!bank_ || !target || &target->root() != bank_ || target == bank_) {
+        return {};
+    }
+    std::vector<const wwiser::Node*> chain;
+    for (const wwiser::Node* up = target; up && up != bank_; up = up->parent()) {
+        chain.push_back(up);
+    }
+    QModelIndex result;
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        result = index(row_of(**it), 0, result);
+    }
+    return result;
+}
+
+QModelIndex TreeModel::index(int row, int column, const QModelIndex& parent) const {
+    if (!bank_ || row < 0 || column < 0 || column >= ColumnCount) {
+        return {};
+    }
+    const auto& children = parent_node(parent).children();
+    if (row >= static_cast<int>(children.size())) {
+        return {};
+    }
+    auto* child = children[static_cast<std::size_t>(row)].get();
+    rows_.emplace(child, row);
+    return createIndex(row, column, child);
+}
+
+QModelIndex TreeModel::parent(const QModelIndex& child) const {
+    const auto* item = node(child);
+    if (!item || !item->parent() || item->parent() == bank_) {
+        return {};
+    }
+    const auto* up = item->parent();
+    return createIndex(row_of(*up), 0, const_cast<wwiser::Node*>(up));
+}
+
+int TreeModel::rowCount(const QModelIndex& parent) const {
+    if (!bank_ || parent.column() > 0) {
+        return 0;
+    }
+    return static_cast<int>(parent_node(parent).children().size());
+}
+
+int TreeModel::columnCount(const QModelIndex&) const {
+    return ColumnCount;
+}
+
+QVariant TreeModel::display(const wwiser::Node& node, int column) const {
+    const auto* field = as_field(node);
+    switch (column) {
+        case Name: {
+            QString name = qs(node.name());
+            if (node.kind() == NodeKind::Object) {
+                if (const auto index = static_cast<const wwiser::Object&>(node).index()) {
+                    name += QStringLiteral(" [%1]").arg(*index);
+                }
+            }
+            return name.isEmpty() ? qs(node.tag()) : name;
+        }
+        case Type:
+            if (field) {
+                return qs(field->type_name());
+            }
+            if (node.kind() == NodeKind::List) {
+                return tr("list · %1").arg(node.children().size());
+            }
+            return qs(node.tag());
+        case Offset: {
+            const auto offset = node_offset(node);
+            return offset ? QStringLiteral("0x") + QString::number(*offset, 16).toUpper() : QString();
+        }
+        case Value:
+            if (field) {
+                return value_text(*field);
+            }
+            if (node.kind() == NodeKind::Object) {
+                const auto& object = static_cast<const wwiser::Object&>(node);
+                if (const auto* id = wwtools::id_field(object)) {
+                    return value_text(*id);
+                }
+            }
+            if (node.kind() == NodeKind::Skip) {
+                return tr("%1 байт не разобрано").arg(static_cast<const wwiser::SkipNode&>(node).size());
+            }
+            if (node.kind() == NodeKind::Error) {
+                return qs(static_cast<const wwiser::ErrorNode&>(node).message());
+            }
+            return {};
+        default: return {};
+    }
+}
+
+QVariant TreeModel::foreground(const wwiser::Node& node, int column) const {
+    if (node.kind() == NodeKind::Error || node.kind() == NodeKind::Skip) {
+        return colors::error();
+    }
+    if (const auto* field = as_field(node); field && session_.workspace().field_change(*field)) {
+        return colors::modified();
+    }
+    if (column == Type || column == Offset) {
+        return colors::muted();
+    }
+    if (column == Name && node.kind() == NodeKind::Object) {
+        return colors::action();
+    }
+    return {};
+}
+
+QVariant TreeModel::data(const QModelIndex& index, int role) const {
+    const auto* item = node(index);
+    if (!item) {
+        return {};
+    }
+    switch (role) {
+        case Qt::DisplayRole: return display(*item, index.column());
+        case Qt::ForegroundRole: return foreground(*item, index.column());
+        case Qt::FontRole:
+            if (index.column() == Offset || index.column() == Value) {
+                return monoFont();
+            }
+            return {};
+        case Qt::ToolTipRole: return index.column() == Value ? display(*item, Value) : QVariant();
+        default: return {};
+    }
+}
+
+QVariant TreeModel::headerData(int section, Qt::Orientation orientation, int role) const {
+    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+        return {};
+    }
+    switch (section) {
+        case Name: return tr("Узел");
+        case Type: return tr("Тип");
+        case Offset: return tr("Смещение");
+        case Value: return tr("Значение");
+        default: return {};
+    }
+}
+
+}  // namespace wwgui

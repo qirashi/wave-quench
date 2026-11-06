@@ -1,0 +1,159 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(wwiser_tools
+    VERSION 0.2.0
+    DESCRIPTION "Editing Wwise sound banks"
+    LANGUAGES CXX)
+
+option(WWTOOLS_BUILD_GUI "Build the Qt application next to the command line tool" ON)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# `cmake --install` produces ./release by default: a portable folder with both
+# programs and the Qt runtime.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/release" CACHE PATH "" FORCE)
+endif()
+set(CMAKE_INSTALL_BINDIR ".")
+
+# ---------------------------------------------------------------------------
+# wwiser-c from the sources: a prebuilt GCC library can't be linked by MSVC.
+# ---------------------------------------------------------------------------
+set(WWISER_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(WWISER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WWISER_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/wwiser-c EXCLUDE_FROM_ALL)
+
+# ---------------------------------------------------------------------------
+# Version and icon of the executables. The resource compiler doesn't report the
+# headers it reads, hence OBJECT_DEPENDS.
+# ---------------------------------------------------------------------------
+set(WWTOOLS_GENERATED "${CMAKE_BINARY_DIR}/generated")
+configure_file(resources/version.hpp.in "${WWTOOLS_GENERATED}/version.hpp" @ONLY)
+
+function(wwtools_add_version_info target description)
+    target_include_directories(${target} PRIVATE "${WWTOOLS_GENERATED}")
+    if(NOT WIN32)
+        return()
+    endif()
+    set(WWTOOLS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/wwiser_tools.ico")
+    set(WWTOOLS_FILE_DESCRIPTION "${description}")
+    set(WWTOOLS_FILE_NAME "${target}")
+    set(rc "${WWTOOLS_GENERATED}/${target}.rc")
+    configure_file(resources/version_info.rc.in "${rc}" @ONLY)
+    set_source_files_properties("${rc}" PROPERTIES
+        OBJECT_DEPENDS "${WWTOOLS_GENERATED}/version.hpp;${WWTOOLS_ICON}")
+    target_sources(${target} PRIVATE "${rc}")
+endfunction()
+
+add_library(wwtools_warnings INTERFACE)
+if(MSVC)
+    # Only for C++: the resource compiler doesn't know these.
+    target_compile_options(wwtools_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>")
+    target_compile_definitions(wwtools_warnings INTERFACE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(wwtools_warnings INTERFACE -Wall -Wextra -Wpedantic)
+endif()
+
+# ---------------------------------------------------------------------------
+# wwtools_core: loaded files, edits and saving. No Qt, so the command line
+# tool builds without it.
+# ---------------------------------------------------------------------------
+add_library(wwtools_core STATIC
+    src/core/changes.cpp
+    src/core/changes.hpp
+    src/core/event_tree.cpp
+    src/core/event_tree.hpp
+    src/core/loader.cpp
+    src/core/loader.hpp
+    src/core/media.cpp
+    src/core/media.hpp
+    src/core/node_text.cpp
+    src/core/node_text.hpp
+    src/core/wem_info.cpp
+    src/core/wem_info.hpp
+    src/core/workspace.cpp
+    src/core/workspace.hpp
+)
+target_include_directories(wwtools_core PUBLIC src)
+target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
+
+# ---------------------------------------------------------------------------
+# wwtool: the command line tool.
+# ---------------------------------------------------------------------------
+add_executable(wwtool apps/cli/main.cpp)
+target_link_libraries(wwtool PRIVATE wwtools_core wwtools_warnings)
+wwtools_add_version_info(wwtool "wwtool - Wwise banks from the command line")
+install(TARGETS wwtool RUNTIME DESTINATION ".")
+
+if(NOT WWTOOLS_BUILD_GUI)
+    return()
+endif()
+
+# ---------------------------------------------------------------------------
+# wwiser_tools: the Qt application.
+# ---------------------------------------------------------------------------
+# The look is Texture Core's (nvtt-converter). GuiPrivate: its title bar sets
+# the frame margins of the native window (title_bar.cpp).
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Svg Concurrent)
+qt_standard_project_setup(REQUIRES 6.10)
+
+qt_add_executable(wwiser_tools WIN32
+    apps/gui/application.cpp
+    apps/gui/application.hpp
+    apps/gui/blocks.hpp
+    apps/gui/busy_bar.hpp
+    apps/gui/changes_view.cpp
+    apps/gui/changes_view.hpp
+    apps/gui/events_model.cpp
+    apps/gui/events_model.hpp
+    apps/gui/events_view.cpp
+    apps/gui/events_view.hpp
+    apps/gui/icons.cpp
+    apps/gui/icons.hpp
+    apps/gui/inspector.cpp
+    apps/gui/inspector.hpp
+    apps/gui/log_view.cpp
+    apps/gui/log_view.hpp
+    apps/gui/main.cpp
+    apps/gui/main_window.cpp
+    apps/gui/main_window.hpp
+    apps/gui/package_model.cpp
+    apps/gui/package_model.hpp
+    apps/gui/package_view.cpp
+    apps/gui/package_view.hpp
+    apps/gui/qt_text.hpp
+    apps/gui/session.cpp
+    apps/gui/session.hpp
+    apps/gui/style.cpp
+    apps/gui/style.hpp
+    apps/gui/title_bar.cpp
+    apps/gui/title_bar.hpp
+    apps/gui/tree_model.cpp
+    apps/gui/tree_model.hpp
+    apps/gui/tree_view.cpp
+    apps/gui/tree_view.hpp
+)
+target_include_directories(wwiser_tools PRIVATE apps/gui)
+target_link_libraries(wwiser_tools PRIVATE
+    wwtools_core wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent Qt6::GuiPrivate)
+target_compile_definitions(wwiser_tools PRIVATE
+    QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
+wwtools_add_version_info(wwiser_tools "Wwiser Tools")
+qt_add_resources(wwiser_tools "app_assets"
+    PREFIX "/app"
+    BASE resources
+    FILES resources/icon/wwiser_tools.ico
+          resources/checkbox/checked.png resources/checkbox/checked@2x.png
+          resources/checkbox/unchecked.png resources/checkbox/unchecked@2x.png)
+
+install(TARGETS wwiser_tools RUNTIME DESTINATION ".")
+qt_generate_deploy_app_script(
+    TARGET wwiser_tools
+    OUTPUT_SCRIPT deploy_script
+    DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
+                        --no-system-d3d-compiler --no-translations)
+install(SCRIPT ${deploy_script})

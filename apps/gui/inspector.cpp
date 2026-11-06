@@ -1,0 +1,147 @@
+#include "inspector.hpp"
+
+#include "style.hpp"
+
+#include "core/node_text.hpp"
+#include "core/wem_info.hpp"
+
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QScrollArea>
+#include <QVBoxLayout>
+
+namespace wwgui {
+namespace {
+
+// Takes everything out of a layout; widgets are deleted, nested layouts too.
+void empty_layout(QLayout& layout) {
+    while (QLayoutItem* item = layout.takeAt(0)) {
+        if (QWidget* widget = item->widget()) {
+            widget->deleteLater();
+        }
+        if (QLayout* nested = item->layout()) {
+            empty_layout(*nested);
+        }
+        delete item;
+    }
+}
+
+QLabel* selectable(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(text, parent);
+    label->setWordWrap(true);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return label;
+}
+
+}  // namespace
+
+Inspector::Inspector(QWidget* parent) : QWidget(parent) {
+    setMinimumWidth(300);
+
+    auto* scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(scroll);
+
+    body_ = new QWidget(scroll);
+    scroll->setWidget(body_);
+    content_ = new QVBoxLayout(body_);
+    content_->setContentsMargins(4, 4, 8, 4);
+    content_->setSpacing(8);
+}
+
+void Inspector::clear() {
+    empty_layout(*content_);  // the widgets of a group go with it
+    group_ = nullptr;
+    rows_ = nullptr;
+}
+
+QVBoxLayout* Inspector::target() {
+    return group_ ? static_cast<QVBoxLayout*>(group_->layout()) : content_;
+}
+
+void Inspector::set_title(const QString& title, const QString& subtitle) {
+    group_ = nullptr;
+    rows_ = nullptr;
+    auto* label = selectable(title, body_);
+    label->setObjectName(QStringLiteral("title"));
+    content_->addWidget(label);
+    if (!subtitle.isEmpty()) {
+        auto* sub = selectable(subtitle, body_);
+        sub->setObjectName(QStringLiteral("muted"));
+        content_->addWidget(sub);
+    }
+}
+
+void Inspector::add_section(const QString& title) {
+    group_ = new QGroupBox(title, body_);
+    auto* layout = new QVBoxLayout(group_);
+    layout->setContentsMargins(10, 0, 10, 8);
+    layout->setSpacing(6);
+    content_->addWidget(group_);
+    rows_ = nullptr;
+}
+
+QLabel* Inspector::add_row(const QString& label, const QString& value, bool mono) {
+    if (!rows_) {
+        rows_ = new QFormLayout();
+        rows_->setLabelAlignment(Qt::AlignLeft);
+        rows_->setHorizontalSpacing(12);
+        rows_->setVerticalSpacing(4);
+        target()->addLayout(rows_);
+    }
+    auto* name = new QLabel(label, body_);
+    name->setObjectName(QStringLiteral("muted"));
+    auto* text = selectable(value, body_);
+    if (mono) {
+        text->setFont(monoFont());
+    }
+    rows_->addRow(name, text);
+    return text;
+}
+
+QLabel* Inspector::add_text(const QString& text, const QString& style) {
+    auto* label = selectable(text, body_);
+    label->setObjectName(style);
+    target()->addWidget(label);
+    rows_ = nullptr;
+    return label;
+}
+
+void Inspector::add_widget(QWidget* widget, bool in_group) {
+    if (!in_group) {
+        group_ = nullptr;
+    }
+    rows_ = nullptr;
+    widget->setParent(body_);
+    target()->addWidget(widget);
+}
+
+void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_only) {
+    const auto info = wwtools::read_wem_info(bytes);
+    const QString size = QString::fromStdString(wwtools::size_text(bytes.size()));
+    if (!info) {
+        add_row(tr("Формат"), tr("не RIFF .wem"));
+        add_row(tr("Размер"), size);
+        return;
+    }
+    add_row(tr("Кодек"), QString::fromUtf8(info->codec().data(), static_cast<qsizetype>(info->codec().size())));
+    add_row(tr("Каналы"), QString::number(info->channels));
+    add_row(tr("Частота"), tr("%1 Гц").arg(info->sample_rate));
+    if (const auto seconds = info->seconds()) {
+        add_row(tr("Длительность"),
+                tr("%1%2 с").arg(info->exact_length() ? QString() : QStringLiteral("≈ ")).arg(*seconds, 0, 'f', 2));
+    }
+    add_row(tr("Размер"), start_only ? tr("%1 (только начало)").arg(size) : size);
+}
+
+void Inspector::finish() {
+    content_->addStretch();
+}
+
+}  // namespace wwgui

@@ -1,0 +1,106 @@
+#include "core/node_text.hpp"
+
+#include <wwiser/value.hpp>
+
+#include <array>
+#include <format>
+
+namespace wwtools {
+namespace {
+
+std::string_view attribute(const wwiser::Attributes& attributes, std::string_view key) {
+    for (const auto& item : attributes) {
+        if (item.key == key) {
+            return item.value;
+        }
+    }
+    return {};
+}
+
+// "0x0403 [Play]" -> "Play".
+std::string bracket_text(std::string_view text) {
+    const auto open = text.find('[');
+    const auto close = text.rfind(']');
+    if (open == std::string_view::npos || close == std::string_view::npos || close <= open) {
+        return std::string(text);
+    }
+    return std::string(text.substr(open + 1, close - open - 1));
+}
+
+}  // namespace
+
+const wwiser::Field* direct_field(const wwiser::Node& node, std::string_view name) {
+    for (const auto& child : node.children()) {
+        if (child->kind() == wwiser::NodeKind::Field && child->name() == name) {
+            return static_cast<const wwiser::Field*>(child.get());
+        }
+    }
+    return nullptr;
+}
+
+const wwiser::Field* id_field(const wwiser::Object& object) {
+    if (const auto* field = direct_field(object, "ulID")) {
+        return field;
+    }
+    return direct_field(object, "ulStateID");
+}
+
+std::string id_name(const wwiser::Field& field) {
+    if (field.type() != wwiser::FieldType::Sid && field.type() != wwiser::FieldType::Tid) {
+        return {};
+    }
+    const auto attributes = field.attributes();
+    for (const std::string_view key : {"hashname", "guidname", "objpath", "path"}) {
+        if (const auto value = attribute(attributes, key); !value.empty()) {
+            return std::string(value);
+        }
+    }
+    return {};
+}
+
+std::string object_name(const wwiser::Object& object) {
+    const auto* field = id_field(object);
+    return field ? id_name(*field) : std::string{};
+}
+
+std::string_view object_kind(const wwiser::Object& object) {
+    std::string_view name = object.name();
+    if (name.starts_with("CAk")) {
+        name.remove_prefix(3);
+    }
+    return name;
+}
+
+std::string field_text(const wwiser::Field& field) {
+    if (const auto* formatter = field.formatter()) {
+        return formatter->format(field.type(), field.value());
+    }
+    return wwiser::python_str(field.value());
+}
+
+std::string action_type(const wwiser::Object& action) {
+    const auto* field = direct_field(action, "ulActionType");
+    return field ? bracket_text(field_text(*field)) : std::string{};
+}
+
+std::string_view storage_name(wwiser::MediaStorage storage) {
+    switch (storage) {
+        case wwiser::MediaStorage::Bank: return "bank";
+        case wwiser::MediaStorage::Prefetch: return "prefetch";
+        case wwiser::MediaStorage::Streamed: return "streamed";
+    }
+    return {};
+}
+
+std::string size_text(std::uint64_t bytes) {
+    constexpr std::array units{"B", "KB", "MB", "GB"};
+    double value = static_cast<double>(bytes);
+    std::size_t unit = 0;
+    while (value >= 1024.0 && unit + 1 < units.size()) {
+        value /= 1024.0;
+        ++unit;
+    }
+    return unit == 0 ? std::format("{} B", bytes) : std::format("{:.1f} {}", value, units[unit]);
+}
+
+}  // namespace wwtools

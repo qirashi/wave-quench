@@ -1,0 +1,3 @@
+[submodule "external/wwiser-c"]
+	path = external/wwiser-c
+	url = ../wwiser-c.git

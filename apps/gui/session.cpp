@@ -1,0 +1,220 @@
+#include "session.hpp"
+
+#include "qt_text.hpp"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QMetaObject>
+#include <QPointer>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <exception>
+#include <vector>
+
+namespace wwgui {
+
+// What the worker produces: the new files and names for all banks.
+struct LoadJob {
+    wwtools::LoadBatch batch;
+    std::shared_ptr<wwiser::Names> names;
+    wwtools::NameCoverage coverage;
+    std::shared_ptr<const wwiser::NameDb> name_db;
+};
+
+namespace {
+
+std::filesystem::path program_folder() {
+    return to_path(QCoreApplication::applicationDirPath());
+}
+
+}  // namespace
+
+Session::Session(QObject* parent) : QObject(parent), workspace_(thread_logger()) {}
+
+Session::~Session() {
+    if (watcher_) {
+        watcher_->waitForFinished();  // the worker logs through this object
+    }
+}
+
+wwiser::Logger Session::thread_logger() {
+    QPointer<Session> self(this);
+    return [self](wwiser::LogLevel level, std::string_view text) {
+        if (level == wwiser::LogLevel::Debug) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            self.data(), [self, level, message = qs(text)] {
+                if (self) {
+                    emit self->message(level, message);
+                }
+            },
+            Qt::QueuedConnection);
+    };
+}
+
+void Session::log(wwiser::LogLevel level, const QString& text) {
+    emit message(level, text);
+}
+
+bool Session::refuse_while_busy() {
+    if (busy()) {
+        log(wwiser::LogLevel::Warning, tr("Подождите, файлы ещё загружаются"));
+    }
+    return busy();
+}
+
+void Session::open(const QStringList& paths) {
+    if (busy()) {
+        queued_ += paths;
+        return;
+    }
+    start_load(paths);
+}
+
+void Session::start_load(QStringList paths) {
+    std::vector<std::filesystem::path> files;
+    for (const QString& path : paths) {
+        files.push_back(to_path(QDir::fromNativeSeparators(path)));
+    }
+    auto inputs = wwtools::collect_inputs(files);
+    if (inputs.empty()) {
+        log(wwiser::LogLevel::Warning, tr("Нет файлов .bnk, .pck или .wem"));
+        return;
+    }
+    log(wwiser::LogLevel::Info, tr("Загрузка: %n файл(ов)", nullptr, static_cast<int>(inputs.size())));
+
+    const auto existing = workspace_.roots();
+    const auto logger = thread_logger();
+    const auto name_db = name_db_;
+    const bool load_db = !name_db_loaded_;
+    name_db_loaded_ = true;
+
+    watcher_ = std::make_unique<QFutureWatcher<std::shared_ptr<LoadJob>>>();
+    connect(watcher_.get(), &QFutureWatcherBase::finished, this, &Session::finish_load);
+    watcher_->setFuture(QtConcurrent::run([inputs = std::move(inputs), existing, logger, name_db, load_db] {
+        auto job = std::make_shared<LoadJob>();
+        job->batch = wwtools::load_inputs(inputs, logger);
+        job->name_db = load_db ? wwtools::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
+
+        std::vector<const wwiser::Root*> banks = existing;
+        for (const auto& bank : job->batch.banks) {
+            banks.push_back(bank.root.get());
+        }
+        wwtools::NameSources sources;
+        sources.lists.push_back(program_folder() / "wwnames.txt");
+        sources.database = job->name_db;
+        job->names = wwtools::load_names(banks, sources, logger);
+        job->coverage = wwtools::name_coverage(banks, *job->names);
+        return job;
+    }));
+    emit busy_changed(true);
+}
+
+void Session::finish_load() {
+    const auto job = watcher_->result();
+    watcher_.reset();
+    name_db_ = job->name_db;
+    const auto banks = job->batch.banks.size();
+    const auto packages = job->batch.packages.size();
+    const auto media = job->batch.media.size();
+    const auto failed = job->batch.failed;
+    workspace_.add(std::move(job->batch));
+    workspace_.set_names(job->names, job->coverage);
+
+    QString summary = tr("Загружено: банков %1, пакетов %2, .wem %3").arg(banks).arg(packages).arg(media);
+    if (failed != 0) {
+        summary += tr(", с ошибкой %1").arg(failed);
+    }
+    log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
+    emit files_changed();
+
+    if (!queued_.isEmpty()) {
+        start_load(std::exchange(queued_, {}));
+    }
+    if (!busy()) {
+        emit busy_changed(false);
+    }
+}
+
+void Session::close_all() {
+    if (refuse_while_busy()) {
+        return;
+    }
+    workspace_.clear();
+    emit files_changed();
+}
+
+std::optional<QString> Session::replace_media(std::int64_t id, const QString& wem_file,
+                                             std::optional<std::uint32_t> language) {
+    if (refuse_while_busy()) {
+        return tr("Файлы ещё загружаются");
+    }
+    QFile file(wem_file);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return tr("Не удалось открыть %1").arg(wem_file);
+    }
+    const QByteArray bytes = file.readAll();
+    std::vector<std::uint8_t> data(bytes.begin(), bytes.end());
+    try {
+        if (workspace_.replace_media(id, std::move(data), to_path(wem_file), language) == 0) {
+            return tr("%1.wem нет в открытых файлах").arg(id);
+        }
+    } catch (const std::exception& e) {
+        const QString error = qs(e.what());
+        log(wwiser::LogLevel::Error, error);
+        emit content_changed();
+        return error;
+    }
+    emit content_changed();
+    return std::nullopt;
+}
+
+std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldValue value) {
+    if (refuse_while_busy()) {
+        return tr("Файлы ещё загружаются");
+    }
+    try {
+        workspace_.set_field(field, std::move(value));
+    } catch (const std::exception& e) {
+        return qs(e.what());
+    }
+    emit content_changed();
+    return std::nullopt;
+}
+
+void Session::revert(std::size_t change) {
+    if (refuse_while_busy()) {
+        return;
+    }
+    try {
+        workspace_.revert(change);
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, qs(e.what()));
+    }
+    emit content_changed();
+}
+
+void Session::revert_media(std::int64_t id) {
+    if (refuse_while_busy()) {
+        return;
+    }
+    try {
+        workspace_.revert_media(id);
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, qs(e.what()));
+    }
+    emit content_changed();
+}
+
+wwtools::SaveReport Session::save(const wwtools::SaveOptions& options) {
+    if (refuse_while_busy()) {
+        return {{}, {tr("Файлы ещё загружаются").toStdString()}};
+    }
+    auto report = workspace_.save(options);
+    emit content_changed();
+    return report;
+}
+
+}  // namespace wwgui

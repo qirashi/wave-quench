@@ -1,0 +1,221 @@
+#include "core/loader.hpp"
+
+#include <wwiser/errors.hpp>
+#include <wwiser/parser.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <array>
+#include <exception>
+#include <format>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace wwtools {
+namespace {
+
+std::string lower_extension(const std::filesystem::path& file) {
+    std::string extension = wwiser::path_to_utf8(file.extension());
+    std::ranges::transform(extension, extension.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension;
+}
+
+// "123456.wem" -> 123456.
+std::optional<std::int64_t> media_id(const std::filesystem::path& file) {
+    const std::string stem = wwiser::path_to_utf8(file.stem());
+    std::uint32_t id = 0;
+    const auto [end, error] = std::from_chars(stem.data(), stem.data() + stem.size(), id);
+    if (error != std::errc{} || end != stem.data() + stem.size()) {
+        return std::nullopt;
+    }
+    return id;
+}
+
+void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inputs) {
+    std::vector<InputFile> found;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(
+             folder, std::filesystem::directory_options::skip_permission_denied)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        if (const auto kind = file_kind(entry.path())) {
+            found.push_back({entry.path(), folder, *kind});
+        }
+    }
+    std::ranges::sort(found, {}, &InputFile::file);
+    inputs.insert(inputs.end(), found.begin(), found.end());
+}
+
+void log(const wwiser::Logger& logger, wwiser::LogLevel level, std::string_view message) {
+    if (logger) {
+        logger(level, message);
+    }
+}
+
+void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& logger) {
+    switch (input.kind) {
+        case FileKind::Bank:
+            batch.banks.push_back({input, wwiser::parse_bank_file(input.file, {}, logger)});
+            break;
+        case FileKind::Package:
+            batch.packages.push_back(
+                {input, std::make_unique<wwiser::Package>(wwiser::Package::load(input.file))});
+            break;
+        case FileKind::Media:
+            batch.media.push_back({input, media_id(input.file).value_or(0), std::filesystem::file_size(input.file)});
+            break;
+    }
+}
+
+// SoundbanksInfo.json/.xml in the folders of the banks and one level up (the
+// banks of a language lie in a subfolder), each existing file once.
+std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks) {
+    std::vector<std::filesystem::path> files;
+    const auto add = [&files](const std::filesystem::path& file) {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(file, error)) {
+            return;
+        }
+        const auto normal = std::filesystem::weakly_canonical(file, error);
+        const auto& key = error ? file : normal;
+        if (std::ranges::find(files, key) == files.end()) {
+            files.push_back(key);
+        }
+    };
+    for (const wwiser::Root* bank : banks) {
+        const auto folder = wwiser::utf8_to_path(bank->path());
+        for (const auto& dir : {folder, folder.parent_path()}) {
+            add(dir / "SoundbanksInfo.json");
+            add(dir / "SoundbanksInfo.xml");
+        }
+    }
+    return files;
+}
+
+// Where a name starts in SoundbanksInfo and what ends it: JSON fields, XML
+// attributes and elements.
+struct NameMarker {
+    std::string_view start;
+    char end;
+};
+constexpr std::array<NameMarker, 4> kNameMarkers = {{
+    {R"("Name": ")", '"'},
+    {R"("ShortName": ")", '"'},
+    {R"( Name=")", '"'},
+    {"<ShortName>", '<'},
+}};
+
+// Adds every name of `file` as a hashname; returns how many were new.
+std::size_t add_names_without_ids(wwiser::Names& names, const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("can't open the file");
+    }
+    std::size_t added = 0;
+    std::string line;
+    while (std::getline(in, line)) {
+        for (const auto& marker : kNameMarkers) {
+            const auto start = line.find(marker.start);
+            if (start == std::string::npos) {
+                continue;
+            }
+            const auto first = start + marker.start.size();
+            const auto last = line.find(marker.end, first);
+            if (last == std::string::npos) {
+                continue;
+            }
+            const std::size_t before = names.size();
+            names.add(std::nullopt, std::string_view(line).substr(first, last - first), {}, {},
+                      wwiser::OnRepeat::Ignore);
+            added += names.size() - before;
+        }
+    }
+    return added;
+}
+
+void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Root* const> banks,
+                               const wwiser::Logger& logger) {
+    for (const auto& file : soundbanks_info_files(banks)) {
+        try {
+            const std::size_t added = add_names_without_ids(names, file);
+            log(logger, wwiser::LogLevel::Info,
+                std::format("names: {} names without ids in {}", added, wwiser::path_to_utf8(file)));
+        } catch (const std::exception& e) {
+            log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
+        }
+    }
+}
+
+}  // namespace
+
+std::optional<FileKind> file_kind(const std::filesystem::path& file) {
+    const std::string extension = lower_extension(file);
+    if (extension == ".bnk") {
+        return FileKind::Bank;
+    }
+    if (extension == ".pck") {
+        return FileKind::Package;
+    }
+    if (extension == ".wem" && media_id(file)) {
+        return FileKind::Media;
+    }
+    return std::nullopt;
+}
+
+std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> paths) {
+    std::vector<InputFile> inputs;
+    for (const auto& path : paths) {
+        if (std::filesystem::is_directory(path)) {
+            add_folder(path, inputs);
+        } else if (const auto kind = file_kind(path)) {
+            inputs.push_back({path, path.parent_path(), *kind});
+        }
+    }
+    return inputs;
+}
+
+LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger) {
+    LoadBatch batch;
+    for (const InputFile& input : inputs) {
+        try {
+            load_input(input, batch, logger);
+        } catch (const std::exception& e) {
+            ++batch.failed;
+            log(logger, wwiser::LogLevel::Error,
+                std::format("{}: {}", wwiser::path_to_utf8(input.file.filename()), e.what()));
+        }
+    }
+    return batch;
+}
+
+std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(file, error)) {
+        log(logger, wwiser::LogLevel::Info, std::format("names: no {}", wwiser::path_to_utf8(file)));
+        return nullptr;
+    }
+    try {
+        auto database = std::make_shared<const wwiser::NameDb>(wwiser::NameDb::load(file));
+        log(logger, wwiser::LogLevel::Info,
+            std::format("names: {} names in {}", database->size(), wwiser::path_to_utf8(file)));
+        return database;
+    } catch (const std::exception& e) {
+        log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
+        return nullptr;
+    }
+}
+
+std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
+                                          const wwiser::Logger& logger) {
+    auto names = std::make_shared<wwiser::Names>(logger);
+    names->set_database(sources.database);
+    names->load_for_banks(banks, sources.lists);
+    add_soundbanks_info_names(*names, banks, logger);
+    return names;
+}
+
+}  // namespace wwtools
