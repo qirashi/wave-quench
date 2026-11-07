@@ -1348,13 +1348,10 @@ QString cardStyle(const QColor &window, bool dark, const QColor &accent)
                           "#cardBody #listBlock, #cardBody #textBlock { background: transparent; border: none;"
                           " border-radius: 0px; }\n"
                           "QLabel#cardTitle { font-weight: 600; }\n"
-                          "QToolButton#primaryButton { background: %5; border: 1px solid %6; border-radius: 4px; }\n"
-                          "QToolButton#primaryButton:hover { background: %6; }\n"
-                          "QToolButton#playButton { background: %6; border: none; border-radius: 23px; }\n"
-                          "QToolButton#playButton:hover { background: %7; }\n"
-                          "QToolButton#playButton:disabled { background: %4; }\n"
-                          "QToolButton#roundButton { border: 1px solid %4; border-radius: 6px; }\n"
-                          "QToolButton#roundButton:checked { background: %5; border-color: %6; }\n"
+                          "#primaryButton { background: %5; border: 1px solid %6; border-radius: 6px; padding: 3px 10px; }\n"
+                          "#primaryButton:hover { background: %6; }\n"
+                          "#primaryButton:pressed { background: %4; }\n"
+                          "#primaryButton:disabled { background: transparent; border-color: %4; color: palette(mid); }\n"
                           "QSlider#volume { width: 22px; }\n"
                           "QSlider#volume::groove:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"
                           "QSlider#volume::sub-page:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"
@@ -1362,7 +1359,46 @@ QString cardStyle(const QColor &window, bool dark, const QColor &accent)
                           "QSlider#volume::handle:vertical { background: palette(window-text); height: 14px;"
                           " margin: 0px -3px; border-radius: 7px; }\n")
         .arg(colorName(ground), colorName(head), colorName(border), colorName(line), tint,
-             colorName(accent), colorName(accent.lighter(115)));
+             colorName(accent));
+}
+
+// The buttons of buttons.hpp: each answers the mouse over it and a press.
+QString buttonStyle(const QColor &window, bool dark, const QColor &accent)
+{
+    const QColor line = dark ? window.lighter(135) : window.darker(118);
+    const QColor hover = dark ? window.lighter(122) : window.darker(107);
+    const QColor pressed = dark ? window.lighter(140) : window.darker(115);
+    const QColor track = dark ? window.darker(125) : window.darker(106);
+    const auto rgba = [](const QColor &color, int alpha) {
+        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(alpha);
+    };
+    return QStringLiteral(
+               "QToolButton#chip { background: transparent; border: 1px solid %1; border-radius: 11px;"
+               " padding: 2px 11px; }\n"
+               "QToolButton#chip:hover { background: %2; }\n"
+               "QToolButton#chip:pressed { background: %3; }\n"
+               "QToolButton#chip:checked { background: %5; border-color: %6; }\n"
+               "QToolButton#chip:checked:hover { background: %7; }\n"
+               "QFrame#segmented { background: %4; border: 1px solid %1; border-radius: 8px; }\n"
+               "QToolButton#segment { background: transparent; border: none; border-radius: 6px;"
+               " padding: 4px 10px; }\n"
+               "QToolButton#segment:hover { background: %2; }\n"
+               "QToolButton#segment:pressed { background: %3; }\n"
+               "QToolButton#segment:checked { background: %5; font-weight: 600; }\n"
+               "QToolButton#segment:checked:hover { background: %7; }\n"
+               "QToolButton#segment:disabled, QToolButton#chip:disabled { color: palette(mid); }\n"
+               "QToolButton#segment:checked:disabled { background: %2; }\n"
+               "QToolButton#playButton { background: %6; border: none; border-radius: 23px; }\n"
+               "QToolButton#playButton:hover { background: %8; }\n"
+               "QToolButton#playButton:pressed { background: %9; }\n"
+               "QToolButton#playButton:disabled { background: %1; }\n"
+               "QToolButton#roundButton { background: transparent; border: 1px solid %1; border-radius: 17px; }\n"
+               "QToolButton#roundButton:hover { background: %2; border-color: %6; }\n"
+               "QToolButton#roundButton:pressed { background: %3; }\n"
+               "QToolButton#roundButton:checked { background: %5; border-color: %6; }\n"
+               "QToolButton#roundButton:checked:hover { background: %7; }\n")
+        .arg(colorName(line), colorName(hover), colorName(pressed), colorName(track), rgba(accent, 70),
+             colorName(accent), rgba(accent, 110), colorName(accent.lighter(118)), colorName(accent.darker(115)));
 }
 } // namespace
 
@@ -1461,7 +1497,8 @@ void applyColorScheme(bool dark, bool systemAccent)
     const QString sheet = menuStyle(menu, menuSelected, menuSeparator, menuBorder) + menuIndicatorStyle(window, dark) +
                           blockStyle(window, dark, g_accent) +
                           toolTipStyle(menu, dark ? QColor(0xE0, 0xE0, 0xE0) : QColor(0x25, 0x25, 0x25), menuBorder) +
-                          viewStyle(window, dark) + cardStyle(window, dark, g_accent);
+                          viewStyle(window, dark) + cardStyle(window, dark, g_accent) +
+                          buttonStyle(window, dark, g_accent);
 
     QApplication::setPalette(themePalette(window, dark, highlight));
     qApp->setStyleSheet(sheet);

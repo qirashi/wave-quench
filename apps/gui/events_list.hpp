@@ -30,7 +30,6 @@ public:
 
     void rebuild();
     void refresh();
-    void set_filter(const QString& text);
 
 signals:
     void selected(const Target& target);

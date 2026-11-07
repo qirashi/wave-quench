@@ -7,7 +7,6 @@
 class QAction;
 class QDockWidget;
 class QLabel;
-class QLineEdit;
 class QMenuBar;
 class QStackedWidget;
 class QTabBar;
@@ -71,7 +70,6 @@ private:
     void open_folder();
     void close_all();
     void save();
-    void global_search();
 
     Session* session_ = nullptr;
     Playback* playback_ = nullptr;
@@ -95,7 +93,6 @@ private:
     QLabel* busy_label_ = nullptr;
     BusyBar* busy_bar_ = nullptr;
     QToolButton* problems_ = nullptr;
-    QLineEdit* search_ = nullptr;
     QToolBar* toolbar_ = nullptr;
 
     QAction* open_action_ = nullptr;

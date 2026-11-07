@@ -120,6 +120,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/application.hpp
     apps/gui/blocks.hpp
     apps/gui/busy_bar.hpp
+    apps/gui/buttons.cpp
+    apps/gui/buttons.hpp
     apps/gui/card.cpp
     apps/gui/card.hpp
     apps/gui/changes_view.cpp

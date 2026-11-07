@@ -1,6 +1,7 @@
 #include "transport.hpp"
 
 #include "application.hpp"
+#include "buttons.hpp"
 #include "icons.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
@@ -9,7 +10,6 @@
 #include "audio/decoder.hpp"
 #include "core/wem_info.hpp"
 
-#include <QButtonGroup>
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -235,12 +235,9 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     play_ = tool(QStringLiteral("play"), tr("Играть / пауза (пробел в списке)"), 20);
     loop_ = tool(QStringLiteral("loop"), tr("Повторять"), 15);
     loop_->setCheckable(true);
-    play_->setObjectName(QStringLiteral("playButton"));
-    play_->setFixedSize(46, 46);
-    for (auto* button : {stop_, loop_}) {
-        button->setObjectName(QStringLiteral("roundButton"));
-        button->setFixedSize(34, 34);
-    }
+    make_round(play_, QStringLiteral("playButton"), 46);
+    make_round(stop_, QStringLiteral("roundButton"), 34);
+    make_round(loop_, QStringLiteral("roundButton"), 34);
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(12);
@@ -250,23 +247,11 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     buttons->addWidget(loop_);
     buttons->addStretch();
 
-    replacement_ = new QToolButton(this);
-    replacement_->setText(tr("Замена"));
-    original_ = new QToolButton(this);
-    original_->setText(tr("Оригинал"));
-    auto* versions = new QButtonGroup(this);
-    for (auto* button : {replacement_, original_}) {
-        button->setCheckable(true);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        versions->addButton(button);
-    }
+    replacement_ = segment(tr("Замена"), this);
+    original_ = segment(tr("Оригинал"), this);
     replacement_->setChecked(true);
     replacement_->setToolTip(tr("Заменённый звук слушается с той же позиции"));
-    auto* choices = new QHBoxLayout;
-    choices->setSpacing(4);
-    choices->addWidget(replacement_);
-    choices->addWidget(original_);
+    QFrame* versions = segmented({replacement_, original_}, this);
 
     follow_ = new QCheckBox(tr("Играть при выборе"), this);
     follow_->setChecked(settings().value(kFollowKey, true).toBool());
@@ -278,7 +263,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     controls->addWidget(wave_);
     controls->addWidget(time_);
     controls->addLayout(buttons);
-    controls->addLayout(choices);
+    controls->addWidget(versions);
     controls->addWidget(follow_);
     controls->addStretch();
 

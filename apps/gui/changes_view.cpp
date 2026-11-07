@@ -2,6 +2,7 @@
 
 #include "application.hpp"
 #include "blocks.hpp"
+#include "buttons.hpp"
 #include "icons.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
@@ -174,6 +175,8 @@ QWidget* ChangesView::make_options() {
     verify_ = new QCheckBox(tr("Перечитать файлы после записи"), panel);
     save_ = new QPushButton(icons::get(QStringLiteral("save")), QString(), panel);
     save_->setDefault(true);
+    save_->setObjectName(QStringLiteral("primaryButton"));
+    save_->setCursor(Qt::PointingHandCursor);
 
     // Folded: the button says where the files go, a click shows the options.
     target_group_ = new QGroupBox(tr("Куда сохранить"), panel);
@@ -185,8 +188,7 @@ QWidget* ChangesView::make_options() {
     target_layout->addWidget(keep_structure_);
     target_layout->addWidget(verify_);
 
-    where_ = new QToolButton(panel);
-    where_->setCheckable(true);
+    where_ = chip(QString(), panel);
     where_->setIcon(icons::get(QStringLiteral("open-folder")));
     where_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     where_->setToolTip(tr("Куда и как сохранить"));

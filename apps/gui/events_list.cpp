@@ -1,6 +1,7 @@
 #include "events_list.hpp"
 
 #include "blocks.hpp"
+#include "buttons.hpp"
 #include "icons.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
@@ -123,16 +124,9 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
 
 QWidget* EventsList::make_choices() {
     auto* bar = new QWidget(this);
-    const auto choice = [bar](const QString& text) {
-        auto* button = new QToolButton(bar);
-        button->setText(text);
-        button->setCheckable(true);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        return button;
-    };
-    all_ = choice(tr("Все"));
-    with_media_ = choice(tr("С .wem"));
-    changed_ = choice(tr("С заменами"));
+    all_ = chip(tr("Все"), bar);
+    with_media_ = chip(tr("С .wem"), bar);
+    changed_ = chip(tr("С заменами"), bar);
     all_->setChecked(true);
     auto* group = new QButtonGroup(bar);
     for (auto* button : {all_, with_media_, changed_}) {
@@ -212,12 +206,6 @@ void EventsList::refresh() {
     if (changed_->isChecked()) {
         apply_filter();
     }
-}
-
-void EventsList::set_filter(const QString& text) {
-    all_->setChecked(true);
-    search_->setText(text);
-    apply_filter();
 }
 
 void EventsList::apply_filter() {

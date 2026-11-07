@@ -164,6 +164,9 @@ std::size_t Decoder::read(std::span<float> out) {
 
 void Decoder::seek(std::int64_t frame) {
     const auto target = std::clamp<std::int64_t>(frame, 0, format_.samples);
+    // A seek doesn't clear vgmstream's end of decoding: after the end it
+    // would give nothing more. The reset clears it.
+    libvgmstream_reset(library_->handle);
     libvgmstream_seek(library_->handle, target);
     const auto position = libvgmstream_get_play_position(library_->handle);
     position_ = position >= 0 ? position : target;

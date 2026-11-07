@@ -28,13 +28,11 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QSettings>
-#include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -80,12 +78,6 @@ QFrame* dock_title(QDockWidget* dock) {
     QLabel* label = card_title(dock->windowTitle(), dock);
     QObject::connect(dock, &QDockWidget::windowTitleChanged, label, &QLabel::setText);
     return card_head({label, nullptr, close_button(dock)}, dock);
-}
-
-bool is_number(const QString& text, qlonglong& value) {
-    bool ok = false;
-    value = text.toLongLong(&ok);
-    return ok;
 }
 
 }  // namespace
@@ -236,26 +228,7 @@ void MainWindow::create_toolbar() {
     toolbar_->addAction(open_folder_action_);
     toolbar_->addAction(save_action_);
     toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
-
-    auto* spacer = new QWidget(toolbar_);
-    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    toolbar_->addWidget(spacer);
-
-    search_ = new QLineEdit(toolbar_);
-    search_->setPlaceholderText(tr("Поиск по имени или ID   Ctrl+K"));
-    search_->setToolTip(tr("Enter: ID объекта или .wem открывает его, остальное — фильтр событий"));
-    search_->setClearButtonEnabled(true);
-    search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
-    search_->setFixedWidth(360);
-    toolbar_->addWidget(search_);
     addToolBar(Qt::TopToolBarArea, toolbar_);
-
-    connect(search_, &QLineEdit::returnPressed, this, &MainWindow::global_search);
-    auto* focus_search = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this);
-    connect(focus_search, &QShortcut::activated, this, [this] {
-        search_->setFocus();
-        search_->selectAll();
-    });
 }
 
 void MainWindow::create_status_bar() {
@@ -308,21 +281,25 @@ QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, con
     return dock;
 }
 
-// The changes and the log share a widget: the tabs are its head.
+// The changes and the log share a widget, switched by tabs as in the explorer.
 QDockWidget* MainWindow::add_notes_dock() {
-    notes_pages_ = new QStackedWidget(this);
-    notes_pages_->addWidget(changes_);
-    notes_pages_->addWidget(log_);
-    QDockWidget* dock = add_dock(QStringLiteral("notes"), tr("Изменения и лог"), QStringLiteral("changes"), notes_pages_);
-
-    notes_tabs_ = new QTabBar(dock);
+    auto* notes = new QWidget(this);
+    notes_tabs_ = new QTabBar(notes);
     notes_tabs_->setDrawBase(false);
     notes_tabs_->setExpanding(false);
     notes_tabs_->addTab(icons::get(QStringLiteral("changes")), tr("Изменения"));
     notes_tabs_->addTab(icons::get(QStringLiteral("log")), tr("Лог"));
-    dock->setTitleBarWidget(card_head({notes_tabs_, nullptr, close_button(dock)}, dock));
+    notes_pages_ = new QStackedWidget(notes);
+    notes_pages_->addWidget(changes_);
+    notes_pages_->addWidget(log_);
+
+    auto* layout = new QVBoxLayout(notes);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    layout->addWidget(notes_tabs_);
+    layout->addWidget(notes_pages_, 1);
     connect(notes_tabs_, &QTabBar::currentChanged, notes_pages_, &QStackedWidget::setCurrentIndex);
-    return dock;
+    return add_dock(QStringLiteral("notes"), tr("Изменения и лог"), QStringLiteral("changes"), notes);
 }
 
 void MainWindow::show_notes(int page) {
@@ -480,28 +457,6 @@ void MainWindow::update_status() {
                                              .arg(workspace.packages().size())
                                              .arg(workspace.hierarchy().events().size())
                                              .arg(media));
-}
-
-void MainWindow::global_search() {
-    const QString text = search_->text().trimmed();
-    if (text.isEmpty()) {
-        return;
-    }
-    const auto& workspace = session_->workspace();
-    qlonglong id = 0;
-    if (is_number(text, id)) {
-        if (const auto* object = workspace.hierarchy().object(id)) {
-            select(Target::of_object(*object), Origin::Link);
-            return;
-        }
-        if (!workspace.locate_media(id).empty()) {
-            select(Target::of_media(id), Origin::Link);
-            return;
-        }
-    }
-    events_->set_filter(text);
-    events_dock_->show();
-    events_dock_->raise();
 }
 
 // ---------------------------------------------------------------- events
