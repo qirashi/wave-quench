@@ -77,16 +77,32 @@ std::vector<const wwiser::Object*> hirc_items(const wwiser::Root& bank) {
     return items;
 }
 
-std::unordered_set<std::int64_t> prefetched_media(const wwiser::Root& bank) {
-    std::unordered_set<std::int64_t> ids;
+namespace {
+
+// Ids of the bank's sources kept that way, each once, in the bank's order.
+template <typename Kept>
+std::vector<std::int64_t> source_ids(const wwiser::Root& bank, Kept kept) {
+    std::vector<std::int64_t> ids;
+    std::unordered_set<std::int64_t> seen;
     for (const auto* item : hirc_items(bank)) {
         for (const auto& ref : wwiser::Hierarchy::sources(*item)) {
-            if (ref.storage == wwiser::MediaStorage::Prefetch) {
-                ids.insert(ref.source_id);
+            if (kept(ref.storage) && seen.insert(ref.source_id).second) {
+                ids.push_back(ref.source_id);
             }
         }
     }
     return ids;
+}
+
+}  // namespace
+
+std::unordered_set<std::int64_t> prefetched_media(const wwiser::Root& bank) {
+    const auto ids = source_ids(bank, [](wwiser::MediaStorage storage) { return storage == wwiser::MediaStorage::Prefetch; });
+    return {ids.begin(), ids.end()};
+}
+
+std::vector<std::int64_t> streamed_media(const wwiser::Root& bank) {
+    return source_ids(bank, [](wwiser::MediaStorage storage) { return storage != wwiser::MediaStorage::Bank; });
 }
 
 }  // namespace wwtools

@@ -71,6 +71,7 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
                     const auto size = qs(wwtools::size_text(item->size));
                     return item->prefetch ? tr("%1 (начало)").arg(size) : size;
                 }
+                case Location: return qs(session_.workspace().location_name(*item));
                 case UsedBy: return used_by(item->id);
                 case Status: return changed ? tr("заменён") : QString();
                 default: return {};
@@ -80,7 +81,7 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
             if (index.column() == Status || (index.column() == Id && changed)) {
                 return colors::modified();
             }
-            return index.column() == Size ? QVariant(colors::muted()) : QVariant();
+            return index.column() == Size || index.column() == Location ? QVariant(colors::muted()) : QVariant();
         case Qt::FontRole: return index.column() == Id || index.column() == Size ? QVariant(monoFont()) : QVariant();
         case Qt::TextAlignmentRole:
             return index.column() == Size ? QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter) : QVariant();
@@ -95,6 +96,7 @@ QVariant MediaListModel::headerData(int section, Qt::Orientation orientation, in
     switch (section) {
         case Id: return tr(".wem");
         case Size: return tr("Размер");
+        case Location: return tr("Где");
         case UsedBy: return tr("Используется в");
         case Status: return tr("Статус");
         default: return {};

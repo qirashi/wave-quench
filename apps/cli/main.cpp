@@ -3,9 +3,11 @@
 //   wwtool events  <files...>
 //   wwtool extract <files...> -o <folder>
 //   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
+//   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   wwtool dump    <files...> -o <file.xml>
 //   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
-// Files are banks, packages, loose .wem or folders with them. Names are
+// Files are banks, packages, loose .wem or folders with them. A sound that
+// isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. Names are
 // loaded from the files next to the banks and wwnames.db3 next to wwtool.
 
 #include "core/event_tree.hpp"
@@ -15,6 +17,7 @@
 #include "core/workspace.hpp"
 
 #include "audio/decoder.hpp"
+#include "audio/replacement.hpp"
 
 #include <wwiser/parser.hpp>
 #include <wwiser/xml_dumper.hpp>
@@ -54,9 +57,11 @@ int usage() {
                  "  wwtool events  <files...>\n"
                  "  wwtool extract <files...> -o <folder>\n"
                  "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
                  "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
-                 "files are .bnk, .pck, <id>.wem or folders with them\n";
+                 "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
+                 "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n";
     return 2;
 }
 
@@ -227,8 +232,9 @@ int extract(const wwtools::Workspace& workspace, const Options& options) {
             ++count;
         }
     }
+    // "ambient.pck/": a bank of the same name has the folder "ambient/".
     for (const auto& package : workspace.packages()) {
-        count += package.package->extract(options.output / package.input.file.stem());
+        count += package.package->extract(options.output / package.input.file.filename());
     }
     std::cout << std::format("{} files written to {}\n", count, path_to_utf8(options.output));
     return 0;
@@ -246,7 +252,7 @@ int replace(wwtools::Workspace& workspace, const Options& options) {
     if (!options.id || options.wem.empty() || options.output.empty()) {
         return usage();
     }
-    auto data = read_file(options.wem);
+    auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
     std::cout << std::format("new: {}\n", wem_text(data));
     const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
     if (copies == 0) {
@@ -263,6 +269,19 @@ int replace(wwtools::Workspace& workspace, const Options& options) {
         std::cout << "written " << path_to_utf8(file) << '\n';
     }
     return report.errors.empty() ? 0 : 1;
+}
+
+// The .wem a sound would become, to listen to it or compare it.
+int encode(const wwtools::Workspace& workspace, const Options& options) {
+    if (!options.id || options.wem.empty()) {
+        return usage();
+    }
+    const auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    const auto output =
+        options.output.empty() ? std::filesystem::path(std::format("{}.wem", *options.id)) : options.output;
+    write_file(output, data);
+    std::cout << std::format("written {}: {}\n", path_to_utf8(output), wem_text(data));
+    return 0;
 }
 
 int dump(const wwtools::Workspace& workspace, const Options& options) {
@@ -298,7 +317,8 @@ int wav(const wwtools::Workspace& workspace, const Options& options) {
 
 int run(Options& options) {
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
-        options.command != "replace" && options.command != "dump" && options.command != "wav") {
+        options.command != "replace" && options.command != "encode" && options.command != "dump" &&
+        options.command != "wav") {
         return usage();
     }
     auto workspace = open_workspace(options);
@@ -317,6 +337,9 @@ int run(Options& options) {
     }
     if (options.command == "replace") {
         return replace(workspace, options);
+    }
+    if (options.command == "encode") {
+        return encode(workspace, options);
     }
     if (options.command == "wav") {
         return wav(workspace, options);

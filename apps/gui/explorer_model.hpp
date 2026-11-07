@@ -2,16 +2,20 @@
 
 #include "target.hpp"
 
+#include "core/changes.hpp"
+
 #include <QAbstractItemModel>
 #include <QIcon>
 
 #include <memory>
 #include <vector>
 
-// The explorer's trees, as Wwise's Project Explorer:
-// - banks: folder -> bank -> categories (events, sound hierarchy, music,
-//   buses, other, .wem) -> objects -> their children; loose .wem at the end;
-// - packages: package -> tables (sounds, banks, externals).
+// The explorer's tree, as Wwise's Project Explorer: the opened files by
+// folder, banks and the packages they stream from side by side.
+// - bank -> categories (events, sound hierarchy, music, buses, other), the
+//   .wem it keeps and those it streams -> objects -> their children;
+// - package -> tables (sounds, banks, externals);
+// - loose .wem at the end.
 // Objects are added when their parent is first expanded.
 
 namespace wwgui {
@@ -22,11 +26,10 @@ class ExplorerModel final : public QAbstractItemModel {
     Q_OBJECT
 
 public:
-    enum class Mode : std::uint8_t { Banks, Packages };
     enum Column { Name, Count, ColumnCount };
     static constexpr int SearchRole = Qt::UserRole + 1;
 
-    ExplorerModel(Session& session, Mode mode, QObject* parent = nullptr);
+    explicit ExplorerModel(Session& session, QObject* parent = nullptr);
     ~ExplorerModel() override;
 
     void rebuild();  // files changed
@@ -56,16 +59,16 @@ private:
     };
 
     Item& add(Item& parent, Target target, QString text, QIcon icon, QString count = {}) const;
-    void add_banks(Item& root);
+    void add_files(Item& root);
+    void add_file(Item& parent, wwtools::FileRef file);
     void add_bank(Item& parent, std::size_t index);
-    void add_packages(Item& root);
+    void add_package(Item& parent, std::size_t index);
     void populate(Item& item) const;
     Item* item(const QModelIndex& index) const;
     QModelIndex index_of(const Item& item) const;
     bool changed(const Item& item) const;
 
     Session& session_;
-    Mode mode_;
     std::unique_ptr<Item> root_;
 };
 

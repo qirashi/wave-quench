@@ -32,6 +32,10 @@ std::span<const std::uint8_t> bank_media_bytes(const wwiser::Root& bank, const B
 // rest of the file is streamed.
 std::unordered_set<std::int64_t> prefetched_media(const wwiser::Root& bank);
 
+// Ids of the .wem the bank's sources stream from a .pck or a loose file
+// (prefetched ones too), in the bank's order.
+std::vector<std::int64_t> streamed_media(const wwiser::Root& bank);
+
 // HIRC objects of a bank (HircChunk/listLoadedItem).
 std::vector<const wwiser::Object*> hirc_items(const wwiser::Root& bank);
 

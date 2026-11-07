@@ -15,6 +15,8 @@ struct WemInfo {
     std::uint16_t channels = 0;
     std::uint32_t sample_rate = 0;
     std::uint32_t bytes_per_second = 0;
+    std::size_t fmt_offset = 0;     // start of the "fmt " payload
+    std::size_t fmt_size = 0;
     std::size_t data_offset = 0;    // start of the "data" payload
     std::size_t data_size = 0;
     std::optional<std::uint32_t> samples;  // known for PCM, IMA ADPCM and Vorbis

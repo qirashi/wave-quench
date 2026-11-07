@@ -1,0 +1,135 @@
+#include "audio/pcm.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <stdexcept>
+
+namespace wwtools::audio {
+namespace {
+
+constexpr int kZeroCrossings = 24;  // on each side of the filter
+constexpr int kTableSteps = 512;    // table points between zero crossings
+constexpr double kKaiserBeta = 8.6;
+constexpr double kPassband = 0.97;  // of the lower Nyquist frequency
+
+// Modified Bessel function of the first kind, order 0.
+double bessel_i0(double x) {
+    double sum = 1.0;
+    double term = 1.0;
+    for (int k = 1; k < 50; ++k) {
+        term *= (x / (2.0 * k)) * (x / (2.0 * k));
+        sum += term;
+        if (term < sum * 1e-12) {
+            break;
+        }
+    }
+    return sum;
+}
+
+// sinc(u) * Kaiser window, for u from 0 to kZeroCrossings in zero crossings.
+std::vector<double> filter_table() {
+    std::vector<double> table(kZeroCrossings * kTableSteps + 2);
+    const double norm = bessel_i0(kKaiserBeta);
+    for (std::size_t i = 0; i < table.size(); ++i) {
+        const double u = static_cast<double>(i) / kTableSteps;
+        const double ratio = std::min(u / kZeroCrossings, 1.0);
+        const double window = bessel_i0(kKaiserBeta * std::sqrt(1.0 - ratio * ratio)) / norm;
+        const double sinc = u == 0.0 ? 1.0 : std::sin(std::numbers::pi * u) / (std::numbers::pi * u);
+        table[i] = sinc * window;
+    }
+    return table;
+}
+
+double filter_at(const std::vector<double>& table, double u) {
+    const double position = u * kTableSteps;
+    const auto index = static_cast<std::size_t>(position);
+    if (index + 1 >= table.size()) {
+        return 0.0;
+    }
+    const double fraction = position - static_cast<double>(index);
+    return table[index] + (table[index + 1] - table[index]) * fraction;
+}
+
+float average(const float* frame, int from, int step, int channels) {
+    float sum = 0.0f;
+    int count = 0;
+    for (int c = from; c < channels; c += step, ++count) {
+        sum += frame[c];
+    }
+    return count > 0 ? sum / static_cast<float>(count) : 0.0f;
+}
+
+}  // namespace
+
+Pcm with_channels(const Pcm& pcm, int channels) {
+    if (channels <= 0) {
+        throw std::invalid_argument("a sound needs at least one channel");
+    }
+    if (pcm.channels == channels) {
+        return pcm;
+    }
+    Pcm out{channels, pcm.sample_rate, {}};
+    out.samples.reserve(pcm.frames() * static_cast<std::size_t>(channels));
+    for (std::size_t f = 0; f < pcm.frames(); ++f) {
+        const float* frame = pcm.samples.data() + f * static_cast<std::size_t>(pcm.channels);
+        if (channels == 1) {
+            out.samples.push_back(average(frame, 0, 1, pcm.channels));
+        } else if (channels == 2 && pcm.channels == 1) {
+            out.samples.insert(out.samples.end(), 2, frame[0]);
+        } else if (channels == 2) {
+            out.samples.push_back(average(frame, 0, 2, pcm.channels));
+            out.samples.push_back(average(frame, 1, 2, pcm.channels));
+        } else {
+            for (int c = 0; c < channels; ++c) {
+                out.samples.push_back(c < pcm.channels ? frame[c] : 0.0f);
+            }
+        }
+    }
+    return out;
+}
+
+Pcm resampled(const Pcm& pcm, int sample_rate) {
+    if (sample_rate <= 0 || pcm.sample_rate <= 0) {
+        throw std::invalid_argument("a sample rate must be positive");
+    }
+    if (pcm.sample_rate == sample_rate || pcm.frames() == 0) {
+        Pcm same = pcm;
+        same.sample_rate = sample_rate;
+        return same;
+    }
+    const auto table = filter_table();
+    const double step = static_cast<double>(pcm.sample_rate) / sample_rate;  // input samples per output one
+    const double cutoff = std::min(1.0, 1.0 / step) * kPassband;
+    const double reach = kZeroCrossings / cutoff;  // in input samples
+    const auto in_frames = static_cast<std::int64_t>(pcm.frames());
+    const auto out_frames = (in_frames * sample_rate + pcm.sample_rate / 2) / pcm.sample_rate;
+    const auto channels = static_cast<std::size_t>(pcm.channels);
+
+    Pcm out{pcm.channels, sample_rate, std::vector<float>(static_cast<std::size_t>(out_frames) * channels)};
+    std::vector<double> sums(channels);
+    for (std::int64_t n = 0; n < out_frames; ++n) {
+        const double center = static_cast<double>(n) * step;
+        const auto first = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(center - reach)));
+        const auto last = std::min<std::int64_t>(in_frames - 1, static_cast<std::int64_t>(std::floor(center + reach)));
+        std::ranges::fill(sums, 0.0);
+        double weights = 0.0;
+        for (std::int64_t k = first; k <= last; ++k) {
+            const double weight = filter_at(table, std::abs(center - static_cast<double>(k)) * cutoff);
+            weights += weight;
+            const float* frame = pcm.samples.data() + static_cast<std::size_t>(k) * channels;
+            for (std::size_t c = 0; c < channels; ++c) {
+                sums[c] += weight * frame[c];
+            }
+        }
+        // Dividing by the weights keeps the level exact, at the edges too.
+        float* target = out.samples.data() + static_cast<std::size_t>(n) * channels;
+        for (std::size_t c = 0; c < channels; ++c) {
+            target[c] = weights != 0.0 ? static_cast<float>(sums[c] / weights) : 0.0f;
+        }
+    }
+    return out;
+}
+
+}  // namespace wwtools::audio

@@ -19,11 +19,12 @@ namespace wwgui {
 struct Target {
     enum class Kind : std::uint8_t {
         None,
-        Folder,        // a folder of banks: `title`
+        Folder,        // a folder of banks and packages: `title`
         Bank,          // `bank`
         Category,      // `category` of `bank`
         Object,        // `object`
         BankMedia,     // the .wem kept in `bank`
+        BankStreamed,  // the .wem `bank` streams from packages and loose files
         LooseMedia,    // the separate .wem files
         Media,         // one .wem: `media`
         Package,       // `package`

@@ -9,9 +9,11 @@
 #include <QDir>
 #include <QFont>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <map>
+#include <utility>
 
 namespace wwgui {
 namespace {
@@ -31,15 +33,20 @@ QString table_title(wwiser::PackageTable table) {
     return {};
 }
 
-QString folder_of(const wwtools::BankFile& bank) {
-    const auto relative = bank.input.file.lexically_relative(bank.input.base).parent_path();
+QString folder_of(const wwtools::InputFile& input) {
+    const auto relative = input.file.lexically_relative(input.base).parent_path();
     return QDir::fromNativeSeparators(qs(relative));
+}
+
+// "ambient" of "ambient.bnk" and "ambient.pck", the bank first.
+std::pair<QString, int> file_key(const wwtools::Workspace& workspace, wwtools::FileRef file) {
+    return {qs(workspace.input(file).file.stem()).toLower(), file.kind == wwtools::FileKind::Bank ? 0 : 1};
 }
 
 }  // namespace
 
-ExplorerModel::ExplorerModel(Session& session, Mode mode, QObject* parent)
-    : QAbstractItemModel(parent), session_(session), mode_(mode), root_(std::make_unique<Item>()) {}
+ExplorerModel::ExplorerModel(Session& session, QObject* parent)
+    : QAbstractItemModel(parent), session_(session), root_(std::make_unique<Item>()) {}
 
 ExplorerModel::~ExplorerModel() = default;
 
@@ -58,43 +65,55 @@ ExplorerModel::Item& ExplorerModel::add(Item& parent, Target target, QString tex
 void ExplorerModel::rebuild() {
     beginResetModel();
     root_ = std::make_unique<Item>();
-    if (mode_ == Mode::Banks) {
-        add_banks(*root_);
-    } else {
-        add_packages(*root_);
-    }
+    add_files(*root_);
     endResetModel();
 }
 
-void ExplorerModel::add_banks(Item& root) {
+void ExplorerModel::add_files(Item& root) {
     const auto& workspace = session_.workspace();
     // As in a file manager: the subfolders (languages, mostly) first, then the
-    // banks of the opened folder itself.
-    std::map<QString, std::vector<std::size_t>> folders;
+    // files of the opened folder itself; a package next to its bank.
+    std::map<QString, std::vector<wwtools::FileRef>> folders;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        folders[folder_of(workspace.banks()[i])].push_back(i);
+        folders[folder_of(workspace.banks()[i].input)].push_back({wwtools::FileKind::Bank, i});
     }
-    for (const auto& [folder, banks] : folders) {
+    for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+        folders[folder_of(workspace.packages()[i].input)].push_back({wwtools::FileKind::Package, i});
+    }
+    for (auto& [folder, files] : folders) {
+        std::ranges::stable_sort(files, [&](const wwtools::FileRef& a, const wwtools::FileRef& b) {
+            return file_key(workspace, a) < file_key(workspace, b);
+        });
+    }
+    for (const auto& [folder, files] : folders) {
         if (folder.isEmpty()) {
             continue;
         }
         Target target;
         target.kind = Target::Kind::Folder;
         target.title = folder;
-        Item& item = add(root, target, folder + QLatin1Char('/'), folder_icon(), QString::number(banks.size()));
-        for (const auto index : banks) {
-            add_bank(item, index);
+        Item& item = add(root, target, folder + QLatin1Char('/'), folder_icon(), QString::number(files.size()));
+        for (const auto file : files) {
+            add_file(item, file);
         }
     }
     if (const auto top = folders.find(QString()); top != folders.end()) {
-        for (const auto index : top->second) {
-            add_bank(root, index);
+        for (const auto file : top->second) {
+            add_file(root, file);
         }
     }
     if (!workspace.media_files().empty()) {
         Target target;
         target.kind = Target::Kind::LooseMedia;
         add(root, target, tr("Отдельные .wem"), media_icon(), QString::number(workspace.media_files().size()));
+    }
+}
+
+void ExplorerModel::add_file(Item& parent, wwtools::FileRef file) {
+    if (file.kind == wwtools::FileKind::Bank) {
+        add_bank(parent, file.index);
+    } else {
+        add_package(parent, file.index);
     }
 }
 
@@ -127,28 +146,32 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
         part.kind = Target::Kind::BankMedia;
         add(item, part, tr("Медиа .wem"), media_icon(), QString::number(media));
     }
+    // The link to the packages: what the bank plays from them.
+    const auto streamed = wwtools::streamed_media(bank).size();
+    if (streamed > 0) {
+        Target part = target;
+        part.kind = Target::Kind::BankStreamed;
+        add(item, part, tr("Потоковые .wem"), package_icon(), QString::number(streamed));
+    }
 }
 
-void ExplorerModel::add_packages(Item& root) {
-    const auto& workspace = session_.workspace();
-    for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
-        const auto& file = workspace.packages()[i];
-        Target target;
-        target.kind = Target::Kind::Package;
-        target.package = i;
-        Item& item = add(root, target, qs(file.input.file.filename()), package_icon(),
-                         QStringLiteral("v%1").arg(file.package->version()));
-        for (const auto table : kTables) {
-            const auto count = file.package->entries(table).size();
-            if (count == 0) {
-                continue;
-            }
-            Target part = target;
-            part.kind = Target::Kind::PackageTable;
-            part.table = table;
-            add(item, part, table_title(table),
-                table == wwiser::PackageTable::Banks ? bank_icon() : media_icon(), QString::number(count));
+void ExplorerModel::add_package(Item& parent, std::size_t index) {
+    const auto& file = session_.workspace().packages()[index];
+    Target target;
+    target.kind = Target::Kind::Package;
+    target.package = index;
+    Item& item = add(parent, target, qs(file.input.file.filename()), package_icon(),
+                     QStringLiteral("v%1").arg(file.package->version()));
+    for (const auto table : kTables) {
+        const auto count = file.package->entries(table).size();
+        if (count == 0) {
+            continue;
         }
+        Target part = target;
+        part.kind = Target::Kind::PackageTable;
+        part.table = table;
+        add(item, part, table_title(table), table == wwiser::PackageTable::Banks ? bank_icon() : media_icon(),
+            QString::number(count));
     }
 }
 
@@ -183,9 +206,6 @@ QModelIndex ExplorerModel::index_of(const Item& entry) const {
 }
 
 QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
-    if (mode_ != Mode::Banks) {
-        return {};
-    }
     const auto& hierarchy = session_.workspace().hierarchy();
     const auto category = object_category(object);
     // The chain from the top of the category down to the object.

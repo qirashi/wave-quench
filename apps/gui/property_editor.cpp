@@ -265,6 +265,7 @@ void PropertyEditor::show_target(const Target& target) {
         case Target::Kind::Category: show_category(target); break;
         case Target::Kind::Object: show_object(*target.object); break;
         case Target::Kind::BankMedia:
+        case Target::Kind::BankStreamed:
         case Target::Kind::LooseMedia: show_media_list(target); break;
         case Target::Kind::Media: show_media(target.media); break;
         case Target::Kind::Package:
@@ -649,6 +650,15 @@ void PropertyEditor::show_media_list(const Target& target) {
             size += location.size;
         }
         set_header(icons::get(QStringLiteral("wem")), tr("Медиа .wem"), qs(target.bank->filename()));
+    } else if (target.kind == Target::Kind::BankStreamed) {
+        // The size of the copies that are open, the first of each .wem.
+        for (const auto id : wwtools::streamed_media(*target.bank)) {
+            ids.push_back(id);
+            if (const auto copy = workspace.preferred_copy(id); copy && !copy->prefetch) {
+                size += copy->size;
+            }
+        }
+        set_header(icons::get(QStringLiteral("package")), tr("Потоковые .wem"), qs(target.bank->filename()));
     } else {
         for (const auto& file : workspace.media_files()) {
             ids.push_back(file.id);

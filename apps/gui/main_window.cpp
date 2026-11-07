@@ -178,12 +178,14 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     file_menu->addSeparator();
     file_menu->addAction(save_action_);
     file_menu->addSeparator();
-    file_menu->addAction(extract_action_);
-    file_menu->addAction(dump_action_);
-    file_menu->addSeparator();
     file_menu->addAction(close_all_action_);
     file_menu->addSeparator();
     file_menu->addAction(icons::get(QStringLiteral("exit")), tr("&Выход"), this, &QWidget::close);
+
+    // What is taken out of the open files, apart from the editing.
+    QMenu* export_menu = menu_bar->addMenu(tr("&Экспорт"));
+    export_menu->addAction(extract_action_);
+    export_menu->addAction(dump_action_);
 
     QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
     int number = 1;

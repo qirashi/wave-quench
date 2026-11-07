@@ -10,6 +10,8 @@
 #include "qt_text.hpp"
 #include "session.hpp"
 
+#include "core/media.hpp"
+
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -48,6 +50,10 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     pages_->addWidget(empty_);
     pages_->addWidget(list_block(make_tree(), pages_));
     media_table_ = make_table(media_model_);
+    media_table_->setColumnWidth(MediaListModel::Id, 170);
+    media_table_->setColumnWidth(MediaListModel::Size, 100);
+    media_table_->setColumnWidth(MediaListModel::Location, 200);
+    media_table_->setColumnWidth(MediaListModel::UsedBy, 200);
     pages_->addWidget(list_block(media_table_, pages_));
     package_table_ = make_table(package_proxy_);
     pages_->addWidget(list_block(package_table_, pages_));
@@ -224,6 +230,30 @@ void ContentsView::show_target(const Target& target) {
             page = MediaPage;
             break;
         }
+        case Target::Kind::BankStreamed: {
+            // Copies outside the bank: in packages (each language) and loose files.
+            const auto ids = wwtools::streamed_media(*target.bank);
+            const wwtools::FileRef bank{wwtools::FileKind::Bank, workspace.bank_index(*target.bank).value_or(0)};
+            std::vector<wwtools::MediaLocation> media;
+            std::size_t found = 0;
+            for (const auto id : ids) {
+                bool any = false;
+                for (const auto& location : workspace.locate_media(id)) {
+                    if (location.file != bank) {
+                        media.push_back(location);
+                        any = true;
+                    }
+                }
+                found += any ? 1 : 0;
+            }
+            title = tr("Потоковые .wem · %1 · открыто %2 из %3")
+                        .arg(qs(target.bank->filename()))
+                        .arg(found)
+                        .arg(ids.size());
+            media_model_->set_media(std::move(media));
+            page = MediaPage;
+            break;
+        }
         case Target::Kind::LooseMedia: {
             title = tr("Отдельные .wem");
             std::vector<wwtools::MediaLocation> media;
@@ -266,7 +296,7 @@ void ContentsView::show_target(const Target& target) {
                                            : 0;
     count_->setText(page == EmptyPage ? QString() : tr("%1 строк").arg(rows));
     up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
-                    target.kind == Target::Kind::BankMedia);
+                    target.kind == Target::Kind::BankMedia || target.kind == Target::Kind::BankStreamed);
 }
 
 void ContentsView::rebuild() {

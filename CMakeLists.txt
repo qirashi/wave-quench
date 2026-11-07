@@ -1,9 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(wwiser_tools
-    VERSION 0.2.0
+    VERSION 0.5.0
     DESCRIPTION "Editing Wwise sound banks"
     LANGUAGES C CXX)
+# Shown after the number; empty for a release.
+set(WWTOOLS_VERSION_STAGE "Alpha")
 
 option(WWTOOLS_BUILD_GUI "Build the Qt application next to the command line tool" ON)
 
@@ -85,13 +87,27 @@ target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warning
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
 add_library(wwtools_audio STATIC
+    src/audio/bits.hpp
     src/audio/decoder.cpp
     src/audio/decoder.hpp
+    src/audio/pcm.cpp
+    src/audio/pcm.hpp
     src/audio/player.cpp
     src/audio/player.hpp
+    src/audio/replacement.cpp
+    src/audio/replacement.hpp
+    src/audio/wem_encoder.cpp
+    src/audio/wem_encoder.hpp
+    src/audio/wem_vorbis.cpp
+    src/audio/wem_vorbis.hpp
+    src/audio/wwise_codebooks.h
+    src/audio/wwise_setup.cpp
+    src/audio/wwise_setup.hpp
 )
 target_include_directories(wwtools_audio PUBLIC src)
-target_link_libraries(wwtools_audio PRIVATE wwtools_vgmstream wwtools_miniaudio wwtools_warnings)
+target_link_libraries(wwtools_audio
+    PUBLIC wwtools_core
+    PRIVATE wwtools_vgmstream wwtools_vorbis wwtools_wwise_codebooks wwtools_miniaudio wwtools_warnings)
 
 # ---------------------------------------------------------------------------
 # wwtool: the command line tool.

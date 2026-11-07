@@ -3,13 +3,17 @@
 #include "qt_text.hpp"
 #include "session.hpp"
 
+#include "audio/replacement.hpp"
+
 #include <wwiser/xml_dumper.hpp>
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QStringList>
 
 #include <exception>
 
@@ -21,6 +25,15 @@ const QString kExtractFolder = QStringLiteral("extract");
 
 QString tr(const char* text) {
     return QCoreApplication::translate("MediaActions", text);
+}
+
+// "Звуки (*.wem *.wav ...)".
+QString replacement_filter() {
+    QStringList patterns{QStringLiteral("*.wem")};
+    for (const auto extension : wwtools::audio::sound_extensions()) {
+        patterns << QStringLiteral("*.") + QString::fromLatin1(extension.data(), static_cast<qsizetype>(extension.size()));
+    }
+    return tr("Звуки (%1);;Звук Wwise (*.wem);;Все файлы (*)").arg(patterns.join(QLatin1Char(' ')));
 }
 
 QString choose_folder(QWidget* parent, const QString& title, const QString& kind) {
@@ -35,7 +48,7 @@ QString choose_folder(QWidget* parent, const QString& title, const QString& kind
 
 void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<std::uint32_t> language) {
     const QString file = QFileDialog::getOpenFileName(parent, tr("Заменить %1.wem").arg(id), last_folder(kWemFolder),
-                                                      tr("Звук Wwise (*.wem);;Все файлы (*)"));
+                                                      replacement_filter());
     if (!file.isEmpty()) {
         remember_folder(kWemFolder, file);
         replace_with(parent, session, id, file, language);
@@ -44,8 +57,19 @@ void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<s
 
 void replace_with(QWidget* parent, Session& session, std::int64_t id, const QString& file,
                   std::optional<std::uint32_t> language) {
-    if (const auto error = session.replace_media(id, file, language)) {
+    const bool encode = !file.endsWith(QStringLiteral(".wem"), Qt::CaseInsensitive);
+    QElapsedTimer timer;
+    timer.start();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto error = session.replace_media(id, file, language);
+    QApplication::restoreOverrideCursor();
+    if (error) {
         QMessageBox::warning(parent, tr("Замена .wem"), *error);
+    } else if (encode) {
+        session.log(wwiser::LogLevel::Info, tr("%1 закодирован в %2.wem как оригинал (%3 с)")
+                                                .arg(QFileInfo(file).fileName())
+                                                .arg(id)
+                                                .arg(static_cast<double>(timer.elapsed()) / 1000.0, 0, 'f', 1));
     }
 }
 

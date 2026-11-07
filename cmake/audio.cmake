@@ -1,9 +1,12 @@
-# Sound: vgmstream decodes .wem, miniaudio plays it. Both come from submodules.
+# Sound: vgmstream decodes .wem, miniaudio plays it, aoTuV encodes Wwise
+# Vorbis. All come from submodules.
 #
 # vgmstream is built as a static library from its sources. Of the codec
-# libraries it can use, Wwise needs only Vorbis and FFmpeg (Opus, XMA, AAC);
-# they are the x64 DLLs kept in vgmstream's repository, and go next to the
-# programs. PCM, ADPCM, PTADPCM and ATRAC9 are built into vgmstream.
+# libraries it can use, Wwise needs only Vorbis and FFmpeg (Opus, XMA, AAC).
+# FFmpeg is the x64 DLLs kept in vgmstream's repository, and goes next to the
+# programs. Vorbis is aoTuV (libvorbis with the tuning Wwise encodes with: its
+# codebooks are Wwise's), built here statically for both decoding and
+# encoding. PCM, ADPCM, PTADPCM and ATRAC9 are built into vgmstream.
 
 if(NOT MSVC)
     message(FATAL_ERROR "The codec libraries of vgmstream are linked for MSVC only")
@@ -30,17 +33,47 @@ add_subdirectory("${VGM_SOURCE_DIR}/src" "${VGM_BINARY_DIR}" EXCLUDE_FROM_ALL)
 # Not our code: its warnings would bury ours.
 target_compile_options(libvgmstream PRIVATE /W0)
 
-# Import libraries of the DLLs, made from the .def files next to them.
+# libogg and aoTuV: their own CMake files are older than CMake allows, and
+# only the libraries are needed.
+set(OGG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/ogg")
+set(VORBIS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/vorbis_aotuv")
+if(NOT EXISTS "${OGG_DIR}/src/framing.c" OR NOT EXISTS "${VORBIS_DIR}/lib/vorbisenc.c")
+    message(FATAL_ERROR "external/ogg or external/vorbis_aotuv is empty: git submodule update --init")
+endif()
+set(INCLUDE_INTTYPES_H 1)
+set(INCLUDE_STDINT_H 1)
+set(INCLUDE_SYS_TYPES_H 1)
+set(SIZE16 int16_t)
+set(USIZE16 uint16_t)
+set(SIZE32 int32_t)
+set(USIZE32 uint32_t)
+set(SIZE64 int64_t)
+set(USIZE64 uint64_t)
+configure_file("${OGG_DIR}/include/ogg/config_types.h.in" "${CMAKE_BINARY_DIR}/ogg/include/ogg/config_types.h" @ONLY)
+add_library(wwtools_ogg STATIC "${OGG_DIR}/src/bitwise.c" "${OGG_DIR}/src/framing.c")
+target_include_directories(wwtools_ogg PUBLIC "${OGG_DIR}/include" "${CMAKE_BINARY_DIR}/ogg/include")
+target_compile_options(wwtools_ogg PRIVATE /W0)
+
+set(vorbis_sources analysis bitrate block codebook envelope floor0 floor1 info lookup lpc lsp mapping0 mdct psy
+    registry res0 sharedbook smallft synthesis vorbisenc vorbisfile window)
+list(TRANSFORM vorbis_sources PREPEND "${VORBIS_DIR}/lib/")
+list(TRANSFORM vorbis_sources APPEND ".c")
+add_library(wwtools_vorbis STATIC ${vorbis_sources})
+target_include_directories(wwtools_vorbis PUBLIC "${VORBIS_DIR}/include" PRIVATE "${VORBIS_DIR}/lib")
+target_compile_definitions(wwtools_vorbis PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wwtools_vorbis PRIVATE /W0)
+target_link_libraries(wwtools_vorbis PUBLIC wwtools_ogg)
+
+# Import libraries of the FFmpeg DLLs, made from the .def files next to them.
 set(vgm_dlls "${VGM_SOURCE_DIR}/ext_libs/dll-x64")
 file(GLOB WWTOOLS_CODEC_DLLS
-    "${vgm_dlls}/libvorbis.dll"
     "${vgm_dlls}/avcodec-vgmstream-*.dll"
     "${vgm_dlls}/avformat-vgmstream-*.dll"
     "${vgm_dlls}/avutil-vgmstream-*.dll"
     "${vgm_dlls}/swresample-vgmstream-*.dll")
 list(LENGTH WWTOOLS_CODEC_DLLS dll_count)
-if(NOT dll_count EQUAL 5)
-    message(FATAL_ERROR "Expected libvorbis and 4 FFmpeg DLLs in ${vgm_dlls}, found: ${WWTOOLS_CODEC_DLLS}")
+if(NOT dll_count EQUAL 4)
+    message(FATAL_ERROR "Expected 4 FFmpeg DLLs in ${vgm_dlls}, found: ${WWTOOLS_CODEC_DLLS}")
 endif()
 
 set(import_libs "")
@@ -59,7 +92,12 @@ add_dependencies(libvgmstream vgmstream_import_libs)
 
 add_library(wwtools_vgmstream INTERFACE)
 target_include_directories(wwtools_vgmstream INTERFACE "${VGM_SOURCE_DIR}/src")
-target_link_libraries(wwtools_vgmstream INTERFACE libvgmstream ${import_libs})
+target_link_libraries(wwtools_vgmstream INTERFACE libvgmstream wwtools_vorbis ${import_libs})
+
+# The codebooks Wwise Vorbis refers to by number, as vgmstream keeps them.
+add_library(wwtools_wwise_codebooks STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/wwise_codebooks.c")
+target_include_directories(wwtools_wwise_codebooks PRIVATE "${VGM_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_options(wwtools_wwise_codebooks PRIVATE /W0)
 
 # miniaudio: only the playback devices, without its decoders and engine.
 set(MINIAUDIO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio")
@@ -83,9 +121,9 @@ endfunction()
 install(FILES ${WWTOOLS_CODEC_DLLS} DESTINATION ".")
 install(FILES "${VGM_SOURCE_DIR}/COPYING" DESTINATION "licenses" RENAME "vgmstream.txt")
 install(FILES "${MINIAUDIO_DIR}/LICENSE" DESTINATION "licenses" RENAME "miniaudio.txt")
+install(FILES "${OGG_DIR}/COPYING" DESTINATION "licenses" RENAME "libogg.txt")
+install(FILES "${VORBIS_DIR}/COPYING" DESTINATION "licenses" RENAME "aotuv.txt")
 file(GLOB codec_licenses
     "${VGM_SOURCE_DIR}/ext_libs/licenses/ffmpeg-*"
-    "${VGM_SOURCE_DIR}/ext_libs/licenses/libogg-*"
-    "${VGM_SOURCE_DIR}/ext_libs/licenses/libvorbis-*"
     "${VGM_SOURCE_DIR}/ext_libs/licenses/opus-*")
 install(FILES ${codec_licenses} DESTINATION "licenses")

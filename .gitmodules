@@ -9,3 +9,11 @@
 	path = external/miniaudio
 	url = https://github.com/mackron/miniaudio.git
 	shallow = true
+[submodule "external/vorbis_aotuv"]
+	path = external/vorbis_aotuv
+	url = https://github.com/AO-Yumi/vorbis_aotuv.git
+	shallow = true
+[submodule "external/ogg"]
+	path = external/ogg
+	url = https://github.com/xiph/ogg.git
+	shallow = true

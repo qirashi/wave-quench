@@ -7,8 +7,9 @@
 #include <cstdint>
 #include <vector>
 
-// A list of .wem copies (those of a bank, or the separate files): size, who
-// plays them and whether they are replaced. A .wem dropped on a row replaces it.
+// A list of .wem copies (those of a bank, those it streams, or the separate
+// files): size, the file they are in, who plays them and whether they are
+// replaced. A .wem or another sound dropped on a row replaces it.
 
 namespace wwgui {
 
@@ -18,7 +19,7 @@ class MediaListModel final : public QAbstractTableModel {
     Q_OBJECT
 
 public:
-    enum Column { Id, Size, UsedBy, Status, ColumnCount };
+    enum Column { Id, Size, Location, UsedBy, Status, ColumnCount };
 
     explicit MediaListModel(Session& session, QObject* parent = nullptr);
 

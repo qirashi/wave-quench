@@ -118,6 +118,8 @@ std::optional<WemInfo> read_wem_info(std::span<const std::uint8_t> data) {
         const std::size_t body = offset + 8;
         if (bytes.tag(offset, "fmt ") && bytes.has(body, 16)) {
             fmt_offset = body;
+            info.fmt_offset = body;
+            info.fmt_size = size;
             read_fmt(bytes, body, size, info);
         } else if (bytes.tag(offset, "vorb") && bytes.has(body, 4)) {
             info.samples = bytes.u32(body);

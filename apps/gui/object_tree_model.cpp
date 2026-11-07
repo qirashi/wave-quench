@@ -5,6 +5,7 @@
 #include "session.hpp"
 #include "style.hpp"
 
+#include "audio/replacement.hpp"
 #include "core/node_text.hpp"
 
 #include <QFileInfo>
@@ -364,7 +365,7 @@ std::optional<QString> ObjectTreeModel::dropped_wem(const QMimeData* data) {
         return std::nullopt;
     }
     const QString file = data->urls().front().toLocalFile();
-    if (!file.endsWith(QStringLiteral(".wem"), Qt::CaseInsensitive) || !QFileInfo(file).isFile()) {
+    if (!wwtools::audio::is_replacement_file(to_path(file)) || !QFileInfo(file).isFile()) {
         return std::nullopt;
     }
     return file;

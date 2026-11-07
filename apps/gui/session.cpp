@@ -2,6 +2,8 @@
 
 #include "qt_text.hpp"
 
+#include "audio/replacement.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -156,8 +158,10 @@ std::optional<QString> Session::replace_media(std::int64_t id, const QString& we
         return tr("Не удалось открыть %1").arg(wem_file);
     }
     const QByteArray bytes = file.readAll();
-    std::vector<std::uint8_t> data(bytes.begin(), bytes.end());
     try {
+        // Not a .wem: encoded like the original, which takes a moment.
+        auto data = wwtools::audio::replacement_wem(workspace_, id, std::vector<std::uint8_t>(bytes.begin(), bytes.end()),
+                                                    to_path(wem_file));
         if (workspace_.replace_media(id, std::move(data), to_path(wem_file), language) == 0) {
             return tr("%1.wem нет в открытых файлах").arg(id);
         }

@@ -60,7 +60,7 @@ public:
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column,
                       const QModelIndex& parent) override;
 
-    // A single .wem file among dropped data.
+    // A single .wem or other sound file among dropped data.
     static std::optional<QString> dropped_wem(const QMimeData* data);
 
 signals:

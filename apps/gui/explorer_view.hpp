@@ -4,15 +4,12 @@
 
 #include <QWidget>
 
-#include <array>
-
 class QLineEdit;
 class QSortFilterProxyModel;
-class QStackedWidget;
-class QTabBar;
 class QTreeView;
 
-// The explorer widget: banks and packages as trees, with a filter.
+// The explorer widget: the opened banks and packages in one tree, with a
+// filter.
 
 namespace wwgui {
 
@@ -27,7 +24,7 @@ public:
 
     void rebuild();
     void refresh();
-    // Shows the object in the banks tree, opening its parents.
+    // Shows the object in the tree, opening its parents.
     void reveal(const wwiser::Object& object);
 
 signals:
@@ -35,18 +32,15 @@ signals:
     void play_requested(const Target& target);
 
 private:
-    QTreeView* make_tree(int page);
+    void make_tree();
     void apply_filter(const QString& text);
-    void current_changed(int page, const QModelIndex& index);
-    QTreeView* current_tree() const;
+    const Target* target_at(const QModelIndex& index) const;
 
     Session& session_;
-    QTabBar* tabs_ = nullptr;
     QLineEdit* filter_ = nullptr;
-    QStackedWidget* pages_ = nullptr;
-    std::array<ExplorerModel*, 2> models_{};
-    std::array<QSortFilterProxyModel*, 2> proxies_{};
-    std::array<QTreeView*, 2> trees_{};
+    ExplorerModel* model_ = nullptr;
+    QSortFilterProxyModel* proxy_ = nullptr;
+    QTreeView* tree_ = nullptr;
 };
 
 }  // namespace wwgui

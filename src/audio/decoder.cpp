@@ -197,20 +197,30 @@ std::int16_t to_pcm16(float sample) {
 
 }  // namespace
 
+Pcm decode_all(Decoder& decoder) {
+    const auto& format = decoder.format();
+    const auto channels = static_cast<std::size_t>(format.channels);
+    Pcm pcm{format.channels, format.sample_rate, {}};
+    pcm.samples.reserve(static_cast<std::size_t>(std::max<std::int64_t>(format.samples, 0)) * channels);
+    std::vector<float> buffer(4096 * channels);
+    decoder.seek(0);
+    while (const auto frames = decoder.read(buffer)) {
+        pcm.samples.insert(pcm.samples.end(), buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(frames * channels));
+    }
+    return pcm;
+}
+
 std::vector<std::uint8_t> decode_to_wav(Decoder& decoder) {
     const auto& format = decoder.format();
     const auto channels = static_cast<std::uint16_t>(format.channels);
     const auto rate = static_cast<std::uint32_t>(format.sample_rate);
     constexpr std::uint16_t kBytesPerSample = 2;
 
+    const Pcm decoded = decode_all(decoder);
     std::vector<std::uint8_t> pcm;
-    pcm.reserve(static_cast<std::size_t>(std::max<std::int64_t>(format.samples, 0)) * channels * kBytesPerSample);
-    std::vector<float> buffer(4096 * static_cast<std::size_t>(channels));
-    decoder.seek(0);
-    while (const auto frames = decoder.read(buffer)) {
-        for (std::size_t i = 0; i < frames * channels; ++i) {
-            put_u16(pcm, static_cast<std::uint16_t>(to_pcm16(buffer[i])));
-        }
+    pcm.reserve(decoded.samples.size() * kBytesPerSample);
+    for (const float sample : decoded.samples) {
+        put_u16(pcm, static_cast<std::uint16_t>(to_pcm16(sample)));
     }
     if (pcm.size() > UINT32_MAX - 36) {
         throw std::runtime_error("the sound is too long for a WAV file");

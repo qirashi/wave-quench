@@ -35,7 +35,8 @@ public:
     void close_all();
 
     // Edits. Errors are returned as text and logged.
-    // Every copy of the .wem, or only those of one language in packages.
+    // Every copy of the .wem, or only those of one language in packages. A
+    // sound that isn't a .wem is encoded like the original.
     std::optional<QString> replace_media(std::int64_t id, const QString& wem_file,
                                          std::optional<std::uint32_t> language = std::nullopt);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
