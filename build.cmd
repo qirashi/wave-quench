@@ -1,6 +1,7 @@
 @echo off
 rem Builds wwiser tools with Visual Studio 2026 (x64) and puts a portable
-rem folder into "release": wwtool.exe, wwiser_tools.exe and the Qt runtime.
+rem folder into "release": wwtool.exe, wwiser_tools.exe, the Qt runtime and
+rem the codec DLLs of vgmstream (Vorbis, FFmpeg).
 rem
 rem   build.cmd            Release build into .\release
 rem   build.cmd debug      Debug build into .\release-debug

@@ -4,10 +4,12 @@
 #include "events_model.hpp"
 #include "icons.hpp"
 #include "inspector.hpp"
+#include "player_bar.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 
 #include "core/node_text.hpp"
+#include "core/wem_info.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -19,6 +21,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSet>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QTreeView>
@@ -99,7 +102,8 @@ QPushButton* button(const QString& text, const QString& icon, bool main = false)
 
 }  // namespace
 
-EventsView::EventsView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
+EventsView::EventsView(Session& session, Playback& playback, QWidget* parent)
+    : QWidget(parent), session_(session), playback_(playback) {
     model_ = new EventsModel(session_, this);
     filter_ = new EventsFilter(this);
     filter_->setSourceModel(model_);
@@ -141,6 +145,8 @@ EventsView::EventsView(Session& session, QWidget* parent) : QWidget(parent), ses
     connect(filter_, &QAbstractItemModel::rowsRemoved, this, &EventsView::update_count);
     connect(filter_, &QAbstractItemModel::modelReset, this, &EventsView::update_count);
     connect(filter_, &QAbstractItemModel::layoutChanged, this, &EventsView::update_count);
+    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), tree_, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(play, &QShortcut::activated, this, &EventsView::toggle_playback);
     show_details();
 }
 
@@ -237,14 +243,31 @@ void EventsView::show_details() {
         inspector_->finish();
         return;
     }
-    if (node->media) {
-        show_media(node->media->source_id, node->media->owner);
-    } else if (const auto id = model_->media_id(index); id && node->object->name() == "CAkSound") {
-        show_media(*id, node->object);
+    if (const auto id = current_media()) {
+        show_media(*id, node->media ? node->media->owner : node->object);
     } else {
         show_object(index);
     }
     inspector_->finish();
+}
+
+std::optional<std::int64_t> EventsView::current_media() const {
+    const QModelIndex index = current_source();
+    const auto* node = model_->node(index);
+    if (!node) {
+        return std::nullopt;
+    }
+    if (node->media) {
+        return node->media->source_id;
+    }
+    const auto id = model_->media_id(index);
+    return id && node->object->name() == "CAkSound" ? id : std::nullopt;
+}
+
+void EventsView::toggle_playback() {
+    if (const auto id = current_media(); id && session_.workspace().preferred_copy(*id)) {
+        playback_.toggle(playback_.media(*id));
+    }
 }
 
 void EventsView::show_media(std::int64_t id, const wwiser::Object* owner) {
@@ -261,6 +284,13 @@ void EventsView::show_media(std::int64_t id, const wwiser::Object* owner) {
     if (const auto copy = workspace.preferred_copy(id)) {
         try {
             const auto bytes = changed ? change->replacement : workspace.media_bytes(*copy);
+            const auto info = wwtools::read_wem_info(bytes);
+            inspector_->add_widget(new PlayerBar(playback_, playback_.media(id), playback_.original_media(id),
+                                                 info ? info->seconds() : std::nullopt));
+            if (!changed && copy->prefetch) {
+                inspector_->add_text(tr("В банке только начало звука: откройте его .pck, чтобы слушать целиком"),
+                                     QStringLiteral("hint"));
+            }
             inspector_->add_section(changed ? tr("Замена") : tr("Файл"));
             if (changed) {
                 inspector_->add_row(tr("Файл"), qs(change->source.filename()));

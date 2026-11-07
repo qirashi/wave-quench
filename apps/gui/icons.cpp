@@ -88,6 +88,13 @@ const QHash<QString, const char *> &shapes()
         {QStringLiteral("dump"),
          R"(<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M10 12l-2 2.5 2 2.5"/><path d="M14 12l2 2.5-2 2.5"/>)"},
         {QStringLiteral("search"), R"(<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>)"},
+        {QStringLiteral("play"), R"(<path d="M8 5.5v13l10.5-6.5z" fill="%1"/>)"},
+        {QStringLiteral("volume"),
+         R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/>)"},
+        {QStringLiteral("volume-off"),
+         R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 10l4 4"/><path d="M20 10l-4 4"/>)"},
+        {QStringLiteral("pause"),
+         R"(<rect x="6.5" y="5.5" width="3.5" height="13" rx="1" fill="%1"/><rect x="14" y="5.5" width="3.5" height="13" rx="1" fill="%1"/>)"},
         {QStringLiteral("log"), R"(<path d="M8 6h12"/><path d="M8 12h12"/><path d="M8 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>)"},
     };
     return table;

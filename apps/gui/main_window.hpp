@@ -23,6 +23,7 @@ class ChangesView;
 class EventsView;
 class LogView;
 class PackageView;
+class Playback;
 class Session;
 class TreeView;
 
@@ -65,6 +66,7 @@ private:
     void global_search();
 
     Session* session_ = nullptr;
+    Playback* playback_ = nullptr;
     EventsView* events_ = nullptr;
     TreeView* tree_ = nullptr;
     PackageView* packages_ = nullptr;

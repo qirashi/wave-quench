@@ -8,6 +8,7 @@
 #include "icons.hpp"
 #include "log_view.hpp"
 #include "package_view.hpp"
+#include "playback.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "style.hpp"
@@ -87,9 +88,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     installTitleBar(this, menu_bar);
     create_toolbar();
 
-    events_ = new EventsView(*session_, this);
+    playback_ = new Playback(*session_, this);
+    events_ = new EventsView(*session_, *playback_, this);
     tree_ = new TreeView(*session_, this);
-    packages_ = new PackageView(*session_, this);
+    packages_ = new PackageView(*session_, *playback_, this);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
 

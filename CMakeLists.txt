@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(wwiser_tools
     VERSION 0.2.0
     DESCRIPTION "Editing Wwise sound banks"
-    LANGUAGES CXX)
+    LANGUAGES C CXX)
 
 option(WWTOOLS_BUILD_GUI "Build the Qt application next to the command line tool" ON)
 
@@ -81,11 +81,25 @@ target_include_directories(wwtools_core PUBLIC src)
 target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
 
 # ---------------------------------------------------------------------------
+# wwtools_audio: decoding .wem (vgmstream) and playing it (miniaudio).
+# ---------------------------------------------------------------------------
+include(cmake/audio.cmake)
+add_library(wwtools_audio STATIC
+    src/audio/decoder.cpp
+    src/audio/decoder.hpp
+    src/audio/player.cpp
+    src/audio/player.hpp
+)
+target_include_directories(wwtools_audio PUBLIC src)
+target_link_libraries(wwtools_audio PRIVATE wwtools_vgmstream wwtools_miniaudio wwtools_warnings)
+
+# ---------------------------------------------------------------------------
 # wwtool: the command line tool.
 # ---------------------------------------------------------------------------
 add_executable(wwtool apps/cli/main.cpp)
-target_link_libraries(wwtool PRIVATE wwtools_core wwtools_warnings)
+target_link_libraries(wwtool PRIVATE wwtools_core wwtools_audio wwtools_warnings)
 wwtools_add_version_info(wwtool "wwtool - Wwise banks from the command line")
+wwtools_add_codec_dlls(wwtool)
 install(TARGETS wwtool RUNTIME DESTINATION ".")
 
 if(NOT WWTOOLS_BUILD_GUI)
@@ -125,6 +139,10 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/package_model.hpp
     apps/gui/package_view.cpp
     apps/gui/package_view.hpp
+    apps/gui/playback.cpp
+    apps/gui/playback.hpp
+    apps/gui/player_bar.cpp
+    apps/gui/player_bar.hpp
     apps/gui/qt_text.hpp
     apps/gui/session.cpp
     apps/gui/session.hpp
@@ -139,10 +157,11 @@ qt_add_executable(wwiser_tools WIN32
 )
 target_include_directories(wwiser_tools PRIVATE apps/gui)
 target_link_libraries(wwiser_tools PRIVATE
-    wwtools_core wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent Qt6::GuiPrivate)
+    wwtools_core wwtools_audio wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent Qt6::GuiPrivate)
 target_compile_definitions(wwiser_tools PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wwtools_add_version_info(wwiser_tools "Wwiser Tools")
+wwtools_add_codec_dlls(wwiser_tools)
 qt_add_resources(wwiser_tools "app_assets"
     PREFIX "/app"
     BASE resources

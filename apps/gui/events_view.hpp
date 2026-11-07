@@ -3,6 +3,7 @@
 #include <QWidget>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -25,13 +26,14 @@ namespace wwgui {
 class EventsFilter;
 class EventsModel;
 class Inspector;
+class Playback;
 class Session;
 
 class EventsView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit EventsView(Session& session, QWidget* parent = nullptr);
+    EventsView(Session& session, Playback& playback, QWidget* parent = nullptr);
 
     void rebuild();
     void refresh();
@@ -52,9 +54,13 @@ private:
     void replace_with(std::int64_t id, const QString& file);
     void extract(std::int64_t id);
     void extract_all(const std::vector<std::int64_t>& ids, const QString& name);
+    void toggle_playback();
     QModelIndex current_source() const;
+    // The .wem of the selected row: its own or the one of a sound.
+    std::optional<std::int64_t> current_media() const;
 
     Session& session_;
+    Playback& playback_;
     EventsModel* model_ = nullptr;
     EventsFilter* filter_ = nullptr;
     QTreeView* tree_ = nullptr;

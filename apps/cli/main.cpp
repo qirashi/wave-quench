@@ -4,6 +4,7 @@
 //   wwtool extract <files...> -o <folder>
 //   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
 //   wwtool dump    <files...> -o <file.xml>
+//   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
 // Files are banks, packages, loose .wem or folders with them. Names are
 // loaded from the files next to the banks and wwnames.db3 next to wwtool.
 
@@ -12,6 +13,8 @@
 #include "core/node_text.hpp"
 #include "core/wem_info.hpp"
 #include "core/workspace.hpp"
+
+#include "audio/decoder.hpp"
 
 #include <wwiser/parser.hpp>
 #include <wwiser/xml_dumper.hpp>
@@ -52,6 +55,7 @@ int usage() {
                  "  wwtool extract <files...> -o <folder>\n"
                  "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
+                 "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them\n";
     return 2;
 }
@@ -203,7 +207,9 @@ int events(const wwtools::Workspace& workspace) {
 }
 
 void write_file(const std::filesystem::path& file, std::span<const std::uint8_t> data) {
-    std::filesystem::create_directories(file.parent_path());
+    if (file.has_parent_path()) {
+        std::filesystem::create_directories(file.parent_path());
+    }
     std::ofstream out(file, std::ios::binary);
     out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
 }
@@ -266,9 +272,33 @@ int dump(const wwtools::Workspace& workspace, const Options& options) {
     return 0;
 }
 
+// The whole copy of the .wem if one is loaded, decoded with vgmstream.
+int wav(const wwtools::Workspace& workspace, const Options& options) {
+    if (!options.id) {
+        return usage();
+    }
+    const auto copy = workspace.preferred_copy(*options.id);
+    if (!copy) {
+        std::cerr << std::format("{}.wem isn't in the loaded files\n", *options.id);
+        return 1;
+    }
+    if (copy->prefetch) {
+        std::cerr << "warning: the bank keeps only the start of this .wem: load the .pck or .wem with the rest\n";
+    }
+    wwtools::audio::Decoder decoder(workspace.media_bytes(*copy), std::format("{}.wem", *options.id));
+    const auto& format = decoder.format();
+    std::cout << std::format("{}: {}, {} ch, {} Hz, {:.2f} s\n", workspace.location_name(*copy), format.codec,
+                             format.channels, format.sample_rate, format.seconds());
+    const auto output =
+        options.output.empty() ? std::filesystem::path(std::format("{}.wav", *options.id)) : options.output;
+    write_file(output, wwtools::audio::decode_to_wav(decoder));
+    std::cout << "written " << path_to_utf8(output) << '\n';
+    return 0;
+}
+
 int run(Options& options) {
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
-        options.command != "replace" && options.command != "dump") {
+        options.command != "replace" && options.command != "dump" && options.command != "wav") {
         return usage();
     }
     auto workspace = open_workspace(options);
@@ -287,6 +317,9 @@ int run(Options& options) {
     }
     if (options.command == "replace") {
         return replace(workspace, options);
+    }
+    if (options.command == "wav") {
+        return wav(workspace, options);
     }
     return dump(workspace, options);
 }

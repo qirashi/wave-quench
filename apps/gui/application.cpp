@@ -76,7 +76,9 @@ void show_about(QWidget* parent) {
         QCoreApplication::translate("Application",
                                     "Модификация звуковых банков Wwise (.bnk, .pck).<br><br>"
                                     "Основана на <a href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>"
-                                    "Qt %1 (GNU LGPL v3).")
+                                    "Звук: <a href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, "
+                                    "<a href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>"
+                                    "Qt %1 (GNU LGPL v3). Лицензии — в папке licenses.")
             .arg(QString::fromLatin1(qVersion())));
     box.exec();
 }

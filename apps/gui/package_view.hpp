@@ -1,5 +1,9 @@
 #pragma once
 
+#include "playback.hpp"
+
+#include <wwiser/package.hpp>
+
 #include <QWidget>
 
 #include <cstddef>
@@ -26,7 +30,7 @@ class PackageView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit PackageView(Session& session, QWidget* parent = nullptr);
+    PackageView(Session& session, Playback& playback, QWidget* parent = nullptr);
 
     void rebuild();
     void refresh();
@@ -46,8 +50,10 @@ private:
     void extract_everything();
     void replace_current();
     std::optional<std::size_t> current_package() const;
+    Playback::Sound entry_sound(std::size_t package, const wwiser::PackageEntry& entry) const;
 
     Session& session_;
+    Playback& playback_;
     PackageModel* model_ = nullptr;
     QSortFilterProxyModel* filter_ = nullptr;
     QTableView* table_ = nullptr;

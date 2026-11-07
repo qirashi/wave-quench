@@ -4,10 +4,12 @@
 #include "icons.hpp"
 #include "inspector.hpp"
 #include "package_model.hpp"
+#include "player_bar.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 
 #include "core/node_text.hpp"
+#include "core/wem_info.hpp"
 
 #include <QComboBox>
 #include <QDir>
@@ -18,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QTabBar>
@@ -36,7 +39,8 @@ constexpr std::array kTables{wwiser::PackageTable::Banks, wwiser::PackageTable::
 
 }  // namespace
 
-PackageView::PackageView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
+PackageView::PackageView(Session& session, Playback& playback, QWidget* parent)
+    : QWidget(parent), session_(session), playback_(playback) {
     model_ = new PackageModel(session_, this);
     filter_ = new QSortFilterProxyModel(this);
     filter_->setSourceModel(model_);
@@ -83,7 +87,25 @@ PackageView::PackageView(Session& session, QWidget* parent) : QWidget(parent), s
             emit open_events(QString::number(entry->id));
         }
     });
+    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), table_, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(play, &QShortcut::activated, this, [this] {
+        const auto package = current_package();
+        const auto* entry = model_->entry(filter_->mapToSource(table_->currentIndex()));
+        if (package && entry && model_->table() == wwiser::PackageTable::Sounds) {
+            playback_.toggle(entry_sound(*package, *entry));
+        }
+    });
     show_details();
+}
+
+// The copy of one language, as the package keeps it.
+Playback::Sound PackageView::entry_sound(std::size_t package, const wwiser::PackageEntry& entry) const {
+    const auto& workspace = session_.workspace();
+    return {QStringLiteral("pck:%1:%2:%3").arg(package).arg(entry.language_id).arg(entry.id),
+            QStringLiteral("%1.wem").arg(entry.id), [&workspace, package, entry] {
+                const auto bytes = workspace.packages().at(package).package->bytes(entry);
+                return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
+            }};
 }
 
 QWidget* PackageView::make_header() {
@@ -226,7 +248,12 @@ void PackageView::show_details() {
         inspector_->add_row(tr("Блок"), QString::number(current->block_size));
         if (model_->table() == wwiser::PackageTable::Sounds) {
             try {
-                inspector_->add_wem_rows(pck.bytes(*current));
+                const auto bytes = pck.bytes(*current);
+                const auto info = wwtools::read_wem_info(bytes);
+                inspector_->add_widget(new PlayerBar(playback_, entry_sound(*package, *current), std::nullopt,
+                                                     info ? info->seconds() : std::nullopt),
+                                       true);
+                inspector_->add_wem_rows(bytes);
             } catch (const std::exception& e) {
                 inspector_->add_text(qs(e.what()), QStringLiteral("warning"));
             }
