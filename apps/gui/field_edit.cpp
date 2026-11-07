@@ -1,0 +1,76 @@
+#include "field_edit.hpp"
+
+#include "qt_text.hpp"
+#include "session.hpp"
+
+namespace wwgui {
+
+bool editable(const wwiser::Field& field) {
+    return field.physical() && field.type() != wwiser::FieldType::Gap && !field.is_size();
+}
+
+QString edit_text(const wwiser::FieldValue& value) {
+    if (const auto* tag = std::get_if<wwiser::FourCC>(&value)) {
+        return QString::fromLatin1(reinterpret_cast<const char*>(tag->bytes.data()), 4);
+    }
+    if (const auto* text = std::get_if<std::string>(&value)) {
+        return qs(*text);
+    }
+    return qs(wwiser::python_str(value));
+}
+
+std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current, const QString& input) {
+    const QString text = input.trimmed();
+    bool ok = false;
+    if (std::holds_alternative<std::int64_t>(current)) {
+        const qlonglong value = text.toLongLong(&ok, 0);
+        return ok ? std::optional<wwiser::FieldValue>(std::int64_t{value}) : std::nullopt;
+    }
+    if (std::holds_alternative<std::uint64_t>(current)) {
+        const qulonglong value = text.toULongLong(&ok, 0);
+        return ok ? std::optional<wwiser::FieldValue>(std::uint64_t{value}) : std::nullopt;
+    }
+    if (std::holds_alternative<double>(current)) {
+        const double value = text.toDouble(&ok);
+        return ok ? std::optional<wwiser::FieldValue>(value) : std::nullopt;
+    }
+    if (std::holds_alternative<std::string>(current)) {
+        return wwiser::FieldValue(input.toStdString());
+    }
+    const QByteArray tag = text.toUtf8();
+    if (tag.size() != 4) {
+        return std::nullopt;
+    }
+    return wwiser::FieldValue(wwiser::FourCC::from(std::string_view(tag.constData(), 4)));
+}
+
+bool apply_text(Session& session, wwiser::Field& field, const QString& text) {
+    if (edit_text(field.value()) == text.trimmed()) {
+        return false;
+    }
+    const auto value = parse_value(field.value(), text);
+    if (!value) {
+        session.log(wwiser::LogLevel::Warning, Session::tr("%1: «%2» не подходит для типа %3")
+                                                   .arg(qs(field.name()), text, qs(field.type_name())));
+        return false;
+    }
+    if (const auto error = session.set_field(field, *value)) {
+        session.log(wwiser::LogLevel::Warning, Session::tr("%1: %2").arg(qs(field.name()), *error));
+        return false;
+    }
+    return true;
+}
+
+wwiser::Field* find_field(const wwiser::Node& node, std::string_view name) {
+    for (const auto& child : node.children()) {
+        if (child->kind() == wwiser::NodeKind::Field && child->name() == name) {
+            return as_field(child.get());
+        }
+        if (auto* found = find_field(*child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace wwgui

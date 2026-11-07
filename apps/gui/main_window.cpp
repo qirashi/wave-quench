@@ -1,69 +1,58 @@
 #include "main_window.hpp"
 
 #include "application.hpp"
-#include "blocks.hpp"
 #include "busy_bar.hpp"
+#include "card.hpp"
 #include "changes_view.hpp"
-#include "events_view.hpp"
+#include "contents_view.hpp"
+#include "events_list.hpp"
+#include "explorer_view.hpp"
 #include "icons.hpp"
 #include "log_view.hpp"
-#include "package_view.hpp"
+#include "media_actions.hpp"
 #include "playback.hpp"
+#include "property_editor.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "style.hpp"
 #include "title_bar.hpp"
-#include "tree_view.hpp"
-
-#include <wwiser/xml_dumper.hpp>
+#include "transport.hpp"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
-#include <QDir>
+#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QSettings>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QToolBar>
-#include <QTreeWidget>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
-
-#include <exception>
-#include <tuple>
 
 namespace wwgui {
 namespace {
 
 const QString kOpenFolder = QStringLiteral("open");
-const QString kExtractFolder = QStringLiteral("extract");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
-constexpr int kFileRole = Qt::UserRole + 1;  // "kind:index" of a file row
-
-QString file_key(wwtools::FileRef file) {
-    return QStringLiteral("%1:%2").arg(static_cast<int>(file.kind)).arg(file.index);
-}
-
-std::optional<wwtools::FileRef> parse_key(const QString& key) {
-    const auto parts = key.split(QLatin1Char(':'));
-    if (parts.size() != 2) {
-        return std::nullopt;
-    }
-    return wwtools::FileRef{static_cast<wwtools::FileKind>(parts[0].toInt()), parts[1].toULongLong()};
-}
+// The layout of the widgets; a state saved by another version is dropped.
+constexpr int kLayoutVersion = 3;
+enum NotesPage { ChangesPage, LogPage };
 
 // A thin line between the parts of the status bar (Texture Core).
 QFrame* separator(QWidget* parent) {
@@ -75,75 +64,81 @@ QFrame* separator(QWidget* parent) {
     return line;
 }
 
+QToolButton* close_button(QDockWidget* dock) {
+    auto* close = new QToolButton(dock);
+    close->setIcon(icons::get(QStringLiteral("close")));
+    close->setIconSize(QSize(12, 12));
+    close->setAutoRaise(true);
+    close->setToolTip(MainWindow::tr("Закрыть (вернуть — меню «Вид»)"));
+    QObject::connect(close, &QToolButton::clicked, dock, &QDockWidget::close);
+    return close;
+}
+
+// The head of a widget's card: its name and the close button. The free space
+// drags the widget out (QDockWidget gets the mouse events the label ignores).
+QFrame* dock_title(QDockWidget* dock) {
+    QLabel* label = card_title(dock->windowTitle(), dock);
+    QObject::connect(dock, &QDockWidget::windowTitleChanged, label, &QLabel::setText);
+    return card_head({label, nullptr, close_button(dock)}, dock);
+}
+
+bool is_number(const QString& text, qlonglong& value) {
+    bool ok = false;
+    value = text.toLongLong(&ok);
+    return ok;
+}
+
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    setObjectName(QStringLiteral("mainWindow"));
     session_ = new Session(this);
+    playback_ = new Playback(*session_, this);
     setWindowTitle(QGuiApplication::applicationDisplayName());
     setAcceptDrops(true);
 
     create_actions();
     auto* menu_bar = new QMenuBar(this);
-    create_menus(menu_bar);
-    installTitleBar(this, menu_bar);
     create_toolbar();
 
-    playback_ = new Playback(*session_, this);
-    events_ = new EventsView(*session_, *playback_, this);
-    tree_ = new TreeView(*session_, this);
-    packages_ = new PackageView(*session_, *playback_, this);
-    changes_ = new ChangesView(*session_, this);
-    log_ = new LogView(this);
+    properties_ = new PropertyEditor(*session_, this);
+    contents_ = new ContentsView(*session_, this);
+    auto* center = new QSplitter(Qt::Vertical, this);
+    center->setHandleWidth(6);
+    center->setChildrenCollapsible(false);
+    center->addWidget(card(card_head({card_title(tr("Редактор свойств"), this)}, this), card_body(properties_, this),
+                           center));
+    center->addWidget(contents_);
+    center->setStretchFactor(1, 1);
+    center->setSizes({430, 400});
+    setCentralWidget(center);
 
-    pages_ = new QStackedWidget(this);
-    pages_->addWidget(events_);
-    pages_->addWidget(tree_);
-    pages_->addWidget(packages_);
-    pages_->addWidget(changes_);
-
-    auto* work = new QSplitter(Qt::Vertical, this);
-    work->setHandleWidth(8);
-    work->setChildrenCollapsible(false);
-    work->addWidget(pages_);
-    work->addWidget(log_);
-    work->setStretchFactor(0, 1);
-    work->setSizes({700, 170});
-
-    auto* main = new QSplitter(Qt::Horizontal, this);
-    main->setHandleWidth(8);
-    main->setChildrenCollapsible(false);
-    main->addWidget(create_sidebar());
-    main->addWidget(work);
-    main->setStretchFactor(1, 1);
-    main->setSizes({250, 1190});
-
-    auto* central = new QWidget(this);
-    auto* layout = new QVBoxLayout(central);
-    layout->setContentsMargins(6, 4, 6, 2);
-    layout->addWidget(main);
-    setCentralWidget(central);
-
+    create_docks();
+    create_menus(menu_bar);
+    installTitleBar(this, menu_bar);
     create_status_bar();
 
     connect(session_, &Session::message, log_, &LogView::add);
     connect(session_, &Session::files_changed, this, &MainWindow::files_changed);
     connect(session_, &Session::content_changed, this, &MainWindow::content_changed);
     connect(session_, &Session::busy_changed, this, &MainWindow::busy_changed);
-    connect(log_action_, &QAction::toggled, log_, &QWidget::setVisible);
-    connect(events_, &EventsView::show_in_tree, this, [this](const wwiser::Object* object) {
-        show_page(Tree);
-        tree_->select(object);
-    });
-    connect(packages_, &PackageView::open_events, this, [this](const QString& search) {
-        events_->set_search(search);
-        show_page(Events);
-    });
+
+    connect(explorer_, &ExplorerView::selected, this, [this](const Target& t) { select(t, Origin::Explorer); });
+    connect(events_, &EventsList::selected, this, [this](const Target& t) { select(t, Origin::Events); });
+    connect(contents_, &ContentsView::selected, this, [this](const Target& t) { select(t, Origin::Contents); });
+    connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
+    connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
+    const auto play = [this](const Target& t) { transport_->play(t); };
+    connect(explorer_, &ExplorerView::play_requested, this, play);
+    connect(events_, &EventsList::play_requested, this, play);
+    connect(contents_, &ContentsView::play_requested, this, play);
+    connect(properties_, &PropertyEditor::play_requested, this, play);
 
     // After the title bar: the caption has to be gone before the geometry comes back.
     if (!restoreGeometry(settings().value(kGeometryKey).toByteArray())) {
         resize(1440, 900);
     }
-    restoreState(settings().value(kStateKey).toByteArray());
+    restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
     files_changed();
 }
 
@@ -164,7 +159,7 @@ void MainWindow::create_actions() {
 
     save_action_ = new QAction(icons::get(QStringLiteral("save")), tr("&Сохранить"), this);
     save_action_->setShortcut(QKeySequence::Save);
-    save_action_->setToolTip(tr("Записывает изменённые файлы, как выбрано на экране «Изменения»"));
+    save_action_->setToolTip(tr("Записывает изменённые файлы, как выбрано в виджете «Изменения»"));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
     close_all_action_ = new QAction(icons::get(QStringLiteral("close")), tr("&Закрыть всё"), this);
@@ -172,19 +167,16 @@ void MainWindow::create_actions() {
 
     extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Извлечь все .wem банков…"), this);
     extract_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
-    connect(extract_action_, &QAction::triggered, this, &MainWindow::extract_banks);
+    connect(extract_action_, &QAction::triggered, this,
+            [this] { media_actions::extract_banks(this, *session_, session_->workspace().roots()); });
 
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tr("&Дамп XML…"), this);
     dump_action_->setToolTip(tr("Все открытые банки в формате wwiser -d xml"));
-    connect(dump_action_, &QAction::triggered, this, &MainWindow::dump_xml);
-
-    log_action_ = new QAction(icons::get(QStringLiteral("log")), tr("&Лог"), this);
-    log_action_->setCheckable(true);
-    log_action_->setChecked(true);
-    log_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));
+    connect(dump_action_, &QAction::triggered, this,
+            [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
     // They work from anywhere in the window, menus closed or not.
-    addActions({open_action_, open_folder_action_, save_action_, extract_action_, log_action_});
+    addActions({open_action_, open_folder_action_, save_action_, extract_action_});
 }
 
 void MainWindow::create_menus(QMenuBar* menu_bar) {
@@ -194,29 +186,25 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     file_menu->addSeparator();
     file_menu->addAction(save_action_);
     file_menu->addSeparator();
+    file_menu->addAction(extract_action_);
+    file_menu->addAction(dump_action_);
+    file_menu->addSeparator();
     file_menu->addAction(close_all_action_);
     file_menu->addSeparator();
     file_menu->addAction(icons::get(QStringLiteral("exit")), tr("&Выход"), this, &QWidget::close);
 
-    QMenu* tools_menu = menu_bar->addMenu(tr("&Инструменты"));
-    tools_menu->addAction(extract_action_);
-    tools_menu->addAction(dump_action_);
-
     QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
-    const std::tuple<Page, const char*, QString> pages[] = {
-        {Events, "events", tr("&События")},
-        {Tree, "tree", tr("&Структура банка")},
-        {Packages, "package", tr("&Пакеты .pck")},
-        {Changes, "changes", tr("&Изменения")},
-    };
-    for (const auto& [page, icon, text] : pages) {
-        QAction* action = view_menu->addAction(icons::get(QLatin1StringView(icon)), text);
-        action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_1) + page)));
-        connect(action, &QAction::triggered, this, [this, page] { show_page(page); });
+    int number = 1;
+    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+        QAction* action = dock->toggleViewAction();
+        action->setIcon(dock->windowIcon());
+        action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
+        view_menu->addAction(action);
         addAction(action);
     }
     view_menu->addSeparator();
-    view_menu->addAction(log_action_);
+    view_menu->addAction(icons::get(QStringLiteral("fit")), tr("&Раскладка по умолчанию"), this,
+                         &MainWindow::default_layout);
 
     QMenu* settings_menu = menu_bar->addMenu(tr("&Настройки"));
     QMenu* theme_menu = settings_menu->addMenu(icons::get(QStringLiteral("theme")), tr("&Тема"));
@@ -243,12 +231,11 @@ void MainWindow::create_toolbar() {
     toolbar_->setMovable(false);
     toolbar_->setIconSize(QSize(18, 18));
     toolbar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toolbar_->toggleViewAction()->setEnabled(false);
     toolbar_->addAction(open_action_);
     toolbar_->addAction(open_folder_action_);
     toolbar_->addAction(save_action_);
-    toolbar_->addSeparator();
-    toolbar_->addAction(extract_action_);
-    toolbar_->addAction(dump_action_);
+    toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
 
     auto* spacer = new QWidget(toolbar_);
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -256,10 +243,10 @@ void MainWindow::create_toolbar() {
 
     search_ = new QLineEdit(toolbar_);
     search_->setPlaceholderText(tr("Поиск по имени или ID   Ctrl+K"));
-    search_->setToolTip(tr("Enter: ID объекта открывает его в структуре банка, остальное — фильтр событий"));
+    search_->setToolTip(tr("Enter: ID объекта или .wem открывает его, остальное — фильтр событий"));
     search_->setClearButtonEnabled(true);
     search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
-    search_->setFixedWidth(340);
+    search_->setFixedWidth(360);
     toolbar_->addWidget(search_);
     addToolBar(Qt::TopToolBarArea, toolbar_);
 
@@ -288,50 +275,109 @@ void MainWindow::create_status_bar() {
     coverage_->setToolTip(tr("Для скольких объектов найдены имена: файлы рядом с банками, wwnames.txt и "
                              "wwnames.db3 рядом с программой"));
     bar->addPermanentWidget(coverage_);
+    bar->addPermanentWidget(separator(bar));
+
+    problems_ = new QToolButton(bar);
+    problems_->setAutoRaise(true);
+    problems_->setIcon(icons::get(QStringLiteral("log")));
+    problems_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    problems_->setToolTip(tr("Открыть лог"));
+    bar->addPermanentWidget(problems_);
+    const auto show_problems = [this](int count) {
+        problems_->setText(count == 0 ? tr("Лог") : tr("Предупреждений: %1 — открыть лог").arg(count));
+        problems_->setStyleSheet(count == 0 ? QString()
+                                            : QStringLiteral("color: %1;").arg(colors::modified().name()));
+        notes_tabs_->setTabText(LogPage, count == 0 ? tr("Лог") : tr("Лог · %1").arg(count));
+        notes_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
+    };
+    show_problems(0);
+    connect(log_, &LogView::problems_changed, this, show_problems);
+    connect(problems_, &QToolButton::clicked, this, [this] { show_notes(LogPage); });
 }
 
-QWidget* MainWindow::create_sidebar() {
-    auto* sidebar = new QWidget(this);
-    sidebar->setMinimumWidth(200);
+// ---------------------------------------------------------------- widgets
 
-    nav_ = new QListWidget(sidebar);
-    nav_->setIconSize(QSize(18, 18));
-    const std::pair<const char*, QString> pages[] = {
-        {"events", tr("События")}, {"tree", tr("Структура банка")}, {"package", tr("Пакеты .pck")},
-        {"changes", tr("Изменения")}};
-    for (const auto& [icon, text] : pages) {
-        auto* item = new QListWidgetItem(icons::get(QLatin1StringView(icon)), text, nav_);
-        item->setSizeHint(QSize(0, 30));
+QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content) {
+    auto* dock = new QDockWidget(title, this);
+    dock->setObjectName(name);
+    dock->setWindowIcon(icons::get(icon));
+    dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
+                      QDockWidget::DockWidgetFloatable);
+    dock->setTitleBarWidget(dock_title(dock));
+    dock->setWidget(card_body(content, dock));
+    return dock;
+}
+
+// The changes and the log share a widget: the tabs are its head.
+QDockWidget* MainWindow::add_notes_dock() {
+    notes_pages_ = new QStackedWidget(this);
+    notes_pages_->addWidget(changes_);
+    notes_pages_->addWidget(log_);
+    QDockWidget* dock = add_dock(QStringLiteral("notes"), tr("Изменения и лог"), QStringLiteral("changes"), notes_pages_);
+
+    notes_tabs_ = new QTabBar(dock);
+    notes_tabs_->setDrawBase(false);
+    notes_tabs_->setExpanding(false);
+    notes_tabs_->addTab(icons::get(QStringLiteral("changes")), tr("Изменения"));
+    notes_tabs_->addTab(icons::get(QStringLiteral("log")), tr("Лог"));
+    dock->setTitleBarWidget(card_head({notes_tabs_, nullptr, close_button(dock)}, dock));
+    connect(notes_tabs_, &QTabBar::currentChanged, notes_pages_, &QStackedWidget::setCurrentIndex);
+    return dock;
+}
+
+void MainWindow::show_notes(int page) {
+    notes_dock_->show();
+    notes_dock_->raise();
+    notes_tabs_->setCurrentIndex(page);
+}
+
+void MainWindow::create_docks() {
+    explorer_ = new ExplorerView(*session_, this);
+    events_ = new EventsList(*session_, this);
+    changes_ = new ChangesView(*session_, this);
+    log_ = new LogView(this);
+    transport_ = new Transport(*session_, *playback_, this);
+
+    explorer_dock_ = add_dock(QStringLiteral("explorer"), tr("Проводник"), QStringLiteral("tree"), explorer_);
+    events_dock_ = add_dock(QStringLiteral("events"), tr("События"), QStringLiteral("events"), events_);
+    notes_dock_ = add_notes_dock();
+    transport_dock_ = add_dock(QStringLiteral("transport"), tr("Транспорт"), QStringLiteral("play"), transport_);
+
+    setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+    setCorner(Qt::TopLeftCorner, Qt::LeftDockWidgetArea);
+    setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+    setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
+    setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+    default_layout();
+}
+
+void MainWindow::default_layout() {
+    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+        dock->setFloating(false);
+        dock->show();
     }
-    nav_->setFixedHeight(4 * 30 + 8);
-    nav_->setCurrentRow(Events);
-
-    files_ = new QTreeWidget(sidebar);
-    files_->setHeaderHidden(true);
-    files_->setRootIsDecorated(true);
-    files_->setIndentation(14);
-
-    auto* title = new QLabel(tr("Открытые файлы"), sidebar);
-    title->setObjectName(QStringLiteral("sectionTitle"));
-
-    auto* layout = new QVBoxLayout(sidebar);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
-    layout->addWidget(list_block(nav_, sidebar));
-    layout->addWidget(title);
-    layout->addWidget(list_block(files_, sidebar), 1);
-
-    connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row >= 0) {
-            pages_->setCurrentIndex(row);
-        }
-    });
-    connect(files_, &QTreeWidget::itemClicked, this, &MainWindow::file_clicked);
-    return sidebar;
+    addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
+    splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
+    addDockWidget(Qt::RightDockWidgetArea, notes_dock_);
+    splitDockWidget(notes_dock_, transport_dock_, Qt::Vertical);
+    notes_tabs_->setCurrentIndex(ChangesPage);
+    resizeDocks({explorer_dock_, notes_dock_}, {320, 330}, Qt::Horizontal);
+    resizeDocks({explorer_dock_, events_dock_}, {460, 360}, Qt::Vertical);
+    resizeDocks({notes_dock_, transport_dock_}, {420, 400}, Qt::Vertical);
 }
 
-void MainWindow::show_page(Page page) {
-    nav_->setCurrentRow(page);
+// ---------------------------------------------------------------- selection
+
+void MainWindow::select(const Target& target, Origin origin) {
+    properties_->show_target(target);
+    if (origin != Origin::Contents) {
+        contents_->show_target(target);
+    }
+    transport_->choose(target);
+    if (origin == Origin::Link && target.kind == Target::Kind::Object) {
+        explorer_->reveal(*target.object);
+    }
 }
 
 // ---------------------------------------------------------------- files
@@ -369,27 +415,28 @@ void MainWindow::close_all() {
 }
 
 void MainWindow::save() {
-    show_page(Changes);
+    show_notes(ChangesPage);
     changes_->save();
 }
 
 void MainWindow::files_changed() {
+    explorer_->rebuild();
     events_->rebuild();
-    tree_->rebuild();
-    packages_->rebuild();
+    contents_->rebuild();
+    properties_->rebuild();
+    transport_->rebuild();
     changes_->refresh();
-    fill_files();
-    update_nav();
+    update_title();
     update_status();
 }
 
 void MainWindow::content_changed() {
+    explorer_->refresh();
     events_->refresh();
-    tree_->refresh();
-    packages_->refresh();
+    contents_->refresh();
+    properties_->refresh();
     changes_->refresh();
-    fill_files();
-    update_nav();
+    update_title();
     update_status();
 }
 
@@ -401,57 +448,10 @@ void MainWindow::busy_changed(bool busy) {
     update_status();
 }
 
-void MainWindow::fill_files() {
-    const auto& workspace = session_->workspace();
-    files_->clear();
-    const auto add_group = [this](const QString& title, std::size_t count) {
-        auto* group = new QTreeWidgetItem(files_, {QStringLiteral("%1  %2").arg(title).arg(count)});
-        group->setForeground(0, colors::muted());
-        group->setExpanded(true);
-        return group;
-    };
-    const auto add_file = [&](QTreeWidgetItem* group, wwtools::FileRef file) {
-        const bool changed = workspace.file_changed(file);
-        const auto& input = workspace.input(file);
-        const auto relative = input.file.lexically_relative(input.base);
-        const QString name = QDir::fromNativeSeparators(qs(relative.empty() ? input.file.filename() : relative));
-        auto* item = new QTreeWidgetItem(group, {(changed ? QStringLiteral("● ") : QString()) + name});
-        item->setIcon(0, icons::get(icons::file_icon(file.kind)));
-        item->setData(0, kFileRole, file_key(file));
-        item->setToolTip(0, QDir::toNativeSeparators(qs(input.file)));
-        if (changed) {
-            item->setForeground(0, colors::modified());
-        }
-    };
-    if (!workspace.banks().empty()) {
-        auto* group = add_group(tr("Банки"), workspace.banks().size());
-        for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-            add_file(group, {wwtools::FileKind::Bank, i});
-        }
-    }
-    if (!workspace.packages().empty()) {
-        auto* group = add_group(tr("Пакеты"), workspace.packages().size());
-        for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
-            add_file(group, {wwtools::FileKind::Package, i});
-        }
-    }
-    if (!workspace.media_files().empty()) {
-        auto* group = add_group(tr("Отдельные .wem"), workspace.media_files().size());
-        group->setExpanded(false);
-        for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
-            add_file(group, {wwtools::FileKind::Media, i});
-        }
-    }
-}
-
-void MainWindow::update_nav() {
+void MainWindow::update_title() {
     const auto& workspace = session_->workspace();
     const auto changes = workspace.changes().size();
-    nav_->item(Events)->setText(tr("События   %1").arg(workspace.hierarchy().events().size()));
-    nav_->item(Tree)->setText(tr("Структура банка   %1").arg(workspace.banks().size()));
-    nav_->item(Packages)->setText(tr("Пакеты .pck   %1").arg(workspace.packages().size()));
-    nav_->item(Changes)->setText(changes == 0 ? tr("Изменения") : tr("Изменения   ● %1").arg(changes));
-    nav_->item(Changes)->setForeground(changes == 0 ? QBrush() : QBrush(colors::modified()));
+    notes_tabs_->setTabText(ChangesPage, changes == 0 ? tr("Изменения") : tr("Изменения · %1").arg(changes));
 
     const auto files = workspace.changed_files().size();
     save_action_->setText(!workspace.unsaved() || files == 0 ? tr("&Сохранить") : tr("&Сохранить · %1").arg(files));
@@ -475,90 +475,33 @@ void MainWindow::update_status() {
         media += workspace.file_media({wwtools::FileKind::Bank, i}).size();
     }
     status_->setText(workspace.empty() ? tr("Откройте банки, пакеты или папку игры — или перетащите их в окно")
-                                       : tr("Банков: %1 · пакетов: %2 · .wem в банках: %3")
+                                       : tr("Банков: %1 · пакетов: %2 · событий: %3 · .wem в банках: %4")
                                              .arg(workspace.banks().size())
                                              .arg(workspace.packages().size())
+                                             .arg(workspace.hierarchy().events().size())
                                              .arg(media));
-}
-
-void MainWindow::file_clicked(QTreeWidgetItem* item) {
-    const auto file = parse_key(item->data(0, kFileRole).toString());
-    if (!file) {
-        return;
-    }
-    const auto& workspace = session_->workspace();
-    if (file->kind == wwtools::FileKind::Bank) {
-        tree_->show_bank(workspace.banks()[file->index].root.get());
-        show_page(Tree);
-    } else if (file->kind == wwtools::FileKind::Package) {
-        packages_->show_package(file->index);
-        show_page(Packages);
-    } else {
-        events_->set_search(id_text(workspace.media_files()[file->index].id));
-        show_page(Events);
-    }
 }
 
 void MainWindow::global_search() {
     const QString text = search_->text().trimmed();
-    bool number = false;
-    const qlonglong id = text.toLongLong(&number);
-    if (number && tree_->select_object(id)) {
-        show_page(Tree);
+    if (text.isEmpty()) {
         return;
     }
-    events_->set_search(text);
-    show_page(Events);
-}
-
-void MainWindow::extract_banks() {
     const auto& workspace = session_->workspace();
-    if (workspace.banks().empty()) {
-        return;
-    }
-    const QString folder = QFileDialog::getExistingDirectory(this, tr("Извлечь .wem банков"), last_folder(kExtractFolder));
-    if (folder.isEmpty()) {
-        return;
-    }
-    remember_folder(kExtractFolder, folder);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    int written = 0;
-    for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        const wwtools::FileRef file{wwtools::FileKind::Bank, i};
-        const QString bank_folder = QDir(folder).filePath(qs(workspace.banks()[i].input.file.stem()));
-        for (const auto& location : workspace.file_media(file)) {
-            QDir().mkpath(bank_folder);
-            if (write_file(QDir(bank_folder).filePath(QStringLiteral("%1.wem").arg(location.id)),
-                           workspace.media_bytes(location))) {
-                ++written;
-            }
+    qlonglong id = 0;
+    if (is_number(text, id)) {
+        if (const auto* object = workspace.hierarchy().object(id)) {
+            select(Target::of_object(*object), Origin::Link);
+            return;
+        }
+        if (!workspace.locate_media(id).empty()) {
+            select(Target::of_media(id), Origin::Link);
+            return;
         }
     }
-    QApplication::restoreOverrideCursor();
-    session_->log(wwiser::LogLevel::Info, tr("Извлечено %1 .wem в %2").arg(written).arg(folder));
-}
-
-void MainWindow::dump_xml() {
-    const auto roots = session_->workspace().roots();
-    if (roots.empty()) {
-        return;
-    }
-    const QString start = QDir(last_folder(kExtractFolder))
-                              .filePath(roots.size() == 1 ? qs(roots.front()->filename()) + QStringLiteral(".xml")
-                                                          : QStringLiteral("banks.xml"));
-    const QString file = QFileDialog::getSaveFileName(this, tr("Дамп XML"), start, tr("XML (*.xml)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    remember_folder(kExtractFolder, file);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    try {
-        wwiser::write_xml_file(roots, to_path(file));
-        session_->log(wwiser::LogLevel::Info, tr("Дамп записан: %1").arg(file));
-    } catch (const std::exception& e) {
-        session_->log(wwiser::LogLevel::Error, qs(e.what()));
-    }
-    QApplication::restoreOverrideCursor();
+    events_->set_filter(text);
+    events_dock_->show();
+    events_dock_->raise();
 }
 
 // ---------------------------------------------------------------- events
@@ -588,7 +531,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     settings().setValue(kGeometryKey, saveGeometry());
-    settings().setValue(kStateKey, saveState());
+    settings().setValue(kStateKey, saveState(kLayoutVersion));
     event->accept();
 }
 

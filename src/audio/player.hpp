@@ -34,6 +34,14 @@ public:
     std::int64_t position() const;
     void seek(std::int64_t frame);
 
+    // Peaks of the left and right channels (0..1, before the volume) since
+    // the last call. Even channels count as left, odd as right.
+    struct Peaks {
+        float left = 0.0f;
+        float right = 0.0f;
+    };
+    Peaks take_peaks() noexcept;
+
 private:
     struct Device;
     std::unique_ptr<Device> device_;

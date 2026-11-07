@@ -89,6 +89,31 @@ const QHash<QString, const char *> &shapes()
          R"(<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M10 12l-2 2.5 2 2.5"/><path d="M14 12l2 2.5-2 2.5"/>)"},
         {QStringLiteral("search"), R"(<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>)"},
         {QStringLiteral("play"), R"(<path d="M8 5.5v13l10.5-6.5z" fill="%1"/>)"},
+        {QStringLiteral("stop"), R"(<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="%1"/>)"},
+        {QStringLiteral("loop"),
+         R"(<path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/>)"},
+        {QStringLiteral("up"), R"(<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>)"},
+        // kinds of bank objects
+        {QStringLiteral("folder"),
+         R"(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>)"},
+        {QStringLiteral("action"), R"(<path d="M4 12h11"/><path d="M11 7l5 5-5 5"/><path d="M20 5v14"/>)"},
+        {QStringLiteral("random"),
+         R"(<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01"/><path d="M15 15h.01"/><path d="M15 9h.01"/><path d="M9 15h.01"/><path d="M12 12h.01"/>)"},
+        {QStringLiteral("sequence"),
+         R"(<path d="M10 6h10"/><path d="M10 12h10"/><path d="M10 18h10"/><path d="M4 5l1.5-1v5"/><path d="M4 15.5a1.5 1.5 0 0 1 3 0c0 1.2-3 2-3 3.5h3"/>)"},
+        {QStringLiteral("switch"),
+         R"(<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7"/><path d="M18 10.5a6 6 0 0 1-6 6H8.5"/>)"},
+        {QStringLiteral("blend"), R"(<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>)"},
+        {QStringLiteral("mixer"),
+         R"(<path d="M6 4v16"/><path d="M12 4v16"/><path d="M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="7" width="4" height="3" rx="1"/><rect x="16" y="11" width="4" height="3" rx="1"/>)"},
+        {QStringLiteral("sound"), R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>)"},
+        {QStringLiteral("music"),
+         R"(<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>)"},
+        {QStringLiteral("bus"),
+         R"(<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 15v-3"/><path d="M12 15V9"/><path d="M16.5 15v-5"/>)"},
+        {QStringLiteral("state"), R"(<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>)"},
+        {QStringLiteral("object"), R"(<rect x="5" y="5" width="14" height="14" rx="2.5"/>)"},
+        {QStringLiteral("wem"), R"(<path d="M3 12h2l2-6 3 12 3-9 2 6 2-3h4"/>)"},
         {QStringLiteral("volume"),
          R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/>)"},
         {QStringLiteral("volume-off"),
@@ -114,7 +139,7 @@ QByteArray svgFor(const QString &name, const QColor &color)
 class SvgIconEngine : public QIconEngine
 {
 public:
-    explicit SvgIconEngine(const QString &name) : m_name(name) {}
+    explicit SvgIconEngine(const QString &name, const QColor &color = {}) : m_name(name), m_color(color) {}
 
     void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
     {
@@ -132,14 +157,14 @@ public:
         return render(size, scale, mode, state);
     }
 
-    QIconEngine *clone() const override { return new SvgIconEngine(m_name); }
+    QIconEngine *clone() const override { return new SvgIconEngine(m_name, m_color); }
 
     QString key() const override { return QStringLiteral("ww-svg"); }
 
     bool isNull() override { return false; }
 
 private:
-    static QColor colorFor(QIcon::Mode mode)
+    QColor colorFor(QIcon::Mode mode) const
     {
         const QPalette palette = QApplication::palette();
         if (mode == QIcon::Disabled)
@@ -147,6 +172,10 @@ private:
             QColor color = palette.color(QPalette::Disabled, QPalette::ButtonText);
             color.setAlphaF(color.alphaF() * 0.45f);
             return color;
+        }
+        if (m_color.isValid())
+        {
+            return m_color;
         }
         if (mode == QIcon::Selected)
         {
@@ -185,11 +214,17 @@ private:
     }
 
     QString m_name;
+    QColor m_color; // none: the text color of the palette
 };
 } // namespace
 
 QIcon get(const QString &name)
 {
     return QIcon(new SvgIconEngine(name));
+}
+
+QIcon get(const QString &name, const QColor &color)
+{
+    return QIcon(new SvgIconEngine(name, color));
 }
 } // namespace wwgui::icons

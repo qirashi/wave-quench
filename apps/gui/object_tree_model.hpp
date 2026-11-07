@@ -10,38 +10,39 @@
 #include <optional>
 #include <vector>
 
-// Events of the loaded banks as a tree: event -> actions -> played object
-// -> children -> .wem. Children are made when a row is first expanded; an
-// object that would repeat one of its parents isn't shown again.
+// Objects and what they lead to, as a tree: an event -> its actions -> the
+// played object -> its children -> .wem. The roots are given (the children of
+// the selected object, or the objects of a category). Children are made when
+// a row is first expanded; an object that would repeat one of its parents
+// isn't shown again. A .wem dropped on a row with one .wem replaces it.
 
 namespace wwgui {
 
 class Session;
 
-class EventsModel final : public QAbstractItemModel {
+class ObjectTreeModel final : public QAbstractItemModel {
     Q_OBJECT
 
 public:
     enum Column { Name, Kind, Id, Media, Size, Bank, ColumnCount };
     enum Role {
         MediaIdRole = Qt::UserRole + 1,  // .wem id of a source row
-        ChangedRole,                     // the row's .wem (or one below an event) is replaced
-        HasMediaRole,                    // an event plays some .wem
-        BankRole,                        // bank file name
-        SearchRole,                      // text the filter looks in
+        ChangedRole,                     // the row's .wem (or one below it) is replaced
     };
 
-    explicit EventsModel(Session& session, QObject* parent = nullptr);
-    ~EventsModel() override;
+    explicit ObjectTreeModel(Session& session, QObject* parent = nullptr);
+    ~ObjectTreeModel() override;
 
-    void rebuild();  // files changed
+    void set_roots(std::vector<wwtools::EventNode> roots);
+    void clear() { set_roots({}); }
     void refresh();  // edits: texts and marks change, rows don't
 
     const wwtools::EventNode* node(const QModelIndex& index) const;
     // .wem of a row: its own for a source, the only one of a sound.
     std::optional<std::int64_t> media_id(const QModelIndex& index) const;
-    // Every .wem below a row.
+    // Every .wem below a row, or below all rows.
     std::vector<std::int64_t> media_below(const QModelIndex& index) const;
+    std::vector<std::int64_t> all_media() const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;
@@ -58,6 +59,9 @@ public:
                          const QModelIndex& parent) const override;
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column,
                       const QModelIndex& parent) override;
+
+    // A single .wem file among dropped data.
+    static std::optional<QString> dropped_wem(const QMimeData* data);
 
 signals:
     void media_dropped(std::int64_t id, const QString& file);
@@ -83,7 +87,6 @@ private:
     QVariant foreground(Item& item, int column) const;
     QString tooltip(const Item& item) const;
     void refresh_rows(const QModelIndex& parent);
-    static std::optional<QString> dropped_wem(const QMimeData* data);
 
     Session& session_;
     std::vector<std::unique_ptr<Item>> roots_;

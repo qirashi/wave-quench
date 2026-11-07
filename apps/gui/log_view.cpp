@@ -30,8 +30,6 @@ QColor level_color(wwiser::LogLevel level) {
 
 LogView::LogView(QWidget* parent) : QWidget(parent) {
     auto* header = new QWidget(this);
-    auto* title = new QLabel(tr("Лог"), header);
-    title->setObjectName(QStringLiteral("sectionTitle"));
     counter_ = new QLabel(header);
     counter_->setObjectName(QStringLiteral("warning"));
     only_problems_ = new QCheckBox(tr("Только предупреждения и ошибки"), header);
@@ -39,7 +37,6 @@ LogView::LogView(QWidget* parent) : QWidget(parent) {
 
     auto* header_layout = new QHBoxLayout(header);
     header_layout->setContentsMargins(4, 0, 0, 0);
-    header_layout->addWidget(title);
     header_layout->addWidget(counter_);
     header_layout->addStretch();
     header_layout->addWidget(only_problems_);

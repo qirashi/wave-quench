@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSplitter>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -109,7 +110,9 @@ QString issue_text(const wwtools::Workspace& workspace, const wwtools::Issue& is
 ChangesView::ChangesView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(with_inspector(make_list(), make_options(), this));
+    layout->setSpacing(6);
+    layout->addWidget(make_list(), 1);
+    layout->addWidget(make_options());
 
     load_settings();
     refresh();
@@ -118,11 +121,12 @@ ChangesView::ChangesView(Session& session, QWidget* parent) : QWidget(parent), s
 QWidget* ChangesView::make_list() {
     auto* panel = new QWidget(this);
     summary_ = new QLabel(panel);
-    summary_->setObjectName(QStringLiteral("title"));
+    summary_->setObjectName(QStringLiteral("muted"));
+    summary_->setWordWrap(true);
 
     changes_ = new QTreeWidget(panel);
     changes_->setColumnCount(2);
-    changes_->setHeaderLabels({tr("Изменение"), QString()});
+    changes_->setHeaderHidden(true);
     changes_->header()->setStretchLastSection(false);
     changes_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     changes_->header()->setSectionResizeMode(1, QHeaderView::Fixed);
@@ -132,21 +136,27 @@ QWidget* ChangesView::make_list() {
 
     issues_ = new QListWidget(panel);
     issues_->setWordWrap(true);
-    issues_->setMaximumHeight(170);
+    issues_->setMaximumHeight(96);
+
+    // Shown only when there is something to check.
+    checks_ = new QWidget(panel);
+    auto* checks_layout = new QVBoxLayout(checks_);
+    checks_layout->setContentsMargins(0, 0, 0, 0);
+    checks_layout->setSpacing(4);
+    checks_layout->addWidget(section(tr("Проверка перед сохранением")));
+    checks_layout->addWidget(list_block(issues_, checks_));
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
     layout->addWidget(summary_);
     layout->addWidget(list_block(changes_, panel), 1);
-    layout->addWidget(section(tr("Проверка перед сохранением")));
-    layout->addWidget(list_block(issues_, panel));
+    layout->addWidget(checks_);
     return panel;
 }
 
 QWidget* ChangesView::make_options() {
     auto* panel = new QWidget(this);
-    panel->setMinimumWidth(320);
 
     target_ = new QComboBox(panel);
     target_->addItem(tr("В папку мода"));
@@ -162,36 +172,34 @@ QWidget* ChangesView::make_options() {
 
     keep_structure_ = new QCheckBox(tr("Сохранить структуру папок игры"), panel);
     verify_ = new QCheckBox(tr("Перечитать файлы после записи"), panel);
-    outputs_ = new QLabel(panel);
-    outputs_->setWordWrap(true);
-    outputs_->setFont(monoFont());
-    outputs_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     save_ = new QPushButton(icons::get(QStringLiteral("save")), QString(), panel);
     save_->setDefault(true);
-    auto* project = new QPushButton(tr("Сохранить как проект мода · позже"), panel);
-    project->setEnabled(false);
 
-    auto* target_group = new QGroupBox(tr("Куда сохранить"), panel);
-    auto* target_layout = new QVBoxLayout(target_group);
+    // Folded: the button says where the files go, a click shows the options.
+    target_group_ = new QGroupBox(tr("Куда сохранить"), panel);
+    target_group_->hide();
+    auto* target_layout = new QVBoxLayout(target_group_);
     target_layout->setContentsMargins(10, 0, 10, 8);
     target_layout->addWidget(target_);
     target_layout->addLayout(folder_row);
     target_layout->addWidget(keep_structure_);
     target_layout->addWidget(verify_);
 
-    auto* outputs_group = new QGroupBox(tr("Будут записаны"), panel);
-    auto* outputs_layout = new QVBoxLayout(outputs_group);
-    outputs_layout->setContentsMargins(10, 0, 10, 8);
-    outputs_layout->addWidget(outputs_);
+    where_ = new QToolButton(panel);
+    where_->setCheckable(true);
+    where_->setIcon(icons::get(QStringLiteral("open-folder")));
+    where_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    where_->setToolTip(tr("Куда и как сохранить"));
+    auto* save_row = new QHBoxLayout();
+    save_row->setSpacing(6);
+    save_row->addWidget(where_);
+    save_row->addWidget(save_, 1);
 
     auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(4, 4, 8, 4);
-    layout->setSpacing(8);
-    layout->addWidget(target_group);
-    layout->addWidget(outputs_group);
-    layout->addStretch();
-    layout->addWidget(save_);
-    layout->addWidget(project);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    layout->addWidget(target_group_);
+    layout->addLayout(save_row);
 
     const auto changed = [this] {
         folder_->setEnabled(!in_place());
@@ -200,6 +208,7 @@ QWidget* ChangesView::make_options() {
         store_settings();
         fill_outputs();
     };
+    connect(where_, &QToolButton::toggled, target_group_, &QWidget::setVisible);
     connect(target_, &QComboBox::currentIndexChanged, this, changed);
     connect(folder_, &QLineEdit::textChanged, this, changed);
     connect(keep_structure_, &QCheckBox::toggled, this, changed);
@@ -264,8 +273,10 @@ void ChangesView::fill_changes() {
     const auto& changes = workspace.changes();
     changes_->clear();
     const auto files = workspace.changed_files();
-    summary_->setText(changes.empty() ? tr("Изменений нет")
-                                      : tr("Изменений: %1 в %2 файл(ах)").arg(changes.size()).arg(files.size()));
+    summary_->setText(changes.empty()
+                          ? tr("Изменений нет. Перетащите .wem на звук или правьте поля в Редакторе свойств.")
+                          : tr("Изменений: %1 в %2 файл(ах)").arg(changes.size()).arg(files.size()));
+    checks_->setVisible(!changes.empty());
     for (const auto& file : files) {
         auto* group = new QTreeWidgetItem(changes_);
         int count = 0;
@@ -323,8 +334,14 @@ void ChangesView::fill_outputs() {
                      .replace(QLatin1Char('\\'), QStringLiteral("\\​"));
     }
     const bool no_folder = settings.target == wwtools::SaveTarget::ModFolder && settings.folder.empty();
-    outputs_->setText(files.empty() ? tr("—") : no_folder ? tr("Выберите папку мода") : lines.join(QLatin1Char('\n')));
-    save_->setText(tr("Сохранить файлов: %1").arg(files.size()));
+    where_->setText(in_place()  ? tr("Поверх оригиналов")
+                    : no_folder ? tr("Папка мода не выбрана")
+                                : tr("В %1").arg(qs(settings.folder.filename())));
+    // The paths are long for the panel: they are on the button.
+    save_->setToolTip(files.empty() ? QString()
+                      : no_folder   ? tr("Выберите папку мода")
+                                    : tr("Будут записаны:\n%1").arg(lines.join(QLatin1Char('\n'))));
+    save_->setText(files.empty() ? tr("Сохранить") : tr("Сохранить файлов: %1").arg(files.size()));
     save_->setEnabled(!files.empty());
 }
 
@@ -334,6 +351,7 @@ bool ChangesView::save() {
         return false;
     }
     if (!in_place() && folder_->text().trimmed().isEmpty()) {
+        where_->setChecked(true);
         choose_folder();
         if (folder_->text().trimmed().isEmpty()) {
             return false;

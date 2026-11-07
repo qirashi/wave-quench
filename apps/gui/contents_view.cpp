@@ -1,0 +1,367 @@
+#include "contents_view.hpp"
+
+#include "blocks.hpp"
+#include "card.hpp"
+#include "icons.hpp"
+#include "media_actions.hpp"
+#include "media_list_model.hpp"
+#include "object_tree_model.hpp"
+#include "package_model.hpp"
+#include "qt_text.hpp"
+#include "session.hpp"
+
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMenu>
+#include <QShortcut>
+#include <QSortFilterProxyModel>
+#include <QStackedWidget>
+#include <QTableView>
+#include <QToolButton>
+#include <QTreeView>
+#include <QVBoxLayout>
+
+namespace wwgui {
+namespace {
+
+enum Page { EmptyPage, TreePage, MediaPage, PackagePage };
+
+constexpr int kExpandedRoots = 24;  // more rows than that stay closed
+
+}  // namespace
+
+ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
+    tree_model_ = new ObjectTreeModel(session_, this);
+    media_model_ = new MediaListModel(session_, this);
+    package_model_ = new PackageModel(session_, this);
+    package_proxy_ = new QSortFilterProxyModel(this);
+    package_proxy_->setSourceModel(package_model_);
+    package_proxy_->setSortRole(Qt::UserRole);
+
+    empty_ = new QLabel(this);
+    empty_->setObjectName(QStringLiteral("muted"));
+    empty_->setAlignment(Qt::AlignCenter);
+    empty_->setWordWrap(true);
+
+    pages_ = new QStackedWidget(this);
+    pages_->addWidget(empty_);
+    pages_->addWidget(list_block(make_tree(), pages_));
+    media_table_ = make_table(media_model_);
+    pages_->addWidget(list_block(media_table_, pages_));
+    package_table_ = make_table(package_proxy_);
+    pages_->addWidget(list_block(package_table_, pages_));
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(make_header());
+    layout->addWidget(card_body(pages_, this), 1);
+
+    const auto replace = [this](std::int64_t id, const QString& file) {
+        media_actions::replace_with(this, session_, id, file);
+    };
+    connect(tree_model_, &ObjectTreeModel::media_dropped, this, replace);
+    connect(media_model_, &MediaListModel::media_dropped, this, replace);
+    show_target(Target{});
+}
+
+QWidget* ContentsView::make_header() {
+    up_ = new QToolButton(this);
+    up_->setIcon(icons::get(QStringLiteral("up")));
+    up_->setAutoRaise(true);
+    up_->setToolTip(tr("К родителю"));
+    title_ = card_title(QString(), this);
+    count_ = new QLabel(this);
+    count_->setObjectName(QStringLiteral("muted"));
+    auto* hint = new QLabel(tr("Пробел — слушать · двойной щелчок — открыть · .wem можно перетащить на строку"), this);
+    hint->setObjectName(QStringLiteral("muted"));
+    hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
+
+    connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
+    return card_head({up_, title_, count_, nullptr, hint}, this);
+}
+
+QTreeView* ContentsView::make_tree() {
+    tree_ = new QTreeView(this);
+    tree_->setModel(tree_model_);
+    tree_->setUniformRowHeights(true);
+    tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tree_->setExpandsOnDoubleClick(false);
+    tree_->setAcceptDrops(true);
+    tree_->setDragDropMode(QAbstractItemView::DropOnly);
+    tree_->setDragDropOverwriteMode(true);
+    tree_->setDropIndicatorShown(true);
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    tree_->header()->setStretchLastSection(true);
+    tree_->setColumnWidth(ObjectTreeModel::Name, 280);
+    tree_->setColumnWidth(ObjectTreeModel::Kind, 150);
+    tree_->setColumnWidth(ObjectTreeModel::Id, 95);
+    tree_->setColumnWidth(ObjectTreeModel::Media, 170);
+    tree_->setColumnWidth(ObjectTreeModel::Size, 90);
+
+    connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
+    connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
+        if (const auto target = row_target(index)) {
+            emit target->kind == Target::Kind::Object ? opened(*target) : play_requested(*target);
+        }
+    });
+    connect(tree_, &QWidget::customContextMenuRequested, this, &ContentsView::context_menu);
+    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), tree_, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(play, &QShortcut::activated, this, [this] {
+        if (const auto target = row_target(current_index())) {
+            emit play_requested(*target);
+        }
+    });
+    return tree_;
+}
+
+QTableView* ContentsView::make_table(QAbstractItemModel* model) {
+    auto* table = new QTableView(this);
+    table->setModel(model);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    table->setSortingEnabled(true);
+    table->sortByColumn(-1, Qt::AscendingOrder);
+    table->verticalHeader()->hide();
+    table->verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 10);
+    table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setShowGrid(false);
+    table->setAcceptDrops(true);
+    table->setDragDropMode(QAbstractItemView::DropOnly);
+    table->setDragDropOverwriteMode(true);
+    table->setContextMenuPolicy(Qt::CustomContextMenu);
+    table->setColumnWidth(0, 150);
+    table->setColumnWidth(1, 220);
+
+    connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
+    connect(table, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
+        if (const auto target = row_target(index)) {
+            emit play_requested(*target);
+        }
+    });
+    connect(table, &QWidget::customContextMenuRequested, this, &ContentsView::context_menu);
+    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), table, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(play, &QShortcut::activated, this, [this] {
+        if (const auto target = row_target(current_index())) {
+            emit play_requested(*target);
+        }
+    });
+    return table;
+}
+
+QModelIndex ContentsView::current_index() const {
+    switch (pages_->currentIndex()) {
+        case TreePage: return tree_->currentIndex();
+        case MediaPage: return media_table_->currentIndex();
+        case PackagePage: return package_table_->currentIndex();
+        default: return {};
+    }
+}
+
+std::optional<Target> ContentsView::row_target(const QModelIndex& index) const {
+    if (!index.isValid()) {
+        return std::nullopt;
+    }
+    if (index.model() == tree_model_) {
+        const auto* node = tree_model_->node(index);
+        if (!node) {
+            return std::nullopt;
+        }
+        return node->media ? Target::of_media(node->media->source_id) : Target::of_object(*node->object);
+    }
+    if (index.model() == media_model_) {
+        const auto* location = media_model_->location(index);
+        return location ? std::optional(Target::of_media(location->id)) : std::nullopt;
+    }
+    const auto* entry = package_model_->entry(package_proxy_->mapToSource(index));
+    if (!entry || !package_model_->package()) {
+        return std::nullopt;
+    }
+    Target target;
+    target.kind = Target::Kind::PackageEntry;
+    target.package = *package_model_->package();
+    target.table = package_model_->table();
+    target.entry = *entry;
+    return target;
+}
+
+void ContentsView::row_clicked(const QModelIndex& index) {
+    if (const auto target = row_target(index)) {
+        emit selected(*target);
+    }
+}
+
+void ContentsView::show_target(const Target& target) {
+    const auto& workspace = session_.workspace();
+    target_ = target;
+    QString title;
+    int page = EmptyPage;
+    switch (target.kind) {
+        case Target::Kind::Object: {
+            title = object_title(*target.object);
+            tree_model_->set_roots(wwtools::event_children(workspace.hierarchy(), {target.object, std::nullopt}));
+            page = TreePage;
+            break;
+        }
+        case Target::Kind::Category: {
+            title = tr("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
+            std::vector<wwtools::EventNode> roots;
+            for (const auto* object : top_objects(workspace.hierarchy(), *target.bank, target.category)) {
+                roots.push_back({object, std::nullopt});
+            }
+            tree_model_->set_roots(std::move(roots));
+            page = TreePage;
+            break;
+        }
+        case Target::Kind::Bank:
+        case Target::Kind::BankMedia: {
+            title = tr("Медиа .wem · %1").arg(qs(target.bank->filename()));
+            const auto index = workspace.bank_index(*target.bank);
+            media_model_->set_media(index ? workspace.file_media({wwtools::FileKind::Bank, *index})
+                                          : std::vector<wwtools::MediaLocation>{});
+            page = MediaPage;
+            break;
+        }
+        case Target::Kind::LooseMedia: {
+            title = tr("Отдельные .wem");
+            std::vector<wwtools::MediaLocation> media;
+            for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
+                const auto& file = workspace.media_files()[i];
+                media.push_back({{wwtools::FileKind::Media, i}, file.id, 0, static_cast<std::size_t>(file.size), false});
+            }
+            media_model_->set_media(std::move(media));
+            page = MediaPage;
+            break;
+        }
+        case Target::Kind::Package:
+        case Target::Kind::PackageTable: {
+            const auto table =
+                target.kind == Target::Kind::Package ? wwiser::PackageTable::Sounds : target.table;
+            title = qs(workspace.packages()[target.package].input.file.filename());
+            package_model_->show(target.package, table);
+            package_table_->sortByColumn(-1, Qt::AscendingOrder);
+            page = PackagePage;
+            break;
+        }
+        case Target::Kind::Media:
+        case Target::Kind::PackageEntry:
+            return;  // a row of the contents: they stay
+        case Target::Kind::None:
+        case Target::Kind::Folder:
+            empty_->setText(workspace.empty() ? tr("Откройте банки, пакеты или папку игры — или перетащите их в окно")
+                                              : tr("Выберите банк, категорию или объект в проводнике"));
+            title = target.kind == Target::Kind::Folder ? target.title : QString();
+            break;
+    }
+    if (page == TreePage && tree_model_->rowCount() <= kExpandedRoots) {
+        tree_->expandToDepth(3);  // down to the .wem of a sound under an action
+    }
+    pages_->setCurrentIndex(page);
+    title_->setText(title.isEmpty() ? tr("Содержимое") : tr("Содержимое — %1").arg(title));
+    const int rows = page == TreePage ? tree_model_->rowCount()
+                     : page == MediaPage ? media_model_->rowCount()
+                     : page == PackagePage ? package_model_->rowCount()
+                                           : 0;
+    count_->setText(page == EmptyPage ? QString() : tr("%1 строк").arg(rows));
+    up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
+                    target.kind == Target::Kind::BankMedia);
+}
+
+void ContentsView::rebuild() {
+    tree_model_->clear();
+    media_model_->set_media({});
+    package_model_->show(std::nullopt, wwiser::PackageTable::Sounds);
+    show_target(Target{});
+}
+
+void ContentsView::refresh() {
+    tree_model_->refresh();
+    media_model_->refresh();
+    package_model_->refresh();
+}
+
+void ContentsView::go_up() {
+    Target up;
+    const auto& hierarchy = session_.workspace().hierarchy();
+    if (target_.kind == Target::Kind::Object) {
+        const auto* parent = hierarchy.parent(*target_.object);
+        if (parent && !is_top(hierarchy, *target_.object)) {
+            up = Target::of_object(*parent);
+        } else {
+            up.kind = Target::Kind::Category;
+            up.bank = &target_.object->root();
+            up.category = object_category(*target_.object);
+        }
+    } else if (target_.bank) {
+        up.kind = Target::Kind::Bank;
+        up.bank = target_.bank;
+    }
+    if (up.kind != Target::Kind::None) {
+        emit opened(up);
+    }
+}
+
+void ContentsView::context_menu(const QPoint& position) {
+    auto* view = qobject_cast<QAbstractItemView*>(sender());
+    const auto target = view ? row_target(view->indexAt(position)) : std::nullopt;
+    if (!target) {
+        return;
+    }
+    const QModelIndex index = view->indexAt(position);
+    QMenu menu(this);
+    std::optional<std::int64_t> media;
+    if (target->kind == Target::Kind::Media) {
+        media = target->media;
+    } else if (index.model() == tree_model_) {
+        media = tree_model_->media_id(index);
+    }
+    if (target->kind == Target::Kind::Object) {
+        menu.addAction(object_icon(*target->object), tr("Открыть"), this, [this, t = *target] { emit opened(t); });
+    }
+    if (media || target->kind == Target::Kind::PackageEntry) {
+        menu.addAction(icons::get(QStringLiteral("play")), tr("Слушать\tПробел"), this,
+                       [this, t = *target] { emit play_requested(t); });
+    }
+    if (target->kind == Target::Kind::PackageEntry && target->table == wwiser::PackageTable::Sounds) {
+        const auto id = static_cast<std::int64_t>(target->entry->id);
+        const auto language = target->entry->language_id;
+        menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить .wem этого языка…"), this,
+                       [this, id, language] { media_actions::replace(this, session_, id, language); });
+    } else if (media) {
+        const auto id = *media;
+        menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить .wem…"), this,
+                       [this, id] { media_actions::replace(this, session_, id); });
+        menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь .wem…"), this,
+                       [this, id] { media_actions::extract(this, session_, id); });
+        if (session_.workspace().media_changed(id)) {
+            menu.addAction(icons::get(QStringLiteral("undo")), tr("Вернуть оригинал"), this,
+                           [this, id] { media_actions::revert(session_, id); });
+        }
+    }
+    if (target->kind == Target::Kind::Object) {
+        const auto ids = tree_model_->media_below(index);
+        if (!ids.empty()) {
+            const QString name = object_title(*target->object);
+            menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь все .wem (%1)…").arg(ids.size()), this,
+                           [this, ids, name] { media_actions::extract_all(this, session_, ids, name); });
+        }
+    }
+    if (target->kind == Target::Kind::PackageEntry) {
+        std::vector<wwiser::PackageEntry> entries;
+        for (const QModelIndex& row : package_table_->selectionModel()->selectedRows()) {
+            if (const auto* entry = package_model_->entry(package_proxy_->mapToSource(row))) {
+                entries.push_back(*entry);
+            }
+        }
+        const auto package = target->package;
+        menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь выбранные (%1)…").arg(entries.size()), this,
+                       [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
+    }
+    if (!menu.isEmpty()) {
+        menu.exec(view->viewport()->mapToGlobal(position));
+    }
+}
+
+}  // namespace wwgui

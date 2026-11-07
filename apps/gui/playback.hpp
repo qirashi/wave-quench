@@ -54,6 +54,13 @@ public:
     // Mutes, or brings back the volume before muting.
     void toggle_mute();
 
+    // From the start again at the end.
+    bool loop() const noexcept { return loop_; }
+    void set_loop(bool loop) { loop_ = loop; }
+
+    // Peaks of the left and right channels since the last call, as heard.
+    wwtools::audio::Player::Peaks take_peaks();
+
 signals:
     void state_changed();  // started, paused, resumed or stopped
     void position_changed(double seconds);
@@ -68,6 +75,7 @@ private:
     QTimer timer_;
     int volume_ = 0;
     int unmuted_volume_ = 0;
+    bool loop_ = false;
 };
 
 }  // namespace wwgui

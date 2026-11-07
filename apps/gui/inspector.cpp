@@ -5,7 +5,10 @@
 #include "core/node_text.hpp"
 #include "core/wem_info.hpp"
 
+#include <algorithm>
+
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QScrollArea>
@@ -59,6 +62,14 @@ void Inspector::clear() {
     empty_layout(*content_);  // the widgets of a group go with it
     group_ = nullptr;
     rows_ = nullptr;
+    columns_row_ = nullptr;
+    columns_.clear();
+    column_count_ = 1;
+    groups_ = 0;
+}
+
+void Inspector::set_columns(int count) {
+    column_count_ = std::max(1, count);
 }
 
 QVBoxLayout* Inspector::target() {
@@ -83,26 +94,54 @@ void Inspector::add_section(const QString& title) {
     auto* layout = new QVBoxLayout(group_);
     layout->setContentsMargins(10, 0, 10, 8);
     layout->setSpacing(6);
-    content_->addWidget(group_);
+    if (column_count_ > 1) {
+        if (!columns_row_) {
+            columns_row_ = new QHBoxLayout();
+            columns_row_->setSpacing(8);
+            for (int i = 0; i < column_count_; ++i) {
+                auto* column = new QVBoxLayout();
+                column->setSpacing(8);
+                columns_row_->addLayout(column, 1);
+                columns_.push_back(column);
+            }
+            content_->addLayout(columns_row_);
+        }
+        columns_[static_cast<std::size_t>(groups_ % column_count_)]->addWidget(group_);
+    } else {
+        content_->addWidget(group_);
+    }
+    ++groups_;
     rows_ = nullptr;
 }
 
-QLabel* Inspector::add_row(const QString& label, const QString& value, bool mono) {
+QFormLayout* Inspector::rows() {
     if (!rows_) {
         rows_ = new QFormLayout();
         rows_->setLabelAlignment(Qt::AlignLeft);
         rows_->setHorizontalSpacing(12);
         rows_->setVerticalSpacing(4);
+        rows_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         target()->addLayout(rows_);
     }
+    return rows_;
+}
+
+QLabel* Inspector::add_row(const QString& label, const QString& value, bool mono) {
     auto* name = new QLabel(label, body_);
     name->setObjectName(QStringLiteral("muted"));
     auto* text = selectable(value, body_);
     if (mono) {
         text->setFont(monoFont());
     }
-    rows_->addRow(name, text);
+    rows()->addRow(name, text);
     return text;
+}
+
+void Inspector::add_row(const QString& label, QWidget* widget) {
+    auto* name = new QLabel(label, body_);
+    name->setObjectName(QStringLiteral("muted"));
+    widget->setParent(body_);
+    rows()->addRow(name, widget);
 }
 
 QLabel* Inspector::add_text(const QString& text, const QString& style) {
@@ -141,6 +180,9 @@ void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_onl
 }
 
 void Inspector::finish() {
+    for (auto* column : columns_) {
+        column->addStretch();
+    }
     content_->addStretch();
 }
 

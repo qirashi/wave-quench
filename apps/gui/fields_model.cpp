@@ -1,4 +1,4 @@
-#include "tree_model.hpp"
+#include "fields_model.hpp"
 
 #include "qt_text.hpp"
 #include "session.hpp"
@@ -46,16 +46,16 @@ QString value_text(const wwiser::Field& field) {
 
 }  // namespace
 
-TreeModel::TreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
+FieldsModel::FieldsModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
 
-void TreeModel::set_bank(const wwiser::Root* bank) {
+void FieldsModel::set_root(const wwiser::Node* root) {
     beginResetModel();
-    bank_ = bank;
+    root_ = root;
     rows_.clear();
     endResetModel();
 }
 
-void TreeModel::refresh_rows(const QModelIndex& parent) {
+void FieldsModel::refresh_rows(const QModelIndex& parent) {
     const int rows = rowCount(parent);
     if (rows == 0) {
         return;
@@ -63,7 +63,7 @@ void TreeModel::refresh_rows(const QModelIndex& parent) {
     emit dataChanged(index(0, 0, parent), index(rows - 1, ColumnCount - 1, parent));
 }
 
-void TreeModel::refresh() {
+void FieldsModel::refresh() {
     // values and marks of fields; rows stay as they are
     for (const auto& [node, row] : rows_) {
         if (node->kind() != NodeKind::Field) {
@@ -75,15 +75,15 @@ void TreeModel::refresh() {
     refresh_rows({});
 }
 
-const wwiser::Node* TreeModel::node(const QModelIndex& index) const {
+const wwiser::Node* FieldsModel::node(const QModelIndex& index) const {
     return index.isValid() ? static_cast<const wwiser::Node*>(index.internalPointer()) : nullptr;
 }
 
-const wwiser::Node& TreeModel::parent_node(const QModelIndex& parent) const {
-    return parent.isValid() ? *node(parent) : static_cast<const wwiser::Node&>(*bank_);
+const wwiser::Node& FieldsModel::parent_node(const QModelIndex& parent) const {
+    return parent.isValid() ? *node(parent) : *root_;
 }
 
-int TreeModel::row_of(const wwiser::Node& node) const {
+int FieldsModel::row_of(const wwiser::Node& node) const {
     if (const auto it = rows_.find(&node); it != rows_.end()) {
         return it->second;
     }
@@ -97,13 +97,17 @@ int TreeModel::row_of(const wwiser::Node& node) const {
     return 0;
 }
 
-QModelIndex TreeModel::index_of(const wwiser::Node* target) const {
-    if (!bank_ || !target || &target->root() != bank_ || target == bank_) {
+QModelIndex FieldsModel::index_of(const wwiser::Node* target) const {
+    if (!root_ || !target || target == root_) {
         return {};
     }
     std::vector<const wwiser::Node*> chain;
-    for (const wwiser::Node* up = target; up && up != bank_; up = up->parent()) {
+    const wwiser::Node* up = target;
+    for (; up && up != root_; up = up->parent()) {
         chain.push_back(up);
+    }
+    if (!up) {
+        return {};  // not under the root
     }
     QModelIndex result;
     for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
@@ -112,8 +116,8 @@ QModelIndex TreeModel::index_of(const wwiser::Node* target) const {
     return result;
 }
 
-QModelIndex TreeModel::index(int row, int column, const QModelIndex& parent) const {
-    if (!bank_ || row < 0 || column < 0 || column >= ColumnCount) {
+QModelIndex FieldsModel::index(int row, int column, const QModelIndex& parent) const {
+    if (!root_ || row < 0 || column < 0 || column >= ColumnCount) {
         return {};
     }
     const auto& children = parent_node(parent).children();
@@ -125,27 +129,27 @@ QModelIndex TreeModel::index(int row, int column, const QModelIndex& parent) con
     return createIndex(row, column, child);
 }
 
-QModelIndex TreeModel::parent(const QModelIndex& child) const {
+QModelIndex FieldsModel::parent(const QModelIndex& child) const {
     const auto* item = node(child);
-    if (!item || !item->parent() || item->parent() == bank_) {
+    if (!item || !item->parent() || item->parent() == root_) {
         return {};
     }
     const auto* up = item->parent();
     return createIndex(row_of(*up), 0, const_cast<wwiser::Node*>(up));
 }
 
-int TreeModel::rowCount(const QModelIndex& parent) const {
-    if (!bank_ || parent.column() > 0) {
+int FieldsModel::rowCount(const QModelIndex& parent) const {
+    if (!root_ || parent.column() > 0) {
         return 0;
     }
     return static_cast<int>(parent_node(parent).children().size());
 }
 
-int TreeModel::columnCount(const QModelIndex&) const {
+int FieldsModel::columnCount(const QModelIndex&) const {
     return ColumnCount;
 }
 
-QVariant TreeModel::display(const wwiser::Node& node, int column) const {
+QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
     const auto* field = as_field(node);
     switch (column) {
         case Name: {
@@ -190,7 +194,7 @@ QVariant TreeModel::display(const wwiser::Node& node, int column) const {
     }
 }
 
-QVariant TreeModel::foreground(const wwiser::Node& node, int column) const {
+QVariant FieldsModel::foreground(const wwiser::Node& node, int column) const {
     if (node.kind() == NodeKind::Error || node.kind() == NodeKind::Skip) {
         return colors::error();
     }
@@ -206,7 +210,7 @@ QVariant TreeModel::foreground(const wwiser::Node& node, int column) const {
     return {};
 }
 
-QVariant TreeModel::data(const QModelIndex& index, int role) const {
+QVariant FieldsModel::data(const QModelIndex& index, int role) const {
     const auto* item = node(index);
     if (!item) {
         return {};
@@ -224,7 +228,7 @@ QVariant TreeModel::data(const QModelIndex& index, int role) const {
     }
 }
 
-QVariant TreeModel::headerData(int section, Qt::Orientation orientation, int role) const {
+QVariant FieldsModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
         return {};
     }

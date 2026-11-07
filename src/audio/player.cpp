@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <exception>
 #include <mutex>
 #include <span>
 #include <stdexcept>
@@ -19,6 +21,8 @@ struct Player::Device {
     std::unique_ptr<Decoder> decoder;
     std::mutex mutex;  // the decoder, between the device thread and the caller
     std::atomic<bool> finished = false;
+    std::atomic<float> peak_left = 0.0f;
+    std::atomic<float> peak_right = 0.0f;
 
     explicit Device(std::unique_ptr<Decoder> sound) : decoder(std::move(sound)) {}
     ~Device() {
@@ -41,12 +45,30 @@ struct Player::Device {
                 try {
                     written = self.decoder->read(out) * device->playback.channels;
                     self.finished = self.decoder->done();
-                } catch (const std::runtime_error&) {
+                } catch (const std::exception&) {
+                    // anything escaping a callback of the device thread ends the program
                     self.finished = true;
                 }
             }
         }
         std::fill(out.begin() + static_cast<std::ptrdiff_t>(written), out.end(), 0.0f);
+        self.keep_peaks(out.first(written), device->playback.channels);
+    }
+
+    void keep_peaks(std::span<const float> samples, ma_uint32 channels) {
+        float left = 0.0f;
+        float right = 0.0f;
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            const float level = std::abs(samples[i]);
+            float& side = channels > 1 && i % channels % 2 == 1 ? right : left;
+            side = std::max(side, level);
+        }
+        if (channels == 1) {
+            right = left;
+        }
+        // Only this thread raises them; the caller takes them away.
+        peak_left = std::max(peak_left.load(), left);
+        peak_right = std::max(peak_right.load(), right);
     }
 };
 
@@ -119,6 +141,13 @@ std::int64_t Player::position() const {
     }
     const std::lock_guard lock(device_->mutex);
     return device_->decoder->position();
+}
+
+Player::Peaks Player::take_peaks() noexcept {
+    if (!device_) {
+        return {};
+    }
+    return {device_->peak_left.exchange(0.0f), device_->peak_right.exchange(0.0f)};
 }
 
 void Player::seek(std::int64_t frame) {

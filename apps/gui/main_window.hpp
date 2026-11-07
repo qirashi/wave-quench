@@ -1,31 +1,37 @@
 #pragma once
 
+#include "target.hpp"
+
 #include <QMainWindow>
 
 class QAction;
+class QDockWidget;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QMenuBar;
 class QStackedWidget;
+class QTabBar;
 class QToolBar;
-class QTreeWidget;
-class QTreeWidgetItem;
+class QToolButton;
 
-// The window, in the manner of Texture Core: its own title bar with the
-// menus, a tool bar, the screens chosen in the sidebar with the open files
-// under them, the log and the status bar.
+// The window, laid out as Wwise's: the property editor and the contents in
+// the middle; around them widgets that can be moved, put in tabs, floated and
+// closed: the explorer and the events on the left, the changes with the log
+// (one widget, two tabs) and the transport on the right. The title bar with the menus, the tool bar
+// and the status bar are Texture Core's.
 
 namespace wwgui {
 
 class BusyBar;
 class ChangesView;
-class EventsView;
+class ContentsView;
+class EventsList;
+class ExplorerView;
 class LogView;
-class PackageView;
 class Playback;
+class PropertyEditor;
 class Session;
-class TreeView;
+class Transport;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -42,43 +48,53 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    enum Page { Events, Tree, Packages, Changes };
+    // Where a selection comes from: the contents keep their rows when one of
+    // them is selected; a link also shows the object in the explorer.
+    enum class Origin { Explorer, Events, Contents, Link };
 
     void create_actions();
     void create_menus(QMenuBar* menu_bar);
     void create_toolbar();
     void create_status_bar();
-    QWidget* create_sidebar();
-    void show_page(Page page);
+    void create_docks();
+    QDockWidget* add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content);
+    QDockWidget* add_notes_dock();
+    void show_notes(int page);
+    void default_layout();
+    void select(const Target& target, Origin origin);
     void files_changed();
     void content_changed();
     void busy_changed(bool busy);
-    void fill_files();
-    void update_nav();
+    void update_title();
     void update_status();
-    void file_clicked(QTreeWidgetItem* item);
     void open_files();
     void open_folder();
     void close_all();
     void save();
-    void extract_banks();
-    void dump_xml();
     void global_search();
 
     Session* session_ = nullptr;
     Playback* playback_ = nullptr;
-    EventsView* events_ = nullptr;
-    TreeView* tree_ = nullptr;
-    PackageView* packages_ = nullptr;
+    ExplorerView* explorer_ = nullptr;
+    EventsList* events_ = nullptr;
+    PropertyEditor* properties_ = nullptr;
+    ContentsView* contents_ = nullptr;
     ChangesView* changes_ = nullptr;
     LogView* log_ = nullptr;
-    QStackedWidget* pages_ = nullptr;
-    QListWidget* nav_ = nullptr;
-    QTreeWidget* files_ = nullptr;
-    QLabel* coverage_ = nullptr;
+    Transport* transport_ = nullptr;
+
+    QDockWidget* explorer_dock_ = nullptr;
+    QDockWidget* events_dock_ = nullptr;
+    QDockWidget* notes_dock_ = nullptr;  // the changes and the log
+    QTabBar* notes_tabs_ = nullptr;
+    QStackedWidget* notes_pages_ = nullptr;
+    QDockWidget* transport_dock_ = nullptr;
+
     QLabel* status_ = nullptr;
+    QLabel* coverage_ = nullptr;
     QLabel* busy_label_ = nullptr;
     BusyBar* busy_bar_ = nullptr;
+    QToolButton* problems_ = nullptr;
     QLineEdit* search_ = nullptr;
     QToolBar* toolbar_ = nullptr;
 
@@ -88,7 +104,6 @@ private:
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;
     QAction* dump_action_ = nullptr;
-    QAction* log_action_ = nullptr;
 };
 
 }  // namespace wwgui

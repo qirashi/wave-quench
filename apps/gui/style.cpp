@@ -1325,8 +1325,44 @@ QString viewStyle(const QColor &window, bool dark)
                           "QLabel#warning { color: %2; }\n"
                           "QLabel#hint { color: %1; border: 1px dashed %3; border-radius: 6px; padding: 8px; }\n"
                           "#textBlock QPlainTextEdit { background: transparent; border: none; }\n"
-                          "QSplitter::handle { background: transparent; }\n")
+                          "QSplitter::handle { background: transparent; }\n"
+                          "QMainWindow::separator { background: transparent; width: 6px; height: 6px; }\n")
         .arg(faded, colorName(colors::modified()), colorName(blockBorderColor(window, dark).lighter(dark ? 160 : 100)));
+}
+
+// The panels of the window are cards on a darker ground (card.hpp); the lists
+// in them lie on the card itself. The transport's play button is round and
+// filled, the volume a thick bar.
+QString cardStyle(const QColor &window, bool dark, const QColor &accent)
+{
+    const QColor ground = dark ? window.darker(128) : window.darker(108);
+    const QColor head = dark ? window.lighter(112) : window.darker(103);
+    const QColor border = blockBorderColor(window, dark);
+    const QColor line = dark ? window.lighter(125) : window.darker(110);
+    const QString tint = QStringLiteral("rgba(%1, %2, %3, 70)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
+    return QStringLiteral("QMainWindow#mainWindow { background: %1; }\n"
+                          "#cardHead { background: %2; border: 1px solid %3; border-bottom: 1px solid %4;"
+                          " border-top-left-radius: 8px; border-top-right-radius: 8px; }\n"
+                          "#cardBody { background: palette(window); border: 1px solid %3; border-top: none;"
+                          " border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }\n"
+                          "#cardBody #listBlock, #cardBody #textBlock { background: transparent; border: none;"
+                          " border-radius: 0px; }\n"
+                          "QLabel#cardTitle { font-weight: 600; }\n"
+                          "QToolButton#primaryButton { background: %5; border: 1px solid %6; border-radius: 4px; }\n"
+                          "QToolButton#primaryButton:hover { background: %6; }\n"
+                          "QToolButton#playButton { background: %6; border: none; border-radius: 23px; }\n"
+                          "QToolButton#playButton:hover { background: %7; }\n"
+                          "QToolButton#playButton:disabled { background: %4; }\n"
+                          "QToolButton#roundButton { border: 1px solid %4; border-radius: 6px; }\n"
+                          "QToolButton#roundButton:checked { background: %5; border-color: %6; }\n"
+                          "QSlider#volume { width: 22px; }\n"
+                          "QSlider#volume::groove:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"
+                          "QSlider#volume::sub-page:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"
+                          "QSlider#volume::add-page:vertical { background: %6; width: 8px; border-radius: 4px; }\n"
+                          "QSlider#volume::handle:vertical { background: palette(window-text); height: 14px;"
+                          " margin: 0px -3px; border-radius: 7px; }\n")
+        .arg(colorName(ground), colorName(head), colorName(border), colorName(line), tint,
+             colorName(accent), colorName(accent.lighter(115)));
 }
 } // namespace
 
@@ -1425,7 +1461,7 @@ void applyColorScheme(bool dark, bool systemAccent)
     const QString sheet = menuStyle(menu, menuSelected, menuSeparator, menuBorder) + menuIndicatorStyle(window, dark) +
                           blockStyle(window, dark, g_accent) +
                           toolTipStyle(menu, dark ? QColor(0xE0, 0xE0, 0xE0) : QColor(0x25, 0x25, 0x25), menuBorder) +
-                          viewStyle(window, dark);
+                          viewStyle(window, dark) + cardStyle(window, dark, g_accent);
 
     QApplication::setPalette(themePalette(window, dark, highlight));
     qApp->setStyleSheet(sheet);

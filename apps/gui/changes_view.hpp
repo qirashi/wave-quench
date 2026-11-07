@@ -4,7 +4,9 @@
 
 class QCheckBox;
 class QComboBox;
+class QGroupBox;
 class QLabel;
+class QToolButton;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
@@ -15,8 +17,8 @@ namespace wwtools {
 struct SaveOptions;
 }
 
-// Screen 4: the edits grouped by file, each can be reverted; the checks of
-// the new .wem; where and how the edited files are written.
+// The changes widget: the edits grouped by file, each can be reverted; the
+// checks of the new .wem; where and how the edited files are written.
 
 namespace wwgui {
 
@@ -47,13 +49,15 @@ private:
     Session& session_;
     QTreeWidget* changes_ = nullptr;
     QListWidget* issues_ = nullptr;
+    QWidget* checks_ = nullptr;  // the title and the list of the issues
     QLabel* summary_ = nullptr;
+    QToolButton* where_ = nullptr;  // unfolds the options
+    QGroupBox* target_group_ = nullptr;
     QComboBox* target_ = nullptr;  // ModFolder, InPlace
     QLineEdit* folder_ = nullptr;
     QPushButton* browse_ = nullptr;
     QCheckBox* keep_structure_ = nullptr;
     QCheckBox* verify_ = nullptr;
-    QLabel* outputs_ = nullptr;
     QPushButton* save_ = nullptr;
 };
 

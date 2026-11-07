@@ -2,7 +2,8 @@
 
 #include <QWidget>
 
-class QComboBox;
+#include <cstdint>
+
 class QLabel;
 class QLineEdit;
 class QTreeView;
@@ -11,46 +12,44 @@ namespace wwiser {
 class Field;
 class Node;
 class Object;
-class Root;
 }  // namespace wwiser
 
-// Screen 2: the structure of one bank, a search through it and an editor
-// for the selected field.
+// The fields of a bank or of one object as wwiser reads them, a search
+// through them and the editor of the selected field beside the tree.
 
 namespace wwgui {
 
+class FieldsModel;
 class Inspector;
 class Session;
-class TreeModel;
 
-class TreeView final : public QWidget {
+class FieldsView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit TreeView(Session& session, QWidget* parent = nullptr);
+    explicit FieldsView(Session& session, QWidget* parent = nullptr);
 
-    void rebuild();
+    // A bank or an object; nullptr empties the view.
+    void set_root(const wwiser::Node* root);
     void refresh();
-    void show_bank(const wwiser::Root* bank);
     void select(const wwiser::Node* node);
-    // HIRC object with that id in any bank; false if there is none.
-    bool select_object(std::int64_t id);
+
+signals:
+    // "Go to the object" of an id field.
+    void navigate(const wwiser::Object* object);
 
 private:
     QWidget* make_header();
-    void fill_banks();
     void find_next();
     void show_details();
     void show_field(wwiser::Field& field);
     void show_node(const wwiser::Node& node);
     void add_hex(const wwiser::Field& field);
-    void apply(wwiser::Field& field, const QString& text);
 
     Session& session_;
-    TreeModel* model_ = nullptr;
+    FieldsModel* model_ = nullptr;
     QTreeView* tree_ = nullptr;
     Inspector* inspector_ = nullptr;
-    QComboBox* bank_ = nullptr;
     QLineEdit* search_ = nullptr;
     QLabel* found_ = nullptr;
 };

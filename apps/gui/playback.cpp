@@ -165,10 +165,19 @@ double Playback::duration() const {
     return format ? format->seconds() : 0.0;
 }
 
+wwtools::audio::Player::Peaks Playback::take_peaks() {
+    auto peaks = player_.take_peaks();
+    const float level = gain(volume_);
+    return {peaks.left * level, peaks.right * level};
+}
+
 void Playback::tick() {
     if (player_.finished()) {
-        stop();
-        return;
+        if (!loop_) {
+            stop();
+            return;
+        }
+        player_.seek(0);
     }
     emit position_changed(position());
 }

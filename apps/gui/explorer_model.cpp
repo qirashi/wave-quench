@@ -1,0 +1,334 @@
+#include "explorer_model.hpp"
+
+#include "qt_text.hpp"
+#include "session.hpp"
+#include "style.hpp"
+
+#include "core/media.hpp"
+
+#include <QDir>
+#include <QFont>
+
+#include <array>
+#include <functional>
+#include <map>
+
+namespace wwgui {
+namespace {
+
+constexpr std::array kCategories{Category::Events, Category::Sounds, Category::Music, Category::Buses,
+                                 Category::Other};
+
+constexpr std::array kTables{wwiser::PackageTable::Sounds, wwiser::PackageTable::Banks,
+                             wwiser::PackageTable::Externals};
+
+QString table_title(wwiser::PackageTable table) {
+    switch (table) {
+        case wwiser::PackageTable::Sounds: return ExplorerModel::tr("Звуки .wem");
+        case wwiser::PackageTable::Banks: return ExplorerModel::tr("Банки");
+        case wwiser::PackageTable::Externals: return ExplorerModel::tr("Внешние источники");
+    }
+    return {};
+}
+
+QString folder_of(const wwtools::BankFile& bank) {
+    const auto relative = bank.input.file.lexically_relative(bank.input.base).parent_path();
+    return QDir::fromNativeSeparators(qs(relative));
+}
+
+}  // namespace
+
+ExplorerModel::ExplorerModel(Session& session, Mode mode, QObject* parent)
+    : QAbstractItemModel(parent), session_(session), mode_(mode), root_(std::make_unique<Item>()) {}
+
+ExplorerModel::~ExplorerModel() = default;
+
+ExplorerModel::Item& ExplorerModel::add(Item& parent, Target target, QString text, QIcon icon, QString count) const {
+    auto item = std::make_unique<Item>();
+    item->target = std::move(target);
+    item->text = std::move(text);
+    item->icon = std::move(icon);
+    item->count = std::move(count);
+    item->parent = &parent;
+    item->row = static_cast<int>(parent.children.size());
+    parent.children.push_back(std::move(item));
+    return *parent.children.back();
+}
+
+void ExplorerModel::rebuild() {
+    beginResetModel();
+    root_ = std::make_unique<Item>();
+    if (mode_ == Mode::Banks) {
+        add_banks(*root_);
+    } else {
+        add_packages(*root_);
+    }
+    endResetModel();
+}
+
+void ExplorerModel::add_banks(Item& root) {
+    const auto& workspace = session_.workspace();
+    // As in a file manager: the subfolders (languages, mostly) first, then the
+    // banks of the opened folder itself.
+    std::map<QString, std::vector<std::size_t>> folders;
+    for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
+        folders[folder_of(workspace.banks()[i])].push_back(i);
+    }
+    for (const auto& [folder, banks] : folders) {
+        if (folder.isEmpty()) {
+            continue;
+        }
+        Target target;
+        target.kind = Target::Kind::Folder;
+        target.title = folder;
+        Item& item = add(root, target, folder + QLatin1Char('/'), folder_icon(), QString::number(banks.size()));
+        for (const auto index : banks) {
+            add_bank(item, index);
+        }
+    }
+    if (const auto top = folders.find(QString()); top != folders.end()) {
+        for (const auto index : top->second) {
+            add_bank(root, index);
+        }
+    }
+    if (!workspace.media_files().empty()) {
+        Target target;
+        target.kind = Target::Kind::LooseMedia;
+        add(root, target, tr("Отдельные .wem"), media_icon(), QString::number(workspace.media_files().size()));
+    }
+}
+
+void ExplorerModel::add_bank(Item& parent, std::size_t index) {
+    const auto& workspace = session_.workspace();
+    const auto& bank = *workspace.banks()[index].root;
+    Target target;
+    target.kind = Target::Kind::Bank;
+    target.bank = &bank;
+    Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
+
+    std::map<Category, std::size_t> counts;
+    for (const auto* object : wwtools::hirc_items(bank)) {
+        ++counts[object_category(*object)];
+    }
+    for (const auto category : kCategories) {
+        if (counts[category] == 0) {
+            continue;
+        }
+        Target part = target;
+        part.kind = Target::Kind::Category;
+        part.category = category;
+        Item& group = add(item, part, category_title(category), category_icon(category),
+                          QString::number(counts[category]));
+        group.populated = false;
+    }
+    const auto media = workspace.file_media({wwtools::FileKind::Bank, index}).size();
+    if (media > 0) {
+        Target part = target;
+        part.kind = Target::Kind::BankMedia;
+        add(item, part, tr("Медиа .wem"), media_icon(), QString::number(media));
+    }
+}
+
+void ExplorerModel::add_packages(Item& root) {
+    const auto& workspace = session_.workspace();
+    for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+        const auto& file = workspace.packages()[i];
+        Target target;
+        target.kind = Target::Kind::Package;
+        target.package = i;
+        Item& item = add(root, target, qs(file.input.file.filename()), package_icon(),
+                         QStringLiteral("v%1").arg(file.package->version()));
+        for (const auto table : kTables) {
+            const auto count = file.package->entries(table).size();
+            if (count == 0) {
+                continue;
+            }
+            Target part = target;
+            part.kind = Target::Kind::PackageTable;
+            part.table = table;
+            add(item, part, table_title(table),
+                table == wwiser::PackageTable::Banks ? bank_icon() : media_icon(), QString::number(count));
+        }
+    }
+}
+
+void ExplorerModel::populate(Item& item) const {
+    if (item.populated) {
+        return;
+    }
+    item.populated = true;
+    const auto& hierarchy = session_.workspace().hierarchy();
+    std::vector<const wwiser::Object*> objects;
+    if (item.target.kind == Target::Kind::Category) {
+        objects = top_objects(hierarchy, *item.target.bank, item.target.category);
+    } else if (item.target.kind == Target::Kind::Object) {
+        objects = hierarchy.children(*item.target.object);
+    }
+    for (const auto* object : objects) {
+        Item& child = add(item, Target::of_object(*object), object_title(*object), object_icon(*object));
+        child.populated = hierarchy.children(*object).empty();
+    }
+}
+
+ExplorerModel::Item* ExplorerModel::item(const QModelIndex& index) const {
+    return index.isValid() ? static_cast<Item*>(index.internalPointer()) : root_.get();
+}
+
+const Target* ExplorerModel::target(const QModelIndex& index) const {
+    return index.isValid() ? &item(index)->target : nullptr;
+}
+
+QModelIndex ExplorerModel::index_of(const Item& entry) const {
+    return &entry == root_.get() ? QModelIndex() : createIndex(entry.row, 0, const_cast<Item*>(&entry));
+}
+
+QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
+    if (mode_ != Mode::Banks) {
+        return {};
+    }
+    const auto& hierarchy = session_.workspace().hierarchy();
+    const auto category = object_category(object);
+    // The chain from the top of the category down to the object.
+    std::vector<const wwiser::Object*> chain{&object};
+    while (!is_top(hierarchy, *chain.back())) {
+        chain.push_back(hierarchy.parent(*chain.back()));
+    }
+    // The category row of the object's bank, in a folder or not.
+    Item* group = nullptr;
+    const std::function<void(Item&)> find = [&](Item& entry) {
+        for (auto& child : entry.children) {
+            if (group) {
+                return;
+            }
+            const auto& target = child->target;
+            if (target.kind == Target::Kind::Category && target.bank == &object.root() &&
+                target.category == category) {
+                group = child.get();
+            } else if (target.kind == Target::Kind::Folder || target.kind == Target::Kind::Bank) {
+                find(*child);
+            }
+        }
+    };
+    find(*root_);
+    if (!group) {
+        return {};
+    }
+    Item* current = group;
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        populate(*current);
+        Item* next = nullptr;
+        for (auto& child : current->children) {
+            if (child->target.object == *it) {
+                next = child.get();
+                break;
+            }
+        }
+        if (!next) {
+            return {};
+        }
+        current = next;
+    }
+    return index_of(*current);
+}
+
+bool ExplorerModel::changed(const Item& entry) const {
+    const auto& workspace = session_.workspace();
+    const auto& target = entry.target;
+    if (target.kind == Target::Kind::Bank) {
+        const auto index = workspace.bank_index(*target.bank);
+        return index && workspace.file_changed({wwtools::FileKind::Bank, *index});
+    }
+    if (target.kind == Target::Kind::Package) {
+        return workspace.file_changed({wwtools::FileKind::Package, target.package});
+    }
+    return false;
+}
+
+void ExplorerModel::refresh() {
+    for (const auto& child : root_->children) {
+        emit dataChanged(index_of(*child), index_of(*child));
+        for (const auto& grandchild : child->children) {
+            emit dataChanged(index_of(*grandchild), index_of(*grandchild));
+        }
+    }
+}
+
+QModelIndex ExplorerModel::index(int row, int column, const QModelIndex& parent) const {
+    if (row < 0 || column < 0 || column >= ColumnCount || parent.column() > 0) {
+        return {};
+    }
+    Item* up = item(parent);
+    populate(*up);
+    return row < static_cast<int>(up->children.size()) ? createIndex(row, column, up->children[row].get())
+                                                        : QModelIndex();
+}
+
+QModelIndex ExplorerModel::parent(const QModelIndex& child) const {
+    if (!child.isValid()) {
+        return {};
+    }
+    const Item* up = item(child)->parent;
+    return up == root_.get() ? QModelIndex() : createIndex(up->row, 0, const_cast<Item*>(up));
+}
+
+int ExplorerModel::rowCount(const QModelIndex& parent) const {
+    if (parent.column() > 0) {
+        return 0;
+    }
+    Item* up = item(parent);
+    populate(*up);
+    return static_cast<int>(up->children.size());
+}
+
+int ExplorerModel::columnCount(const QModelIndex&) const {
+    return ColumnCount;
+}
+
+bool ExplorerModel::hasChildren(const QModelIndex& parent) const {
+    const Item* up = item(parent);
+    return !up->populated || !up->children.empty();
+}
+
+QVariant ExplorerModel::data(const QModelIndex& index, int role) const {
+    if (!index.isValid()) {
+        return {};
+    }
+    const Item& entry = *item(index);
+    switch (role) {
+        case Qt::DisplayRole: return index.column() == Name ? entry.text : entry.count;
+        case Qt::DecorationRole: return index.column() == Name ? entry.icon : QVariant();
+        case Qt::ForegroundRole:
+            if (index.column() == Count) {
+                return colors::muted();
+            }
+            return changed(entry) ? QVariant(colors::modified()) : QVariant();
+        case Qt::FontRole:
+            if (changed(entry)) {
+                QFont font;
+                font.setBold(true);
+                return font;
+            }
+            return {};
+        case Qt::TextAlignmentRole:
+            return index.column() == Count ? QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter) : QVariant();
+        case Qt::ToolTipRole:
+            if (entry.target.kind == Target::Kind::Object) {
+                const auto id = object_id(*entry.target.object);
+                return QStringLiteral("%1 · %2").arg(object_kind_text(*entry.target.object),
+                                                     id ? id_text(*id) : QString());
+            }
+            return {};
+        case SearchRole: {
+            QString text = entry.text;
+            if (entry.target.kind == Target::Kind::Object) {
+                if (const auto id = object_id(*entry.target.object)) {
+                    text += QLatin1Char(' ') + id_text(*id);
+                }
+            }
+            return text;
+        }
+        default: return {};
+    }
+}
+
+}  // namespace wwgui

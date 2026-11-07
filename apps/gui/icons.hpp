@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QIcon>
 #include <QString>
 
@@ -34,6 +35,8 @@ namespace wwgui::icons
 // palette's text color at paint time, so they follow light/dark theme
 // switches automatically.
 QIcon get(const QString &name);
+// The same in a color of its own (kinds of objects); disabled ones still fade.
+QIcon get(const QString &name, const QColor &color);
 
 // The icon of a kind of file: "library" for banks, "package", "logo" for .wem.
 inline QString file_icon(int kind)

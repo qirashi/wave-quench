@@ -1,5 +1,6 @@
-#include "events_model.hpp"
+#include "object_tree_model.hpp"
 
+#include "object_kinds.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "style.hpp"
@@ -15,10 +16,6 @@
 
 namespace wwgui {
 namespace {
-
-bool is_event(const wwiser::Object& object) {
-    return object.name() == "CAkEvent" || object.name() == "CAkDialogueEvent";
-}
 
 QColor kind_color(const wwtools::EventNode& node) {
     if (node.media) {
@@ -37,39 +34,34 @@ QColor kind_color(const wwtools::EventNode& node) {
     return colors::container();
 }
 
-std::optional<std::int64_t> object_id(const wwiser::Object& object) {
-    const auto* field = wwtools::id_field(object);
-    return field ? wwiser::as_int(field->value()) : std::nullopt;
-}
-
 QString storage_text(wwiser::MediaStorage storage) {
     switch (storage) {
-        case wwiser::MediaStorage::Bank: return EventsModel::tr(".wem в банке");
-        case wwiser::MediaStorage::Prefetch: return EventsModel::tr(".wem prefetch");
-        case wwiser::MediaStorage::Streamed: return EventsModel::tr(".wem поток");
+        case wwiser::MediaStorage::Bank: return ObjectTreeModel::tr(".wem в банке");
+        case wwiser::MediaStorage::Prefetch: return ObjectTreeModel::tr(".wem prefetch");
+        case wwiser::MediaStorage::Streamed: return ObjectTreeModel::tr(".wem поток");
     }
     return {};
 }
 
 }  // namespace
 
-EventsModel::EventsModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
+ObjectTreeModel::ObjectTreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
 
-EventsModel::~EventsModel() = default;
+ObjectTreeModel::~ObjectTreeModel() = default;
 
-void EventsModel::rebuild() {
+void ObjectTreeModel::set_roots(std::vector<wwtools::EventNode> roots) {
     beginResetModel();
     roots_.clear();
-    for (const auto* event : session_.workspace().hierarchy().events()) {
+    for (auto& node : roots) {
         auto root = std::make_unique<Item>();
-        root->node = {event, std::nullopt};
+        root->node = std::move(node);
         root->row = static_cast<int>(roots_.size());
         roots_.push_back(std::move(root));
     }
     endResetModel();
 }
 
-void EventsModel::refresh_rows(const QModelIndex& parent) {
+void ObjectTreeModel::refresh_rows(const QModelIndex& parent) {
     const int rows = rowCount(parent);
     if (rows == 0) {
         return;
@@ -83,19 +75,19 @@ void EventsModel::refresh_rows(const QModelIndex& parent) {
     }
 }
 
-void EventsModel::refresh() {
+void ObjectTreeModel::refresh() {
     refresh_rows({});
 }
 
-EventsModel::Item* EventsModel::item(const QModelIndex& index) const {
+ObjectTreeModel::Item* ObjectTreeModel::item(const QModelIndex& index) const {
     return static_cast<Item*>(index.internalPointer());
 }
 
-const wwtools::EventNode* EventsModel::node(const QModelIndex& index) const {
+const wwtools::EventNode* ObjectTreeModel::node(const QModelIndex& index) const {
     return index.isValid() ? &item(index)->node : nullptr;
 }
 
-std::optional<std::int64_t> EventsModel::media_id(const QModelIndex& index) const {
+std::optional<std::int64_t> ObjectTreeModel::media_id(const QModelIndex& index) const {
     if (!index.isValid()) {
         return std::nullopt;
     }
@@ -110,11 +102,23 @@ std::optional<std::int64_t> EventsModel::media_id(const QModelIndex& index) cons
     return std::nullopt;
 }
 
-std::vector<std::int64_t> EventsModel::media_below(const QModelIndex& index) const {
+std::vector<std::int64_t> ObjectTreeModel::media_below(const QModelIndex& index) const {
     return index.isValid() ? media_of(*item(index)) : std::vector<std::int64_t>{};
 }
 
-bool EventsModel::repeats_parent(const Item& item, const wwiser::Object* object) const {
+std::vector<std::int64_t> ObjectTreeModel::all_media() const {
+    std::vector<std::int64_t> ids;
+    for (const auto& root : roots_) {
+        for (const auto id : media_of(*root)) {
+            if (std::ranges::find(ids, id) == ids.end()) {
+                ids.push_back(id);
+            }
+        }
+    }
+    return ids;
+}
+
+bool ObjectTreeModel::repeats_parent(const Item& item, const wwiser::Object* object) const {
     for (const Item* up = &item; up; up = up->parent) {
         if (!up->node.media && up->node.object == object) {
             return true;
@@ -123,7 +127,7 @@ bool EventsModel::repeats_parent(const Item& item, const wwiser::Object* object)
     return false;
 }
 
-void EventsModel::populate(Item& item) const {
+void ObjectTreeModel::populate(Item& item) const {
     if (item.populated) {
         return;
     }
@@ -140,29 +144,25 @@ void EventsModel::populate(Item& item) const {
     }
 }
 
-const std::vector<std::int64_t>& EventsModel::media_of(Item& item) const {
+const std::vector<std::int64_t>& ObjectTreeModel::media_of(Item& item) const {
     if (!item.media) {
         std::vector<std::int64_t> ids;
         if (item.node.media) {
             ids.push_back(item.node.media->source_id);
         } else {
-            for (const auto& ref : session_.workspace().hierarchy().media(*item.node.object)) {
-                if (std::ranges::find(ids, ref.source_id) == ids.end()) {
-                    ids.push_back(ref.source_id);
-                }
-            }
+            ids = media_ids(session_.workspace().hierarchy(), *item.node.object);
         }
         item.media = std::move(ids);
     }
     return *item.media;
 }
 
-bool EventsModel::changed(Item& item) const {
+bool ObjectTreeModel::changed(Item& item) const {
     const auto& workspace = session_.workspace();
     return std::ranges::any_of(media_of(item), [&](std::int64_t id) { return workspace.media_changed(id); });
 }
 
-QModelIndex EventsModel::index(int row, int column, const QModelIndex& parent) const {
+QModelIndex ObjectTreeModel::index(int row, int column, const QModelIndex& parent) const {
     if (row < 0 || column < 0 || column >= ColumnCount) {
         return {};
     }
@@ -175,7 +175,7 @@ QModelIndex EventsModel::index(int row, int column, const QModelIndex& parent) c
                                                         : QModelIndex();
 }
 
-QModelIndex EventsModel::parent(const QModelIndex& child) const {
+QModelIndex ObjectTreeModel::parent(const QModelIndex& child) const {
     if (!child.isValid()) {
         return {};
     }
@@ -183,7 +183,7 @@ QModelIndex EventsModel::parent(const QModelIndex& child) const {
     return up ? createIndex(up->row, 0, up) : QModelIndex();
 }
 
-int EventsModel::rowCount(const QModelIndex& parent) const {
+int ObjectTreeModel::rowCount(const QModelIndex& parent) const {
     if (!parent.isValid()) {
         return static_cast<int>(roots_.size());
     }
@@ -195,41 +195,33 @@ int EventsModel::rowCount(const QModelIndex& parent) const {
     return static_cast<int>(up->children.size());
 }
 
-int EventsModel::columnCount(const QModelIndex&) const {
+int ObjectTreeModel::columnCount(const QModelIndex&) const {
     return ColumnCount;
 }
 
-bool EventsModel::hasChildren(const QModelIndex& parent) const {
+bool ObjectTreeModel::hasChildren(const QModelIndex& parent) const {
     if (!parent.isValid()) {
         return !roots_.empty();
     }
     return !item(parent)->node.media && rowCount(parent) > 0;
 }
 
-QString EventsModel::name_text(const Item& item) const {
+QString ObjectTreeModel::name_text(const Item& item) const {
     const auto& node = item.node;
     if (node.media) {
         return QStringLiteral("%1.wem").arg(node.media->source_id);
     }
-    if (node.object->name().starts_with("CAkAction")) {
-        return qs(wwtools::action_type(*node.object));
-    }
-    const auto name = wwtools::object_name(*node.object);
-    if (!name.empty()) {
-        return qs(name);
-    }
-    const auto id = object_id(*node.object);
-    return id ? QStringLiteral("#%1").arg(*id) : QStringLiteral("—");
+    return object_title(*node.object);
 }
 
-QString EventsModel::kind_text(const Item& item) const {
+QString ObjectTreeModel::kind_text(const Item& item) const {
     if (item.node.media) {
         return storage_text(item.node.media->storage);
     }
-    return qs(wwtools::object_kind(*item.node.object));
+    return object_kind_text(*item.node.object);
 }
 
-QVariant EventsModel::display(Item& item, int column) const {
+QVariant ObjectTreeModel::display(Item& item, int column) const {
     const auto& workspace = session_.workspace();
     const auto& node = item.node;
     switch (column) {
@@ -269,7 +261,7 @@ QVariant EventsModel::display(Item& item, int column) const {
     }
 }
 
-QVariant EventsModel::foreground(Item& item, int column) const {
+QVariant ObjectTreeModel::foreground(Item& item, int column) const {
     const auto& node = item.node;
     if (column == Kind) {
         return kind_color(node);
@@ -290,7 +282,7 @@ QVariant EventsModel::foreground(Item& item, int column) const {
     return {};
 }
 
-QString EventsModel::tooltip(const Item& item) const {
+QString ObjectTreeModel::tooltip(const Item& item) const {
     if (!item.node.media) {
         return {};
     }
@@ -304,7 +296,7 @@ QString EventsModel::tooltip(const Item& item) const {
     return lines.join(QLatin1Char('\n'));
 }
 
-QVariant EventsModel::data(const QModelIndex& index, int role) const {
+QVariant ObjectTreeModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid()) {
         return {};
     }
@@ -313,6 +305,11 @@ QVariant EventsModel::data(const QModelIndex& index, int role) const {
         case Qt::DisplayRole: return display(entry, index.column());
         case Qt::ForegroundRole: return foreground(entry, index.column());
         case Qt::ToolTipRole: return tooltip(entry);
+        case Qt::DecorationRole:
+            if (index.column() != Name) {
+                return {};
+            }
+            return entry.node.media ? media_icon() : object_icon(*entry.node.object);
         case Qt::FontRole: {
             if (index.column() == Id || index.column() == Size) {
                 return monoFont();
@@ -327,20 +324,11 @@ QVariant EventsModel::data(const QModelIndex& index, int role) const {
         case MediaIdRole:
             return entry.node.media ? QVariant::fromValue(entry.node.media->source_id) : QVariant();
         case ChangedRole: return changed(entry);
-        case HasMediaRole: return !media_of(entry).empty();
-        case BankRole: return qs(entry.node.object->root().filename());
-        case SearchRole: {
-            QString text = name_text(entry) + QLatin1Char(' ') + display(entry, Id).toString();
-            for (const auto id : media_of(entry)) {
-                text += QLatin1Char(' ') + id_text(id);
-            }
-            return text;
-        }
         default: return {};
     }
 }
 
-QVariant EventsModel::headerData(int section, Qt::Orientation orientation, int role) const {
+QVariant ObjectTreeModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
         return {};
     }
@@ -355,7 +343,7 @@ QVariant EventsModel::headerData(int section, Qt::Orientation orientation, int r
     }
 }
 
-Qt::ItemFlags EventsModel::flags(const QModelIndex& index) const {
+Qt::ItemFlags ObjectTreeModel::flags(const QModelIndex& index) const {
     Qt::ItemFlags result = QAbstractItemModel::flags(index);
     if (media_id(index)) {
         result |= Qt::ItemIsDropEnabled;
@@ -363,15 +351,15 @@ Qt::ItemFlags EventsModel::flags(const QModelIndex& index) const {
     return result;
 }
 
-QStringList EventsModel::mimeTypes() const {
+QStringList ObjectTreeModel::mimeTypes() const {
     return {QStringLiteral("text/uri-list")};
 }
 
-Qt::DropActions EventsModel::supportedDropActions() const {
+Qt::DropActions ObjectTreeModel::supportedDropActions() const {
     return Qt::CopyAction | Qt::LinkAction | Qt::MoveAction;
 }
 
-std::optional<QString> EventsModel::dropped_wem(const QMimeData* data) {
+std::optional<QString> ObjectTreeModel::dropped_wem(const QMimeData* data) {
     if (!data || !data->hasUrls() || data->urls().size() != 1) {
         return std::nullopt;
     }
@@ -382,11 +370,11 @@ std::optional<QString> EventsModel::dropped_wem(const QMimeData* data) {
     return file;
 }
 
-bool EventsModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
+bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
     return media_id(parent) && dropped_wem(data);
 }
 
-bool EventsModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) {
+bool ObjectTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) {
     const auto id = media_id(parent);
     const auto file = dropped_wem(data);
     if (!id || !file) {

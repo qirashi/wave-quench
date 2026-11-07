@@ -120,12 +120,24 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/application.hpp
     apps/gui/blocks.hpp
     apps/gui/busy_bar.hpp
+    apps/gui/card.cpp
+    apps/gui/card.hpp
     apps/gui/changes_view.cpp
     apps/gui/changes_view.hpp
-    apps/gui/events_model.cpp
-    apps/gui/events_model.hpp
-    apps/gui/events_view.cpp
-    apps/gui/events_view.hpp
+    apps/gui/contents_view.cpp
+    apps/gui/contents_view.hpp
+    apps/gui/events_list.cpp
+    apps/gui/events_list.hpp
+    apps/gui/explorer_model.cpp
+    apps/gui/explorer_model.hpp
+    apps/gui/explorer_view.cpp
+    apps/gui/explorer_view.hpp
+    apps/gui/field_edit.cpp
+    apps/gui/field_edit.hpp
+    apps/gui/fields_model.cpp
+    apps/gui/fields_model.hpp
+    apps/gui/fields_view.cpp
+    apps/gui/fields_view.hpp
     apps/gui/icons.cpp
     apps/gui/icons.hpp
     apps/gui/inspector.cpp
@@ -135,25 +147,30 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/main.cpp
     apps/gui/main_window.cpp
     apps/gui/main_window.hpp
+    apps/gui/media_actions.cpp
+    apps/gui/media_actions.hpp
+    apps/gui/media_list_model.cpp
+    apps/gui/media_list_model.hpp
+    apps/gui/object_kinds.cpp
+    apps/gui/object_kinds.hpp
+    apps/gui/object_tree_model.cpp
+    apps/gui/object_tree_model.hpp
     apps/gui/package_model.cpp
     apps/gui/package_model.hpp
-    apps/gui/package_view.cpp
-    apps/gui/package_view.hpp
     apps/gui/playback.cpp
     apps/gui/playback.hpp
-    apps/gui/player_bar.cpp
-    apps/gui/player_bar.hpp
+    apps/gui/property_editor.cpp
+    apps/gui/property_editor.hpp
     apps/gui/qt_text.hpp
     apps/gui/session.cpp
     apps/gui/session.hpp
     apps/gui/style.cpp
     apps/gui/style.hpp
+    apps/gui/target.hpp
     apps/gui/title_bar.cpp
     apps/gui/title_bar.hpp
-    apps/gui/tree_model.cpp
-    apps/gui/tree_model.hpp
-    apps/gui/tree_view.cpp
-    apps/gui/tree_view.hpp
+    apps/gui/transport.cpp
+    apps/gui/transport.hpp
 )
 target_include_directories(wwiser_tools PRIVATE apps/gui)
 target_link_libraries(wwiser_tools PRIVATE

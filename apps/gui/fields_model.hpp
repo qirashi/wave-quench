@@ -9,23 +9,24 @@ class Node;
 class Root;
 }  // namespace wwiser
 
-// Screen 2: every node of one bank as wwiser reads it (objects, lists,
+// Every node under a bank or an object as wwiser reads it (objects, lists,
 // fields), with type, offset and value. Edited fields are marked.
 
 namespace wwgui {
 
 class Session;
 
-class TreeModel final : public QAbstractItemModel {
+class FieldsModel final : public QAbstractItemModel {
     Q_OBJECT
 
 public:
     enum Column { Name, Type, Offset, Value, ColumnCount };
 
-    explicit TreeModel(Session& session, QObject* parent = nullptr);
+    explicit FieldsModel(Session& session, QObject* parent = nullptr);
 
-    void set_bank(const wwiser::Root* bank);
-    const wwiser::Root* bank() const noexcept { return bank_; }
+    // A bank or an object of one; nullptr empties the tree.
+    void set_root(const wwiser::Node* root);
+    const wwiser::Node* root() const noexcept { return root_; }
     void refresh();
 
     const wwiser::Node* node(const QModelIndex& index) const;
@@ -46,7 +47,7 @@ private:
     void refresh_rows(const QModelIndex& parent);
 
     Session& session_;
-    const wwiser::Root* bank_ = nullptr;
+    const wwiser::Node* root_ = nullptr;
     mutable std::unordered_map<const wwiser::Node*, int> rows_;
 };
 
