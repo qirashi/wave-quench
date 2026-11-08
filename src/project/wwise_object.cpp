@@ -1,0 +1,192 @@
+#include "project/wwise_object.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <iterator>
+#include <system_error>
+#include <utility>
+
+namespace wwtools::project {
+namespace {
+
+std::string_view type_name(PropType type) noexcept {
+    switch (type) {
+        case PropType::Bool: return "bool";
+        case PropType::Int16: return "int16";
+        case PropType::Int32: return "int32";
+        case PropType::Real32: return "Real32";
+        case PropType::Real64: return "Real64";
+    }
+    return "Real64";
+}
+
+bool is_real(PropType type) noexcept {
+    return type == PropType::Real32 || type == PropType::Real64;
+}
+
+std::string value_text(const Property& property) {
+    if (const auto* flag = std::get_if<bool>(&property.value)) {
+        return *flag ? "True" : "False";
+    }
+    if (const auto* integer = std::get_if<std::int64_t>(&property.value)) {
+        if (is_real(property.type)) {
+            return real_text(static_cast<double>(*integer));
+        }
+        return std::to_string(*integer);
+    }
+    const double real = std::get<double>(property.value);
+    if (is_real(property.type)) {
+        return real_text(real);
+    }
+    return std::to_string(static_cast<std::int64_t>(std::llround(real)));
+}
+
+}  // namespace
+
+std::string real_text(double value) {
+    if (value == 0) {
+        return "0";  // also -0
+    }
+    char buffer[64];
+    // Values read from f32 fields print as the float they are ("0.3", not
+    // "0.30000001192092896"), so Wwise stores the same float again.
+    const auto as_float = static_cast<float>(value);
+    const auto [end, error] = static_cast<double>(as_float) == value
+                                  ? std::to_chars(std::begin(buffer), std::end(buffer), as_float)
+                                  : std::to_chars(std::begin(buffer), std::end(buffer), value);
+    if (error != std::errc{}) {
+        return "0";
+    }
+    return std::string(buffer, end);
+}
+
+XmlElement property_xml(const Property& property) {
+    XmlElement element("Property");
+    element.attr("Name", property.name).attr("Type", std::string(type_name(property.type)));
+    if (property.linked) {
+        element.add("ValueList").add("Value").text(value_text(property));
+    } else {
+        element.attr("Value", value_text(property));
+    }
+    if (property.modifier) {
+        XmlElement& modifier = element.add("ModifierList").add("ModifierInfo").add("Modifier");
+        modifier.attr("Name", "").attr("ID", property.modifier->id.text());
+        XmlElement& list = modifier.add("PropertyList");
+        list.add(property_xml({"Enabled", PropType::Bool, true}));
+        list.add(property_xml({"Max", PropType::Real64, property.modifier->max}));
+        list.add(property_xml({"Min", PropType::Real64, property.modifier->min}));
+    }
+    return element;
+}
+
+XmlElement object_ref(const ObjectRef& target, std::string element) {
+    XmlElement ref(std::move(element));
+    ref.attr("Name", target.name).attr("ID", target.id.text());
+    if (target.work_unit) {
+        ref.attr("WorkUnitID", target.work_unit->text());
+    }
+    return ref;
+}
+
+WwiseObject::WwiseObject(std::string type, std::string name, Guid id, std::optional<std::uint32_t> short_id)
+    : type_(std::move(type)), name_(std::move(name)), id_(id), short_id_(short_id) {}
+
+void WwiseObject::attr(std::string key, std::string value) {
+    attributes_.emplace_back(std::move(key), std::move(value));
+}
+
+void WwiseObject::set(std::string name, PropType type, PropValue value, bool linked) {
+    const auto it = std::ranges::find(properties_, name, &Property::name);
+    Property property{std::move(name), type, value, linked};
+    if (it != properties_.end()) {
+        *it = std::move(property);
+    } else {
+        properties_.push_back(std::move(property));
+    }
+}
+
+void WwiseObject::set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier) {
+    auto it = std::ranges::find(properties_, name, &Property::name);
+    if (it == properties_.end()) {
+        properties_.push_back({std::move(name), type, value, linked});
+        it = std::prev(properties_.end());
+    }
+    it->modifier = modifier;
+}
+
+bool WwiseObject::has(std::string_view name) const {
+    return std::ranges::find(properties_, name, &Property::name) != properties_.end();
+}
+
+void WwiseObject::reference(std::string name, ObjectRef target) {
+    const auto it = std::ranges::find(references_, name, &std::pair<std::string, ObjectRef>::first);
+    if (it != references_.end()) {
+        it->second = std::move(target);
+    } else {
+        references_.emplace_back(std::move(name), std::move(target));
+    }
+}
+
+bool WwiseObject::has_reference(std::string_view name) const {
+    return std::ranges::any_of(references_, [&](const auto& item) { return item.first == name; });
+}
+
+WwiseObject& WwiseObject::add_child(WwiseObject child) {
+    return children_.emplace_back(std::move(child));
+}
+
+XmlElement& WwiseObject::section(std::string name) {
+    return sections_.emplace_back(std::move(name));
+}
+
+XmlElement& WwiseObject::inner(std::string name) {
+    return inner_.emplace_back(std::move(name));
+}
+
+XmlElement WwiseObject::to_xml() const {
+    XmlElement element(type_);
+    element.attr("Name", name_).attr("ID", id_.text());
+    if (short_id_) {
+        element.attr("ShortID", std::to_string(*short_id_));
+    }
+    for (const auto& [key, value] : attributes_) {
+        element.attr(key, value);
+    }
+
+    if (!properties_.empty()) {
+        // Wwise keeps properties sorted by name.
+        std::vector<const Property*> sorted;
+        for (const Property& property : properties_) {
+            sorted.push_back(&property);
+        }
+        std::ranges::sort(sorted, {}, [](const Property* property) { return property->name; });
+        XmlElement& list = element.add("PropertyList");
+        for (const Property* property : sorted) {
+            list.add(property_xml(*property));
+        }
+    }
+    if (!references_.empty()) {
+        auto sorted = references_;
+        std::ranges::sort(sorted, {}, &std::pair<std::string, ObjectRef>::first);
+        XmlElement& list = element.add("ReferenceList");
+        for (const auto& [name, target] : sorted) {
+            list.add("Reference").attr("Name", name).add(object_ref(target));
+        }
+    }
+    for (const XmlElement& inner : inner_) {
+        element.add(inner);
+    }
+    if (!children_.empty()) {
+        XmlElement& list = element.add("ChildrenList");
+        for (const WwiseObject& child : children_) {
+            list.add(child.to_xml());
+        }
+    }
+    for (const XmlElement& section : sections_) {
+        element.add(section);
+    }
+    return element;
+}
+
+}  // namespace wwtools::project

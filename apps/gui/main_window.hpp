@@ -101,6 +101,7 @@ private:
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;
     QAction* dump_action_ = nullptr;
+    QAction* project_action_ = nullptr;
 };
 
 }  // namespace wwgui

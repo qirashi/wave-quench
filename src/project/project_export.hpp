@@ -1,0 +1,59 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Turns the open banks and packages into a Wwise 2019.2 project, without
+// Wwise: work units with the objects of the banks, the game syncs and
+// busses of Init.bnk, one SoundBank per bank, and the audio as WAV in
+// Originals. Objects keep their IDs where Wwise allows it (ShortID of
+// sounds, containers, actions, attenuations; media IDs). Events, busses,
+// game syncs and banks get their ID from their name, so without a known
+// name they get a new ID when the project is built.
+
+namespace wwtools {
+class Workspace;
+}
+
+namespace wwtools::project {
+
+struct ProjectExportOptions {
+    std::filesystem::path folder;  // the project folder, created if missing
+    std::string name;              // of the .wproj; the folder name if empty
+    bool write_audio = true;       // decode every .wem to Originals
+    double vorbis_quality = 4;     // QualityFactor of the Vorbis conversion
+};
+
+struct ProjectExportReport {
+    std::filesystem::path project_file;
+    std::size_t work_units = 0;
+    std::size_t sounds = 0;
+    std::size_t containers = 0;  // actor-mixers too
+    std::size_t events = 0;
+    std::size_t actions = 0;
+    std::size_t busses = 0;
+    std::size_t attenuations = 0;
+    std::size_t game_parameters = 0;
+    std::size_t state_groups = 0;
+    std::size_t switch_groups = 0;
+    std::size_t soundbanks = 0;
+    std::size_t audio_files = 0;
+    std::size_t silent_files = 0;     // .wem not found: a silent WAV in its place
+    std::size_t partial_files = 0;    // only the prefetched start was loaded
+    std::size_t unnamed_hashed = 0;   // events, game syncs... named by their ID
+    // What could not be exported as is, one line per kind, with counts.
+    std::vector<std::string> notes;
+};
+
+// done/total of the current stage ("Объекты", "Звук").
+using ExportProgress = std::function<void(std::string_view stage, std::size_t done, std::size_t total)>;
+
+// Throws std::runtime_error with the reason if the project can't be written.
+ProjectExportReport export_wwise_project(const Workspace& workspace, const ProjectExportOptions& options,
+                                         const ExportProgress& progress = {});
+
+}  // namespace wwtools::project

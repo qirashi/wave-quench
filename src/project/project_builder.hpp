@@ -1,0 +1,234 @@
+#pragma once
+
+#include "core/workspace.hpp"
+#include "project/bank_view.hpp"
+#include "project/hash_name.hpp"
+#include "project/project_export.hpp"
+#include "project/project_model.hpp"
+#include "project/property_rules.hpp"
+#include "project/wwise_object.hpp"
+
+#include <wwiser/node.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+// Builds the work units of a project from the open banks (internal to
+// project_export.cpp). Three passes: collect what the banks contain, give
+// every exported object a name and a GUID, then make the Wwise objects with
+// references between them.
+
+namespace wwtools::project {
+
+// Name and place of an object in the project, known before it is built.
+struct Identity {
+    std::string name;
+    Guid id;
+    Guid work_unit;
+
+    ObjectRef ref() const { return {name, id, work_unit}; }
+};
+
+// A state or switch group and the values the banks use.
+struct SyncGroup {
+    std::int64_t id = 0;
+    std::vector<std::int64_t> values;  // in order of first use
+    std::optional<double> default_transition;  // seconds, states only
+    struct Transition {
+        std::int64_t from = 0;
+        std::int64_t to = 0;
+        double seconds = 0;
+    };
+    std::vector<Transition> transitions;
+    bool on_game_parameter = false;  // switch group driven by a game parameter
+    std::int64_t game_parameter = 0;
+
+    void add_value(std::int64_t value);
+};
+
+struct GameParam {
+    std::int64_t id = 0;
+    std::optional<double> initial;
+    std::int64_t ramp = 0;  // AkTransitionRampingType: 0 none, 1 slew rate, 2 filter
+    double ramp_up = 0;
+    double ramp_down = 0;
+    std::int64_t builtin = 0;
+    double min = 0;
+    double max = 0;
+    bool has_range = false;  // min/max seen in RTPC curves
+
+    void include(double x);
+};
+
+// Wwise refuses some characters in names.
+std::string clean_name(std::string_view name);
+
+// Names that must differ from each other (case-insensitive): siblings, or
+// every object of a kind whose ID is the hash of its name.
+class NameScope {
+public:
+    // `name`, or "name_<id>" if it is taken.
+    std::string take(std::string_view name, std::int64_t id);
+
+private:
+    std::unordered_set<std::string> used_;
+};
+
+// A voice in one language: the .wem its copy in that language's bank plays.
+struct VoiceSource {
+    std::string language;
+    std::int64_t media_id = 0;
+    double volume_offset = 0;  // make-up gain of the source (dB)
+};
+
+// One AudioFileSource of a sound.
+struct SourceSpec {
+    std::int64_t sound_id = 0;
+    std::int64_t media_id = 0;
+    std::string language;
+    std::string bank_folder;  // folder of the WAV in Originals
+    double volume_offset = 0;
+};
+
+class ProjectBuilder {
+public:
+    ProjectBuilder(const Workspace& workspace, const ProjectExportOptions& options, ProjectExportReport& report);
+
+    ProjectModel build();
+
+private:
+    // ------------------------------------------------------- collect (builder.cpp)
+    void collect();
+    void collect_object(const wwiser::Object& obj);
+    void collect_global_settings(const wwiser::Root& bank);
+    void collect_state_chunk(const NodeView& chunk);
+    void collect_rtpcs(const NodeView& initial_rtpc);
+    void collect_switch_container(const NodeView& values);
+    // Each object once: from the first bank that has it.
+    void for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const;
+    void collect_action(const wwiser::Object& action);
+    void collect_bus_use(std::int64_t id);
+    SyncGroup& state_group(std::int64_t id);
+    SyncGroup& switch_group(std::int64_t id);
+    GameParam& game_param(std::int64_t id);
+
+    // ------------------------------------------------------- names (builder.cpp)
+    // A known name that hashes to `id`; else a made-up one with the same
+    // hash ("id_xxxxxxx_<id>"), counted as unnamed.
+    std::string hashed_name(std::int64_t id);
+    // Any known name of a HIRC object, else its id.
+    std::string object_name(std::int64_t id) const;
+    std::string language_name(const wwiser::Root& bank) const;
+    std::string media_language(const MediaLocation& location) const;
+
+    // ------------------------------------------------------- audio objects (builder_audio.cpp)
+    void assign_audio_identities();
+    void build_actor_mixer();
+    WwiseObject audio_object(const wwiser::Object& obj, int depth);
+    void apply_node_base(const NodeView& base, WwiseObject& out, bool top_level);
+    // `params`: the NodeInitialParams with the 2D panner position (PAN_LR, PAN_FR).
+    void apply_positioning(const NodeView& positioning, const NodeView& params, WwiseObject& out);
+    void apply_aux(const NodeView& aux, WwiseObject& out);
+    void apply_advanced(const NodeView& advanced, WwiseObject& out);
+    void apply_props(const NodeView& params, WwiseObject& out, PropOwner owner, bool is_sound);
+    void apply_sound(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
+    void apply_random_sequence(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    void apply_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    void add_source(WwiseObject& sound, const SourceSpec& spec);
+    void add_active_sources(WwiseObject& sound);
+    void add_plugin_source(const NodeView& initial, WwiseObject& sound);
+    void apply_silence(std::int64_t fx_id, WwiseObject& source);
+    void collect_voices();
+    void add_voice(std::int64_t sound_id, const VoiceSource& voice, const std::string& fallback);
+    // Languages of the banks and packages holding the .wem; else `fallback`.
+    std::vector<std::string> voice_languages(std::int64_t media_id, const std::string& fallback) const;
+    std::optional<std::int64_t> prefetch_ms(const NodeView& source, std::int64_t media_id) const;
+    std::optional<ObjectRef> audio_ref(std::int64_t id) const;
+    // `child` if it is a child of `parent` in the exported tree: Wwise
+    // refuses a project whose playlists or switch assignments name others.
+    std::optional<ObjectRef> child_ref(std::int64_t parent, std::int64_t child) const;
+    std::optional<ObjectRef> event_ref(std::int64_t id) const;
+
+    // ------------------------------------------------------- events (builder_events.cpp)
+    void assign_event_identities();
+    void build_events();
+    std::optional<WwiseObject> action_object(const wwiser::Object& action);
+    void apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out);
+    void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
+    void build_soundbanks();
+    std::vector<std::int64_t> bank_inclusions(const wwiser::Root& bank, std::vector<std::int64_t>& events) const;
+
+    // ------------------------------------------------------- mixing, game syncs (builder_mixing.cpp)
+    void assign_mixing_identities();
+    void build_busses();
+    WwiseObject bus_object(const wwiser::Object& bus, int depth);
+    void apply_bus_settings(const NodeView& initial, WwiseObject& out);
+    void build_attenuations();
+    void build_game_syncs();
+    void build_conversions();
+    void build_audio_devices();
+    std::optional<ObjectRef> bus_ref(std::int64_t id) const;
+    std::optional<ObjectRef> attenuation_ref(std::int64_t id) const;
+    std::optional<ObjectRef> state_ref(std::int64_t group, std::int64_t value) const;
+    std::optional<ObjectRef> switch_ref(std::int64_t group, std::int64_t value) const;
+    std::optional<ObjectRef> group_ref(std::int64_t id, bool states) const;
+    std::optional<ObjectRef> game_param_ref(std::int64_t id) const;
+    std::optional<ObjectRef> conversion_ref(std::int64_t codec) const;
+
+    void note(const std::string& text);
+    WorkUnit& work_unit(const Category& category, const std::string& name);
+
+    const Workspace& workspace_;
+    const ProjectExportOptions& options_;
+    ProjectExportReport& report_;
+    ProjectModel model_;
+
+    // Collected: canonical objects by id, in bank order.
+    std::vector<const wwiser::Object*> audio_objects_;
+    std::vector<const wwiser::Object*> events_;
+    std::vector<const wwiser::Object*> busses_;
+    std::vector<const wwiser::Object*> attenuations_;
+    std::vector<const wwiser::Object*> devices_;
+    std::map<std::int64_t, SyncGroup> state_groups_;
+    std::map<std::int64_t, SyncGroup> switch_groups_;
+    std::map<std::int64_t, GameParam> game_params_;
+    std::set<std::int64_t> codecs_;
+    std::unordered_set<std::int64_t> audio_ids_;
+
+    // Tree of the audio objects: parent by DirectParentID when it is exported.
+    std::unordered_map<std::int64_t, std::int64_t> parent_;
+    std::unordered_map<std::int64_t, std::vector<std::int64_t>> children_;
+
+    // Identities by bank id.
+    std::unordered_map<std::int64_t, Identity> audio_;
+    std::unordered_map<std::int64_t, Identity> events_ids_;
+    std::unordered_map<std::int64_t, Identity> busses_ids_;
+    std::unordered_map<std::int64_t, Identity> attenuation_ids_;
+    std::unordered_map<std::int64_t, Identity> state_group_ids_;
+    std::unordered_map<std::int64_t, Identity> switch_group_ids_;
+    std::map<std::pair<std::int64_t, std::int64_t>, Identity> state_ids_;   // (group, state)
+    std::map<std::pair<std::int64_t, std::int64_t>, Identity> switch_ids_;  // (group, switch)
+    std::unordered_map<std::int64_t, Identity> game_param_ids_;
+    std::unordered_map<std::int64_t, Identity> conversion_ids_;  // by codec
+    std::unordered_map<std::int64_t, Identity> device_ids_;
+    std::optional<Identity> system_device_;  // used when a bus names no known device
+    std::optional<Identity> master_bus_;  // output of the top-level audio objects
+    std::vector<std::int64_t> missing_busses_;  // used by the banks but not loaded: placeholders
+    HashNameFinder hash_names_;
+
+    std::unordered_map<std::int64_t, double> weights_;              // random container children
+    std::unordered_map<std::int64_t, std::string> media_folder_;    // .wem -> bank folder in Originals
+
+    std::map<std::string, std::size_t> notes_;
+    std::unordered_map<std::int64_t, std::vector<VoiceSource>> voices_;  // sound id -> one per language
+};
+
+}  // namespace wwtools::project

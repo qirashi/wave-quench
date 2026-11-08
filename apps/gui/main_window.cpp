@@ -10,6 +10,7 @@
 #include "icons.hpp"
 #include "log_view.hpp"
 #include "media_actions.hpp"
+#include "project_actions.hpp"
 #include "playback.hpp"
 #include "property_editor.hpp"
 #include "qt_text.hpp"
@@ -167,6 +168,12 @@ void MainWindow::create_actions() {
     connect(dump_action_, &QAction::triggered, this,
             [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
+    project_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Проект Wwise…"), this);
+    project_action_->setToolTip(
+        tr("Открытые банки и пакеты как проект Wwise 2019.2: объекты, события, шины, звук в WAV"));
+    connect(project_action_, &QAction::triggered, this,
+            [this] { project_actions::export_wwise_project(this, *session_); });
+
     // They work from anywhere in the window, menus closed or not.
     addActions({open_action_, open_folder_action_, save_action_, extract_action_});
 }
@@ -186,12 +193,14 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* export_menu = menu_bar->addMenu(tr("&Экспорт"));
     export_menu->addAction(extract_action_);
     export_menu->addAction(dump_action_);
+    export_menu->addSeparator();
+    export_menu->addAction(project_action_);
 
     QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
     int number = 1;
     for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+        // A check box instead of the icon: it shows whether the widget is open.
         QAction* action = dock->toggleViewAction();
-        action->setIcon(dock->windowIcon());
         action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
         view_menu->addAction(action);
         addAction(action);

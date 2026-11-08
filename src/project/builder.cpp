@@ -1,0 +1,401 @@
+#include "core/media.hpp"
+#include "project/project_builder.hpp"
+
+#include <wwiser/fnv.hpp>
+#include <wwiser/hierarchy.hpp>
+#include <wwiser/names.hpp>
+
+#include <algorithm>
+#include <bit>
+#include <cctype>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <utility>
+
+namespace wwtools::project {
+namespace {
+
+bool is_audio_type(std::string_view type) {
+    return type == "CAkSound" || type == "CAkRanSeqCntr" || type == "CAkSwitchCntr" || type == "CAkLayerCntr" ||
+           type == "CAkActorMixer";
+}
+
+// "CAkSound" -> its "SoundInitialValues".
+NodeView initial_values(const wwiser::Object& obj) {
+    const std::vector<NodeView> objects = NodeView(&obj).items();
+    return objects.empty() ? NodeView() : objects.front();
+}
+
+// What the banks contain that the export leaves out, by HIRC type.
+constexpr std::int64_t kPluginTypeSource = 2;  // low bits of a plugin id
+
+std::string_view skipped_type_note(std::string_view type) {
+    if (type.starts_with("CAkMusic")) {
+        return "Интерактивная музыка не перенесена (объектов)";
+    }
+    if (type == "CAkFxCustom" || type == "CAkFxShareSet") {
+        return "Эффекты не перенесены (объектов)";
+    }
+    if (type == "CAkState") {
+        return "Свойства по состояниям (State) не перенесены (объектов)";
+    }
+    if (type.find("Modulator") != std::string_view::npos) {
+        return "Модуляторы не перенесены (объектов)";
+    }
+    if (type == "CAkDialogueEvent") {
+        return "Диалоговые события не перенесены";
+    }
+    return {};
+}
+
+}  // namespace
+
+void SyncGroup::add_value(std::int64_t value) {
+    if (value != 0 && std::ranges::find(values, value) == values.end()) {
+        values.push_back(value);
+    }
+}
+
+void GameParam::include(double x) {
+    if (!has_range) {
+        min = max = x;
+        has_range = true;
+        return;
+    }
+    min = std::min(min, x);
+    max = std::max(max, x);
+}
+
+Guid work_unit_id(const Category& category, std::string_view name) {
+    return Guid::from_key(std::format("workunit:{}:{}", category.folder, name));
+}
+
+ProjectBuilder::ProjectBuilder(const Workspace& workspace, const ProjectExportOptions& options,
+                               ProjectExportReport& report)
+    : workspace_(workspace), options_(options), report_(report) {}
+
+ProjectModel ProjectBuilder::build() {
+    collect();
+
+    assign_mixing_identities();
+    assign_audio_identities();
+    assign_event_identities();
+
+    build_conversions();
+    build_audio_devices();
+    build_busses();
+    build_attenuations();
+    build_game_syncs();
+    build_actor_mixer();
+    build_events();
+    build_soundbanks();
+
+    for (const auto& [text, count] : notes_) {
+        report_.notes.push_back(count > 1 ? std::format("{}: {}", text, count) : text);
+    }
+    report_.work_units = model_.work_units.size();
+    return std::move(model_);
+}
+
+// ------------------------------------------------------------------ collect
+
+void ProjectBuilder::collect() {
+    // Switch containers first: Wwise writes their switch lists in the order
+    // of the group's values, which Init.bnk lists in another order (by the
+    // game parameter of the switch graph).
+    for_each_canonical([this](const wwiser::Object& item) {
+        if (item.name() == "CAkSwitchCntr") {
+            collect_switch_container(initial_values(item));
+        }
+    });
+    for (const wwiser::Root* bank : workspace_.roots()) {
+        collect_global_settings(*bank);
+    }
+    for_each_canonical([this](const wwiser::Object& item) { collect_object(item); });
+}
+
+void ProjectBuilder::for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const {
+    const wwiser::Hierarchy& hierarchy = workspace_.hierarchy();
+    for (const wwiser::Root* bank : workspace_.roots()) {
+        for (const wwiser::Object* item : hirc_items(*bank)) {
+            const auto id = wwiser::Hierarchy::id(*item);
+            // An object in several banks is exported once, from the first.
+            if (id && hierarchy.object(*id) == item) {
+                visit(*item);
+            }
+        }
+    }
+}
+
+void ProjectBuilder::collect_object(const wwiser::Object& obj) {
+    const std::string_view type = obj.name();
+    const NodeView initial = initial_values(obj);
+    if (is_audio_type(type)) {
+        audio_objects_.push_back(&obj);
+        audio_ids_.insert(*wwiser::Hierarchy::id(obj));
+        const NodeView base = initial.object("NodeBaseParams");
+        collect_bus_use(base.integer_or("OverrideBusId", 0));
+        for (const std::int64_t send : base.object("AuxParams").integers("auxID")) {
+            collect_bus_use(send);
+        }
+        collect_state_chunk(base.object("StateChunk"));
+        collect_rtpcs(base.object("InitialRTPC"));
+        for (const wwiser::MediaRef& source : wwiser::Hierarchy::sources(obj)) {
+            codecs_.insert(source.plugin_id >> 16);
+        }
+        return;
+    }
+    if (type == "CAkEvent") {
+        events_.push_back(&obj);
+        return;
+    }
+    if (type == "CAkBus" || type == "CAkAuxBus") {
+        busses_.push_back(&obj);
+        collect_state_chunk(initial.object("StateChunk"));
+        collect_rtpcs(initial.object("InitialRTPC"));
+        return;
+    }
+    if (type == "CAkAttenuation") {
+        attenuations_.push_back(&obj);
+        collect_rtpcs(initial.object("InitialRTPC"));
+        return;
+    }
+    if (type.starts_with("CAkAction")) {
+        collect_action(obj);
+        return;
+    }
+    if (type == "CAkAudioDevice") {
+        devices_.push_back(&obj);
+        return;
+    }
+    // Parameters of a source plugin: written in the SourcePlugin of its sound.
+    if (type == "CAkFxCustom" && (initial.integer_or("fxID", 0) & 0xF) == kPluginTypeSource) {
+        return;
+    }
+    const std::string_view skipped = skipped_type_note(type);
+    note(skipped.empty() ? std::format("Не перенесены объекты {}", type) : std::string(skipped));
+}
+
+void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
+    const NodeView settings = NodeView(&bank).object("GlobalSettingsChunk");
+    if (!settings) {
+        return;
+    }
+    for (const NodeView& item : settings.list("StateGroups").items()) {
+        SyncGroup& group = state_group(item.integer_or("ulStateGroupID", 0));
+        group.default_transition = item.number_or("DefaultTransitionTime", 0) / 1000.0;
+        for (const NodeView& transition : item.list("mapTransitions").items()) {
+            const auto from = transition.integer_or("StateFrom", 0);
+            const auto to = transition.integer_or("StateTo", 0);
+            group.add_value(from);
+            group.add_value(to);
+            group.transitions.push_back({from, to, transition.number_or("TransitionTime", 0) / 1000.0});
+        }
+    }
+    for (const NodeView& item : settings.list("pItems").items()) {
+        SyncGroup& group = switch_group(item.integer_or("SwitchGroupID", 0));
+        group.on_game_parameter = true;
+        group.game_parameter = item.integer_or("rtpcID", 0);
+        GameParam& param = game_param(group.game_parameter);
+        for (const NodeView& point : item.list("pSwitchMgr").items()) {
+            // The switch ID is stored in the float field of a graph point.
+            const auto to = static_cast<float>(point.number_or("To", 0));
+            group.add_value(std::bit_cast<std::uint32_t>(to));
+            param.include(point.number_or("From", 0));
+        }
+    }
+    for (const NodeView& item : settings.list("pRTPCMgr").items()) {
+        GameParam& param = game_param(item.integer_or("RTPC_ID", 0));
+        param.initial = item.number_or("fValue", 0);
+        param.ramp = item.integer_or("rampType", 0);
+        param.ramp_up = item.number_or("fRampUp", 0);
+        param.ramp_down = item.number_or("fRampDown", 0);
+        param.builtin = item.integer_or("eBindToBuiltInParam", 0);
+    }
+}
+
+void ProjectBuilder::collect_state_chunk(const NodeView& chunk) {
+    for (const NodeView& item : chunk.list("pStateChunks").items()) {
+        SyncGroup& group = state_group(item.integer_or("ulStateGroupID", 0));
+        for (const NodeView& state : item.list("pStates").items()) {
+            group.add_value(state.integer_or("ulStateID", 0));
+        }
+    }
+    if (!chunk.list("pStateChunks").items().empty()) {
+        note("Свойства по состояниям (State) не перенесены (объектов)");
+    }
+}
+
+void ProjectBuilder::collect_rtpcs(const NodeView& initial_rtpc) {
+    const std::vector<NodeView> rtpcs = initial_rtpc.list("pRTPCMgr").items();
+    for (const NodeView& rtpc : rtpcs) {
+        if (rtpc.integer_or("rtpcType", 0) != 0) {
+            continue;  // MIDI parameter or modulator
+        }
+        GameParam& param = game_param(rtpc.integer_or("RTPCID", 0));
+        for (const NodeView& point : rtpc.list("pRTPCMgr").items()) {
+            param.include(point.number_or("From", 0));
+        }
+    }
+    if (!rtpcs.empty()) {
+        note("Кривые RTPC не перенесены (объектов)");
+    }
+}
+
+void ProjectBuilder::collect_switch_container(const NodeView& values) {
+    const std::int64_t group_id = values.integer_or("ulGroupID", 0);
+    SyncGroup& group = values.integer_or("eGroupType", 0) == 1 ? state_group(group_id) : switch_group(group_id);
+    // Wwise writes the switch list in the order of the group's values.
+    for (const NodeView& package : values.list("SwitchList").items()) {
+        group.add_value(package.integer_or("ulSwitchID", 0));
+    }
+    group.add_value(values.integer_or("ulDefaultSwitch", 0));
+}
+
+void ProjectBuilder::collect_action(const wwiser::Object& action) {
+    const std::string_view type = action.name();
+    const NodeView initial = initial_values(action);
+    if (type == "CAkActionSetState") {
+        const NodeView params = initial.object("StateActionParams");
+        state_group(params.integer_or("ulStateGroupID", 0)).add_value(params.integer_or("ulTargetStateID", 0));
+    } else if (type == "CAkActionSetSwitch") {
+        const NodeView params = initial.object("SwitchActionParams");
+        switch_group(params.integer_or("ulSwitchGroupID", 0)).add_value(params.integer_or("ulSwitchStateID", 0));
+    } else if (type == "CAkActionSetGameParameter") {
+        game_param(initial.integer_or("idExt", 0));
+    }
+}
+
+void ProjectBuilder::collect_bus_use(std::int64_t id) {
+    if (id != 0 && std::ranges::find(missing_busses_, id) == missing_busses_.end()) {
+        missing_busses_.push_back(id);  // filtered by the loaded busses later
+    }
+}
+
+SyncGroup& ProjectBuilder::state_group(std::int64_t id) {
+    SyncGroup& group = state_groups_[id];
+    group.id = id;
+    return group;
+}
+
+SyncGroup& ProjectBuilder::switch_group(std::int64_t id) {
+    SyncGroup& group = switch_groups_[id];
+    group.id = id;
+    return group;
+}
+
+GameParam& ProjectBuilder::game_param(std::int64_t id) {
+    GameParam& param = game_params_[id];
+    param.id = id;
+    return param;
+}
+
+// ------------------------------------------------------------------ names
+
+std::string ProjectBuilder::hashed_name(std::int64_t id) {
+    if (const wwiser::Names* names = workspace_.names()) {
+        if (const wwiser::NameRow* row = names->row(id); row && row->hashname) {
+            return *row->hashname;
+        }
+        if (const wwiser::NameDb* database = names->database()) {
+            const wwiser::NameDb::Entry* entry = database->find(id);
+            if (entry && wwiser::fnv::hash(entry->name) == static_cast<std::uint32_t>(id)) {
+                return entry->name;
+            }
+        }
+    }
+    ++report_.unnamed_hashed;
+    if (auto name = hash_names_.find(static_cast<std::uint32_t>(id))) {
+        return *name;
+    }
+    return std::format("_{}", id);
+}
+
+std::string ProjectBuilder::object_name(std::int64_t id) const {
+    if (const wwiser::Names* names = workspace_.names()) {
+        if (const wwiser::NameRow* row = names->row(id)) {
+            if (row->hashname) {
+                return *row->hashname;
+            }
+            if (row->guidname) {
+                return *row->guidname;
+            }
+        }
+    }
+    return std::to_string(id);
+}
+
+std::string ProjectBuilder::language_name(const wwiser::Root& bank) const {
+    const auto lang = static_cast<std::uint32_t>(bank.lang());
+    if (lang == 0 || lang == wwiser::fnv::hash("sfx")) {
+        return "SFX";
+    }
+    // Language banks usually lie in a folder named after the language ("ru").
+    if (const auto index = workspace_.bank_index(bank)) {
+        const std::string folder = workspace_.banks()[*index].input.file.parent_path().filename().string();
+        if (wwiser::fnv::hash(folder) == lang) {
+            return folder;
+        }
+    }
+    if (const wwiser::Names* names = workspace_.names()) {
+        if (const wwiser::NameRow* row = names->row(lang); row && row->hashname) {
+            return *row->hashname;
+        }
+    }
+    return std::format("Language_{}", lang);
+}
+
+std::string ProjectBuilder::media_language(const MediaLocation& location) const {
+    if (location.file.kind == FileKind::Bank) {
+        return language_name(*workspace_.banks()[location.file.index].root);
+    }
+    if (location.file.kind == FileKind::Package) {
+        std::string name = workspace_.language_name(location.file, location.language);
+        std::string lower = name;
+        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return name.empty() || lower == "sfx" ? "SFX" : name;
+    }
+    return "SFX";
+}
+
+// ------------------------------------------------------------------ helpers
+
+std::string clean_name(std::string_view name) {
+    std::string result;
+    for (const char c : name) {
+        const bool refused = static_cast<unsigned char>(c) < 0x20 || std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos;
+        result += refused ? '_' : c;
+    }
+    const auto first = result.find_first_not_of(' ');
+    const auto last = result.find_last_not_of(' ');
+    return first == std::string::npos ? std::string("_") : result.substr(first, last - first + 1);
+}
+
+std::string NameScope::take(std::string_view name, std::int64_t id) {
+    std::string result = clean_name(name);
+    for (int attempt = 0;; ++attempt) {
+        std::string key = result;
+        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (used_.insert(key).second) {
+            return result;
+        }
+        result = attempt == 0 ? std::format("{}_{}", clean_name(name), id)
+                              : std::format("{}_{}_{}", clean_name(name), id, attempt);
+    }
+}
+
+void ProjectBuilder::note(const std::string& text) {
+    ++notes_[text];
+}
+
+WorkUnit& ProjectBuilder::work_unit(const Category& category, const std::string& name) {
+    for (WorkUnit& unit : model_.work_units) {
+        if (unit.category.folder == category.folder && unit.name == name) {
+            return unit;
+        }
+    }
+    return model_.work_units.emplace_back(WorkUnit{category, name, work_unit_id(category, name), {}});
+}
+
+}  // namespace wwtools::project

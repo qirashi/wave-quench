@@ -1,0 +1,45 @@
+#pragma once
+
+#include <list>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// A small XML tree written the way Wwise writes its project files: UTF-8
+// without BOM, LF line ends, tab indents, self-closed empty elements.
+
+namespace wwtools::project {
+
+class XmlElement {
+public:
+    explicit XmlElement(std::string name) : name_(std::move(name)) {}
+
+    const std::string& name() const noexcept { return name_; }
+
+    XmlElement& attr(std::string key, std::string value);
+    // Text content; an element with empty text is written as <a></a>.
+    XmlElement& text(std::string value);
+
+    // A new child at the end. References stay valid when more are added.
+    XmlElement& add(std::string name);
+    XmlElement& add(XmlElement child);
+    bool has_children() const noexcept { return !children_.empty(); }
+
+    // The whole element, indented `depth` tabs, ending with a line break.
+    void write(std::string& out, int depth) const;
+
+private:
+    std::string name_;
+    std::vector<std::pair<std::string, std::string>> attributes_;
+    std::optional<std::string> text_;
+    std::list<XmlElement> children_;  // list: references stay valid, allows the incomplete type
+};
+
+// "<?xml ...?>" and the root element.
+std::string xml_document(const XmlElement& root);
+
+std::string xml_escape(std::string_view text, bool attribute);
+
+}  // namespace wwtools::project

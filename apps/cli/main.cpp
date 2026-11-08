@@ -6,6 +6,7 @@
 //   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   wwtool dump    <files...> -o <file.xml>
 //   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
+//   wwtool project <files...> -o <folder>
 // Files are banks, packages, loose .wem or folders with them. A sound that
 // isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. Names are
 // loaded from the files next to the banks and wwnames.db3 next to wwtool.
@@ -18,6 +19,8 @@
 
 #include "audio/decoder.hpp"
 #include "audio/replacement.hpp"
+
+#include "project/project_export.hpp"
 
 #include <wwiser/parser.hpp>
 #include <wwiser/xml_dumper.hpp>
@@ -60,6 +63,7 @@ int usage() {
                  "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
                  "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
+                 "  wwtool project <files...> -o <folder>   (a Wwise 2019.2 project)\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n";
     return 2;
@@ -315,10 +319,37 @@ int wav(const wwtools::Workspace& workspace, const Options& options) {
     return 0;
 }
 
+// A Wwise project with the objects of the banks and their audio as WAV.
+int project(const wwtools::Workspace& workspace, const Options& options) {
+    if (options.output.empty()) {
+        return usage();
+    }
+    wwtools::project::ProjectExportOptions export_options;
+    export_options.folder = options.output;
+    const auto report = wwtools::project::export_wwise_project(
+        workspace, export_options, [](std::string_view stage, std::size_t done, std::size_t total) {
+            if (total > 1 && done % 500 == 0) {
+                std::cout << std::format("{} {}/{}\n", stage, done, total);
+            }
+        });
+    std::cout << std::format(
+        "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), busses {}, attenuations {}\n"
+        "  game parameters {}, state groups {}, switch groups {}, soundbanks {}\n"
+        "  audio files {} (silent {}, only the start {}), unknown names id_xxxxxxx_<id> (same id) {}\n",
+        path_to_utf8(report.project_file), report.work_units, report.sounds, report.containers, report.events,
+        report.actions, report.busses, report.attenuations, report.game_parameters, report.state_groups,
+        report.switch_groups, report.soundbanks, report.audio_files, report.silent_files, report.partial_files,
+        report.unnamed_hashed);
+    for (const std::string& note : report.notes) {
+        std::cout << "  - " << note << '\n';
+    }
+    return 0;
+}
+
 int run(Options& options) {
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "encode" && options.command != "dump" &&
-        options.command != "wav") {
+        options.command != "wav" && options.command != "project") {
         return usage();
     }
     auto workspace = open_workspace(options);
@@ -343,6 +374,9 @@ int run(Options& options) {
     }
     if (options.command == "wav") {
         return wav(workspace, options);
+    }
+    if (options.command == "project") {
+        return project(workspace, options);
     }
     return dump(workspace, options);
 }

@@ -1,0 +1,599 @@
+#include "project/project_builder.hpp"
+#include "project/property_rules.hpp"
+
+#include <wwiser/fnv.hpp>
+#include <wwiser/hierarchy.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+
+// Master-Mixer Hierarchy, attenuations, game syncs, conversion settings and
+// audio devices: one Default Work Unit each.
+
+namespace wwtools::project {
+namespace {
+
+NodeView initial_values(const wwiser::Object& obj) {
+    const std::vector<NodeView> objects = NodeView(&obj).items();
+    return objects.empty() ? NodeView() : objects.front();
+}
+
+std::int64_t std_id(const wwiser::Object& obj) {
+    return wwiser::Hierarchy::id(obj).value_or(0);
+}
+
+const std::string kDefault(kDefaultWorkUnit);
+
+// Attenuation curves in the order of the bank's curveToUse[].
+struct CurveSlot {
+    std::string_view usage;  // element in CurveUsageInfoList
+    std::string_view name;   // of its Curve
+    int flags;               // Curve "Flags" property, as Wwise writes it
+    bool can_use_dry;        // may share the dry volume curve
+};
+
+constexpr std::array kCurveSlots = {
+    CurveSlot{"VolumeDryUsage", "VolumeDry", 3, false},
+    CurveSlot{"VolumeWetGameUsage", "VolumeWetGame", 3, true},
+    CurveSlot{"VolumeWetUserUsage", "VolumeWetUser", 3, true},
+    CurveSlot{"LowPassFilterUsage", "LowPassFilter", 65537, false},
+    CurveSlot{"HighPassFilterUsage", "HighPassFilter", 65537, false},
+    CurveSlot{"SpreadUsage", "Spread", 1, false},
+    CurveSlot{"FocusUsage", "Focus", 1, false},
+};
+
+// AkCurveInterpolation -> SegmentShape (Linear is the default and not written).
+std::string_view segment_shape(std::int64_t interpolation) {
+    switch (interpolation) {
+        case 0: return "Log3";
+        case 1: return "Log2";  // "Sine" in banks
+        case 2: return "Log1";
+        case 3: return "InvertedSCurve";
+        case 5: return "SCurve";
+        case 6: return "Exp1";
+        case 7: return "Exp2";  // "SineRecip" in banks
+        case 8: return "Exp3";
+        case 9: return "Constant";
+        default: return {};
+    }
+}
+
+// Curve value in project units. Banks keep dB curves as linear gain - 1.
+double curve_value(double stored, std::int64_t scaling) {
+    if (scaling != 2) {
+        return stored;
+    }
+    const double gain = 1.0 + stored;
+    if (gain <= 1e-10) {
+        return -200;
+    }
+    return std::max(-200.0, 20.0 * std::log10(gain));
+}
+
+XmlElement curve_xml(const NodeView& table, const CurveSlot& slot, const Guid& id) {
+    XmlElement curve("Curve");
+    curve.attr("Name", std::string(slot.name)).attr("ID", id.text());
+    curve.add("PropertyList").add(property_xml({"Flags", PropType::Int32, std::int64_t{slot.flags}}));
+    XmlElement& points = curve.add("PointList");
+    const std::int64_t scaling = table.integer_or("eScaling", 0);
+    const std::vector<NodeView> items = table.list("pRTPCMgr").items();
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        XmlElement& point = points.add("Point");
+        point.add("XPos").text(real_text(items[i].number_or("From", 0)));
+        point.add("YPos").text(real_text(curve_value(items[i].number_or("To", 0), scaling)));
+        const bool first = i == 0;
+        const bool last = i + 1 == items.size();
+        point.add("Flags").text(first ? "5" : last ? "37" : "0");
+        if (const std::string_view shape = segment_shape(items[i].integer_or("Interp", 4)); !shape.empty() && !last) {
+            point.add("SegmentShape").text(std::string(shape));
+        }
+    }
+    return curve;
+}
+
+std::string_view conversion_name(std::int64_t codec) {
+    switch (codec) {
+        case 1: return "PCM";
+        case 2: return "ADPCM";
+        case 4: return "Default Conversion Settings";  // Vorbis
+        case 19: return "Opus";
+        case 20: return "WEM Opus";
+        default: return {};
+    }
+}
+
+std::string_view codec_plugin(std::int64_t codec) {
+    switch (codec) {
+        case 1: return "PCM";
+        case 2: return "ADPCM";
+        case 4: return "Vorbis";
+        case 19: return "Opus";
+        case 20: return "WEM Opus (Experimental)";
+        default: return {};
+    }
+}
+
+constexpr std::uint32_t kNoneState = 748895195;  // FNV of "none"
+
+// Audio device plugins every Wwise has (fxID >> 16).
+std::string_view device_plugin(std::int64_t plugin) {
+    switch (plugin) {
+        case 174: return "System";
+        case 181: return "No Output";
+        default: return {};
+    }
+}
+
+std::int64_t device_fx(const wwiser::Object& device) {
+    return initial_values(device).integer_or("fxID", 0);
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ identities
+
+void ProjectBuilder::assign_mixing_identities() {
+    const Guid busses_unit = work_unit_id(kMasterMixer, kDefault);
+    NameScope bus_scope;
+    for (const wwiser::Object* bus : busses_) {
+        const std::int64_t id = std_id(*bus);
+        busses_ids_[id] = {bus_scope.take(hashed_name(id), id), Guid::from_key(std::format("bus:{}", id)),
+                           busses_unit};
+    }
+
+    // Busses the banks use but no open bank defines (Init.bnk not open): a
+    // bus with a name of the same hash keeps their ID in the built banks.
+    std::erase_if(missing_busses_, [&](std::int64_t id) { return busses_ids_.contains(id); });
+    for (const std::int64_t id : missing_busses_) {
+        busses_ids_[id] = {bus_scope.take(hashed_name(id), id), Guid::from_key(std::format("bus:{}", id)),
+                           busses_unit};
+    }
+
+    const Guid attenuations_unit = work_unit_id(kAttenuations, kDefault);
+    NameScope attenuation_scope;
+    for (const wwiser::Object* attenuation : attenuations_) {
+        const std::int64_t id = std_id(*attenuation);
+        attenuation_ids_[id] = {attenuation_scope.take(object_name(id), id),
+                                Guid::from_key(std::format("attenuation:{}", id)), attenuations_unit};
+    }
+
+    const Guid states_unit = work_unit_id(kStates, kDefault);
+    NameScope state_scope;
+    for (const auto& [id, group] : state_groups_) {
+        state_group_ids_[id] = {state_scope.take(hashed_name(id), id),
+                                Guid::from_key(std::format("stategroup:{}", id)), states_unit};
+        NameScope values;
+        state_ids_[{id, kNoneState}] = {values.take("None", 0),
+                                        Guid::from_key(std::format("state:{}:none", id)), states_unit};
+        for (const std::int64_t value : group.values) {
+            if (value != kNoneState) {
+                state_ids_[{id, value}] = {values.take(hashed_name(value), value),
+                                           Guid::from_key(std::format("state:{}:{}", id, value)), states_unit};
+            }
+        }
+    }
+
+    const Guid switches_unit = work_unit_id(kSwitches, kDefault);
+    NameScope switch_scope;
+    for (const auto& [id, group] : switch_groups_) {
+        switch_group_ids_[id] = {switch_scope.take(hashed_name(id), id),
+                                 Guid::from_key(std::format("switchgroup:{}", id)), switches_unit};
+        NameScope values;
+        for (const std::int64_t value : group.values) {
+            switch_ids_[{id, value}] = {values.take(hashed_name(value), value),
+                                        Guid::from_key(std::format("switch:{}:{}", id, value)), switches_unit};
+        }
+    }
+
+    const Guid params_unit = work_unit_id(kGameParameters, kDefault);
+    NameScope param_scope;
+    for (const auto& [id, param] : game_params_) {
+        game_param_ids_[id] = {param_scope.take(hashed_name(id), id),
+                               Guid::from_key(std::format("gameparameter:{}", id)), params_unit};
+    }
+
+    const Guid conversions_unit = work_unit_id(kConversions, kDefault);
+    codecs_.insert(4);  // the default conversion always exists
+    for (const std::int64_t codec : codecs_) {
+        if (const std::string_view name = conversion_name(codec); !name.empty()) {
+            conversion_ids_[codec] = {std::string(name), Guid::from_key(std::format("conversion:{}", codec)),
+                                      conversions_unit};
+        } else {
+            note(std::format("Кодек {} не известен: звуки получат конвертацию по умолчанию (Vorbis)", codec));
+        }
+    }
+    model_.default_conversion = conversion_ids_.at(4).id;
+    const Guid devices_unit = work_unit_id(kAudioDevices, kDefault);
+    NameScope device_scope;
+    for (const wwiser::Object* device : devices_) {
+        const std::int64_t id = std_id(*device);
+        if (device_plugin(device_fx(*device) >> 16).empty()) {
+            note(std::format("Устройство вывода с плагином 0x{:X} не перенесено", device_fx(*device) >> 16));
+            continue;
+        }
+        device_ids_[id] = {device_scope.take(hashed_name(id), id), Guid::from_key(std::format("device:{}", id)),
+                           devices_unit};
+    }
+    const auto system = device_ids_.find(wwiser::fnv::hash("system"));
+    system_device_ = system != device_ids_.end()
+                         ? system->second
+                         : Identity{device_scope.take("System", 0), Guid::from_key("device:system"), devices_unit};
+    for (const wwiser::Object* bus : busses_) {
+        if (bus->name() == "CAkBus" && initial_values(*bus).integer_or("OverrideBusId", 0) == 0) {
+            master_bus_ = busses_ids_.at(std_id(*bus));
+            break;
+        }
+    }
+    if (!master_bus_) {
+        const std::string name = "Master Audio Bus";
+        const std::int64_t master_id = wwiser::fnv::hash(name);
+        if (const auto used = busses_ids_.find(master_id); used != busses_ids_.end()) {
+            // The banks name the master bus itself: it is not a placeholder.
+            used->second.name = name;
+            master_bus_ = used->second;
+            std::erase(missing_busses_, master_id);
+        } else {
+            master_bus_ = Identity{bus_scope.take(name, 0), Guid::from_key(std::format("bus:{}", master_id)),
+                                   busses_unit};
+        }
+    }
+}
+
+std::optional<ObjectRef> ProjectBuilder::bus_ref(std::int64_t id) const {
+    const auto it = busses_ids_.find(id);
+    return it == busses_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::attenuation_ref(std::int64_t id) const {
+    const auto it = attenuation_ids_.find(id);
+    return it == attenuation_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::state_ref(std::int64_t group, std::int64_t value) const {
+    const auto it = state_ids_.find({group, value});
+    return it == state_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::switch_ref(std::int64_t group, std::int64_t value) const {
+    const auto it = switch_ids_.find({group, value});
+    return it == switch_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::group_ref(std::int64_t id, bool states) const {
+    const auto& ids = states ? state_group_ids_ : switch_group_ids_;
+    const auto it = ids.find(id);
+    return it == ids.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::game_param_ref(std::int64_t id) const {
+    const auto it = game_param_ids_.find(id);
+    return it == game_param_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::conversion_ref(std::int64_t codec) const {
+    const auto it = conversion_ids_.find(codec);
+    return it == conversion_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+// ------------------------------------------------------------------ busses
+
+void ProjectBuilder::build_busses() {
+    WorkUnit& unit = work_unit(kMasterMixer, kDefault);
+    for (const wwiser::Object* bus : busses_) {
+        const std::int64_t parent = initial_values(*bus).integer_or("OverrideBusId", 0);
+        if (parent == 0 || !busses_ids_.contains(parent)) {
+            unit.objects.push_back(bus_object(*bus, 0));
+        }
+    }
+    if (unit.objects.empty()) {
+        // Without Init.bnk: the master bus every project has, with the
+        // busses the banks use as its children.
+        WwiseObject master("Bus", master_bus_->name, master_bus_->id);
+        master.reference("AudioDevice", system_device_->ref());
+        for (const std::int64_t id : missing_busses_) {
+            const Identity& identity = busses_ids_.at(id);
+            master.add_child(WwiseObject("Bus", identity.name, identity.id));
+        }
+        unit.objects.push_back(std::move(master));
+        note("Init.bnk не открыт: шины без настроек, параметры и группы State взяты из использования в банках");
+    } else if (!missing_busses_.empty()) {
+        WwiseObject& master = unit.objects.front();
+        for (const std::int64_t id : missing_busses_) {
+            const Identity& identity = busses_ids_.at(id);
+            master.add_child(WwiseObject("Bus", identity.name, identity.id));
+        }
+        note("Шины, которых нет в открытых банках, созданы пустыми (шин)");
+    }
+}
+
+WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
+    const std::int64_t id = std_id(bus);
+    const Identity& identity = busses_ids_.at(id);
+    const bool aux = bus.name() == "CAkAuxBus";
+    WwiseObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
+    const NodeView initial = initial_values(bus);
+    apply_bus_settings(initial, out);
+    if (!aux && initial.integer_or("OverrideBusId", 0) == 0) {
+        const auto device = device_ids_.find(initial.integer_or("idDeviceShareset", 0));
+        out.reference("AudioDevice", device != device_ids_.end() ? device->second.ref() : system_device_->ref());
+    }
+    ++report_.busses;
+
+    for (const wwiser::Object* child : busses_) {
+        if (initial_values(*child).integer_or("OverrideBusId", 0) == id && std_id(*child) != id && depth < 64) {
+            out.add_child(bus_object(*child, depth + 1));
+        }
+    }
+    return out;
+}
+
+void ProjectBuilder::apply_bus_settings(const NodeView& initial, WwiseObject& out) {
+    const bool aux = out.type() == "AuxBus";
+    const NodeView params = initial.object("BusInitialParams");
+    apply_props(params, out, PropOwner::Bus, false);
+
+    const NodeView limits(params.field("byBitVector", 0));
+    if (limits.integer_or("bKillNewest", 0) != 0) {
+        out.set("MaxReachedBehavior", PropType::Int16, std::int64_t{1});
+    }
+    if (limits.integer_or("bUseVirtualBehavior", 0) != 0) {
+        out.set("OverLimitBehavior", PropType::Int16, std::int64_t{1});
+    }
+    if (limits.integer_or("bIsMaxNumInstIgnoreParent", 0) != 0) {
+        out.set("IgnoreParentMaxSoundInstance", PropType::Bool, true);
+    }
+    if (!aux && limits.integer_or("bIsBackgroundMusic", 0) != 0) {
+        out.set("UsedForBackgroundMusic", PropType::Bool, true);
+    }
+    if (const auto instances = params.integer_or("u16MaxNumInstance", 0); !aux && instances > 0) {
+        out.set("UseMaxSoundPerInstance", PropType::Bool, true, true);
+        out.set("MaxSoundPerInstance", PropType::Int16, instances, true);
+    }
+    if (const auto channels = params.integer_or("uChannelConfig", 0); channels != 0) {
+        out.set("BusChannelConfig", PropType::Int32, channels, true);
+    }
+    const NodeView hdr(params.field("byBitVector", 1));
+    if (!aux && hdr.integer_or("bIsHdrBus", 0) != 0) {
+        out.set("HdrEnable", PropType::Bool, true, true);
+    }
+    if (!aux && hdr.integer_or("bHdrReleaseModeExponential", 1) == 0) {
+        out.set("HdrReleaseTimeMode", PropType::Int16, std::int64_t{0}, true);
+    }
+
+    const NodeView positioning = params.object("PositioningParams");
+    const NodeView bits(positioning.field("uBitsPositioning"));
+    if (bits.integer_or("bHasListenerRelativeRouting", 0) != 0) {
+        out.set("ListenerRelativeRouting", PropType::Bool, true);
+        const NodeView bits_3d(positioning.field("uBits3d"));
+        if (const auto mode = bits_3d.integer_or("eSpatializationMode", 0); mode != 0) {
+            out.set("3DSpatialization", PropType::Int16, mode);
+        }
+    }
+    const NodeView aux_params = params.object("AuxParams");
+    if (aux_params.flag("byBitVector", 1)) {
+        out.set("UseGameAuxSends", PropType::Bool, true);
+    }
+    const std::vector<std::int64_t> sends = aux_params.integers("auxID");
+    for (std::size_t i = 0; i < sends.size(); ++i) {
+        if (const auto ref = sends[i] != 0 ? bus_ref(sends[i]) : std::nullopt) {
+            out.reference(std::format("UserAuxSend{}", i), *ref);
+        }
+    }
+
+    if (!aux) {
+        if (const double recovery = initial.number_or("RecoveryTime", 1000) / 1000.0; recovery != 1) {
+            out.set("RecoveryTime", PropType::Real64, recovery);
+        }
+        if (const double duck = initial.number_or("fMaxDuckVolume", -96); duck != -96) {
+            out.set("MaxDuckVolume", PropType::Real64, duck);
+        }
+    }
+    if (initial.integer_or("ulDucks", 0) > 0) {
+        note("Приглушение шин (ducking) не перенесено (шин)");
+    }
+    if (initial.object("BusInitialFxParams").integer_or("uNumFx", 0) > 0) {
+        note("Эффекты на шинах не перенесены (шин)");
+    }
+}
+
+// ------------------------------------------------------------------ attenuations
+
+void ProjectBuilder::build_attenuations() {
+    WorkUnit& unit = work_unit(kAttenuations, kDefault);
+    for (const wwiser::Object* attenuation : attenuations_) {
+        const std::int64_t id = std_id(*attenuation);
+        const Identity& identity = attenuation_ids_.at(id);
+        WwiseObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
+        const NodeView initial = initial_values(*attenuation);
+
+        if ((initial.integer_or("bIsConeEnabled", 0) & 1) != 0) {
+            const NodeView cone = initial.object("ConeParams");
+            out.set("ConeUse", PropType::Bool, true, true);
+            out.set("ConeInnerAngle", PropType::Int32, std::llround(cone.number_or("fInsideDegrees", 90)));
+            out.set("ConeOuterAngle", PropType::Int32, std::llround(cone.number_or("fOutsideDegrees", 245)));
+            out.set("ConeAttenuation", PropType::Real64, cone.number_or("fOutsideVolume", -6), true);
+            out.set("ConeLowPassFilterValue", PropType::Int32, std::llround(cone.number_or("LoPass", 0)), true);
+            out.set("ConeHighPassFilterValue", PropType::Int32, std::llround(cone.number_or("HiPass", 0)), true);
+        }
+
+        const std::vector<NodeView> curves = initial.list("curves").items();
+        double radius = 0;
+        for (const NodeView& curve : curves) {
+            for (const NodeView& point : curve.list("pRTPCMgr").items()) {
+                radius = std::max(radius, point.number_or("From", 0));
+            }
+        }
+        if (radius > 0 && radius != 100) {
+            out.set("RadiusMax", PropType::Real64, radius);
+        }
+
+        XmlElement& usages = out.section("CurveUsageInfoList");
+        const std::int64_t dry = initial.integer_or("curveToUse[0]", -1);
+        for (std::size_t slot = 0; slot < kCurveSlots.size(); ++slot) {
+            const CurveSlot& info = kCurveSlots[slot];
+            const std::int64_t index = initial.integer_or(std::format("curveToUse[{}]", slot), -1);
+            XmlElement& usage = usages.add(std::string(info.usage)).add("CurveUsageInfo");
+            usage.attr("Platform", "Linked");
+            if (index < 0 || index >= static_cast<std::int64_t>(curves.size())) {
+                usage.attr("CurveToUse", "None");
+            } else if (info.can_use_dry && index == dry) {
+                usage.attr("CurveToUse", "UseVolumeDry");
+            } else {
+                usage.attr("CurveToUse", "Custom");
+                const Guid curve_id = Guid::from_key(std::format("attenuation:{}:curve:{}", id, slot));
+                usage.add(curve_xml(curves[static_cast<std::size_t>(index)], info, curve_id));
+            }
+        }
+        unit.objects.push_back(std::move(out));
+        ++report_.attenuations;
+    }
+}
+
+// ------------------------------------------------------------------ game syncs
+
+void ProjectBuilder::build_game_syncs() {
+    WorkUnit& states = work_unit(kStates, kDefault);
+    for (const auto& [id, group] : state_groups_) {
+        const Identity& identity = state_group_ids_.at(id);
+        WwiseObject out("StateGroup", identity.name, identity.id);
+        if (group.default_transition && *group.default_transition != 1) {
+            out.set("DefaultTransitionTime", PropType::Real64, *group.default_transition);
+        }
+        const Identity& none = state_ids_.at({id, kNoneState});
+        out.add_child(WwiseObject("State", none.name, none.id));
+        for (const std::int64_t value : group.values) {
+            if (value != kNoneState) {
+                const Identity& state = state_ids_.at({id, value});
+                out.add_child(WwiseObject("State", state.name, state.id));
+            }
+        }
+        if (!group.transitions.empty()) {
+            XmlElement& list = out.section("TransitionList");
+            for (const SyncGroup::Transition& transition : group.transitions) {
+                const auto from = state_ref(id, transition.from);
+                const auto to = state_ref(id, transition.to);
+                if (!from || !to) {
+                    continue;
+                }
+                XmlElement& item = list.add("Transition");
+                item.add(object_ref({from->name, from->id, std::nullopt}, "StartState"));
+                item.add(object_ref({to->name, to->id, std::nullopt}, "EndState"));
+                item.add("Time").text(real_text(transition.seconds));
+                item.add("IsShared").text("false");
+            }
+        }
+        states.objects.push_back(std::move(out));
+        ++report_.state_groups;
+    }
+
+    WorkUnit& switches = work_unit(kSwitches, kDefault);
+    for (const auto& [id, group] : switch_groups_) {
+        const Identity& identity = switch_group_ids_.at(id);
+        WwiseObject out("SwitchGroup", identity.name, identity.id);
+        if (group.on_game_parameter) {
+            out.set("UseGameParameter", PropType::Bool, true);
+            note("Связь групп Switch с игровым параметром (кривая) не перенесена (групп)");
+        }
+        for (const std::int64_t value : group.values) {
+            const Identity& item = switch_ids_.at({id, value});
+            out.add_child(WwiseObject("Switch", item.name, item.id));
+        }
+        switches.objects.push_back(std::move(out));
+        ++report_.switch_groups;
+    }
+
+    WorkUnit& params = work_unit(kGameParameters, kDefault);
+    for (const auto& [id, param] : game_params_) {
+        const Identity& identity = game_param_ids_.at(id);
+        WwiseObject out("GameParameter", identity.name, identity.id);
+        double min = param.has_range ? param.min : 0;
+        double max = param.has_range ? param.max : 100;
+        if (param.initial) {
+            min = std::min(min, *param.initial);
+            max = std::max(max, *param.initial);
+        }
+        if (max <= min) {
+            max = min + 1;
+        }
+        const double initial = param.initial.value_or(std::clamp(50.0, min, max));
+        if (min != 0) {
+            out.set("Min", PropType::Real64, min);
+        }
+        if (max != 100) {
+            out.set("Max", PropType::Real64, max);
+        }
+        if (initial != 50) {
+            out.set("InitialValue", PropType::Real64, initial);
+        }
+        if (param.ramp != 0) {
+            out.set("RTPCRamping", PropType::Int16, param.ramp);
+            const bool slew = param.ramp == 1;
+            const double fallback = slew ? 50 : 0;
+            if (param.ramp_up != fallback) {
+                out.set(slew ? "SlewRateUp" : "FilterTimeUp", PropType::Real64, param.ramp_up);
+            }
+            if (param.ramp_down != fallback) {
+                out.set(slew ? "SlewRateDown" : "FilterTimeDown", PropType::Real64, param.ramp_down);
+            }
+        }
+        if (param.builtin != 0) {
+            out.set("BindToBuiltInParam", PropType::Int16, param.builtin);
+        }
+        params.objects.push_back(std::move(out));
+        ++report_.game_parameters;
+    }
+}
+
+// ------------------------------------------------------------------ settings
+
+void ProjectBuilder::build_conversions() {
+    WorkUnit& unit = work_unit(kConversions, kDefault);
+    for (const auto& [codec, identity] : conversion_ids_) {
+        WwiseObject out("Conversion", identity.name, identity.id);
+        XmlElement& plugin = out.section("ConversionPluginInfoList").add("ConversionPluginInfo").add("ConversionPlugin");
+        plugin.attr("Name", "")
+            .attr("ID", Guid::from_key(std::format("conversion:{}:plugin", codec)).text())
+            .attr("PluginName", std::string(codec_plugin(codec)))
+            .attr("CompanyID", "0")
+            .attr("PluginID", std::to_string(codec));
+        if (codec == 4 && options_.vorbis_quality != 4) {
+            plugin.add("PropertyList")
+                .add(property_xml({"QualityFactor", PropType::Real32, static_cast<double>(options_.vorbis_quality)}));
+        }
+        unit.objects.push_back(std::move(out));
+    }
+}
+
+void ProjectBuilder::build_audio_devices() {
+    WorkUnit& unit = work_unit(kAudioDevices, kDefault);
+    auto add = [&](const Identity& identity, std::int64_t plugin) {
+        WwiseObject device("AudioDevice", identity.name, identity.id);
+        device.attr("PluginName", std::string(device_plugin(plugin)));
+        device.attr("CompanyID", "0");
+        device.attr("PluginID", std::to_string(plugin));
+        device.attr("PluginType", "7");
+        unit.objects.push_back(std::move(device));
+    };
+    bool has_system = false;
+    bool has_none = false;
+    for (const wwiser::Object* device : devices_) {
+        const auto it = device_ids_.find(std_id(*device));
+        if (it == device_ids_.end()) {
+            continue;
+        }
+        const std::int64_t plugin = device_fx(*device) >> 16;
+        add(it->second, plugin);
+        has_system = has_system || it->second.id == system_device_->id;
+        has_none = has_none || plugin == 181;
+    }
+    if (!has_system) {
+        add(*system_device_, 174);
+    }
+    if (!has_none && devices_.empty()) {
+        add({"No_Output", Guid::from_key("device:no_output"), unit.id}, 181);
+    }
+}
+
+}  // namespace wwtools::project

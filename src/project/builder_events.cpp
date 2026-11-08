@@ -1,0 +1,355 @@
+#include "core/media.hpp"
+#include "project/project_builder.hpp"
+
+#include <wwiser/fnv.hpp>
+#include <wwiser/hierarchy.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <unordered_set>
+
+// Events with their actions (one work unit per bank) and the SoundBanks.
+
+namespace wwtools::project {
+namespace {
+
+NodeView initial_values(const wwiser::Object& obj) {
+    const std::vector<NodeView> objects = NodeView(&obj).items();
+    return objects.empty() ? NodeView() : objects.front();
+}
+
+std::int64_t std_id(const wwiser::Object& obj) {
+    return wwiser::Hierarchy::id(obj).value_or(0);
+}
+
+// Kinds of bank actions (high byte of ulActionType).
+enum ActionKind : std::int64_t {
+    kStop = 0x01, kPause = 0x02, kResume = 0x03, kPlay = 0x04, kMute = 0x06, kUnmute = 0x07,
+    kSetPitch = 0x08, kResetPitch = 0x09, kSetVolume = 0x0A, kResetVolume = 0x0B, kSetBusVolume = 0x0C,
+    kResetBusVolume = 0x0D, kSetLpf = 0x0E, kResetLpf = 0x0F, kUseState = 0x10, kUnuseState = 0x11,
+    kSetState = 0x12, kSetGameParameter = 0x13, kResetGameParameter = 0x14, kSetSwitch = 0x19,
+    kBypassFx = 0x1A, kResetBypassFx = 0x1B, kBreak = 0x1C, kTrigger = 0x1D, kSeek = 0x1E, kRelease = 0x1F,
+    kSetHpf = 0x20, kPlayEvent = 0x21, kResetPlaylist = 0x22, kResetHpf = 0x30,
+};
+
+// ActionType of the project (WObjects "Action") for a bank kind and scope
+// (low byte: 2/3 one object, 4/5 all, 8/9 all except). 0: not supported.
+std::int64_t project_action_type(std::int64_t kind, std::int64_t scope) {
+    const bool all = scope == 4 || scope == 5 || scope == 8 || scope == 9;
+    switch (kind) {
+        case kStop: return all ? 3 : 2;
+        case kPause: return all ? 8 : 7;
+        case kResume: return all ? 10 : 9;
+        case kPlay: return 1;
+        case kMute: return 4;
+        case kUnmute: return all ? 6 : 5;
+        case kSetPitch: return 13;
+        case kResetPitch: return all ? 19 : 18;
+        case kSetVolume: return 12;
+        case kResetVolume: return all ? 17 : 16;
+        case kSetBusVolume: return 11;
+        case kResetBusVolume: return all ? 15 : 14;
+        case kSetLpf: return 26;
+        case kResetLpf: return all ? 28 : 27;
+        case kUseState: return 20;
+        case kUnuseState: return 21;
+        case kSetState: return 22;
+        case kSetGameParameter: return 38;
+        case kResetGameParameter: return 39;
+        case kSetSwitch: return 23;
+        case kBypassFx: return 24;
+        case kResetBypassFx: return all ? 33 : 32;
+        case kBreak: return 34;
+        case kTrigger: return 35;
+        case kSeek: return all ? 37 : 36;
+        case kRelease: return 40;
+        case kSetHpf: return 29;
+        case kPlayEvent: return 41;
+        case kResetPlaylist: return 42;
+        case kResetHpf: return all ? 31 : 30;
+        default: return 0;
+    }
+}
+
+// Actions that act on a game object or globally ("_O" is per game object).
+bool has_scope(std::int64_t kind) {
+    return kind != kSetState && kind != kSetSwitch && kind != kUseState && kind != kUnuseState &&
+           kind != kPlay && kind != kTrigger && kind != kPlayEvent;
+}
+
+// Property of a "set" action that holds its value.
+struct ValueProperty {
+    std::string_view name;
+    PropType type;
+};
+
+std::optional<ValueProperty> value_property(std::int64_t kind) {
+    switch (kind) {
+        case kSetVolume:
+        case kSetBusVolume: return ValueProperty{"Volume", PropType::Real64};
+        case kSetPitch: return ValueProperty{"Pitch", PropType::Int32};
+        case kSetLpf: return ValueProperty{"Lowpass", PropType::Int16};
+        case kSetHpf: return ValueProperty{"Highpass", PropType::Int16};
+        default: return std::nullopt;
+    }
+}
+
+std::int64_t fade_curve(const NodeView& initial) {
+    for (const std::string_view name : {"PlayActionParams", "ActiveActionParams", "ValueActionParams"}) {
+        if (const NodeView params = initial.object(name)) {
+            return NodeView(params.field("byBitVector")).integer_or("eFadeCurve", 4);
+        }
+    }
+    return 4;
+}
+
+std::string lowercase(std::string text) {
+    std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ events
+
+void ProjectBuilder::assign_event_identities() {
+    NameScope scope;
+    for (const wwiser::Object* event : events_) {
+        const std::int64_t id = std_id(*event);
+        events_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("event:{}", id)),
+                           work_unit_id(kEvents, event->root().bank_name())};
+    }
+}
+
+std::optional<ObjectRef> ProjectBuilder::event_ref(std::int64_t id) const {
+    const auto it = events_ids_.find(id);
+    return it == events_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+void ProjectBuilder::build_events() {
+    for (const wwiser::Object* event : events_) {
+        const Identity& identity = events_ids_.at(std_id(*event));
+        WwiseObject out("Event", identity.name, identity.id);
+        for (const wwiser::Object* action : workspace_.hierarchy().actions(*event)) {
+            if (auto object = action_object(*action)) {
+                out.add_child(std::move(*object));
+                ++report_.actions;
+            }
+        }
+        ++report_.events;
+        work_unit(kEvents, event->root().bank_name()).objects.push_back(std::move(out));
+    }
+}
+
+std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& action) {
+    const std::int64_t id = std_id(action);
+    const std::int64_t type = NodeView(&action).integer_or("ulActionType", 0);
+    const std::int64_t kind = (type >> 8) & 0xFF;
+    const std::int64_t scope = type & 0xFF;
+    const std::int64_t project_type = project_action_type(kind, scope);
+    if (project_type == 0) {
+        note(std::format("Действия {} не перенесены", action.name()));
+        return std::nullopt;
+    }
+
+    WwiseObject out("Action", "", Guid::from_key(std::format("action:{}", id)), static_cast<std::uint32_t>(id));
+    if (project_type != 1) {
+        out.set("ActionType", PropType::Int16, project_type);
+    }
+    if (has_scope(kind) && (scope == 2 || scope == 4 || scope == 8)) {
+        out.set("Scope", PropType::Int16, std::int64_t{1});  // global, not per game object
+    }
+    if (scope == 8 || scope == 9) {
+        note("Исключения в действиях «всё, кроме» не перенесены (действий)");
+    }
+
+    const NodeView initial = initial_values(action);
+    apply_action_target(action, kind, out);
+    apply_action_params(initial, kind, out);
+    return out;
+}
+
+void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out) {
+    const NodeView initial = initial_values(action);
+    const std::int64_t target = initial.integer_or("idExt", 0);
+    const bool is_bus = NodeView(initial.field("idExt_4")).integer_or("bIsBus", 0) != 0;
+    std::optional<ObjectRef> ref;
+    if (kind == kSetState) {
+        const NodeView params = initial.object("StateActionParams");
+        ref = state_ref(params.integer_or("ulStateGroupID", 0), params.integer_or("ulTargetStateID", 0));
+    } else if (kind == kSetSwitch) {
+        const NodeView params = initial.object("SwitchActionParams");
+        ref = switch_ref(params.integer_or("ulSwitchGroupID", 0), params.integer_or("ulSwitchStateID", 0));
+    } else if (kind == kSetGameParameter || kind == kResetGameParameter) {
+        ref = game_param_ref(target);
+    } else if (kind == kPlayEvent) {
+        ref = event_ref(target);
+    } else if (target != 0) {
+        ref = is_bus ? bus_ref(target) : audio_ref(target);
+        if (!ref && !is_bus) {
+            ref = bus_ref(target);
+        }
+    }
+    if (ref) {
+        out.reference("Target", *ref);
+    } else if (target != 0 || kind == kSetState || kind == kSetSwitch) {
+        note("Цель действия не найдена среди перенесённых объектов (действий)");
+    }
+}
+
+void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out) {
+    for (const BankProp& prop : bank_props(initial)) {
+        if (prop.name == "DelayTime") {
+            out.set("Delay", PropType::Real64, prop.value / 1000.0);
+        } else if (prop.name == "TransitionTime") {
+            out.set("FadeTime", PropType::Real64, prop.value / 1000.0);
+        } else if (prop.name == "Probability") {
+            if (prop.value != 100) {
+                out.set("Probability", PropType::Real64, prop.value);
+            }
+        } else {
+            note(std::format("Свойство действия {} не перенесено", prop.name));
+        }
+    }
+    if (const std::int64_t curve = fade_curve(initial); curve != 4) {
+        const bool fades_out = kind == kStop || kind == kPause;
+        out.set(fades_out ? "FadeOutCurve" : "FadeInCurve", PropType::Int16, curve);
+    }
+
+    if (kind == kPause) {
+        const NodeView bits(initial.object("ActiveActionParams").object("PauseActionSpecificParams").field("byBitVector"));
+        if (bits.integer_or("bIncludePendingResume", 1) == 0) {
+            out.set("PauseDelayedResumeAction", PropType::Bool, false);
+        }
+    } else if (kind == kResume) {
+        const NodeView bits(
+            initial.object("ActiveActionParams").object("ResumeActionSpecificParams").field("byBitVector"));
+        if (bits.integer_or("bIsMasterResume", 0) != 0) {
+            out.set("MasterResume", PropType::Bool, true);
+        }
+    } else if (const auto value = value_property(kind)) {
+        const NodeView params = initial.object("ValueActionParams").object("AkPropActionSpecificParams");
+        const double base = params.object("RandomizerModifier").number_or("base", 0);
+        if (value->type == PropType::Real64) {
+            out.set(std::string(value->name), value->type, base);
+        } else {
+            out.set(std::string(value->name), value->type, static_cast<std::int64_t>(std::llround(base)));
+        }
+        if (params.integer_or("eValueMeaning", 1) == 2) {
+            out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
+        }
+    } else if (kind == kSetGameParameter) {
+        const NodeView params = initial.object("ValueActionParams").object("GameParameterActionSpecificParams");
+        out.set("GameParameterValue", PropType::Real64, params.object("RANGED_PARAMETER<float>").number_or("base", 0));
+        if (params.integer_or("eValueMeaning", 1) == 2) {
+            out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
+        }
+        if (params.integer_or("bBypassTransition", 0) != 0) {
+            out.set("BypassGameParameterInternalTransition", PropType::Bool, true);
+        }
+    } else if (kind == kSeek) {
+        const NodeView params = initial.object("SeekActionParams");
+        const double seek = params.object("RandomizerModifier").number_or("fSeekValue", 0);
+        if (params.integer_or("bIsSeekRelativeToDuration", 0) != 0) {
+            out.set("SeekPercent", PropType::Real64, seek * 100.0);
+        } else {
+            out.set("SeekType", PropType::Int16, std::int64_t{1});
+            out.set("SeekTime", PropType::Real64, seek / 1000.0);
+        }
+        if (params.integer_or("bSnapToNearestMarker", 0) != 0) {
+            out.set("SeekToMarker", PropType::Bool, true);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ soundbanks
+
+void ProjectBuilder::build_soundbanks() {
+    std::unordered_set<std::string> done;
+    WorkUnit& unit = work_unit(kSoundBanks, std::string(kDefaultWorkUnit));
+    for (const wwiser::Root* bank : workspace_.roots()) {
+        const std::string name = bank->bank_name();
+        const std::string key = lowercase(name);
+        if (key == "init" || !done.insert(key).second) {
+            continue;  // Init is made by Wwise; language versions share one SoundBank
+        }
+        if (bank->id() && wwiser::fnv::hash(name) != static_cast<std::uint32_t>(*bank->id())) {
+            note("Имя файла банка не даёт его ID: у собранного банка ID будет другим (банков)");
+        }
+
+        std::vector<std::int64_t> events;
+        const std::vector<std::int64_t> structures = bank_inclusions(*bank, events);
+        WwiseObject out("SoundBank", name, Guid::from_key("soundbank:" + key));
+        XmlElement& inclusions = out.section("ObjectInclusionList");
+        auto include = [&](const std::optional<ObjectRef>& ref, std::string_view filter) {
+            if (ref) {
+                inclusions.add(object_ref(*ref)).attr("Origin", "Manual").attr("Filter", std::string(filter));
+            }
+        };
+        for (const std::int64_t event : events) {
+            include(event_ref(event), "7");  // events, structures, media
+        }
+        for (const std::int64_t structure : structures) {
+            include(audio_ref(structure), "6");  // structures, media
+        }
+        out.section("ObjectExclusionList");
+        out.section("GameSyncExclusionList");
+        unit.objects.push_back(std::move(out));
+        ++report_.soundbanks;
+    }
+}
+
+std::vector<std::int64_t> ProjectBuilder::bank_inclusions(const wwiser::Root& bank,
+                                                          std::vector<std::int64_t>& events) const {
+    // Objects the bank's events reach: their targets and everything below.
+    std::unordered_set<std::int64_t> reached;
+    std::vector<std::int64_t> stack;
+    std::vector<std::int64_t> in_bank;
+    for (const wwiser::Object* item : hirc_items(bank)) {
+        const std::int64_t id = std_id(*item);
+        if (item->name() == "CAkEvent") {
+            if (events_ids_.contains(id)) {
+                events.push_back(id);
+            }
+            for (const wwiser::Object* action : workspace_.hierarchy().actions(*item)) {
+                if (const wwiser::Object* target = workspace_.hierarchy().target(*action)) {
+                    stack.push_back(std_id(*target));
+                }
+            }
+        } else if (audio_.contains(id)) {
+            in_bank.push_back(id);
+        }
+    }
+    while (!stack.empty()) {
+        const std::int64_t id = stack.back();
+        stack.pop_back();
+        if (!reached.insert(id).second) {
+            continue;
+        }
+        if (const auto it = children_.find(id); it != children_.end()) {
+            stack.insert(stack.end(), it->second.begin(), it->second.end());
+        }
+    }
+
+    // Objects no event reaches are included themselves: the topmost ones.
+    const std::unordered_set<std::int64_t> unreached = [&] {
+        std::unordered_set<std::int64_t> ids;
+        for (const std::int64_t id : in_bank) {
+            if (!reached.contains(id)) {
+                ids.insert(id);
+            }
+        }
+        return ids;
+    }();
+    std::vector<std::int64_t> structures;
+    for (const std::int64_t id : in_bank) {
+        const auto parent = parent_.find(id);
+        if (unreached.contains(id) && (parent == parent_.end() || !unreached.contains(parent->second))) {
+            structures.push_back(id);
+        }
+    }
+    return structures;
+}
+
+}  // namespace wwtools::project

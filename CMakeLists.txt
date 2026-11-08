@@ -112,8 +112,36 @@ target_link_libraries(wwtools_audio
 # ---------------------------------------------------------------------------
 # wwtool: the command line tool.
 # ---------------------------------------------------------------------------
+# Export of the open banks to a Wwise project (no Wwise needed).
+add_library(wwtools_project STATIC
+    src/project/bank_view.cpp
+    src/project/bank_view.hpp
+    src/project/builder.cpp
+    src/project/builder_audio.cpp
+    src/project/builder_events.cpp
+    src/project/builder_mixing.cpp
+    src/project/guid.cpp
+    src/project/guid.hpp
+    src/project/hash_name.cpp
+    src/project/hash_name.hpp
+    src/project/project_builder.hpp
+    src/project/project_export.cpp
+    src/project/project_export.hpp
+    src/project/project_files.cpp
+    src/project/project_files.hpp
+    src/project/project_model.hpp
+    src/project/property_rules.cpp
+    src/project/property_rules.hpp
+    src/project/wwise_object.cpp
+    src/project/wwise_object.hpp
+    src/project/xml.cpp
+    src/project/xml.hpp
+)
+target_include_directories(wwtools_project PUBLIC src)
+target_link_libraries(wwtools_project PUBLIC wwtools_core PRIVATE wwtools_audio wwtools_warnings)
+
 add_executable(wwtool apps/cli/main.cpp)
-target_link_libraries(wwtool PRIVATE wwtools_core wwtools_audio wwtools_warnings)
+target_link_libraries(wwtool PRIVATE wwtools_core wwtools_audio wwtools_project wwtools_warnings)
 wwtools_add_version_info(wwtool "wwtool - Wwise banks from the command line")
 wwtools_add_codec_dlls(wwtool)
 install(TARGETS wwtool RUNTIME DESTINATION ".")
@@ -177,6 +205,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/package_model.hpp
     apps/gui/playback.cpp
     apps/gui/playback.hpp
+    apps/gui/project_actions.cpp
+    apps/gui/project_actions.hpp
     apps/gui/property_editor.cpp
     apps/gui/property_editor.hpp
     apps/gui/qt_text.hpp
@@ -192,7 +222,8 @@ qt_add_executable(wwiser_tools WIN32
 )
 target_include_directories(wwiser_tools PRIVATE apps/gui)
 target_link_libraries(wwiser_tools PRIVATE
-    wwtools_core wwtools_audio wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent Qt6::GuiPrivate)
+    wwtools_core wwtools_audio wwtools_project wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
+    Qt6::GuiPrivate)
 target_compile_definitions(wwiser_tools PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wwtools_add_version_info(wwiser_tools "Wwiser Tools")
