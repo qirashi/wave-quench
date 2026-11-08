@@ -1,0 +1,701 @@
+#include "core/music.hpp"
+#include "project/curves.hpp"
+#include "project/project_builder.hpp"
+
+#include <wwiser/fnv.hpp>
+#include <wwiser/hierarchy.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <map>
+#include <optional>
+#include <utility>
+
+// The Interactive Music Hierarchy: music tracks with their clips, segments
+// with cues, playlist and switch containers with their transition rules.
+// The common settings of the objects (bus, volume, positioning, RTPCs) are
+// written by audio_object like for sounds.
+
+namespace wwtools::project {
+namespace {
+
+constexpr std::int64_t kAnyObject = -1;  // a transition rule from or to any object
+constexpr double kDefaultSegmentEnd = 4000;
+constexpr double kMsPerSecond = 1000;
+
+void set_flag(WwiseObject& out, std::string name, bool value) {
+    out.set(std::move(name), PropType::Bool, value);
+}
+
+void set_int16(WwiseObject& out, std::string name, std::int64_t value) {
+    out.set(std::move(name), PropType::Int16, value);
+}
+
+void set_real(WwiseObject& out, std::string name, double value, bool linked = false) {
+    out.set(std::move(name), PropType::Real64, value, linked);
+}
+
+std::uint32_t entry_cue_id() {
+    return wwiser::fnv::hash("Entry Cue");
+}
+
+std::uint32_t exit_cue_id() {
+    return wwiser::fnv::hash("Exit Cue");
+}
+
+// ------------------------------------------------------------------ meter
+
+// GridFrequencyPreset of Wwise and its length in quarter notes (bars: per beat in the bar).
+struct GridPreset {
+    std::int64_t value;
+    double quarters;  // for notes
+    double bars;      // for bars and beats: 0 when a note value
+    double beats;
+};
+
+constexpr std::array kGridPresets{
+    GridPreset{50, 0, 4, 0},       GridPreset{51, 0, 2, 0},      GridPreset{52, 0, 1, 0},
+    GridPreset{53, 0, 0, 1},       GridPreset{54, 4, 0, 0},      GridPreset{55, 2, 0, 0},
+    GridPreset{56, 1, 0, 0},       GridPreset{57, 0.5, 0, 0},    GridPreset{64, 0.25, 0, 0},
+    GridPreset{67, 0.125, 0, 0},   GridPreset{58, 4.0 / 3, 0, 0}, GridPreset{59, 2.0 / 3, 0, 0},
+    GridPreset{60, 1.0 / 3, 0, 0}, GridPreset{65, 1.0 / 6, 0, 0},
+};
+
+// The preset whose length at that tempo is the bank's grid period.
+std::optional<std::int64_t> grid_preset(const MusicMeter& meter) {
+    const double beat = 60000.0 / meter.tempo;
+    for (const GridPreset& preset : kGridPresets) {
+        const double length = preset.bars != 0    ? preset.bars * beat * static_cast<double>(meter.beats_per_bar)
+                              : preset.beats != 0 ? preset.beats * beat
+                                                  : preset.quarters * beat;
+        if (std::abs(length - meter.grid_period_ms) <= 1e-6 * std::max(1.0, length)) {
+            return preset.value;
+        }
+    }
+    return std::nullopt;
+}
+
+// ------------------------------------------------------------------ clips
+
+// Shapes of clip fades: the curve shapes without S-Curve's place (5).
+std::int64_t fade_shape(CurveShape shape) {
+    const auto value = static_cast<std::int64_t>(shape);
+    return value >= static_cast<std::int64_t>(CurveShape::SCurve) ? value + 1 : value;
+}
+
+struct ClipFade {
+    double seconds = 0;
+    CurveShape shape = CurveShape::Linear;
+};
+
+// A fade in goes from the clip start to its last point; a fade out from the
+// point before the last one to the end of the clip (its length is exact,
+// the points are floats).
+std::optional<ClipFade> clip_fade(const ClipAutomation& automation, double clip_seconds) {
+    const std::vector<CurvePoint>& points = automation.curve.points;
+    if (points.size() < 2) {
+        return std::nullopt;
+    }
+    if (automation.type == ClipAutomationType::FadeIn) {
+        return ClipFade{points.back().x - points.front().x, points.front().shape};
+    }
+    const CurvePoint& start = points[points.size() - 2];
+    return ClipFade{clip_seconds - start.x, start.shape};
+}
+
+std::string_view curve_property(ClipAutomationType type) {
+    switch (type) {
+        case ClipAutomationType::Volume: return "Volume";
+        case ClipAutomationType::Lowpass: return "Lowpass";
+        case ClipAutomationType::Highpass: return "Highpass";
+        default: return {};
+    }
+}
+
+// The part of the source a clip plays, in ms from the start of the source.
+struct ClipSpan {
+    double begin = 0;
+    double end = 0;
+};
+
+void apply_clip_automation(const ClipAutomation& automation, const ClipSpan& span, WwiseObject& clip,
+                           XmlElement*& curves) {
+    if (automation.type == ClipAutomationType::FadeIn || automation.type == ClipAutomationType::FadeOut) {
+        const std::optional<ClipFade> fade = clip_fade(automation, (span.end - span.begin) / kMsPerSecond);
+        if (!fade) {
+            return;
+        }
+        const bool in = automation.type == ClipAutomationType::FadeIn;
+        // The fade length in ms, though its curve counts seconds.
+        set_real(clip, in ? "FadeInDuration" : "FadeOutDuration", fade->seconds * kMsPerSecond);
+        set_int16(clip, in ? "FadeInShape" : "FadeOutShape", fade_shape(fade->shape));
+        return;
+    }
+    const std::string_view property = curve_property(automation.type);
+    if (curves == nullptr) {
+        curves = &clip.section("PropertyCurveList");
+    }
+    const Guid id = Guid::from_key(std::format("clip-curve:{}:{}", clip.id().text(), property));
+    // The bank counts X in seconds from the clip start, the project from the
+    // start of the source. Points outside the clip (a WAV a little shorter
+    // than the original, float rounding) are moved to its edges, else Wwise
+    // warns MusicClipCurveAdjusted. Filter curves of clips have no filter
+    // flag: with it Wwise rounds them to integers.
+    // Ends within 1 ms of the clip's edges are put on them: a curve that
+    // stops short of the end gets another point from Wwise.
+    const double begin = span.begin / kMsPerSecond;
+    const double end = std::max(begin, span.end / kMsPerSecond);
+    constexpr double kSnapSeconds = 0.001;
+    Curve curve = automation.curve;
+    for (CurvePoint& point : curve.points) {
+        point.x = std::clamp(point.x + begin, begin, end);
+    }
+    if (!curve.points.empty()) {
+        if (curve.points.front().x - begin < kSnapSeconds) {
+            curve.points.front().x = begin;
+        }
+        if (end - curve.points.back().x < kSnapSeconds) {
+            curve.points.back().x = end;
+        }
+    }
+    curves->add("PropertyCurve")
+        .attr("PropertyName", std::string(property))
+        .add(curve_xml(curve, "", curve_flags(curve.scaling, false), id));
+}
+
+// A place in a source that loops (trims past its end count whole loops),
+// moved from the original length to the length of the written WAV: a little
+// shorter when the conversion resampled it. Else Wwise sees other loops.
+double looped_position(double position, double original, double written) {
+    if (original <= 0 || written <= 0) {
+        return position;
+    }
+    const double loops = std::floor(position / original);
+    return loops * written + std::min(position - loops * original, written);
+}
+
+// ------------------------------------------------------------------ transitions
+
+XmlElement fade_xml(const MusicFade& fade, std::int64_t type, const Guid& id) {
+    WwiseObject out("MusicFade", "", id);
+    if (fade.shape != CurveShape::Linear) {
+        set_int16(out, "FadeCurve", static_cast<std::int64_t>(fade.shape));
+    }
+    if (fade.offset_ms != 0) {
+        set_real(out, "FadeOffset", static_cast<double>(fade.offset_ms) / kMsPerSecond);
+    }
+    if (fade.time_ms != 0) {
+        set_real(out, "FadeTime", static_cast<double>(fade.time_ms) / kMsPerSecond);
+    }
+    if (type != 0) {
+        set_int16(out, "FadeType", type);
+    }
+    return out.to_xml();
+}
+
+constexpr std::int64_t kFadeIn = 0;
+constexpr std::int64_t kFadeOut = 1;
+
+// A fade of a rule: its Enable* flag on the rule and the MusicFade in its TransitionInfo.
+void add_fade(const MusicFade& fade, std::string_view enable, std::string_view element, std::int64_t type,
+              WwiseObject& rule, XmlElement& info) {
+    if (fade.time_ms == 0) {
+        return;
+    }
+    set_flag(rule, std::string(enable), true);
+    const Guid id = Guid::from_key(std::format("fade:{}:{}", rule.id().text(), element));
+    info.add(std::string(element)).add(fade_xml(fade, type, id));
+}
+
+// The root folder of the transition rules of a music object.
+WwiseObject transition_folder(std::int64_t id) {
+    WwiseObject root("MusicTransition", "Root", Guid::from_key(std::format("transition-root:{}", id)));
+    set_flag(root, "IsFolder", true);
+    return root;
+}
+
+void add_transition_list(WwiseObject root, WwiseObject& out) {
+    root.section("TransitionInfo");
+    out.section("TransitionList").add(root.to_xml());
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------ objects
+
+void ProjectBuilder::apply_music(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out) {
+    const std::int64_t id = *wwiser::Hierarchy::id(obj);
+    const std::string_view type = obj.name();
+    if (type == "CAkMusicTrack") {
+        apply_music_track(obj, initial, out);
+        return;
+    }
+    apply_music_meter(id, initial, out);
+    // Sections in the order of the schema: transitions, stingers, then cues,
+    // the playlist or the decision tree.
+    if (type == "CAkMusicSegment") {
+        apply_stingers(initial, out);
+        apply_music_segment(initial, out);
+        return;
+    }
+    apply_transitions(id, initial, out);
+    apply_stingers(initial, out);
+    if (type == "CAkMusicRanSeqCntr") {
+        apply_music_playlist(id, initial, out);
+    } else {
+        apply_music_switch(id, initial, out);
+    }
+}
+
+// <StingerList>: the segment each trigger plays over this object's music.
+// PlaySegmentAt keeps the bank's AkSyncType values.
+void ProjectBuilder::apply_stingers(const NodeView& initial, WwiseObject& out) {
+    const std::vector<MusicStinger> stingers = read_music_stingers(music_node_params(initial));
+    for (std::size_t i = 0; i < stingers.size(); ++i) {
+        const MusicStinger& stinger = stingers[i];
+        const std::optional<ObjectRef> trigger = trigger_ref(stinger.trigger_id);
+        if (!trigger) {
+            note("Стингер без триггера не перенесён");
+            continue;
+        }
+        WwiseObject item("MusicStinger", "", Guid::from_key(std::format("stinger:{}:{}", out.id().text(), i)));
+        if (stinger.sync_type != 0) {
+            set_int16(item, "PlaySegmentAt", stinger.sync_type);
+        }
+        if (stinger.cue_filter != 0) {
+            item.set("CustomCueMatchName", PropType::String, cue_name(stinger.cue_filter));
+        }
+        if (stinger.dont_repeat_ms != 0) {
+            set_real(item, "DontPlayAgainTime", static_cast<double>(stinger.dont_repeat_ms) / kMsPerSecond);
+        }
+        if (stinger.segment_look_ahead != 1) {
+            set_int16(item, "NumSegmentAdvance", stinger.segment_look_ahead);
+        }
+        item.section("TriggerRef") = object_ref(*trigger, "TriggerRef");
+        if (stinger.segment_id != 0) {
+            if (const auto segment = audio_ref(stinger.segment_id)) {
+                item.section("SegmentRef") = object_ref({segment->name, segment->id, std::nullopt}, "SegmentRef");
+            } else {
+                note("Сегмент стингера не найден среди перенесённых объектов");
+            }
+        }
+        out.section("StingerList").add(item.to_xml());
+    }
+}
+
+void ProjectBuilder::apply_music_meter(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+    const MusicMeter meter = read_music_meter(music_node_params(initial));
+    if (!meter.own) {
+        return;
+    }
+    // Top-level objects always have their own tempo; the others override.
+    if (parent_.contains(id)) {
+        set_flag(out, "OverrideClockSettings", true);
+    }
+    if (meter.tempo != 120) {
+        set_real(out, "Tempo", meter.tempo);
+    }
+    if (meter.beats_per_bar != 4) {
+        set_int16(out, "TimeSignatureUpper", meter.beats_per_bar);
+    }
+    if (meter.beat_value != 4) {
+        set_int16(out, "TimeSignatureLower", meter.beat_value);
+    }
+    if (const auto preset = grid_preset(meter)) {
+        if (*preset != 50) {
+            set_int16(out, "GridFrequencyPreset", *preset);
+        }
+    } else {
+        note("Сетка музыки не совпала ни с одним делением Wwise, оставлены 4 такта (объектов)");
+    }
+    if (meter.grid_offset_ms != 0) {
+        set_int16(out, "GridOffsetPreset", 1);  // custom
+        set_real(out, "GridOffsetCustom", meter.grid_offset_ms);
+    }
+}
+
+void ProjectBuilder::apply_music_track(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out) {
+    const std::int64_t id = *wwiser::Hierarchy::id(obj);
+    const MusicTrackInfo track = read_music_track(initial);
+    if (track.type != MusicTrackType::Normal) {
+        set_int16(out, "MusicTrackType", static_cast<std::int64_t>(track.type));
+    }
+    if (track.look_ahead_ms != 100) {
+        out.set("LookAheadTime", PropType::Int16, track.look_ahead_ms, true);
+    }
+
+    const std::vector<wwiser::MediaRef> sources = wwiser::Hierarchy::sources(obj);
+    if (!sources.empty()) {
+        apply_media_settings(sources.front(), out);
+    }
+    // A .wem may be listed more than once: sources sharing their media, the
+    // n-th clip of that .wem plays the n-th source (the last one if fewer).
+    std::map<std::int64_t, std::vector<std::size_t>> by_media;  // .wem -> indexes in the children
+    for (const wwiser::MediaRef& source : sources) {
+        std::vector<std::size_t>& copies = by_media[source.source_id];
+        copies.push_back(out.children().size());
+        add_source(out, {id, source.source_id, "SFX", obj.root().bank_name(), 0, true, copies.size() - 1});
+    }
+    std::map<std::int64_t, std::size_t> clips_of_media;
+    const auto source_object = [&](std::int64_t media_id) -> const WwiseObject* {
+        const auto it = by_media.find(media_id);
+        if (it == by_media.end()) {
+            return nullptr;
+        }
+        const std::size_t nth = std::min(clips_of_media[media_id]++, it->second.size() - 1);
+        return &out.children()[it->second[nth]];
+    };
+
+    // Sub-tracks in order; random and sequence tracks may keep empty ones.
+    std::size_t sub_tracks = track.sub_tracks;
+    for (const MusicClip& clip : track.clips) {
+        sub_tracks = std::max(sub_tracks, clip.sub_track + 1);
+    }
+    std::vector<WwiseObject> sequences;
+    for (std::size_t i = 0; i < sub_tracks; ++i) {
+        sequences.emplace_back("MusicTrackSequence", "",
+                               Guid::ranked(std::format("track-sequence:{}:{}", id, i), static_cast<std::uint16_t>(i)));
+    }
+    for (std::size_t index = 0; index < track.clips.size(); ++index) {
+        const MusicClip& clip = track.clips[index];
+        if (clip.event_id != 0) {
+            // An event cue: posts the event when the track reaches it.
+            const std::optional<ObjectRef> event = event_ref(clip.event_id);
+            if (!event) {
+                note("Событие клипа-события (Event cue) не найдено среди перенесённых, клип не перенесён");
+                continue;
+            }
+            WwiseObject cue("MusicEventCue", "", Guid::from_key(std::format("clip:{}:{}", id, index)));
+            if (clip.play_at != 0) {
+                set_real(cue, "PlayAt", clip.play_at);
+            }
+            cue.reference("PostEventTarget", *event);
+            sequences[clip.sub_track].section("ClipList").add(cue.to_xml());
+            continue;
+        }
+        const WwiseObject* source = source_object(clip.source_id);
+        if (source == nullptr) {
+            note("Клип музыкального трека без своего источника не перенесён");
+            continue;
+        }
+        WwiseObject out_clip("MusicClip", source->name(), Guid::from_key(std::format("clip:{}:{}", id, index)));
+        if (clip.play_at != 0) {
+            set_real(out_clip, "PlayAt", clip.play_at);
+        }
+        // The project keeps the end from the start of the source.
+        const double written = media_duration_ms(clip.source_id).value_or(clip.source_duration);
+        const double begin = looped_position(clip.begin_trim, clip.source_duration, written);
+        const double end = looped_position(clip.source_duration + clip.end_trim, clip.source_duration, written);
+        if (begin != 0) {
+            set_real(out_clip, "BeginTrimOffset", begin);
+        }
+        set_real(out_clip, "EndTrimOffset", end);
+        out_clip.section("AudioSourceRef") = object_ref({source->name(), source->id(), std::nullopt}, "AudioSourceRef");
+        XmlElement* curves = nullptr;
+        for (const ClipAutomation& automation : track.automation) {
+            if (automation.clip == index) {
+                apply_clip_automation(automation, {begin, end}, out_clip, curves);
+            }
+        }
+        sequences[clip.sub_track].section("ClipList").add(out_clip.to_xml());
+    }
+
+    // Tracks have the root folder of transitions: switch tracks keep their
+    // one rule in it, then each sub-track names its switch.
+    WwiseObject root = transition_folder(id);
+    if (track.switching) {
+        root.add_child(track_transition(id, *track.switching));
+    }
+    add_transition_list(std::move(root), out);
+    if (track.switching) {
+        apply_track_switch(*track.switching, sequences, out);
+    }
+    XmlElement& list = out.section("SequenceList");
+    for (const WwiseObject& sequence : sequences) {
+        list.add(sequence.to_xml());
+    }
+}
+
+void ProjectBuilder::apply_music_segment(const NodeView& initial, WwiseObject& out) {
+    const MusicSegmentInfo segment = read_music_segment(initial);
+    if (segment.duration_ms != kDefaultSegmentEnd) {
+        set_real(out, "EndPosition", segment.duration_ms);
+    }
+    XmlElement& list = out.section("CueList");
+    for (std::size_t i = 0; i < segment.cues.size(); ++i) {
+        const MusicCue& cue = segment.cues[i];
+        const bool entry = cue.id == entry_cue_id();
+        const bool exit = cue.id == exit_cue_id();
+        // A custom cue may have no name (its id is then 0).
+        std::string name = entry ? "Entry Cue" : exit ? "Exit Cue" : cue.name;
+        WwiseObject out_cue("MusicCue", std::move(name), Guid::from_key(std::format("cue:{}:{}", out.id().text(), i)));
+        if (!entry) {
+            set_int16(out_cue, "CueType", exit ? 1 : 2);
+        }
+        if (cue.position_ms != 0) {
+            set_real(out_cue, "TimeMs", cue.position_ms);
+        }
+        list.add(out_cue.to_xml());
+    }
+}
+
+void ProjectBuilder::apply_music_playlist(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+    const std::optional<PlaylistItem> root = read_music_playlist(initial);
+    if (!root) {
+        return;
+    }
+    if (std::optional<WwiseObject> item = playlist_object(id, *root, 0)) {
+        out.section("Playlist").add(item->to_xml());
+    }
+}
+
+std::optional<WwiseObject> ProjectBuilder::playlist_object(std::int64_t container, const PlaylistItem& item,
+                                                           int depth) {
+    WwiseObject out("MusicPlaylistItem", "", Guid::from_key(std::format("playlist-item:{}:{}", container, item.id)),
+                    static_cast<std::uint32_t>(item.id));
+    const bool segment = item.segment_id != 0;
+    std::optional<ObjectRef> segment_ref;
+    if (segment) {
+        segment_ref = child_ref(container, item.segment_id);
+        if (!segment_ref) {
+            note("Сегмент плейлиста не найден среди детей контейнера, элемент не перенесён");
+            return std::nullopt;
+        }
+        set_int16(out, "PlaylistItemType", 1);
+    } else {
+        if (item.mode != PlaylistMode::ContinuousSequence && item.mode != PlaylistMode::None) {
+            set_int16(out, "PlayMode", static_cast<std::int64_t>(item.mode));
+        }
+        if (item.shuffle) {
+            set_int16(out, "NormalOrShuffle", 0);
+        }
+        if (item.avoid_repeat != 1) {
+            out.set("RandomAvoidRepeatingCount", PropType::Int32, item.avoid_repeat);
+        }
+    }
+    if (item.loop != 1) {
+        set_int16(out, "LoopCount", item.loop);
+    }
+    if (item.loop_min != 0 || item.loop_max != 0) {
+        const Modifier modifier{Guid::from_key(std::format("modifier:{}:LoopCount", out.id().text())),
+                                static_cast<double>(item.loop_min), static_cast<double>(item.loop_max)};
+        out.set_modifier("LoopCount", PropType::Int16, item.loop, false, modifier);
+    }
+    if (item.weight != 50) {
+        set_real(out, "Weight", item.weight, true);
+    }
+    for (const PlaylistItem& child : item.children) {
+        if (depth >= 64) {
+            break;
+        }
+        if (std::optional<WwiseObject> child_object = playlist_object(container, child, depth + 1)) {
+            out.add_child(std::move(*child_object));
+        }
+    }
+    if (segment_ref) {
+        out.section("SegmentRef") = object_ref({segment_ref->name, segment_ref->id, std::nullopt}, "SegmentRef");
+    }
+    return out;
+}
+
+void ProjectBuilder::apply_music_switch(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+    if (initial.integer_or("bIsContinuePlayback", 1) == 0) {
+        set_flag(out, "ContinuePlay", false);
+    }
+    const DecisionTree tree = read_decision_tree(initial);
+    if (tree.mode != 0) {
+        set_int16(out, "Mode", tree.mode);
+    }
+    // Depth 0: no group decides, the tree is only its root.
+    if (!tree.arguments.empty()) {
+        apply_decision_tree(id, tree, out);
+    }
+}
+
+// The groups in <ArgumentList>, one <Entry> per leaf: its values in <Path>
+// (the group itself for "any value"), then the object that plays.
+void ProjectBuilder::apply_decision_tree(std::int64_t id, const DecisionTree& tree, WwiseObject& out) {
+    std::vector<ObjectRef> groups;
+    for (const DecisionArgument& argument : tree.arguments) {
+        const std::optional<ObjectRef> group = group_ref(argument.group_id, argument.state);
+        if (!group) {
+            note("Группа дерева решений музыкального Switch-контейнера не найдена, дерево не перенесено");
+            return;
+        }
+        groups.push_back(*group);
+    }
+    XmlElement& arguments = out.section("ArgumentList");
+    for (const ObjectRef& group : groups) {
+        arguments.add(object_ref(group, "ArgumentRef"));
+    }
+    XmlElement& entries = out.section("EntryList");
+    for (const DecisionPath& path : decision_paths(tree)) {
+        const std::optional<ObjectRef> target = child_ref(id, path.audio_node_id);
+        if (!target) {
+            note("Объект пути дерева решений не найден среди детей контейнера, путь не перенесён");
+            continue;
+        }
+        XmlElement& entry = entries.add("Entry");
+        XmlElement& elements = entry.add("Path");
+        for (std::size_t level = 0; level < path.keys.size(); ++level) {
+            const DecisionArgument& argument = tree.arguments[level];
+            std::optional<ObjectRef> value;
+            if (path.keys[level] != 0) {
+                value = sync_ref(argument.group_id, path.keys[level], argument.state);
+            }
+            const ObjectRef& element = value ? *value : groups[level];
+            elements.add(object_ref({element.name, element.id, std::nullopt}, "PathElementRef"));
+        }
+        // Weight and probability: properties of the entry (MultiSwitchEntry).
+        WwiseObject values("MultiSwitchEntry", "", Guid::from_key(std::format("entry:{}", out.id().text())));
+        if (path.weight != 50) {
+            values.set("Weight", PropType::Int32, path.weight);
+        }
+        if (path.probability != 100) {
+            values.set("Probability", PropType::Int32, path.probability);
+        }
+        const XmlElement properties = values.to_xml();
+        for (const XmlElement& child : properties.children()) {
+            if (child.name() == "PropertyList") {
+                entry.add(child);
+            }
+        }
+        entry.add("AudioNodeInfo")
+            .add(object_ref({target->name, target->id, std::nullopt}, "AudioNodeRef"))
+            .attr("Platform", "Linked");
+    }
+}
+
+// ------------------------------------------------------------------ transitions
+
+void ProjectBuilder::apply_transitions(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+    WwiseObject root = transition_folder(id);
+    const std::vector<TransitionRule> rules = read_transition_rules(initial);
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        root.add_child(transition_object(id, rules[i], i));
+    }
+    add_transition_list(std::move(root), out);
+}
+
+WwiseObject ProjectBuilder::track_transition(std::int64_t track, const TrackSwitch& switching) {
+    WwiseObject out("MusicTransition", "Transition", Guid::ranked(std::format("transition:{}:0", track), 0));
+    if (switching.sync_type != 7) {
+        set_int16(out, "ExitSourceAt", switching.sync_type);
+    }
+    if (switching.cue_filter != 0) {
+        out.set("ExitSourceCustomCueMatchName", PropType::String, cue_name(switching.cue_filter));
+    }
+    XmlElement& info = out.section("TransitionInfo");
+    add_fade(switching.source_fade, "EnableSourceFadeOut", "SourceFadeOut", kFadeOut, out, info);
+    add_fade(switching.destination_fade, "EnableDestinationFadeIn", "DestinationFadeIn", kFadeIn, out, info);
+    return out;
+}
+
+void ProjectBuilder::apply_track_switch(const TrackSwitch& switching, std::vector<WwiseObject>& sequences,
+                                        WwiseObject& out) {
+    if (const auto group = group_ref(switching.group_id, switching.state)) {
+        out.reference("SwitchGroupOrStateGroup", *group);
+    } else {
+        note("Группа Switch-трека не найдена, трек переключаться не будет");
+        return;
+    }
+    if (const auto value = sync_ref(switching.group_id, switching.default_value, switching.state)) {
+        out.reference("DefaultSwitchOrState", *value);
+    }
+    for (std::size_t i = 0; i < sequences.size() && i < switching.values.size(); ++i) {
+        if (const auto value = sync_ref(switching.group_id, switching.values[i], switching.state)) {
+            // After the ClipList (the schema's order), so not a reference of the object.
+            sequences[i].section("ReferenceList").add("Reference").attr("Name", "TrackSequenceSwitch").add(object_ref(*value));
+        }
+    }
+}
+
+std::optional<ObjectRef> ProjectBuilder::sync_ref(std::int64_t group, std::int64_t value, bool state) const {
+    return state ? state_ref(group, value) : switch_ref(group, value);
+}
+
+WwiseObject ProjectBuilder::transition_object(std::int64_t container, const TransitionRule& rule, std::size_t index) {
+    const std::string name = index == 0 ? "Transition" : std::format("Transition {}", index);
+    WwiseObject out("MusicTransition", name,
+                    Guid::ranked(std::format("transition:{}:{}", container, index), static_cast<std::uint16_t>(index)));
+    const auto context = [&](const std::vector<std::int64_t>& ids, std::string_view type, std::string_view object) {
+        if (ids.empty() || ids.front() == kAnyObject) {
+            return;
+        }
+        if (ids.size() > 1) {
+            note("Правило перехода с несколькими объектами перенесено для первого из них");
+        }
+        if (const auto ref = audio_ref(ids.front())) {
+            set_int16(out, std::string(type), 2);
+            out.reference(std::string(object), *ref);
+        } else {
+            set_int16(out, std::string(type), 1);  // nothing
+        }
+    };
+    context(rule.sources, "SourceContextType", "SourceContextObject");
+    context(rule.destinations, "DestinationContextType", "DestinationContextObject");
+
+    if (rule.sync_type != 7) {
+        set_int16(out, "ExitSourceAt", rule.sync_type);
+    }
+    if (rule.source_cue_filter != 0) {
+        out.set("ExitSourceCustomCueMatchName", PropType::String, cue_name(rule.source_cue_filter));
+    }
+    if (!rule.play_post_exit) {
+        set_flag(out, "PlaySourcePostExit", false);
+    }
+    if (rule.entry_type != 0) {
+        set_int16(out, "DestinationJumpPositionPreset", rule.entry_type);
+    }
+    if (rule.jump_to_type != 0) {
+        set_int16(out, "DestinationPlaylistJumpTo", rule.jump_to_type);
+    }
+    if (rule.match_source_cue_name) {
+        set_int16(out, "JumpToCustomCueMatchMode", 0);
+    } else if (rule.destination_cue_filter != 0) {
+        out.set("JumpToCustomCueMatchName", PropType::String, cue_name(rule.destination_cue_filter));
+    }
+    if (!rule.play_pre_entry) {
+        set_flag(out, "PlayDestinationPreEntry", false);
+    }
+
+    XmlElement& info = out.section("TransitionInfo");
+    // The item is in the playlist the rule goes to (a child of a switch container).
+    if (rule.jump_to_type == 1 && rule.jump_to_id != 0 && !rule.destinations.empty()) {
+        const std::int64_t playlist = rule.destinations.front();
+        info.add(object_ref({"", Guid::from_key(std::format("playlist-item:{}:{}", playlist, rule.jump_to_id)),
+                             std::nullopt},
+                            "JumpToPlaylistItemRef"));
+    }
+    if (rule.transition) {
+        set_flag(out, "UseTransitionObject", true);
+        if (const auto ref = audio_ref(rule.transition->segment_id)) {
+            info.add(object_ref(*ref, "TransitionObjectRef"));
+        }
+        if (!rule.transition->play_pre_entry) {
+            set_flag(out, "PlayTransitionPreEntry", false);
+        }
+        if (!rule.transition->play_post_exit) {
+            set_flag(out, "PlayTransitionPostExit", false);
+        }
+    }
+    add_fade(rule.source_fade, "EnableSourceFadeOut", "SourceFadeOut", kFadeOut, out, info);
+    add_fade(rule.destination_fade, "EnableDestinationFadeIn", "DestinationFadeIn", kFadeIn, out, info);
+    if (rule.transition) {
+        add_fade(rule.transition->fade_in, "EnableTransitionFadeIn", "TransitionFadeIn", kFadeIn, out, info);
+        add_fade(rule.transition->fade_out, "EnableTransitionFadeOut", "TransitionFadeOut", kFadeOut, out, info);
+    }
+    return out;
+}
+
+std::string ProjectBuilder::cue_name(std::int64_t hash) {
+    if (const auto it = cue_names_.find(hash); it != cue_names_.end()) {
+        return it->second;
+    }
+    note("Имя сигнала (cue) в правиле перехода неизвестно, оставлено по умолчанию");
+    return "None";
+}
+
+}  // namespace wwtools::project

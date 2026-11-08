@@ -168,6 +168,7 @@ PropValue typed_value(PropType type, double value) {
         case PropType::Uint32: return static_cast<std::int64_t>(std::lround(value));
         case PropType::Real32:
         case PropType::Real64: return value;
+        case PropType::String: break;  // no string comes from a number
     }
     return value;
 }

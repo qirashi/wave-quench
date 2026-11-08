@@ -152,6 +152,15 @@ void ProjectBuilder::assign_mixing_identities() {
                                Guid::from_key(std::format("gameparameter:{}", id)), params_unit};
     }
 
+    const Guid triggers_unit = work_unit_id(kTriggers, kDefault);
+    NameScope trigger_scope;
+    for (const std::int64_t id : triggers_) {
+        if (id != 0) {
+            trigger_ids_[id] = {trigger_scope.take(hashed_name(id), id), Guid::from_key(std::format("trigger:{}", id)),
+                                triggers_unit};
+        }
+    }
+
     const Guid conversions_unit = work_unit_id(kConversions, kDefault);
     codecs_.insert(4);  // the default conversion always exists
     for (const std::int64_t codec : codecs_) {
@@ -217,7 +226,7 @@ double ProjectBuilder::path_scale(std::int64_t id) const {
         if (obj == nullptr) {
             return 1;
         }
-        const NodeView base = initial_values(*obj).object("NodeBaseParams");
+        const NodeView base = node_base(*obj);
         for (const BankProp& prop : bank_props(base.object("NodeInitialParams"))) {
             if (prop.name != "AttenuationID") {
                 continue;
@@ -261,6 +270,11 @@ std::optional<ObjectRef> ProjectBuilder::group_ref(std::int64_t id, bool states)
 std::optional<ObjectRef> ProjectBuilder::game_param_ref(std::int64_t id) const {
     const auto it = game_param_ids_.find(id);
     return it == game_param_ids_.end() ? std::nullopt : std::optional(it->second.ref());
+}
+
+std::optional<ObjectRef> ProjectBuilder::trigger_ref(std::int64_t id) const {
+    const auto it = trigger_ids_.find(id);
+    return it == trigger_ids_.end() ? std::nullopt : std::optional(it->second.ref());
 }
 
 std::optional<ObjectRef> ProjectBuilder::conversion_ref(std::int64_t codec) const {
@@ -511,6 +525,14 @@ void ProjectBuilder::build_game_syncs() {
         }
         switches.objects.push_back(std::move(out));
         ++report_.switch_groups;
+    }
+
+    WorkUnit& triggers = work_unit(kTriggers, kDefault);
+    for (const std::int64_t id : triggers_) {
+        if (const auto it = trigger_ids_.find(id); it != trigger_ids_.end()) {
+            triggers.objects.emplace_back("Trigger", it->second.name, it->second.id);
+            ++report_.triggers;
+        }
     }
 
     WorkUnit& params = work_unit(kGameParameters, kDefault);

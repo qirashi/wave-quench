@@ -17,10 +17,11 @@
 namespace wwtools::project {
 
 // Property types of .wwu files.
-// Real32: properties of plugins (Silence length, Vorbis quality).
-enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64 };
+// Real32: properties of plugins (Silence length, Vorbis quality); String: names
+// (custom cues of music transitions).
+enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64, String };
 
-using PropValue = std::variant<bool, std::int64_t, double>;
+using PropValue = std::variant<bool, std::int64_t, double, std::string>;
 
 // A random offset of a property each time the object plays (Randomizer).
 struct Modifier {

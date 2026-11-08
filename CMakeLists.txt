@@ -83,6 +83,8 @@ add_library(wwtools_core STATIC
     src/core/media.cpp
     src/core/media.hpp
     src/core/modulators.cpp
+    src/core/music.cpp
+    src/core/decision_tree.cpp
     src/core/paths.cpp
     src/core/modulators.hpp
     src/core/node_text.cpp
@@ -136,6 +138,7 @@ add_library(wwtools_project STATIC
     src/project/builder_effects.cpp
     src/project/builder_events.cpp
     src/project/builder_mixing.cpp
+    src/project/builder_music.cpp
     src/project/builder_rtpc.cpp
     src/project/builder_states.cpp
     src/project/curves.cpp

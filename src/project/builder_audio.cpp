@@ -33,7 +33,16 @@ std::string_view wwise_type(std::string_view bank_type) {
     if (bank_type == "CAkRanSeqCntr") return "RandomSequenceContainer";
     if (bank_type == "CAkSwitchCntr") return "SwitchContainer";
     if (bank_type == "CAkLayerCntr") return "BlendContainer";
+    if (bank_type == "CAkMusicTrack") return "MusicTrack";
+    if (bank_type == "CAkMusicSegment") return "MusicSegment";
+    if (bank_type == "CAkMusicRanSeqCntr") return "MusicPlaylistContainer";
+    if (bank_type == "CAkMusicSwitchCntr") return "MusicSwitchContainer";
     return "ActorMixer";
+}
+
+// Music lives in its own hierarchy.
+const Category& hierarchy_of(const wwiser::Object& obj) {
+    return is_music_type(obj.name()) ? kInteractiveMusic : kActorMixer;
 }
 
 std::int64_t std_id(const wwiser::Object& obj) {
@@ -140,7 +149,7 @@ const SourcePluginInfo* source_plugin(std::int64_t plugin_id) {
 
 // MakeUpGain of an audio object in its bank (dB).
 double make_up_gain(const wwiser::Object& obj) {
-    const NodeView params = initial_values(obj).object("NodeBaseParams").object("NodeInitialParams");
+    const NodeView params = node_base(obj).object("NodeInitialParams");
     for (const BankProp& prop : bank_props(params)) {
         if (prop.name == "MakeUpGain") {
             return prop.value;
@@ -296,7 +305,7 @@ void ProjectBuilder::assign_audio_identities() {
     rank_blend_children();
     for (const wwiser::Object* obj : audio_objects_) {
         const std::int64_t id = std_id(*obj);
-        const auto parent = initial_values(*obj).object("NodeBaseParams").integer_or("DirectParentID", 0);
+        const auto parent = node_base(*obj).integer_or("DirectParentID", 0);
         if (parent != id && audio_ids_.contains(parent)) {
             parent_[id] = parent;
         }
@@ -357,7 +366,8 @@ void ProjectBuilder::assign_audio_identities() {
             continue;
         }
         const std::string bank = obj->root().bank_name();
-        assign(id, work_unit_id(kActorMixer, bank), roots_by_unit[bank]);
+        const Category& category = hierarchy_of(*obj);
+        assign(id, work_unit_id(category, bank), roots_by_unit[std::format("{}/{}", category.folder, bank)]);
     }
 
     collect_voices();
@@ -416,7 +426,7 @@ void ProjectBuilder::build_actor_mixer() {
     for (const wwiser::Object* obj : audio_objects_) {
         const std::int64_t id = std_id(*obj);
         if (!parent_.contains(id) && audio_.contains(id)) {
-            work_unit(kActorMixer, obj->root().bank_name()).objects.push_back(audio_object(*obj, 0));
+            work_unit(hierarchy_of(*obj), obj->root().bank_name()).objects.push_back(audio_object(*obj, 0));
         }
     }
 }
@@ -428,14 +438,14 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     WwiseObject out(std::string(wwise_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
 
     const NodeView initial = initial_values(obj);
-    const NodeView base = initial.object("NodeBaseParams");
+    const NodeView base = node_base(obj);
     const std::vector<Rtpc> rtpcs = read_rtpcs(base.object("InitialRTPC"));
     apply_node_base(base, rtpcs, out, id);
     std::vector<Rtpc> own;
     std::ranges::copy_if(rtpcs, std::back_inserter(own),
                          [](const Rtpc& rtpc) { return !panner_parameter(rtpc.param_id, rtpc.param); });
     apply_rtpcs(own, out, object_parameter);
-    apply_states(initial.object("NodeBaseParams").object("StateChunk"), out);
+    apply_states(base.object("StateChunk"), out);
     if (const auto weight = weights_.find(id); weight != weights_.end()) {
         set_real(out, "Weight", weight->second, true);
     }
@@ -455,6 +465,9 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     if (type == "CAkSound") {
         apply_sound(obj, initial, out);
         ++report_.sounds;
+    } else if (is_music_type(type)) {
+        apply_music(obj, initial, out);
+        ++report_.music;
     } else {
         ++report_.containers;
     }
@@ -715,22 +728,7 @@ void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& init
         return;
     }
     const wwiser::MediaRef& source = sources.front();
-    const std::int64_t codec = source.plugin_id >> 16;
-    if (codec != 4) {  // Vorbis is the default conversion
-        if (const auto ref = conversion_ref(codec)) {
-            set_flag(out, "OverrideConversion", true);
-            out.reference("Conversion", *ref);
-        }
-    }
-    if (source.storage != wwiser::MediaStorage::Bank) {
-        set_flag(out, "IsStreamingEnabled", true, true);
-    }
-    if (source.storage == wwiser::MediaStorage::Prefetch) {
-        set_flag(out, "IsZeroLantency", true, true);
-        if (const auto ms = prefetch_ms(NodeView(source.source), source.source_id); ms && *ms != 100) {
-            set_int(out, "PreFetchLength", PropType::Int16, *ms, true);
-        }
-    }
+    apply_media_settings(source, out);
 
     const std::int64_t sound_id = std_id(obj);
     // A voice has a source per language, each one active in its language.
@@ -749,6 +747,25 @@ void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& init
         add_source(out, {sound_id, source.source_id, "SFX", bank});
     }
     add_active_sources(out);
+}
+
+void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, WwiseObject& out) {
+    const std::int64_t codec = source.plugin_id >> 16;
+    if (codec != 4) {  // Vorbis is the default conversion
+        if (const auto ref = conversion_ref(codec)) {
+            set_flag(out, "OverrideConversion", true);
+            out.reference("Conversion", *ref);
+        }
+    }
+    if (source.storage != wwiser::MediaStorage::Bank) {
+        set_flag(out, "IsStreamingEnabled", true, true);
+    }
+    if (source.storage == wwiser::MediaStorage::Prefetch) {
+        set_flag(out, "IsZeroLantency", true, true);
+        if (const auto ms = prefetch_ms(NodeView(source.source), source.source_id); ms && *ms != 100) {
+            set_int(out, "PreFetchLength", PropType::Int16, *ms, true);
+        }
+    }
 }
 
 void ProjectBuilder::add_active_sources(WwiseObject& sound) {
@@ -802,8 +819,12 @@ void ProjectBuilder::add_source(WwiseObject& sound, const SourceSpec& spec) {
     const std::string& folder = media_folder_.try_emplace(media_id, spec.bank_folder).first->second;
     const std::string file = std::format("{}.wav", media_id);
 
-    WwiseObject source("AudioFileSource", std::to_string(media_id),
-                       Guid::from_key(std::format("source:{}:{}", spec.sound_id, language)));
+    // A music track has several sources: the key also names the .wem.
+    const std::string key = spec.music ? std::format("source:{}:{}:{}:{}", spec.sound_id, language, media_id, spec.copy)
+                                       : std::format("source:{}:{}", spec.sound_id, language);
+    const std::string name =
+        spec.copy == 0 ? std::to_string(media_id) : std::format("{}_{}", media_id, spec.copy + 1);
+    WwiseObject source("AudioFileSource", name, Guid::from_key(key));
     if (spec.volume_offset != 0) {
         source.set("VolumeOffset", PropType::Real64, spec.volume_offset, true);
     }
@@ -860,6 +881,19 @@ std::optional<std::int64_t> ProjectBuilder::prefetch_ms(const NodeView& source, 
     }
     const double audio_bytes = static_cast<double>(*in_memory - static_cast<std::int64_t>(info->data_offset));
     return static_cast<std::int64_t>(std::ceil(audio_bytes * 1000.0 / info->bytes_per_second));
+}
+
+std::optional<double> ProjectBuilder::media_duration_ms(std::int64_t media_id) const {
+    const auto copy = workspace_.preferred_copy(media_id);
+    if (!copy || copy->prefetch) {
+        return std::nullopt;
+    }
+    const auto info = read_wem_info(workspace_.media_bytes(*copy));
+    if (!info || !info->exact_length()) {
+        return std::nullopt;
+    }
+    const auto seconds = info->seconds();
+    return seconds ? std::optional(*seconds * 1000.0) : std::nullopt;
 }
 
 // ------------------------------------------------------------------ containers

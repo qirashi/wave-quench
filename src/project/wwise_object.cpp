@@ -18,6 +18,7 @@ std::string_view type_name(PropType type) noexcept {
         case PropType::Uint32: return "Uint32";
         case PropType::Real32: return "Real32";
         case PropType::Real64: return "Real64";
+        case PropType::String: return "string";
     }
     return "Real64";
 }
@@ -27,6 +28,9 @@ bool is_real(PropType type) noexcept {
 }
 
 std::string value_text(PropType type, const PropValue& value) {
+    if (const auto* text = std::get_if<std::string>(&value)) {
+        return *text;
+    }
     if (const auto* flag = std::get_if<bool>(&value)) {
         return *flag ? "True" : "False";
     }

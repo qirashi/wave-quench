@@ -204,6 +204,8 @@ void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int6
         ref = game_param_ref(target);
     } else if (kind == kPlayEvent) {
         ref = event_ref(target);
+    } else if (kind == kTrigger) {
+        ref = trigger_ref(target);
     } else if (target != 0) {
         ref = is_bus ? bus_ref(target) : audio_ref(target);
         if (!ref && !is_bus) {

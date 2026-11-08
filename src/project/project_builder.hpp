@@ -3,8 +3,10 @@
 #include "core/workspace.hpp"
 #include "core/bank_view.hpp"
 #include "core/blend.hpp"
+#include "core/decision_tree.hpp"
 #include "core/effects.hpp"
 #include "core/modulators.hpp"
+#include "core/music.hpp"
 #include "core/rtpc.hpp"
 #include "core/states.hpp"
 #include "project/hash_name.hpp"
@@ -13,6 +15,7 @@
 #include "project/property_rules.hpp"
 #include "project/wwise_object.hpp"
 
+#include <wwiser/hierarchy.hpp>
 #include <wwiser/node.hpp>
 
 #include <cstdint>
@@ -32,6 +35,12 @@
 // references between them.
 
 namespace wwtools::project {
+
+// CAkMusicTrack, CAkMusicSegment, CAkMusicRanSeqCntr, CAkMusicSwitchCntr.
+bool is_music_type(std::string_view type);
+
+// "NodeBaseParams" of an audio or music object (music keeps it in "MusicNodeParams").
+NodeView node_base(const wwiser::Object& obj);
 
 // Max distance of an attenuation: the largest X of its curves (initial values
 // of the CAkAttenuation); 0 if it has no points.
@@ -108,6 +117,8 @@ struct SourceSpec {
     std::string language;
     std::string bank_folder;  // folder of the WAV in Originals
     double volume_offset = 0;
+    bool music = false;  // a source of a music track (one of several)
+    std::size_t copy = 0;  // another source of a track with the same .wem
 };
 
 class ProjectBuilder {
@@ -128,6 +139,7 @@ private:
     void collect_effect(const wwiser::Object& fx);
     // Each object once: from the first bank that has it.
     void for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const;
+    void collect_music(std::string_view type, const NodeView& initial);
     void collect_action(const wwiser::Object& action);
     void collect_bus_use(std::int64_t id);
     SyncGroup& state_group(std::int64_t id);
@@ -163,6 +175,8 @@ private:
     void apply_random_sequence(std::int64_t id, const NodeView& initial, WwiseObject& out);
     void apply_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
     void add_source(WwiseObject& sound, const SourceSpec& spec);
+    // Conversion and streaming of a sound or music track from its first source.
+    void apply_media_settings(const wwiser::MediaRef& source, WwiseObject& out);
     void add_active_sources(WwiseObject& sound);
     void add_plugin_source(const NodeView& initial, WwiseObject& sound);
     // Parameter object `object` of the plugin CAkFxCustom `fx_id`; empty if not loaded.
@@ -172,11 +186,36 @@ private:
     // Languages of the banks and packages holding the .wem; else `fallback`.
     std::vector<std::string> voice_languages(std::int64_t media_id, const std::string& fallback) const;
     std::optional<std::int64_t> prefetch_ms(const NodeView& source, std::int64_t media_id) const;
+    // Length of the WAV written for a .wem (its samples), when the header says it.
+    std::optional<double> media_duration_ms(std::int64_t media_id) const;
     std::optional<ObjectRef> audio_ref(std::int64_t id) const;
     // `child` if it is a child of `parent` in the exported tree: Wwise
     // refuses a project whose playlists or switch assignments name others.
     std::optional<ObjectRef> child_ref(std::int64_t parent, std::int64_t child) const;
     std::optional<ObjectRef> event_ref(std::int64_t id) const;
+
+    // ------------------------------------------------------- interactive music (builder_music.cpp)
+    void apply_music(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
+    // Tempo, time signature and grid of a segment or a container.
+    void apply_music_meter(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    void apply_music_track(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
+    void apply_music_segment(const NodeView& initial, WwiseObject& out);
+    void apply_music_playlist(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    void apply_music_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    // <ArgumentList> and <EntryList> of a switch container from its decision tree.
+    void apply_decision_tree(std::int64_t id, const DecisionTree& tree, WwiseObject& out);
+    void apply_stingers(const NodeView& initial, WwiseObject& out);
+    // The group, the switch of each sub-track and the transition of a switch track.
+    void apply_track_switch(const TrackSwitch& switching, std::vector<WwiseObject>& sequences, WwiseObject& out);
+    std::optional<ObjectRef> sync_ref(std::int64_t group, std::int64_t value, bool state) const;
+    // The transition rules of a container (none on tracks) in a root folder.
+    void apply_transitions(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    WwiseObject transition_object(std::int64_t container, const TransitionRule& rule, std::size_t index);
+    // A rule with the parameters of a switch track's changes (TransParams).
+    WwiseObject track_transition(std::int64_t track, const TrackSwitch& switching);
+    std::optional<WwiseObject> playlist_object(std::int64_t container, const PlaylistItem& item, int depth);
+    // Name of a custom cue by its hash, from the segments of the banks; empty if unknown.
+    std::string cue_name(std::int64_t hash);
 
     // ------------------------------------------------------- events (builder_events.cpp)
     void assign_event_identities();
@@ -232,6 +271,7 @@ private:
     std::optional<ObjectRef> switch_ref(std::int64_t group, std::int64_t value) const;
     std::optional<ObjectRef> group_ref(std::int64_t id, bool states) const;
     std::optional<ObjectRef> game_param_ref(std::int64_t id) const;
+    std::optional<ObjectRef> trigger_ref(std::int64_t id) const;
     std::optional<ObjectRef> conversion_ref(std::int64_t codec) const;
 
     void note(const std::string& text);
@@ -254,6 +294,7 @@ private:
     std::map<std::int64_t, SyncGroup> state_groups_;
     std::map<std::int64_t, SyncGroup> switch_groups_;
     std::map<std::int64_t, GameParam> game_params_;
+    std::set<std::int64_t> triggers_;  // of stingers and trigger actions
     std::set<std::int64_t> codecs_;
     std::unordered_set<std::int64_t> audio_ids_;
 
@@ -272,6 +313,7 @@ private:
     std::map<std::pair<std::int64_t, std::int64_t>, Identity> state_ids_;   // (group, state)
     std::map<std::pair<std::int64_t, std::int64_t>, Identity> switch_ids_;  // (group, switch)
     std::unordered_map<std::int64_t, Identity> game_param_ids_;
+    std::unordered_map<std::int64_t, Identity> trigger_ids_;
     std::unordered_map<std::int64_t, Identity> conversion_ids_;  // by codec
     std::unordered_map<std::int64_t, Identity> device_ids_;
     std::unordered_map<std::int64_t, Identity> effect_ids_;  // ShareSets
@@ -282,6 +324,7 @@ private:
     std::vector<std::int64_t> missing_busses_;  // used by the banks but not loaded: placeholders
     HashNameFinder hash_names_;
 
+    std::unordered_map<std::int64_t, std::string> cue_names_;       // custom cues of segments by hash
     std::unordered_map<std::int64_t, double> weights_;              // random container children
     std::unordered_map<std::int64_t, std::string> media_folder_;    // .wem -> bank folder in Originals
 

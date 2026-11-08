@@ -1,4 +1,5 @@
 #include "core/media.hpp"
+#include "core/music.hpp"
 #include "project/project_builder.hpp"
 
 #include <wwiser/fnv.hpp>
@@ -17,7 +18,7 @@ namespace {
 
 bool is_audio_type(std::string_view type) {
     return type == "CAkSound" || type == "CAkRanSeqCntr" || type == "CAkSwitchCntr" || type == "CAkLayerCntr" ||
-           type == "CAkActorMixer";
+           type == "CAkActorMixer" || is_music_type(type);
 }
 
 // "CAkSound" -> its "SoundInitialValues".
@@ -30,9 +31,6 @@ NodeView initial_values(const wwiser::Object& obj) {
 constexpr std::int64_t kPluginTypeSource = 2;  // low bits of a plugin id
 
 std::string_view skipped_type_note(std::string_view type) {
-    if (type.starts_with("CAkMusic")) {
-        return "Интерактивная музыка не перенесена (объектов)";
-    }
     if (type == "CAkDialogueEvent") {
         return "Диалоговые события не перенесены";
     }
@@ -40,6 +38,19 @@ std::string_view skipped_type_note(std::string_view type) {
 }
 
 }  // namespace
+
+bool is_music_type(std::string_view type) {
+    return type == "CAkMusicTrack" || type == "CAkMusicSegment" || type == "CAkMusicRanSeqCntr" ||
+           type == "CAkMusicSwitchCntr";
+}
+
+NodeView node_base(const wwiser::Object& obj) {
+    const NodeView initial = initial_values(obj);
+    if (const NodeView music = music_node_params(initial)) {
+        return music.object("NodeBaseParams");
+    }
+    return initial.object("NodeBaseParams");
+}
 
 void SyncGroup::add_value(std::int64_t value) {
     if (value != 0 && std::ranges::find(values, value) == values.end()) {
@@ -127,7 +138,7 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
     if (is_audio_type(type)) {
         audio_objects_.push_back(&obj);
         audio_ids_.insert(*wwiser::Hierarchy::id(obj));
-        const NodeView base = initial.object("NodeBaseParams");
+        const NodeView base = node_base(obj);
         collect_bus_use(base.integer_or("OverrideBusId", 0));
         for (const std::int64_t send : base.object("AuxParams").integers("auxID")) {
             collect_bus_use(send);
@@ -137,6 +148,9 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         collect_blend_tracks(initial);
         for (const wwiser::MediaRef& source : wwiser::Hierarchy::sources(obj)) {
             codecs_.insert(source.plugin_id >> 16);
+        }
+        if (is_music_type(type)) {
+            collect_music(type, initial);
         }
         return;
     }
@@ -268,10 +282,47 @@ void ProjectBuilder::collect_switch_container(const NodeView& values) {
     group.add_value(values.integer_or("ulDefaultSwitch", 0));
 }
 
+// Custom cue names, the triggers of stingers and the values of the groups
+// that switch tracks and switch containers decide on.
+void ProjectBuilder::collect_music(std::string_view type, const NodeView& initial) {
+    if (type == "CAkMusicSegment") {
+        // Transitions name custom cues by hash; the cue id is that hash.
+        for (const MusicCue& cue : read_music_segment(initial).cues) {
+            if (!cue.name.empty()) {
+                cue_names_.try_emplace(cue.id, cue.name);
+            }
+        }
+    }
+    for (const MusicStinger& stinger : read_music_stingers(music_node_params(initial))) {
+        triggers_.insert(stinger.trigger_id);
+    }
+    if (type == "CAkMusicTrack") {
+        if (const std::optional<TrackSwitch> switching = read_music_track(initial).switching) {
+            SyncGroup& group = switching->state ? state_group(switching->group_id) : switch_group(switching->group_id);
+            for (const std::int64_t value : switching->values) {
+                group.add_value(value);
+            }
+            group.add_value(switching->default_value);
+        }
+    }
+    if (type == "CAkMusicSwitchCntr") {
+        const DecisionTree tree = read_decision_tree(initial);
+        for (const DecisionPath& path : decision_paths(tree)) {
+            for (std::size_t level = 0; level < path.keys.size(); ++level) {
+                const DecisionArgument& argument = tree.arguments[level];
+                SyncGroup& group = argument.state ? state_group(argument.group_id) : switch_group(argument.group_id);
+                group.add_value(path.keys[level]);  // 0 (any value) is not one
+            }
+        }
+    }
+}
+
 void ProjectBuilder::collect_action(const wwiser::Object& action) {
     const std::string_view type = action.name();
     const NodeView initial = initial_values(action);
-    if (type == "CAkActionSetState") {
+    if (type == "CAkActionTrigger") {
+        triggers_.insert(initial.integer_or("idExt", 0));
+    } else if (type == "CAkActionSetState") {
         const NodeView params = initial.object("StateActionParams");
         state_group(params.integer_or("ulStateGroupID", 0)).add_value(params.integer_or("ulTargetStateID", 0));
     } else if (type == "CAkActionSetSwitch") {

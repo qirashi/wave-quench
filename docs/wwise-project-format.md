@@ -115,6 +115,45 @@
 - Путь из одной точки Wwise дополняет второй такой же с длительностью Duration; пишем все вершины банка как есть.
 - Порядок детей Path2D = порядок плейлиста банка (GUID по номеру, как у дорожек Blend).
 
+## Интерактивная музыка
+
+- Иерархия `Interactive Music Hierarchy`: `MusicPlaylistContainer` (CAkMusicRanSeqCntr), `MusicSwitchContainer`, `MusicSegment`, `MusicTrack`; у всех ShortID = ID банка. Общие свойства (шина, громкость, позиционирование, RTPC, состояния) — как у звуков; NodeBaseParams лежит в `MusicNodeParams` (у контейнеров ещё глубже, в `MusicTransNodeParams`).
+- Темп и сетка (AkMeterInfo) пишутся, только если bMeterInfoFlag = 1: `Tempo`, `TimeSignatureUpper/Lower`, `GridFrequencyPreset` (50 = 4 такта, 51 = 2, 52 = 1 такт, 53 = доля, 54–67 — ноты; длина доли 60000/темп мс), `GridOffsetPreset`=1 + `GridOffsetCustom`. У объектов верхнего уровня флаг стоит всегда, у вложенных — это `OverrideClockSettings`. Флаги MIDI у верхнего уровня (uFlags 0x06) Wwise ставит сам.
+- Сегмент: `EndPosition` = fDuration (по умолчанию 4000). `<CueList>`: `MusicCue` "Entry Cue" (CueType 0), "Exit Cue" (1), свои (2) с `TimeMs`. ID маркера в банке — FNV имени (у сигнала без имени 0). Wwise укорачивает EndPosition до конца самого длинного клипа.
+- Трек: `MusicTrackType` = eTrackType (1 — случайный, 2 — последовательный), `LookAheadTime` (по умолчанию 100). Источники — `AudioFileSource` в ChildrenList; один .wem может числиться дважды (два источника с одним MediaID). Потоковость — как у звука.
+- `<TransitionList>` у трека — только корень (`MusicTransition` "Root", IsFolder) с пустым `<TransitionInfo/>`. Затем `<SequenceList>`: по `MusicTrackSequence` на каждую поддорожку (numSubTrack, бывают пустые) с `<ClipList><MusicClip>`.
+- `MusicClip`: имя = имя источника, `<AudioSourceRef>` на него.
+  - `PlayAt` = fPlayAt.
+  - `BeginTrimOffset` = fBeginTrimOffset.
+  - `EndTrimOffset` — конец от начала источника, то есть fSrcDuration + fEndTrimOffset. В банке он хранится от конца источника; больше нуля — источник повторяется.
+- Фейды клипа (автоматизация FadeIn/FadeOut) пишутся свойствами `FadeInDuration` / `FadeOutDuration` в **мс** и `FadeInShape` / `FadeOutShape`. Форма — интерполяция первой точки фейда, номера как у кривых, но без 5: SCurve 5 → 6, Exp1 6 → 7, SineRecip 7 → 8, Exp3 8 → 9.
+- Громкость и фильтры клипа: `<PropertyCurveList><PropertyCurve PropertyName="Volume|Lowpass|Highpass"><Curve>`.
+  - X — в **секундах от начала источника**; в банке — от начала клипа, то есть X банка + начальная обрезка.
+  - Flags = 3 у громкости, 1 у фильтров. С флагом фильтра 65536 Wwise округляет значения до целых.
+  - Точки за краями клипа или кривая, не доходящая до конца, дают `MusicClipCurveAdjusted`, и Wwise добавляет точки.
+- Плейлист: `<Playlist>` с корневым `MusicPlaylistItem` (ShortID = playlistItemID).
+  - У групп: `PlayMode` = eRSType (0–3 совпадают), `NormalOrShuffle`=0 для shuffle, `RandomAvoidRepeatingCount` (0 тоже пишется).
+  - У сегментов: `PlaylistItemType`=1 и `<SegmentRef>` после ChildrenList.
+  - Общие: `LoopCount` (0 — бесконечно), LoopMin/LoopMax → Randomizer на LoopCount, `Weight` = вес / 1000.
+- Переходы контейнера: корень "Root" (IsFolder), в его ChildrenList — `MusicTransition` на каждое правило.
+  - `ExitSourceAt` = eSyncType (7 = Exit Cue по умолчанию), `PlaySourcePostExit`, `PlayDestinationPreEntry`, `DestinationJumpPositionPreset` = eEntryType, `DestinationPlaylistJumpTo` = eJumpToType.
+  - Источник или цель не «любой» (−1): `SourceContextType`/`DestinationContextType`=2 и ссылка `SourceContextObject`/`DestinationContextObject`.
+  - Источник «ничего» — ContextType 1 (в банке ID 0).
+  - Фейды — `Enable*`=True и `<TransitionInfo><SourceFadeOut|DestinationFadeIn|TransitionFadeIn|TransitionFadeOut><MusicFade>`: FadeTime и FadeOffset в секундах, `FadeCurve` = eFadeCurve как есть, `FadeType` 1 у выходов.
+  - Сегмент-вставка: `UseTransitionObject`, `<TransitionObjectRef>`, `PlayTransitionPreEntry/PostExit`.
+  - Свои сигналы — по имени: `ExitSourceCustomCueMatchName`, `JumpToCustomCueMatchName`; «как у источника» — `JumpToCustomCueMatchMode`=0.
+  - Переход к элементу плейлиста (`DestinationPlaylistJumpTo`=1, `<JumpToPlaylistItemRef>` на MusicPlaylistItem) Wwise принимает, только если цель правила — плейлист внутри Switch-контейнера; в правиле самого плейлиста он сбрасывается с предупреждением.
+- Стингеры: `<StingerList>` после TransitionList (у сегмента — перед CueList). `MusicStinger` без имени: `PlaySegmentAt` = SyncPlayAt банка как есть (подписи «Next Bar» и «Next Beat» в WObjects переставлены относительно чисел, но значения совпадают с AkSyncType), `CustomCueMatchName`, `DontPlayAgainTime` в секундах, `NumSegmentAdvance` (по умолчанию 1), `<TriggerRef>` с WorkUnitID и `<SegmentRef>`.
+- Триггеры — `Trigger` в Triggers (ID = FNV имени). Действие Trigger — ActionType 35 с Target на триггер.
+- Switch-трек (`MusicTrackType`=3): ссылки `SwitchGroupOrStateGroup` и `DefaultSwitchOrState`; у каждой `MusicTrackSequence` после ClipList — свой ReferenceList с `TrackSequenceSwitch` (порядок как arSwitchAssoc). TransParams — единственное правило "Transition" в корне переходов трека: ExitSourceAt, SourceFadeOut, DestinationFadeIn.
+- Клип-событие: `MusicEventCue` в ClipList с `PlayAt` и ссылкой `PostEventTarget` на событие; в банке это AkTrackSrcInfo с eventID и sourceID 0.
+- Switch-контейнер: `ContinuePlay` = bIsContinuePlayback, `Mode` = uMode (1 — по весам).
+  - Дерево решений: `<ArgumentList><ArgumentRef>` — группы по уровням, затем `<EntryList><Entry>` на каждый лист: `<Path>` из `PathElementRef` (значение на каждом уровне; «*» — ссылка на саму группу), свойства `Weight`/`Probability` (MultiSwitchEntry, по умолчанию 50/100) и `<AudioNodeInfo><AudioNodeRef Platform="Linked">`.
+  - Короткий путь Wwise не дополняет «*», а ставит значения на верхние уровни; нулевой GUID — «Switch/State больше не существует», записи удаляются.
+  - Проверено на собственном проекте (в игре этого нет): стингеры, Switch-трек, дерево с «*», фейды, сегмент-вставка, переход к элементу плейлиста, клип-событие, Trigger — все 25 объектов банки совпали.
+- Наши WAV из .wem бывают короче оригинала на долю мс: конвертация игры передискретизировала звук. Поэтому fSrcDuration, длина сегмента и точки фейдов отличаются меньше чем на 0,03 мс.
+  - Обрезки клипа переводятся в «петли» нашей длины. Конец, который был внутри источника, остаётся внутри. Иначе Wwise ставит треку Loop.
+
 ## Мастер-шина
 
 - У «Master Audio Bus» в каждом проекте один и тот же GUID {1514A4D8-1DA6-412A-A17E-75CA0C2149F3} (на него ссылаются Factory Assets). Если шины с этим именем и GUID нет, Wwise создаёт свою — с тем же ID, что и мастер-шина банки, и в Init.bnk оказываются обе (`NameConflict`).

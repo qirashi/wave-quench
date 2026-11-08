@@ -26,6 +26,7 @@ public:
     XmlElement& add(std::string name);
     XmlElement& add(XmlElement child);
     bool has_children() const noexcept { return !children_.empty(); }
+    const std::list<XmlElement>& children() const noexcept { return children_; }
 
     // The whole element, indented `depth` tabs, ending with a line break.
     void write(std::string& out, int depth) const;
