@@ -1,0 +1,83 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+// Parameter blocks of plugins: what an effect plugin (CAkFxShareSet /
+// CAkFxCustom) or a source plugin (the CAkFxCustom of a sound) stores in a
+// bank, and the Wwise property of every value. Values are stored as they
+// are, in a fixed order. Shared by the project export and, later, by effect
+// editing and playback.
+
+namespace wwtools {
+
+enum class ParamKind : std::uint8_t {
+    Real,
+    Int,
+    Bool,
+    GameParameter,  // id of a game parameter the plugin writes (Meter output)
+};
+
+enum class ParamEncoding : std::uint8_t {
+    F32,
+    U32,
+    I32,
+    U8,
+    Flag,  // u8, true is 0xFF
+};
+
+struct PluginParam {
+    std::string_view name;  // Wwise property
+    ParamKind kind;
+    ParamEncoding encoding;
+    float default_value;
+    std::int16_t rtpc_id;  // AudioEnginePropertyID: id of the property in RTPCs and states; -1 none
+};
+
+// Plugin id of a bank (fxID): number in the high word, company and type below.
+struct PluginId {
+    std::int64_t number = 0;
+    std::int64_t company = 0;
+    std::int64_t type = 0;  // 2 source, 3 effect, 7 audio device...
+
+    static PluginId from(std::int64_t fx_id) noexcept;
+};
+
+inline constexpr std::int64_t kPluginSource = 2;
+inline constexpr std::int64_t kPluginEffect = 3;
+
+// How the layout was found.
+enum class LayoutSource : std::uint8_t {
+    Built,    // Wwise builds with one property changed at a time
+    Derived,  // block size and property ids of the plugin; Wwise without a license won't build it
+    Unknown,  // the plugin is known by name only: its properties keep their defaults
+};
+
+struct PluginLayout {
+    PluginId id;
+    std::string_view name;
+    std::span<const PluginParam> params;
+    LayoutSource source = LayoutSource::Built;
+};
+
+// The plugin of a bank plugin id; nullptr when it isn't in the table.
+const PluginLayout* plugin_layout(std::int64_t fx_id) noexcept;
+
+std::size_t params_size(const PluginLayout& plugin) noexcept;
+
+const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtpc_id) noexcept;
+
+struct PluginValue {
+    const PluginParam* param;
+    double value;  // a bool is 0 or 1 whatever its encoding
+};
+
+// Values of a parameter block; nullopt when the layout is unknown or the
+// block size isn't the plugin's.
+std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
+                                                      std::span<const std::uint8_t> block);
+
+}  // namespace wwtools

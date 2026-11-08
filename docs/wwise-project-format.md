@@ -35,6 +35,8 @@
 - **Голоса.** В каждой языковой банке своя копия звука, часто с другим .wem и другим MakeUpGain. В проекте: AudioFileSource на каждый язык со своими Name и GUID и по ActiveSource на каждый (Wwise сам сопоставляет их языкам). Если один GUID или одно имя на все языки — `MissingSoundActiveSource`. Разница громкости с канонической копией — `VolumeOffset` источника (Real64, со связью).
 - **Wwise Silence.** `<SourcePlugin PluginName="Wwise Silence" CompanyID="0" PluginID="101" ShortID=<id CAkFxCustom>>`, свойства Real32 Length / LengthMin / LengthMax, `<Language>SFX</Language>`. sourceID звука в банке указывает на CAkFxCustom.
 - **Wwise Audio Input** (PluginID 200): свойство Real32 `AudioInputGain` (по умолчанию −12 дБ) ↔ `fGain` в AkFXSrcAudioInputParams.
+- **Другие источники-плагины** — тот же `<SourcePlugin>`, параметры в блоке CAkFxCustom по той же таблице, что у эффектов (`src/core/plugin_layouts.cpp`), сняты сборкой с одним изменённым свойством: Sine (16 байт), Tone Generator (69 байт; WaveGain первым, StopFreq сразу после StartFreq), Synth One (48 байт; bool там 0x00/0xFF, Transpose — int32 со знаком). RTPC на свойствах источника — `<RTPCList>` внутри свойства SourcePlugin, как у эффектов. Проверено на собственном проекте (в игре таких нет): 5 звуков и 5 CAkFxCustom совпали.
+- **SoundSeed Air Wind/Woosh** без лицензии Wwise не собирает, в их блоке ещё и кривые — параметры остаются по умолчанию, в отчёте заметка.
 - **Исключения «все, кроме».** Действие «… All» (ActionType 3, 8, 10 и т. д.) с дочерними `<ChildrenList><EventActionException Name="" ID=GUID>` со ссылкой `<Reference Name="Target">` на объект или шину; ShortID у исключения нет. В банке это ExceptParams/listElementException (ulID, bIsBus), тип действия остаётся «_ALL» (например 0x0104 Stop_ALL), исключения только в списке; типы «_ALL_Except» (младший байт 8/9) Wwise 2019.2 не пишет. Класс в WObjects называется ActionException, элемент в XSD — EventActionException.
 
 ## Контейнеры
@@ -87,10 +89,15 @@
 - **ShareSet** (CAkFxShareSet) — `<Effect Name ID PluginName CompanyID PluginID PluginType="3">` в `Effects/Default Work Unit.wwu`, без ShortID: ID — хеш имени. На него ссылается `<Reference Name="Effect0..3"><ObjectRef/>`.
 - **Свой эффект** (CAkFxCustom) пишется внутри слота: `<Reference Name="EffectN"><Custom><Effect … ShortID=id>`; ShortID Wwise сохраняет.
 - Слоты: BypassEffect0..3 — биты 0..3 `bitsFXBypass`, BypassEffect (все) — бит 4, RenderEffectN — `bIsRendered`; все Bool со связью (ValueList). Бит обхода пустого слота Wwise в банку не пишет.
-- **Параметры плагина** в банке — блок значений как есть (float32, uint32 или байт) в постоянном порядке, без пересчёта. Порядок, кодировка, умолчания и номера свойств найдены сборкой эффектов с одним изменённым свойством (таблица — `src/core/effect_plugins.cpp`): Gain, Meter, Parametric EQ, Stereo Delay, RoomVerb, Flanger, Compressor, Peak Limiter, Tremolo. Свойства, равные умолчанию, не пишутся.
+- **Параметры плагина** в банке — блок значений как есть (float32, uint32 или байт) в постоянном порядке, без пересчёта. Порядок, кодировка, умолчания и номера свойств найдены сборкой эффектов с одним изменённым свойством (таблица — `src/core/plugin_layouts.cpp`): Gain, Meter, Parametric EQ, Stereo Delay, RoomVerb, Flanger, Compressor, Peak Limiter, Tremolo. Свойства, равные умолчанию, не пишутся. Порядок в блоке не всегда совпадает с номерами свойств (AudioEnginePropertyID): у Stereo Delay, RoomVerb и Meter он свой.
+- **Сторонние плагины** — те же атрибуты с CompanyID компании (McDSP 256, iZotope 259).
 - **Meter**: игровой параметр вывода — `<PluginData><GameParameter Name ID/></PluginData>` после StateInfo; в банке это uint32 в конце блока.
 - Список propertyValues эффекта (свойства с RTPC и состояниями) Wwise пишет сам.
-- Не переносятся: Convolution Reverb (плагина нет в Wwise без лицензии, у него ещё и импульсная характеристика в .wem), McDSP ML1 и iZotope Trash (без лицензии Wwise их не собирает) — слот остаётся пустым, в отчёте заметка.
+- **Convolution Reverb, McDSP ML1, iZotope Trash Multiband Distortion** Wwise без лицензии не собирает (2019.2.9 и 2019.2.14: «No license for … plug-in»), так что раскладка выведена, а не снята сборкой:
+  - Convolution (56 байт): имена полей блока в SDK совпадают со свойствами плагина (fPreDelay → PreDelay…), последнее значение — InputThreshold (−60 по умолчанию, как в игре), AlgoTypeSelect — uint32. Все значения в игре — по умолчанию.
+  - ML1 (20 байт) и Trash MBD (152 байта): размер блока ровно по числу свойств, порядок — по номерам свойств; значения игры ложатся в диапазоны (Trash 0..1, Overdrive 0..10, Type — целые), Type и Mode — uint32.
+  - Импульсная характеристика Convolution — медиа эффекта (в игре лежит в engine.bnk), уже обработанное Wwise: блоки по 1024, FFT 2048, свой заголовок. WAV из неё не восстановить, а в проекте она — `<PluginMediaSource>` с WAV в Originals/Plugins. Эффект пишется без неё, в отчёте заметка.
+  - Wwise 2019.2.9 без плагина Convolution открывает такой проект с предупреждением `EffectPluginNotInstalled`; неизвестные имена свойств Wwise пропускает молча, так что загрузка без предупреждений имён не подтверждает.
 
 ## Приглушение шин
 
@@ -153,6 +160,12 @@
   - Проверено на собственном проекте (в игре этого нет): стингеры, Switch-трек, дерево с «*», фейды, сегмент-вставка, переход к элементу плейлиста, клип-событие, Trigger — все 25 объектов банки совпали.
 - Наши WAV из .wem бывают короче оригинала на долю мс: конвертация игры передискретизировала звук. Поэтому fSrcDuration, длина сегмента и точки фейдов отличаются меньше чем на 0,03 мс.
   - Обрезки клипа переводятся в «петли» нашей длины. Конец, который был внутри источника, остаётся внутри. Иначе Wwise ставит треку Loop.
+
+## Диалоговые события
+
+- `<DialogueEvent Name ID>` в Dynamic Dialogue, без ShortID (ID — FNV имени). Свойства `Probability` (uProbability, по умолчанию 100) и `Mode` (uMode, 1 — по весам), затем `<ArgumentList>` и `<EntryList>` — как дерево решений музыкального Switch, только `AudioNodeRef` указывает на любой объект Actor-Mixer.
+- В SoundBank включается как событие (Filter 7); объекты его путей — то, что оно достаёт.
+- Проверено на собственном проекте (в игре диалоговых событий нет): три события с «*», весами, вероятностями и режимом совпали.
 
 ## Мастер-шина
 

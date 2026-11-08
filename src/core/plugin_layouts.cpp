@@ -1,10 +1,12 @@
-#include "core/effect_plugins.hpp"
+#include "core/plugin_layouts.hpp"
 
 #include <algorithm>
 #include <bit>
 
 namespace wwtools {
 namespace {
+
+// ---- Effects built with Wwise 2019.2.9, one property changed at a time
 
 // Wwise Gain: 8 bytes.
 constexpr PluginParam kGain[] = {
@@ -177,22 +179,176 @@ constexpr PluginParam kTremolo[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 11},
 };
 
-constexpr EffectPlugin kPlugins[] = {
-    {105, "Wwise Parametric EQ", kParametricEQ},
-    {108, "Wwise Compressor", kCompressor},
-    {110, "Wwise Peak Limiter", kPeakLimiter},
-    {118, "Wwise RoomVerb", kRoomVerb},
-    {125, "Wwise Flanger", kFlanger},
-    {129, "Wwise Meter", kMeter},
-    {131, "Wwise Tremolo", kTremolo},
-    {135, "Wwise Stereo Delay", kStereoDelay},
-    {139, "Wwise Gain", kGain},
+// ---- Effects whose layout is derived (Wwise without a license won't build them)
+
+// Wwise Convolution Reverb: 56 bytes. Field names of the SDK block match the
+// properties; the last value (-60 in the game) is InputThreshold. The impulse
+// response is a media of the effect, already processed by Wwise.
+constexpr PluginParam kConvolutionReverb[] = {
+    {"PreDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
+    {"FrontRearDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
+    {"StereoWidth", ParamKind::Real, ParamEncoding::F32, 180.0f, 2},
+    {"InputCenterLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 10},
+    {"InputLFELevel", ParamKind::Real, ParamEncoding::F32, -96.3f, 11},
+    {"InputStereoWidth", ParamKind::Real, ParamEncoding::F32, 0.0f, 33},
+    {"FrontLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 20},
+    {"RearLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 21},
+    {"CenterLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 22},
+    {"LFELevel", ParamKind::Real, ParamEncoding::F32, -96.3f, 23},
+    {"DryLevel", ParamKind::Real, ParamEncoding::F32, -96.3f, 30},
+    {"WetLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 31},
+    {"AlgoTypeSelect", ParamKind::Int, ParamEncoding::U32, 0.0f, 32},
+    {"InputThreshold", ParamKind::Real, ParamEncoding::F32, -60.0f, 34},
 };
 
-constexpr std::int64_t kTypeEffect = 3;
+// McDSP ML1: 20 bytes, the properties in the order of their ids.
+constexpr PluginParam kMcDspMl1[] = {
+    {"Ceiling", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
+    {"Threshold", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
+    {"Knee", ParamKind::Real, ParamEncoding::F32, 0.0f, 2},
+    {"Release", ParamKind::Real, ParamEncoding::F32, 10.0f, 3},
+    {"Mode", ParamKind::Int, ParamEncoding::U32, 0.0f, 4},
+};
+
+// iZotope Trash Multiband Distortion: 152 bytes, the 38 properties in the
+// order of their ids (two distortions per band, then the crossovers).
+constexpr PluginParam kTrashMultibandDistortion[] = {
+    {"Distortion1Band1InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
+    {"Distortion1Band1Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 1},
+    {"Distortion1Band1Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 2},
+    {"Distortion1Band1Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 3},
+    {"Distortion1Band1OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"Distortion1Band1Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 5},
+    {"Distortion2Band1InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 6},
+    {"Distortion2Band1Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 7},
+    {"Distortion2Band1Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 8},
+    {"Distortion2Band1Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 9},
+    {"Distortion2Band1OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 10},
+    {"Distortion2Band1Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 11},
+    {"Distortion1Band2InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 12},
+    {"Distortion1Band2Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 13},
+    {"Distortion1Band2Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 14},
+    {"Distortion1Band2Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 15},
+    {"Distortion1Band2OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 16},
+    {"Distortion1Band2Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 17},
+    {"Distortion2Band2InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 18},
+    {"Distortion2Band2Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 19},
+    {"Distortion2Band2Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 20},
+    {"Distortion2Band2Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 21},
+    {"Distortion2Band2OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 22},
+    {"Distortion2Band2Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 23},
+    {"Distortion1Band3InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 24},
+    {"Distortion1Band3Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 25},
+    {"Distortion1Band3Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 26},
+    {"Distortion1Band3Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 27},
+    {"Distortion1Band3OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 28},
+    {"Distortion1Band3Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 29},
+    {"Distortion2Band3InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 30},
+    {"Distortion2Band3Overdrive", ParamKind::Real, ParamEncoding::F32, 5.0f, 31},
+    {"Distortion2Band3Trash", ParamKind::Real, ParamEncoding::F32, 0.5f, 32},
+    {"Distortion2Band3Mix", ParamKind::Real, ParamEncoding::F32, 100.0f, 33},
+    {"Distortion2Band3OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 34},
+    {"Distortion2Band3Type", ParamKind::Int, ParamEncoding::U32, 0.0f, 35},
+    {"MultibandCrossover1", ParamKind::Real, ParamEncoding::F32, 5000.0f, 36},
+    {"MultibandCrossover2", ParamKind::Real, ParamEncoding::F32, 10000.0f, 37},
+};
+
+// ---- Source plugins (built with Wwise 2019.2.9)
+
+// Wwise Sine: 16 bytes.
+constexpr PluginParam kSine[] = {
+    {"SineFrequency", ParamKind::Real, ParamEncoding::F32, 440.0f, 0},
+    {"SineGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1},
+    {"SineDuration", ParamKind::Real, ParamEncoding::F32, 1.0f, 2},
+    {"ChannelMask", ParamKind::Int, ParamEncoding::U32, 4.0f, 3},
+};
+
+// Wwise Silence: 12 bytes.
+constexpr PluginParam kSilence[] = {
+    {"Length", ParamKind::Real, ParamEncoding::F32, 1.0f, 0},
+    {"LengthMin", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
+    {"LengthMax", ParamKind::Real, ParamEncoding::F32, 0.0f, 2},
+};
+
+// Wwise Tone Generator: 69 bytes.
+constexpr PluginParam kToneGenerator[] = {
+    {"WaveGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 0},
+    {"StartFreq", ParamKind::Real, ParamEncoding::F32, 1000.0f, 1},
+    {"StopFreq", ParamKind::Real, ParamEncoding::F32, 1000.0f, 6},
+    {"StartFreqRandMin", ParamKind::Real, ParamEncoding::F32, 0.0f, 2},
+    {"StartFreqRandMax", ParamKind::Real, ParamEncoding::F32, 0.0f, 3},
+    {"SweepFreq", ParamKind::Bool, ParamEncoding::U8, 0.0f, 4},
+    {"SweepFreqType", ParamKind::Int, ParamEncoding::U32, 0.0f, 5},
+    {"StopFreqRandMin", ParamKind::Real, ParamEncoding::F32, 0.0f, 7},
+    {"StopFreqRandMax", ParamKind::Real, ParamEncoding::F32, 0.0f, 8},
+    {"WaveType", ParamKind::Int, ParamEncoding::U32, 0.0f, 9},
+    {"DurMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 10},
+    {"FixDur", ParamKind::Real, ParamEncoding::F32, 1.0f, 11},
+    {"AttackTime", ParamKind::Real, ParamEncoding::F32, 0.0f, 12},
+    {"DecayTime", ParamKind::Real, ParamEncoding::F32, 0.0f, 13},
+    {"SustainTime", ParamKind::Real, ParamEncoding::F32, 1.0f, 14},
+    {"SustainLevel", ParamKind::Real, ParamEncoding::F32, -12.0f, 15},
+    {"ReleaseTime", ParamKind::Real, ParamEncoding::F32, 0.0f, 16},
+    {"ChannelMask", ParamKind::Int, ParamEncoding::U32, 4.0f, 17},
+};
+
+// Wwise Synth One: 48 bytes; its bools are 0x00 / 0xFF.
+constexpr PluginParam kSynthOne[] = {
+    {"FrequencyMode", ParamKind::Int, ParamEncoding::U8, 0.0f, 1},
+    {"BaseFrequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 2},
+    {"OperationMode", ParamKind::Int, ParamEncoding::U8, 0.0f, 3},
+    {"OutputLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"NoiseShape", ParamKind::Int, ParamEncoding::U8, 0.0f, 5},
+    {"NoiseLevel", ParamKind::Real, ParamEncoding::F32, -96.0f, 6},
+    {"FmAmount", ParamKind::Real, ParamEncoding::F32, 0.0f, 17},
+    {"OverSampling", ParamKind::Bool, ParamEncoding::Flag, 1.0f, 18},
+    {"Osc1Waveform", ParamKind::Int, ParamEncoding::U8, 0.0f, 7},
+    {"Osc1Invert", ParamKind::Bool, ParamEncoding::Flag, 0.0f, 11},
+    {"Osc1Transpose", ParamKind::Int, ParamEncoding::I32, 0.0f, 8},
+    {"Osc1Level", ParamKind::Real, ParamEncoding::F32, -6.0f, 9},
+    {"Osc1Pwm", ParamKind::Real, ParamEncoding::F32, 50.0f, 10},
+    {"Osc2Waveform", ParamKind::Int, ParamEncoding::U8, 0.0f, 12},
+    {"Osc2Invert", ParamKind::Bool, ParamEncoding::Flag, 0.0f, 16},
+    {"Osc2Transpose", ParamKind::Int, ParamEncoding::I32, 0.0f, 13},
+    {"Osc2Level", ParamKind::Real, ParamEncoding::F32, -6.0f, 14},
+    {"Osc2Pwm", ParamKind::Real, ParamEncoding::F32, 50.0f, 15},
+};
+
+// Wwise Audio Input: 4 bytes.
+constexpr PluginParam kAudioInput[] = {
+    {"AudioInputGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1},
+};
+
+constexpr std::int64_t kMcDsp = 256;
+constexpr std::int64_t kIZotope = 259;
+
+constexpr PluginLayout kPlugins[] = {
+    {{105, 0, kPluginEffect}, "Wwise Parametric EQ", kParametricEQ},
+    {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor},
+    {{110, 0, kPluginEffect}, "Wwise Peak Limiter", kPeakLimiter},
+    {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
+    {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
+    {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb, LayoutSource::Derived},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter},
+    {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
+    {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
+    {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
+    {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1, LayoutSource::Derived},
+    {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion,
+     LayoutSource::Derived},
+    {{100, 0, kPluginSource}, "Wwise Sine", kSine},
+    {{101, 0, kPluginSource}, "Wwise Silence", kSilence},
+    {{102, 0, kPluginSource}, "Wwise Tone Generator", kToneGenerator},
+    {{148, 0, kPluginSource}, "Wwise Synth One", kSynthOne},
+    {{200, 0, kPluginSource}, "Wwise Audio Input", kAudioInput},
+    // Their block also holds curves; Wwise without a license won't build them.
+    {{119, 0, kPluginSource}, "SoundSeed Air Wind", {}, LayoutSource::Unknown},
+    {{120, 0, kPluginSource}, "SoundSeed Air Woosh", {}, LayoutSource::Unknown},
+};
+
 
 std::size_t encoding_size(ParamEncoding encoding) noexcept {
-    return encoding == ParamEncoding::U8 ? 1 : 4;
+    return encoding == ParamEncoding::U8 || encoding == ParamEncoding::Flag ? 1 : 4;
 }
 
 double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes) {
@@ -203,8 +359,10 @@ double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes) {
     }
     switch (encoding) {
         case ParamEncoding::F32: return std::bit_cast<float>(raw);
+        case ParamEncoding::I32: return static_cast<double>(static_cast<std::int32_t>(raw));
         case ParamEncoding::U32:
         case ParamEncoding::U8: return static_cast<double>(raw);
+        case ParamEncoding::Flag: return raw != 0 ? 1 : 0;
     }
     return 0;
 }
@@ -215,16 +373,15 @@ PluginId PluginId::from(std::int64_t fx_id) noexcept {
     return {fx_id >> 16, (fx_id & 0xFFFF) >> 4, fx_id & 0xF};
 }
 
-const EffectPlugin* effect_plugin(std::int64_t fx_id) noexcept {
+const PluginLayout* plugin_layout(std::int64_t fx_id) noexcept {
     const PluginId id = PluginId::from(fx_id);
-    if (id.company != 0 || id.type != kTypeEffect) {
-        return nullptr;
-    }
-    const auto found = std::ranges::find(kPlugins, id.number, &EffectPlugin::number);
+    const auto found = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
+        return plugin.id.number == id.number && plugin.id.company == id.company && plugin.id.type == id.type;
+    });
     return found == std::end(kPlugins) ? nullptr : &*found;
 }
 
-std::size_t params_size(const EffectPlugin& plugin) noexcept {
+std::size_t params_size(const PluginLayout& plugin) noexcept {
     std::size_t size = 0;
     for (const PluginParam& param : plugin.params) {
         size += encoding_size(param.encoding);
@@ -232,16 +389,16 @@ std::size_t params_size(const EffectPlugin& plugin) noexcept {
     return size;
 }
 
-const PluginParam* param_by_rtpc_id(const EffectPlugin& plugin, std::int64_t rtpc_id) noexcept {
+const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtpc_id) noexcept {
     const auto found = std::ranges::find_if(plugin.params, [&](const PluginParam& param) {
         return param.rtpc_id >= 0 && param.rtpc_id == rtpc_id;
     });
     return found == plugin.params.end() ? nullptr : &*found;
 }
 
-std::optional<std::vector<PluginValue>> decode_params(const EffectPlugin& plugin,
+std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
                                                       std::span<const std::uint8_t> block) {
-    if (block.size() != params_size(plugin)) {
+    if (plugin.source == LayoutSource::Unknown || block.size() != params_size(plugin)) {
         return std::nullopt;
     }
     std::vector<PluginValue> values;

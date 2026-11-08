@@ -7,6 +7,7 @@
 #include "core/effects.hpp"
 #include "core/modulators.hpp"
 #include "core/music.hpp"
+#include "core/plugin_layouts.hpp"
 #include "core/rtpc.hpp"
 #include "core/states.hpp"
 #include "project/hash_name.hpp"
@@ -87,6 +88,8 @@ struct GameParam {
 
 // The Wwise property a parameter of an RTPC or a state drives: by its name
 // in the bank's tables for objects, by the plugin's property id for effects.
+// The exported object an audio node id of a decision tree plays.
+using TargetResolver = std::function<std::optional<ObjectRef>(std::int64_t audio_node)>;
 using PropertyResolver = std::function<std::optional<ParameterProperty>(std::int64_t id, std::string_view name)>;
 
 // Wwise refuses some characters in names.
@@ -179,8 +182,6 @@ private:
     void apply_media_settings(const wwiser::MediaRef& source, WwiseObject& out);
     void add_active_sources(WwiseObject& sound);
     void add_plugin_source(const NodeView& initial, WwiseObject& sound);
-    // Parameter object `object` of the plugin CAkFxCustom `fx_id`; empty if not loaded.
-    NodeView plugin_params(std::int64_t fx_id, std::string_view object) const;
     void collect_voices();
     void add_voice(std::int64_t sound_id, const VoiceSource& voice, const std::string& fallback);
     // Languages of the banks and packages holding the .wem; else `fallback`.
@@ -202,8 +203,11 @@ private:
     void apply_music_segment(const NodeView& initial, WwiseObject& out);
     void apply_music_playlist(std::int64_t id, const NodeView& initial, WwiseObject& out);
     void apply_music_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    // <ArgumentList> and <EntryList> of a switch container from its decision tree.
-    void apply_decision_tree(std::int64_t id, const DecisionTree& tree, WwiseObject& out);
+    // <ArgumentList> and <EntryList> of a music switch container or a dialogue
+    // event from its decision tree; `owner` names it in the notes.
+    void apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of, std::string_view owner,
+                             WwiseObject& out);
+    void collect_decision_tree(const DecisionTree& tree);
     void apply_stingers(const NodeView& initial, WwiseObject& out);
     // The group, the switch of each sub-track and the transition of a switch track.
     void apply_track_switch(const TrackSwitch& switching, std::vector<WwiseObject>& sequences, WwiseObject& out);
@@ -220,6 +224,9 @@ private:
     // ------------------------------------------------------- events (builder_events.cpp)
     void assign_event_identities();
     void build_events();
+    // Dialogue events: their decision tree names the audio objects they play.
+    void build_dialogue_events();
+    std::optional<ObjectRef> dialogue_ref(std::int64_t id) const;
     std::optional<WwiseObject> action_object(const wwiser::Object& action);
     void apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out);
     void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
@@ -249,6 +256,10 @@ private:
     // The Effect object of a ShareSet or a custom effect; nullopt (with a
     // note) when its plugin's parameters aren't known.
     std::optional<WwiseObject> effect_object(std::int64_t id);
+    // Properties (those not at their default), RTPCs and states of a plugin:
+    // an effect or the source plugin of a sound.
+    void apply_plugin_values(const Effect& effect, const PluginLayout& plugin, const std::vector<PluginValue>& values,
+                             WwiseObject& out);
     // Effect slots of "NodeInitialFxParams" / "BusInitialFxParams".
     void apply_effects(const NodeView& fx_params, WwiseObject& out, bool audio);
     void apply_ducks(const NodeView& bus_initial, WwiseObject& out);
@@ -285,6 +296,7 @@ private:
     // Collected: canonical objects by id, in bank order.
     std::vector<const wwiser::Object*> audio_objects_;
     std::vector<const wwiser::Object*> events_;
+    std::vector<const wwiser::Object*> dialogue_events_;
     std::vector<const wwiser::Object*> busses_;
     std::vector<const wwiser::Object*> attenuations_;
     std::vector<const wwiser::Object*> devices_;
@@ -306,6 +318,7 @@ private:
     // Identities by bank id.
     std::unordered_map<std::int64_t, Identity> audio_;
     std::unordered_map<std::int64_t, Identity> events_ids_;
+    std::unordered_map<std::int64_t, Identity> dialogue_ids_;
     std::unordered_map<std::int64_t, Identity> busses_ids_;
     std::unordered_map<std::int64_t, Identity> attenuation_ids_;
     std::unordered_map<std::int64_t, Identity> state_group_ids_;

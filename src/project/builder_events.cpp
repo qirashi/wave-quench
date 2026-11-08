@@ -120,6 +120,16 @@ void ProjectBuilder::assign_event_identities() {
         events_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("event:{}", id)),
                            work_unit_id(kEvents, event->root().bank_name())};
     }
+    for (const wwiser::Object* event : dialogue_events_) {
+        const std::int64_t id = std_id(*event);
+        dialogue_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("dialogue:{}", id)),
+                             work_unit_id(kDynamicDialogue, event->root().bank_name())};
+    }
+}
+
+std::optional<ObjectRef> ProjectBuilder::dialogue_ref(std::int64_t id) const {
+    const auto it = dialogue_ids_.find(id);
+    return it == dialogue_ids_.end() ? std::nullopt : std::optional(it->second.ref());
 }
 
 std::optional<ObjectRef> ProjectBuilder::event_ref(std::int64_t id) const {
@@ -139,6 +149,32 @@ void ProjectBuilder::build_events() {
         }
         ++report_.events;
         work_unit(kEvents, event->root().bank_name()).objects.push_back(std::move(out));
+    }
+}
+
+void ProjectBuilder::build_dialogue_events() {
+    for (const wwiser::Object* event : dialogue_events_) {
+        const Identity& identity = dialogue_ids_.at(std_id(*event));
+        WwiseObject out("DialogueEvent", identity.name, identity.id);
+        const NodeView initial = initial_values(*event);
+        if (const std::int64_t probability = initial.integer_or("uProbability", 100); probability != 100) {
+            out.set("Probability", PropType::Int32, probability);
+        }
+        const DecisionTree tree = read_decision_tree(initial);
+        if (tree.mode != 0) {
+            out.set("Mode", PropType::Int16, tree.mode);
+        }
+        if (!tree.arguments.empty()) {
+            const auto audio = [this](std::int64_t node) { return audio_ref(node); };
+            apply_decision_tree(tree, audio, "диалогового события", out);
+        } else if (tree.root.audio_node_id != 0) {
+            note("Диалоговое событие без групп с объектом в корне дерева: объект не перенесён");
+        }
+        if (initial.object("AkPropBundle<AkPropValue,unsigned char>").integer_or("cProps", 0) != 0) {
+            note("Свойства диалогового события не перенесены");
+        }
+        ++report_.dialogue_events;
+        work_unit(kDynamicDialogue, event->root().bank_name()).objects.push_back(std::move(out));
     }
 }
 
@@ -309,7 +345,8 @@ void ProjectBuilder::build_soundbanks() {
             }
         };
         for (const std::int64_t event : events) {
-            include(event_ref(event), "7");  // events, structures, media
+            const std::optional<ObjectRef> ref = event_ref(event);
+            include(ref ? ref : dialogue_ref(event), "7");  // events, structures, media
         }
         for (const std::int64_t structure : structures) {
             include(audio_ref(structure), "6");  // structures, media
@@ -337,6 +374,13 @@ std::vector<std::int64_t> ProjectBuilder::bank_inclusions(const wwiser::Root& ba
                 if (const wwiser::Object* target = workspace_.hierarchy().target(*action)) {
                     stack.push_back(std_id(*target));
                 }
+            }
+        } else if (item->name() == "CAkDialogueEvent") {
+            if (dialogue_ids_.contains(id)) {
+                events.push_back(id);
+            }
+            for (const DecisionPath& path : decision_paths(read_decision_tree(initial_values(*item)))) {
+                stack.push_back(path.audio_node_id);
             }
         } else if (audio_.contains(id)) {
             in_bank.push_back(id);

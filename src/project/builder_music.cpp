@@ -510,18 +510,20 @@ void ProjectBuilder::apply_music_switch(std::int64_t id, const NodeView& initial
     }
     // Depth 0: no group decides, the tree is only its root.
     if (!tree.arguments.empty()) {
-        apply_decision_tree(id, tree, out);
+        const auto child = [this, id](std::int64_t node) { return child_ref(id, node); };
+        apply_decision_tree(tree, child, "музыкального Switch-контейнера", out);
     }
 }
 
 // The groups in <ArgumentList>, one <Entry> per leaf: its values in <Path>
 // (the group itself for "any value"), then the object that plays.
-void ProjectBuilder::apply_decision_tree(std::int64_t id, const DecisionTree& tree, WwiseObject& out) {
+void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of,
+                                         std::string_view owner, WwiseObject& out) {
     std::vector<ObjectRef> groups;
     for (const DecisionArgument& argument : tree.arguments) {
         const std::optional<ObjectRef> group = group_ref(argument.group_id, argument.state);
         if (!group) {
-            note("Группа дерева решений музыкального Switch-контейнера не найдена, дерево не перенесено");
+            note(std::format("Группа дерева решений {} не найдена, дерево не перенесено", owner));
             return;
         }
         groups.push_back(*group);
@@ -532,9 +534,9 @@ void ProjectBuilder::apply_decision_tree(std::int64_t id, const DecisionTree& tr
     }
     XmlElement& entries = out.section("EntryList");
     for (const DecisionPath& path : decision_paths(tree)) {
-        const std::optional<ObjectRef> target = child_ref(id, path.audio_node_id);
+        const std::optional<ObjectRef> target = target_of(path.audio_node_id);
         if (!target) {
-            note("Объект пути дерева решений не найден среди детей контейнера, путь не перенесён");
+            note(std::format("Объект пути дерева решений {} не найден среди перенесённых, путь не перенесён", owner));
             continue;
         }
         XmlElement& entry = entries.add("Entry");

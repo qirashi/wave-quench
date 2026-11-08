@@ -101,52 +101,6 @@ void set_real(WwiseObject& out, std::string name, double value, bool linked = fa
 // Language of voices whose bank and .wem name none.
 constexpr std::string_view kFallbackLanguage = "English(US)";
 
-// A parameter of a source plugin: the bank field (in `SourcePluginInfo::params`)
-// and the Real32 property of the plugin XML with its default.
-struct SourceParam {
-    std::string_view field;
-    std::string_view property;
-    double default_value;
-};
-
-constexpr SourceParam kSilenceParams[] = {
-    {"fDuration", "Length", 1},
-    {"fRandomizedLengthMinus", "LengthMin", 0},
-    {"fRandomizedLengthPlus", "LengthMax", 0},
-};
-constexpr SourceParam kAudioInputParams[] = {
-    {"fGain", "AudioInputGain", -12},
-};
-
-// Source plugins of Wwise 2019.2 by plugin number (company 0, Audiokinetic).
-// Plugins without a parameter table keep their defaults.
-struct SourcePluginInfo {
-    std::int64_t number;
-    std::string_view name;
-    std::string_view params = {};  // object of the CAkFxCustom with the values
-    std::span<const SourceParam> fields = {};
-};
-
-constexpr SourcePluginInfo kSourcePlugins[] = {
-    {100, "Wwise Sine"},
-    {101, "Wwise Silence", "AkFXSrcSilenceParams", kSilenceParams},
-    {102, "Wwise Tone Generator"},
-    {119, "SoundSeed Air Wind"},
-    {120, "SoundSeed Air Woosh"},
-    {148, "Wwise Synth One"},
-    {200, "Wwise Audio Input", "AkFXSrcAudioInputParams", kAudioInputParams},
-};
-
-// Plugin id of a bank: number in the high word, company and type below.
-const SourcePluginInfo* source_plugin(std::int64_t plugin_id) {
-    const std::int64_t company = (plugin_id & 0xFFFF) >> 4;
-    if (company != 0) {
-        return nullptr;
-    }
-    const auto found = std::ranges::find(kSourcePlugins, plugin_id >> 16, &SourcePluginInfo::number);
-    return found == std::end(kSourcePlugins) ? nullptr : &*found;
-}
-
 // MakeUpGain of an audio object in its bank (dB).
 double make_up_gain(const wwiser::Object& obj) {
     const NodeView params = node_base(obj).object("NodeInitialParams");
@@ -162,19 +116,6 @@ double make_up_gain(const wwiser::Object& obj) {
 void set_random(WwiseObject& out, const std::string& name, PropType type, PropValue value, double min, double max) {
     const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), name)), min, max};
     out.set_modifier(name, type, value, false, modifier);
-}
-
-void set_real32(WwiseObject& out, std::string name, double value) {
-    out.set(std::move(name), PropType::Real32, value);
-}
-
-// Values of a source plugin as they are in the bank; defaults are left out.
-void write_source_params(std::span<const SourceParam> fields, const NodeView& params, WwiseObject& source) {
-    for (const SourceParam& param : fields) {
-        if (const double value = params.number_or(param.field, param.default_value); value != param.default_value) {
-            set_real32(source, std::string(param.property), value);
-        }
-    }
 }
 
 // Playlist transition modes: bank AkTransitionMode -> Wwise PlayMechanismSpecialTransitionsType.
@@ -785,8 +726,8 @@ void ProjectBuilder::add_active_sources(WwiseObject& sound) {
 void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sound) {
     const NodeView data = initial.object("AkBankSourceData");
     const std::int64_t plugin_id = data.integer_or("ulPluginID", 0);
-    const SourcePluginInfo* plugin = source_plugin(plugin_id);
-    if (plugin == nullptr) {
+    const PluginLayout* plugin = plugin_layout(plugin_id);
+    if (plugin == nullptr || plugin->id.type != kPluginSource) {
         note(std::format("Источник-плагин {:#010x} не перенесён, звук без источника (звуков)", plugin_id));
         return;
     }
@@ -794,22 +735,21 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
     WwiseObject source("SourcePlugin", std::string(plugin->name),
                        Guid::from_key(std::format("plugin-source:{}", fx_id)), static_cast<std::uint32_t>(fx_id));
     source.attr("PluginName", std::string(plugin->name));
-    source.attr("CompanyID", "0");
-    source.attr("PluginID", std::to_string(plugin->number));
-    if (plugin->fields.empty()) {
-        note(std::format("У источника {} параметры по умолчанию (звуков)", plugin->name));
-    } else if (const NodeView params = plugin_params(fx_id, plugin->params)) {
-        write_source_params(plugin->fields, params, source);
-    } else {
+    source.attr("CompanyID", std::to_string(plugin->id.company));
+    source.attr("PluginID", std::to_string(plugin->id.number));
+    const auto effect = effects_.find(fx_id);
+    if (plugin->source == LayoutSource::Unknown) {
+        note(std::format("У источника {} параметры по умолчанию: их раскладка в банке неизвестна (звуков)",
+                         plugin->name));
+    } else if (effect == effects_.end()) {
         note(std::format("Параметры источника {} не найдены в банках, они по умолчанию (звуков)", plugin->name));
+    } else if (const auto values = decode_params(*plugin, effect->second.params)) {
+        apply_plugin_values(effect->second, *plugin, *values, source);
+    } else {
+        note(std::format("Параметры источника {} другого размера, они по умолчанию (звуков)", plugin->name));
     }
     source.inner("Language").text("SFX");
     sound.add_child(std::move(source));
-}
-
-NodeView ProjectBuilder::plugin_params(std::int64_t fx_id, std::string_view object) const {
-    const wwiser::Object* fx = workspace_.hierarchy().object(fx_id);
-    return fx != nullptr ? initial_values(*fx).object(object) : NodeView();
 }
 
 void ProjectBuilder::add_source(WwiseObject& sound, const SourceSpec& spec) {

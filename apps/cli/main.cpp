@@ -333,14 +333,17 @@ int project(const wwtools::Workspace& workspace, const Options& options) {
             }
         });
     std::cout << std::format(
-        "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), busses {}, attenuations {}\n"
-        "  game parameters {}, RTPC curves {}, blend tracks {}, by state {}, effects {}, ducks {}, modulators {}, 3D paths {}, music {}\n"
+        "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), dialogue events {}, busses {}, "
+        "attenuations {}\n"
+        "  game parameters {}, RTPC curves {}, blend tracks {}, by state {}, effects {}, ducks {}, modulators {}, "
+        "3D paths {}, music {}\n"
         "  state groups {}, switch groups {}, triggers {}, soundbanks {}\n"
         "  audio files {} (silent {}, only the start {}), unknown names id_xxxxxxx_<id> (same id) {}\n",
         path_to_utf8(report.project_file), report.work_units, report.sounds, report.containers, report.events,
-        report.actions, report.busses, report.attenuations, report.game_parameters, report.rtpcs,
-        report.blend_tracks, report.state_objects, report.effects, report.ducks, report.modulators, report.paths, report.music, report.state_groups, report.switch_groups, report.triggers, report.soundbanks, report.audio_files,
-        report.silent_files, report.partial_files, report.unnamed_hashed);
+        report.actions, report.dialogue_events, report.busses, report.attenuations, report.game_parameters,
+        report.rtpcs, report.blend_tracks, report.state_objects, report.effects, report.ducks, report.modulators,
+        report.paths, report.music, report.state_groups, report.switch_groups, report.triggers, report.soundbanks,
+        report.audio_files, report.silent_files, report.partial_files, report.unnamed_hashed);
     for (const std::string& note : report.notes) {
         std::cout << "  - " << note << '\n';
     }

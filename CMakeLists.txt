@@ -72,8 +72,8 @@ add_library(wwtools_core STATIC
     src/core/changes.hpp
     src/core/ducking.cpp
     src/core/ducking.hpp
-    src/core/effect_plugins.cpp
-    src/core/effect_plugins.hpp
+    src/core/plugin_layouts.cpp
+    src/core/plugin_layouts.hpp
     src/core/effects.cpp
     src/core/effects.hpp
     src/core/event_tree.cpp

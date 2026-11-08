@@ -27,16 +27,6 @@ NodeView initial_values(const wwiser::Object& obj) {
     return objects.empty() ? NodeView() : objects.front();
 }
 
-// What the banks contain that the export leaves out, by HIRC type.
-constexpr std::int64_t kPluginTypeSource = 2;  // low bits of a plugin id
-
-std::string_view skipped_type_note(std::string_view type) {
-    if (type == "CAkDialogueEvent") {
-        return "Диалоговые события не перенесены";
-    }
-    return {};
-}
-
 }  // namespace
 
 bool is_music_type(std::string_view type) {
@@ -93,6 +83,7 @@ ProjectModel ProjectBuilder::build() {
     build_game_syncs();
     build_actor_mixer();
     build_events();
+    build_dialogue_events();
     build_soundbanks();
 
     for (const auto& [text, count] : notes_) {
@@ -158,6 +149,11 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         events_.push_back(&obj);
         return;
     }
+    if (type == "CAkDialogueEvent") {
+        dialogue_events_.push_back(&obj);
+        collect_decision_tree(read_decision_tree(initial));
+        return;
+    }
     if (type == "CAkBus" || type == "CAkAuxBus") {
         busses_.push_back(&obj);
         collect_state_chunk(initial.object("StateChunk"));
@@ -180,10 +176,7 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         devices_.push_back(&obj);
         return;
     }
-    // Parameters of a source plugin: written in the SourcePlugin of its sound.
-    if (type == "CAkFxCustom" && (initial.integer_or("fxID", 0) & 0xF) == kPluginTypeSource) {
-        return;
-    }
+    // A source plugin's CAkFxCustom too: written in the SourcePlugin of its sound.
     if (type == "CAkFxCustom" || type == "CAkFxShareSet") {
         collect_effect(obj);
         return;
@@ -193,8 +186,7 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         modulators_.push_back(std::move(*modulator));
         return;
     }
-    const std::string_view skipped = skipped_type_note(type);
-    note(skipped.empty() ? std::format("Не перенесены объекты {}", type) : std::string(skipped));
+    note(std::format("Не перенесены объекты {}", type));
 }
 
 void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
@@ -306,13 +298,23 @@ void ProjectBuilder::collect_music(std::string_view type, const NodeView& initia
         }
     }
     if (type == "CAkMusicSwitchCntr") {
-        const DecisionTree tree = read_decision_tree(initial);
-        for (const DecisionPath& path : decision_paths(tree)) {
-            for (std::size_t level = 0; level < path.keys.size(); ++level) {
-                const DecisionArgument& argument = tree.arguments[level];
-                SyncGroup& group = argument.state ? state_group(argument.group_id) : switch_group(argument.group_id);
-                group.add_value(path.keys[level]);  // 0 (any value) is not one
-            }
+        collect_decision_tree(read_decision_tree(initial));
+    }
+}
+
+void ProjectBuilder::collect_decision_tree(const DecisionTree& tree) {
+    for (const DecisionArgument& argument : tree.arguments) {  // the groups even when every key is "any"
+        if (argument.state) {
+            state_group(argument.group_id);
+        } else {
+            switch_group(argument.group_id);
+        }
+    }
+    for (const DecisionPath& path : decision_paths(tree)) {
+        for (std::size_t level = 0; level < path.keys.size(); ++level) {
+            const DecisionArgument& argument = tree.arguments[level];
+            SyncGroup& group = argument.state ? state_group(argument.group_id) : switch_group(argument.group_id);
+            group.add_value(path.keys[level]);  // 0 (any value) is not one
         }
     }
 }

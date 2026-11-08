@@ -34,6 +34,7 @@ struct ProjectExportReport {
     std::size_t sounds = 0;
     std::size_t containers = 0;  // actor-mixers too
     std::size_t events = 0;
+    std::size_t dialogue_events = 0;
     std::size_t actions = 0;
     std::size_t busses = 0;
     std::size_t attenuations = 0;

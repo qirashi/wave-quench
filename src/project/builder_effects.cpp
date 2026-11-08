@@ -1,5 +1,5 @@
 #include "core/ducking.hpp"
-#include "core/effect_plugins.hpp"
+#include "core/plugin_layouts.hpp"
 #include "project/project_builder.hpp"
 #include "project/property_rules.hpp"
 
@@ -29,19 +29,24 @@ PropType plugin_prop_type(ParamKind kind) noexcept {
     return PropType::Real32;
 }
 
-// Plugins whose parameter block is unknown: their name for the notes.
+// Name of a plugin for the notes.
 std::string plugin_label(std::int64_t fx_id) {
-    const PluginId id = PluginId::from(fx_id);
-    if (id.company == 0 && id.number == 127) {
-        return "Wwise Convolution Reverb";
+    const PluginLayout* plugin = plugin_layout(fx_id);
+    return plugin != nullptr ? std::string(plugin->name) : std::format("0x{:08X}", fx_id);
+}
+
+// Wwise leaves out the properties equal to their default.
+bool is_default(const PluginValue& value) noexcept {
+    const PluginParam& param = *value.param;
+    if (param.kind == ParamKind::Bool) {
+        return (value.value != 0) == (param.default_value != 0);
     }
-    if (id.company == 256 && id.number == 103) {
-        return "McDSP ML1";
-    }
-    if (id.company == 259 && id.number == 9) {
-        return "iZotope Trash Multiband Distortion";
-    }
-    return std::format("0x{:08X}", fx_id);
+    return static_cast<float>(value.value) == param.default_value;
+}
+
+const PluginLayout* effect_layout(std::int64_t fx_id) noexcept {
+    const PluginLayout* plugin = plugin_layout(fx_id);
+    return plugin != nullptr && plugin->id.type == kPluginEffect ? plugin : nullptr;
 }
 
 std::string_view modulator_type(ModulatorKind kind) noexcept {
@@ -73,8 +78,8 @@ std::string_view fade_curve(CurveShape shape) noexcept {
 constexpr std::int64_t kBusVolume = 5;  // AkPropID
 
 bool exportable(const Effect& effect) {
-    const EffectPlugin* plugin = effect_plugin(effect.fx_id);
-    return plugin != nullptr && effect.params.size() == params_size(*plugin);
+    const PluginLayout* plugin = effect_layout(effect.fx_id);
+    return plugin != nullptr && decode_params(*plugin, effect.params).has_value();
 }
 
 }  // namespace
@@ -87,7 +92,7 @@ void ProjectBuilder::collect_effect(const wwiser::Object& fx) {
     collect_rtpcs(base.object("InitialRTPC"));
     collect_state_chunk(base.object("StateChunk"));
     // The Meter writes a game parameter: it must exist in the project.
-    if (const EffectPlugin* plugin = effect_plugin(effect.fx_id)) {
+    if (const PluginLayout* plugin = plugin_layout(effect.fx_id)) {
         for (const PluginValue& value : decode_params(*plugin, effect.params).value_or(std::vector<PluginValue>{})) {
             if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
                 game_param(static_cast<std::int64_t>(value.value));
@@ -151,7 +156,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
         return std::nullopt;
     }
     const Effect& effect = it->second;
-    const EffectPlugin* plugin = effect_plugin(effect.fx_id);
+    const PluginLayout* plugin = effect_layout(effect.fx_id);
     const auto values = plugin ? decode_params(*plugin, effect.params) : std::nullopt;
     if (!values) {
         note(std::format("Эффекты плагина {} не перенесены: параметры плагина неизвестны (слотов)",
@@ -175,35 +180,22 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
     WwiseObject out("Effect", std::move(name), guid, short_id);
     out.attr("PluginName", std::string(plugin->name));
-    out.attr("CompanyID", "0");
-    out.attr("PluginID", std::to_string(plugin->number));
-    out.attr("PluginType", "3");
+    out.attr("CompanyID", std::to_string(plugin->id.company));
+    out.attr("PluginID", std::to_string(plugin->id.number));
+    out.attr("PluginType", std::to_string(kPluginEffect));
+    apply_plugin_values(effect, *plugin, *values, out);  // StateInfo comes before PluginData
+    if (!effect.media.empty()) {
+        note(std::format("Импульсный отклик эффекта {} не перенесён: в банке он уже обработан Wwise, "
+                         "WAV из него не восстановить — укажите файл в Wwise (эффектов)",
+                         plugin->name));
+    }
 
     std::optional<std::int64_t> output_param;
     for (const PluginValue& value : *values) {
-        const PluginParam& param = *value.param;
-        if (param.kind == ParamKind::GameParameter) {
-            if (value.value != 0) {
-                output_param = static_cast<std::int64_t>(value.value);
-            }
-            continue;
-        }
-        if (static_cast<float>(value.value) != param.default_value) {
-            const PropType type = plugin_prop_type(param.kind);
-            out.set(std::string(param.name), type, typed_value(type, value.value));
+        if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
+            output_param = static_cast<std::int64_t>(value.value);
         }
     }
-
-    // RTPCs and states name the plugin's properties by their own ids.
-    const PropertyResolver resolve = [plugin](std::int64_t rtpc_id, std::string_view) {
-        const PluginParam* param = param_by_rtpc_id(*plugin, rtpc_id);
-        return param ? std::optional(ParameterProperty{std::string(param->name), plugin_prop_type(param->kind),
-                                                       false, false})
-                     : std::nullopt;
-    };
-    apply_rtpcs(effect.rtpcs, out, resolve);
-    apply_states(effect.states, out, resolve);  // StateInfo comes before PluginData
-
     if (output_param) {
         if (const std::optional<ObjectRef> param = game_param_ref(*output_param)) {
             out.section("PluginData").add(object_ref({param->name, param->id, std::nullopt}, "GameParameter"));
@@ -213,6 +205,26 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
     ++report_.effects;
     return out;
+}
+
+void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
+                                         const std::vector<PluginValue>& values, WwiseObject& out) {
+    for (const PluginValue& value : values) {
+        const PluginParam& param = *value.param;
+        if (param.kind != ParamKind::GameParameter && !is_default(value)) {
+            const PropType type = plugin_prop_type(param.kind);
+            out.set(std::string(param.name), type, typed_value(type, value.value));
+        }
+    }
+    // RTPCs and states name the plugin's properties by their own ids.
+    const PropertyResolver resolve = [&plugin](std::int64_t rtpc_id, std::string_view) {
+        const PluginParam* param = param_by_rtpc_id(plugin, rtpc_id);
+        return param ? std::optional(ParameterProperty{std::string(param->name), plugin_prop_type(param->kind),
+                                                       false, false})
+                     : std::nullopt;
+    };
+    apply_rtpcs(effect.rtpcs, out, resolve);
+    apply_states(effect.states, out, resolve);
 }
 
 void ProjectBuilder::apply_effects(const NodeView& fx_params, WwiseObject& out, bool audio) {
