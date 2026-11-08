@@ -34,6 +34,8 @@
 
 - **Голоса.** В каждой языковой банке своя копия звука, часто с другим .wem и другим MakeUpGain. В проекте: AudioFileSource на каждый язык со своими Name и GUID и по ActiveSource на каждый (Wwise сам сопоставляет их языкам). Если один GUID или одно имя на все языки — `MissingSoundActiveSource`. Разница громкости с канонической копией — `VolumeOffset` источника (Real64, со связью).
 - **Wwise Silence.** `<SourcePlugin PluginName="Wwise Silence" CompanyID="0" PluginID="101" ShortID=<id CAkFxCustom>>`, свойства Real32 Length / LengthMin / LengthMax, `<Language>SFX</Language>`. sourceID звука в банке указывает на CAkFxCustom.
+- **Wwise Audio Input** (PluginID 200): свойство Real32 `AudioInputGain` (по умолчанию −12 дБ) ↔ `fGain` в AkFXSrcAudioInputParams.
+- **Исключения «все, кроме».** Действие «… All» (ActionType 3, 8, 10 и т. д.) с дочерними `<ChildrenList><EventActionException Name="" ID=GUID>` со ссылкой `<Reference Name="Target">` на объект или шину; ShortID у исключения нет. В банке это ExceptParams/listElementException (ulID, bIsBus), тип действия остаётся «_ALL» (например 0x0104 Stop_ALL), исключения только в списке; типы «_ALL_Except» (младший байт 8/9) Wwise 2019.2 не пишет. Класс в WObjects называется ActionException, элемент в XSD — EventActionException.
 
 ## Контейнеры
 

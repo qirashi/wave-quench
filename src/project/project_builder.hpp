@@ -158,7 +158,8 @@ private:
     void add_source(WwiseObject& sound, const SourceSpec& spec);
     void add_active_sources(WwiseObject& sound);
     void add_plugin_source(const NodeView& initial, WwiseObject& sound);
-    void apply_silence(std::int64_t fx_id, WwiseObject& source);
+    // Parameter object `object` of the plugin CAkFxCustom `fx_id`; empty if not loaded.
+    NodeView plugin_params(std::int64_t fx_id, std::string_view object) const;
     void collect_voices();
     void add_voice(std::int64_t sound_id, const VoiceSource& voice, const std::string& fallback);
     // Languages of the banks and packages holding the .wem; else `fallback`.
@@ -176,6 +177,7 @@ private:
     std::optional<WwiseObject> action_object(const wwiser::Object& action);
     void apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out);
     void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
+    void apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out);
     void build_soundbanks();
     std::vector<std::int64_t> bank_inclusions(const wwiser::Root& bank, std::vector<std::int64_t>& events) const;
 

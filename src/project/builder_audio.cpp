@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <span>
 
 // The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
 // unit per bank for the objects whose parent isn't exported.
@@ -88,18 +89,41 @@ void set_real(WwiseObject& out, std::string name, double value, bool linked = fa
 // Language of voices whose bank and .wem name none.
 constexpr std::string_view kFallbackLanguage = "English(US)";
 
+// A parameter of a source plugin: the bank field (in `SourcePluginInfo::params`)
+// and the Real32 property of the plugin XML with its default.
+struct SourceParam {
+    std::string_view field;
+    std::string_view property;
+    double default_value;
+};
+
+constexpr SourceParam kSilenceParams[] = {
+    {"fDuration", "Length", 1},
+    {"fRandomizedLengthMinus", "LengthMin", 0},
+    {"fRandomizedLengthPlus", "LengthMax", 0},
+};
+constexpr SourceParam kAudioInputParams[] = {
+    {"fGain", "AudioInputGain", -12},
+};
+
 // Source plugins of Wwise 2019.2 by plugin number (company 0, Audiokinetic).
+// Plugins without a parameter table keep their defaults.
 struct SourcePluginInfo {
     std::int64_t number;
     std::string_view name;
+    std::string_view params = {};  // object of the CAkFxCustom with the values
+    std::span<const SourceParam> fields = {};
 };
 
 constexpr SourcePluginInfo kSourcePlugins[] = {
-    {100, "Wwise Sine"},         {101, "Wwise Silence"},       {102, "Wwise Tone Generator"},
-    {119, "SoundSeed Air Wind"}, {120, "SoundSeed Air Woosh"}, {148, "Wwise Synth One"},
-    {200, "Wwise Audio Input"},
+    {100, "Wwise Sine"},
+    {101, "Wwise Silence", "AkFXSrcSilenceParams", kSilenceParams},
+    {102, "Wwise Tone Generator"},
+    {119, "SoundSeed Air Wind"},
+    {120, "SoundSeed Air Woosh"},
+    {148, "Wwise Synth One"},
+    {200, "Wwise Audio Input", "AkFXSrcAudioInputParams", kAudioInputParams},
 };
-constexpr std::int64_t kSilencePlugin = 101;
 
 // Plugin id of a bank: number in the high word, company and type below.
 const SourcePluginInfo* source_plugin(std::int64_t plugin_id) {
@@ -130,6 +154,15 @@ void set_random(WwiseObject& out, const std::string& name, PropType type, PropVa
 
 void set_real32(WwiseObject& out, std::string name, double value) {
     out.set(std::move(name), PropType::Real32, value);
+}
+
+// Values of a source plugin as they are in the bank; defaults are left out.
+void write_source_params(std::span<const SourceParam> fields, const NodeView& params, WwiseObject& source) {
+    for (const SourceParam& param : fields) {
+        if (const double value = params.number_or(param.field, param.default_value); value != param.default_value) {
+            set_real32(source, std::string(param.property), value);
+        }
+    }
 }
 
 // Playlist transition modes: bank AkTransitionMode -> Wwise PlayMechanismSpecialTransitionsType.
@@ -656,32 +689,20 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
     source.attr("PluginName", std::string(plugin->name));
     source.attr("CompanyID", "0");
     source.attr("PluginID", std::to_string(plugin->number));
-    if (plugin->number == kSilencePlugin) {
-        apply_silence(fx_id, source);
+    if (plugin->fields.empty()) {
+        note(std::format("У источника {} параметры по умолчанию (звуков)", plugin->name));
+    } else if (const NodeView params = plugin_params(fx_id, plugin->params)) {
+        write_source_params(plugin->fields, params, source);
     } else {
-        note("У источников-плагинов (тон, синтезатор и т. п.) параметры по умолчанию (звуков)");
+        note(std::format("Параметры источника {} не найдены в банках, они по умолчанию (звуков)", plugin->name));
     }
     source.inner("Language").text("SFX");
     sound.add_child(std::move(source));
 }
 
-void ProjectBuilder::apply_silence(std::int64_t fx_id, WwiseObject& source) {
+NodeView ProjectBuilder::plugin_params(std::int64_t fx_id, std::string_view object) const {
     const wwiser::Object* fx = workspace_.hierarchy().object(fx_id);
-    const NodeView params = fx != nullptr ? initial_values(*fx).object("AkFXSrcSilenceParams") : NodeView();
-    if (!params) {
-        note("Параметры тишины не найдены в банках, длина по умолчанию 1 с (звуков)");
-        return;
-    }
-    // Defaults of the plugin: 1 s, no random range.
-    if (const double length = params.number_or("fDuration", 1); length != 1) {
-        set_real32(source, "Length", length);
-    }
-    if (const double minus = params.number_or("fRandomizedLengthMinus", 0); minus != 0) {
-        set_real32(source, "LengthMin", minus);
-    }
-    if (const double plus = params.number_or("fRandomizedLengthPlus", 0); plus != 0) {
-        set_real32(source, "LengthMax", plus);
-    }
+    return fx != nullptr ? initial_values(*fx).object(object) : NodeView();
 }
 
 void ProjectBuilder::add_source(WwiseObject& sound, const SourceSpec& spec) {

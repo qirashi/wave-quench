@@ -160,14 +160,33 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
     if (has_scope(kind) && (scope == 2 || scope == 4 || scope == 8)) {
         out.set("Scope", PropType::Int16, std::int64_t{1});  // global, not per game object
     }
-    if (scope == 8 || scope == 9) {
-        note("Исключения в действиях «всё, кроме» не перенесены (действий)");
-    }
 
     const NodeView initial = initial_values(action);
     apply_action_target(action, kind, out);
     apply_action_params(initial, kind, out);
+    apply_action_exceptions(initial, id, out);
     return out;
+}
+
+// Objects an "all except" action leaves alone: one EventActionException child
+// per object (ExceptParams of the bank), referencing it as its Target.
+void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out) {
+    for (const std::string_view name : {"ActiveActionParams", "ValueActionParams"}) {
+        const NodeView list = initial.object(name).object("ExceptParams").list("listElementException");
+        for (const NodeView& item : list.items()) {
+            const std::int64_t id = item.integer_or("ulID", 0);
+            const bool is_bus = item.integer_or("bIsBus", 0) != 0;
+            const std::optional<ObjectRef> ref = is_bus ? bus_ref(id) : audio_ref(id);
+            if (!ref) {
+                note("Исключение действия не найдено среди перенесённых объектов (действий)");
+                continue;
+            }
+            WwiseObject exception("EventActionException", "",
+                                  Guid::from_key(std::format("action-exception:{}:{}", action_id, id)));
+            exception.reference("Target", *ref);
+            out.add_child(std::move(exception));
+        }
+    }
 }
 
 void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out) {
