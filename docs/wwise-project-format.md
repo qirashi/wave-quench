@@ -167,6 +167,13 @@
 - В SoundBank включается как событие (Filter 7); объекты его путей — то, что оно достаёт.
 - Проверено на собственном проекте (в игре диалоговых событий нет): три события с «*», весами, вероятностями и режимом совпали.
 
+## Obstruction и Occlusion
+
+- Кривые лежат в `.wproj`: `<EnvironmentalSettings><ObsOccCurves>`. Без них Wwise пишет «Project contains errors». В банке это EnvSettingsChunk (ENVS) в Init.bnk: таблица ObsOccCurve[Obs|Occ][Vol|LPF|HPF], у каждой кривой bCurveEnabled, eCurveScaling и точки.
+- `ObsOccCurve CurveXType="Obstruction|Occlusion" CurveYType="Volume|LPF|HPF"`. Внутри `<PlatformCurve Platform="Linked" EnableCurve>` лежит обычный `<Curve>`. Flags кривой: 3 у громкости, 1 у фильтров (без +65536), точки и дБ — как у RTPC.
+- У игры свои кривые: Obstruction Volume и LPF включены (от 0 до 5 ровно, к 100 — тишина и LPF 100), все Occlusion выключены. Экспорт Init.bnk и сборка в Wwise 2019.2.9 дают ENVS байт в байт.
+- Акустические текстуры Reflect (ulNumTextures в STMG) не переносятся. В игре их 0.
+
 ## Мастер-шина
 
 - У «Master Audio Bus» в каждом проекте один и тот же GUID {1514A4D8-1DA6-412A-A17E-75CA0C2149F3} (на него ссылаются Factory Assets). Если шины с этим именем и GUID нет, Wwise создаёт свою — с тем же ID, что и мастер-шина банки, и в Init.bnk оказываются обе (`NameConflict`).

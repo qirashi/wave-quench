@@ -1,10 +1,37 @@
 #include "core/rtpc.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
+#include <format>
+#include <string_view>
+#include <utility>
 
 namespace wwtools {
+namespace {
+
+std::vector<CurvePoint> read_points(const NodeView& list, CurveScaling scaling) {
+    std::vector<CurvePoint> points;
+    for (const NodeView& point : list.items()) {
+        points.push_back({point.number_or("From", 0), curve_y(point.number_or("To", 0), scaling),
+                          static_cast<CurveShape>(point.integer_or("Interp", 4))});
+    }
+    return points;
+}
+
+// The names the parser gives the curves of the conversion table.
+constexpr std::array<std::pair<ObsOccInput, std::string_view>, 2> kObsOccInputs{{
+    {ObsOccInput::Obstruction, "CurveObs"},
+    {ObsOccInput::Occlusion, "CurveOcc"},
+}};
+constexpr std::array<std::pair<ObsOccOutput, std::string_view>, 3> kObsOccOutputs{{
+    {ObsOccOutput::Volume, "CurveVol"},
+    {ObsOccOutput::Lowpass, "CurveLPF"},
+    {ObsOccOutput::Highpass, "CurveHPF"},
+}};
+
+}  // namespace
 
 double curve_y(double stored, CurveScaling scaling) {
     if (scaling == CurveScaling::Log) {
@@ -29,10 +56,7 @@ double curve_y(double stored, CurveScaling scaling) {
 Curve read_curve(const NodeView& table) {
     Curve curve;
     curve.scaling = static_cast<CurveScaling>(table.integer_or("eScaling", 0));
-    for (const NodeView& point : table.list("pRTPCMgr").items()) {
-        curve.points.push_back({point.number_or("From", 0), curve_y(point.number_or("To", 0), curve.scaling),
-                                static_cast<CurveShape>(point.integer_or("Interp", 4))});
-    }
+    curve.points = read_points(table.list("pRTPCMgr"), curve.scaling);
     return curve;
 }
 
@@ -77,6 +101,24 @@ std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_set
         groups.push_back(std::move(group));
     }
     return groups;
+}
+
+std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings) {
+    std::vector<ObsOccCurve> curves;
+    const NodeView table = env_settings.object("ConversionTable");
+    for (const auto& [input, input_name] : kObsOccInputs) {
+        for (const auto& [output, output_name] : kObsOccOutputs) {
+            const NodeView node = table.object(std::format("ObsOccCurve[{}][{}]", input_name, output_name));
+            if (!node) {
+                continue;  // old banks have no high-pass curves
+            }
+            ObsOccCurve curve{input, output, node.integer_or("bCurveEnabled", 0) != 0, {}};
+            curve.curve.scaling = static_cast<CurveScaling>(node.integer_or("eCurveScaling", 0));
+            curve.curve.points = read_points(node.list("aPoints"), curve.curve.scaling);
+            curves.push_back(std::move(curve));
+        }
+    }
+    return curves;
 }
 
 }  // namespace wwtools

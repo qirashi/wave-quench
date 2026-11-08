@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/changes.hpp"
+#include "core/rtpc.hpp"
 #include "project/guid.hpp"
 #include "project/wwise_object.hpp"
 
@@ -77,6 +78,7 @@ struct ProjectModel {
     std::vector<AudioFileJob> audio;
     std::vector<std::string> languages;  // voice languages, the first is the default
     Guid default_conversion;
+    std::vector<ObsOccCurve> obs_occ_curves;  // of Init.bnk; the ones it lacks get defaults
 };
 
 }  // namespace wwtools::project

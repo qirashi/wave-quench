@@ -106,6 +106,7 @@ void ProjectBuilder::collect() {
     });
     for (const wwiser::Root* bank : workspace_.roots()) {
         collect_global_settings(*bank);
+        collect_env_settings(*bank);
     }
     for_each_canonical([this](const wwiser::Object& item) { collect_object(item); });
 }
@@ -221,6 +222,14 @@ void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
         param.ramp_up = item.number_or("fRampUp", 0);
         param.ramp_down = item.number_or("fRampDown", 0);
         param.builtin = item.integer_or("eBindToBuiltInParam", 0);
+    }
+}
+
+// The obstruction/occlusion curves of the first Init.bnk.
+void ProjectBuilder::collect_env_settings(const wwiser::Root& bank) {
+    const NodeView settings = NodeView(&bank).object("EnvSettingsChunk");
+    if (settings && model_.obs_occ_curves.empty()) {
+        model_.obs_occ_curves = read_obs_occ_curves(settings);
     }
 }
 

@@ -84,6 +84,20 @@ struct SwitchOnParameter {
     std::vector<SwitchPoint> points;
 };
 
+// What an obstruction or occlusion curve maps (eCurveXType / eCurveYType).
+enum class ObsOccInput : std::uint8_t { Obstruction, Occlusion };
+enum class ObsOccOutput : std::uint8_t { Volume, Lowpass, Highpass };
+
+// A curve of the obstruction/occlusion settings of the project
+// ("EnvSettingsChunk" of Init.bnk): the property against the obstruction or
+// occlusion value 0..100. A disabled curve keeps its points.
+struct ObsOccCurve {
+    ObsOccInput input = ObsOccInput::Obstruction;
+    ObsOccOutput output = ObsOccOutput::Volume;
+    bool enabled = false;
+    Curve curve;
+};
+
 // Name of an AkRTPC_ParameterID ("Volume", "LPF"...) in the tables of the
 // bank `node` belongs to; "0x.." when the table has none.
 std::string parameter_name(const NodeView& node, std::int64_t param_id);
@@ -99,5 +113,9 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc);
 
 // Switch groups on game parameters of a "GlobalSettingsChunk".
 std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings);
+
+// Obstruction and occlusion curves of an "EnvSettingsChunk" (Init.bnk);
+// the ones of later Wwise (diffraction, transmission) are left out.
+std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings);
 
 }  // namespace wwtools

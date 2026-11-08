@@ -135,6 +135,7 @@ private:
     void collect();
     void collect_object(const wwiser::Object& obj);
     void collect_global_settings(const wwiser::Root& bank);
+    void collect_env_settings(const wwiser::Root& bank);
     void collect_state_chunk(const NodeView& chunk);
     void collect_rtpcs(const NodeView& initial_rtpc);
     void collect_blend_tracks(const NodeView& initial);

@@ -1,10 +1,15 @@
 #include "project/project_files.hpp"
 
+#include "project/curves.hpp"
+
 #include <algorithm>
+#include <array>
 #include <format>
 #include <fstream>
+#include <span>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace wwtools::project {
 namespace {
@@ -34,36 +39,46 @@ XmlElement string_property(std::string_view name, std::string_view value) {
     return property;
 }
 
+// A curve Init.bnk doesn't have: volume to -200 dB and LPF to 100, HPF off.
+ObsOccCurve default_obs_occ(ObsOccInput input, ObsOccOutput output) {
+    const bool volume = output == ObsOccOutput::Volume;
+    ObsOccCurve curve{input, output, output != ObsOccOutput::Highpass, {}};
+    curve.curve.scaling = volume ? CurveScaling::DB : CurveScaling::None;
+    curve.curve.points = {{0, 0, CurveShape::Linear}, {100, volume ? -200.0 : 100.0, CurveShape::Linear}};
+    return curve;
+}
+
+ObsOccCurve obs_occ_curve(std::span<const ObsOccCurve> curves, ObsOccInput input, ObsOccOutput output) {
+    const auto found = std::ranges::find_if(
+        curves, [&](const ObsOccCurve& curve) { return curve.input == input && curve.output == output; });
+    return found != curves.end() ? *found : default_obs_occ(input, output);
+}
+
 // The obstruction/occlusion curves every project has (Wwise refuses a
-// project without them): volume to -200 dB and LPF to 100, HPF off.
-XmlElement environmental_settings() {
+// project without them), as Init.bnk has them.
+XmlElement environmental_settings(std::span<const ObsOccCurve> curves) {
+    constexpr std::array<std::pair<ObsOccInput, std::string_view>, 2> inputs{{
+        {ObsOccInput::Obstruction, "Obstruction"},
+        {ObsOccInput::Occlusion, "Occlusion"},
+    }};
+    constexpr std::array<std::pair<ObsOccOutput, std::string_view>, 3> outputs{{
+        {ObsOccOutput::Volume, "Volume"},
+        {ObsOccOutput::Lowpass, "LPF"},
+        {ObsOccOutput::Highpass, "HPF"},
+    }};
     XmlElement settings("EnvironmentalSettings");
-    XmlElement& curves = settings.add("ObsOccCurves");
-    curves.add("Comment").text("");
+    XmlElement& list = settings.add("ObsOccCurves");
+    list.add("Comment").text("");
     int index = 0;
-    for (const std::string_view x : {"Obstruction", "Occlusion"}) {
-        for (const std::string_view y : {"Volume", "LPF", "HPF"}) {
-            XmlElement& curve = curves.add("ObsOccCurve");
-            curve.attr("CurveXType", std::string(x)).attr("CurveYType", std::string(y));
-            XmlElement& platform = curve.add("PlatformCurve");
-            platform.attr("Platform", "Linked").attr("EnableCurve", y == "HPF" ? "false" : "true");
-            XmlElement& data = platform.add("Curve");
-            data.attr("Name", "").attr("ID", Guid::from_key(std::format("obsocc:{}", index++)).text());
-            const bool volume = y == "Volume";
-            data.add("PropertyList")
-                .add("Property")
-                .attr("Name", "Flags")
-                .attr("Type", "int32")
-                .attr("Value", volume ? "3" : "1");
-            XmlElement& points = data.add("PointList");
-            XmlElement& first = points.add("Point");
-            first.add("XPos").text("0");
-            first.add("YPos").text("0");
-            first.add("Flags").text("5");
-            XmlElement& last = points.add("Point");
-            last.add("XPos").text("100");
-            last.add("YPos").text(volume ? "-200" : "100");
-            last.add("Flags").text("37");
+    for (const auto& [input, input_name] : inputs) {
+        for (const auto& [output, output_name] : outputs) {
+            const ObsOccCurve curve = obs_occ_curve(curves, input, output);
+            XmlElement& element = list.add("ObsOccCurve");
+            element.attr("CurveXType", std::string(input_name)).attr("CurveYType", std::string(output_name));
+            XmlElement& platform = element.add("PlatformCurve");
+            platform.attr("Platform", "Linked").attr("EnableCurve", curve.enabled ? "true" : "false");
+            platform.add(curve_xml(curve.curve, "", curve_flags(curve.curve.scaling, false),
+                                   Guid::from_key(std::format("obsocc:{}", index++))));
         }
     }
     return settings;
@@ -116,7 +131,7 @@ std::string project_document(const ProjectModel& model) {
     properties.add(string_property("WwiseVersionWhenCreated",
                                    "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"));
 
-    project.add(environmental_settings());
+    project.add(environmental_settings(model.obs_occ_curves));
     project.add("DefaultConversion")
         .attr("Name", "Default Conversion Settings")
         .attr("ID", model.default_conversion.text());
