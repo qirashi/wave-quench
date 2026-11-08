@@ -16,6 +16,7 @@
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "name_bases_dialog.hpp"
+#include "open_dialogs.hpp"
 #include "sound_converter.hpp"
 #include "style.hpp"
 #include "title_bar.hpp"
@@ -28,7 +29,7 @@
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -144,12 +145,13 @@ MainWindow::~MainWindow() = default;
 void MainWindow::create_actions() {
     open_action_ = new QAction(icons::get(QStringLiteral("open")), tr("&Открыть файлы…"), this);
     open_action_->setShortcut(QKeySequence::Open);
-    open_action_->setToolTip(tr("Банки .bnk, пакеты .pck и .wem"));
+    open_action_->setToolTip(tr("Банки .bnk, пакеты .pck и .wem; кнопка «Выбрать эту папку» открывает папку целиком"));
     connect(open_action_, &QAction::triggered, this, &MainWindow::open_files);
 
     open_folder_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tr("Открыть &папку…"), this);
     open_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    open_folder_action_->setToolTip(tr("Все банки, пакеты и .wem в папке и вложенных"));
+    open_folder_action_->setToolTip(tr("Все банки, пакеты и .wem в папках и вложенных; "
+                                       "можно выбрать несколько папок, например SFX и языковую"));
     connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_folder);
 
     save_action_ = new QAction(icons::get(QStringLiteral("save")), tr("&Сохранить"), this);
@@ -414,20 +416,19 @@ void MainWindow::open(const QStringList& paths) {
 }
 
 void MainWindow::open_files() {
-    const QStringList files = QFileDialog::getOpenFileNames(
-        this, tr("Открыть"), last_folder(kOpenFolder),
-        tr("Файлы Wwise (*.bnk *.pck *.wem);;Банки (*.bnk);;Пакеты (*.pck);;Все файлы (*)"));
-    if (!files.isEmpty()) {
-        remember_folder(kOpenFolder, files.front());
-        open(files);
+    const QStringList paths = choose_files_or_folder(this, tr("Открыть"), last_folder(kOpenFolder));
+    if (!paths.isEmpty()) {
+        remember_folder(kOpenFolder, paths.front());
+        open(paths);
     }
 }
 
 void MainWindow::open_folder() {
-    const QString folder = QFileDialog::getExistingDirectory(this, tr("Открыть папку"), last_folder(kOpenFolder));
-    if (!folder.isEmpty()) {
-        remember_folder(kOpenFolder, folder);
-        open({folder});
+    const QStringList folders = choose_folders(this, tr("Открыть папки"), last_folder(kOpenFolder));
+    if (!folders.isEmpty()) {
+        // The next window starts beside them, not inside the first one.
+        remember_folder(kOpenFolder, QFileInfo(folders.front()).absolutePath());
+        open(folders);
     }
 }
 

@@ -260,6 +260,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/name_base_store.hpp
     apps/gui/name_bases_dialog.cpp
     apps/gui/name_bases_dialog.hpp
+    apps/gui/open_dialogs.cpp
+    apps/gui/open_dialogs.hpp
     apps/gui/media_list_model.cpp
     apps/gui/media_list_model.hpp
     apps/gui/object_kinds.cpp
@@ -270,6 +272,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/package_model.hpp
     apps/gui/playback.cpp
     apps/gui/playback.hpp
+    apps/gui/progress_window.cpp
+    apps/gui/progress_window.hpp
     apps/gui/project_actions.cpp
     apps/gui/project_actions.hpp
     apps/gui/property_editor.cpp
@@ -296,6 +300,10 @@ target_compile_definitions(wwiser_tools PRIVATE
 wwtools_add_version_info(wwiser_tools "Wwiser Tools")
 wwtools_add_codec_dlls(wwiser_tools)
 wwtools_add_name_bases(wwiser_tools)
+if(WIN32)
+    # open_dialogs.cpp: the system open window (IFileOpenDialog).
+    target_link_libraries(wwiser_tools PRIVATE ole32 shell32 uuid)
+endif()
 qt_add_resources(wwiser_tools "app_assets"
     PREFIX "/app"
     BASE resources

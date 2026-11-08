@@ -93,6 +93,8 @@ const QHash<QString, const char *> &shapes()
         {QStringLiteral("loop"),
          R"(<path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/>)"},
         {QStringLiteral("up"), R"(<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>)"},
+        {QStringLiteral("expand-all"), R"(<path d="M7 6l5 5 5-5"/><path d="M7 13l5 5 5-5"/>)"},
+        {QStringLiteral("collapse-all"), R"(<path d="M7 11l5-5 5 5"/><path d="M7 18l5-5 5 5"/>)"},
         // kinds of bank objects
         {QStringLiteral("folder"),
          R"(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>)"},

@@ -1,24 +1,21 @@
 #include "explorer_view.hpp"
 
 #include "blocks.hpp"
+#include "buttons.hpp"
 #include "explorer_model.hpp"
 #include "icons.hpp"
 #include "session.hpp"
 
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
+#include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 
 namespace wwgui {
-namespace {
-
-constexpr int kOpenAtOnce = 8;
-
-}  // namespace
-
 ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     filter_ = new QLineEdit(this);
     filter_->setPlaceholderText(tr("Фильтр по имени или ID"));
@@ -29,7 +26,11 @@ ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent),
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    layout->addWidget(filter_);
+    auto* filter_row = new QHBoxLayout;
+    filter_row->setSpacing(4);
+    filter_row->addWidget(filter_, 1);
+    filter_row->addWidget(fold_button(tree_, this));
+    layout->addLayout(filter_row);
     layout->addWidget(list_block(tree_, this), 1);
 
     connect(filter_, &QLineEdit::textChanged, this, &ExplorerView::apply_filter);
@@ -72,10 +73,7 @@ const Target* ExplorerView::target_at(const QModelIndex& index) const {
 
 void ExplorerView::rebuild() {
     model_->rebuild();
-    // A few files (or folders) are open at once; many stay closed.
-    if (proxy_->rowCount() <= kOpenAtOnce) {
-        tree_->expandToDepth(0);
-    }
+    // Sections stay closed; the fold button or a search opens them.
     apply_filter(filter_->text());
 }
 

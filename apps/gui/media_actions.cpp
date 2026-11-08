@@ -1,6 +1,7 @@
 #include "media_actions.hpp"
 
 #include "extract_dialog.hpp"
+#include "progress_window.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 
@@ -18,7 +19,6 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QMessageBox>
-#include <QProgressDialog>
 #include <QPushButton>
 #include <QStringList>
 #include <QUrl>
@@ -55,33 +55,30 @@ using ExportResult = std::variant<wwtools::audio::MediaExportReport, std::string
 ExportResult run_export(QWidget* parent, const wwtools::Workspace& workspace,
                         std::span<const wwtools::audio::MediaJob> jobs,
                         const wwtools::audio::MediaExportOptions& options) {
-    QProgressDialog progress(tr("Извлечение звуков…"), tr("Остановить"), 0, static_cast<int>(jobs.size()), parent);
-    progress.setWindowTitle(tr("Извлечь звуки"));
-    progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(0);
-    progress.setAutoClose(false);
-    progress.setAutoReset(false);
     std::stop_source stop;
-    // Cancelling hides the window; it comes back until the files in work are written.
-    QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&progress, &stop] {
-        stop.request_stop();
-        progress.setLabelText(tr("Останавливается…"));
-        progress.show();
-    });
+    const auto total = static_cast<qint64>(jobs.size());
+    ProgressWindow progress(tr("Извлечь звуки"), tr("Звуки: 0 из %1").arg(total), parent,
+                            [&stop] { stop.request_stop(); });
+    progress.set_progress(0, total);
     progress.show();
 
     QFutureWatcher<ExportResult> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    QProgressDialog* dialog = &progress;
+    ProgressWindow* dialog = &progress;
     const std::stop_token token = stop.get_token();
     watcher.setFuture(QtConcurrent::run([&workspace, jobs, options, dialog, token]() -> ExportResult {
         try {
             return wwtools::audio::export_media(
                 workspace, jobs, options,
-                [dialog](std::size_t done, std::size_t) {
+                [dialog](std::size_t done, std::size_t total) {
                     QMetaObject::invokeMethod(
-                        dialog, [dialog, done] { dialog->setValue(static_cast<int>(done)); }, Qt::QueuedConnection);
+                        dialog,
+                        [dialog, done, total] {
+                            dialog->set_text(tr("Звуки: %1 из %2").arg(done).arg(total));
+                            dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
+                        },
+                        Qt::QueuedConnection);
                 },
                 token);
         } catch (const std::exception& e) {
@@ -89,7 +86,7 @@ ExportResult run_export(QWidget* parent, const wwtools::Workspace& workspace,
         }
     }));
     loop.exec();
-    progress.close();
+    progress.finish();
     return watcher.result();
 }
 

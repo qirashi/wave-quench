@@ -5,6 +5,7 @@
 class QFrame;
 class QString;
 class QToolButton;
+class QTreeView;
 class QWidget;
 
 // Buttons drawn by the style sheet of the window (style.cpp, buttonStyle):
@@ -25,5 +26,9 @@ QFrame* segmented(std::initializer_list<QToolButton*> buttons, QWidget* parent);
 // A round button with an icon: "playButton" filled with the accent,
 // "roundButton" outlined. Both show the hand over them.
 void make_round(QToolButton* button, const QString& kind, int size);
+
+// Opens the sections (the top rows) of a tree, or closes them all if one is
+// open; its icon shows what the next click does.
+QToolButton* fold_button(QTreeView* tree, QWidget* parent);
 
 }  // namespace wwgui

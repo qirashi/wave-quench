@@ -104,7 +104,12 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    layout->addWidget(search_);
+    auto* search_row = new QHBoxLayout;
+    search_row->setSpacing(4);
+    search_row->addWidget(search_, 1);
+    fold_ = fold_button(tree_, this);
+    search_row->addWidget(fold_);
+    layout->addLayout(search_row);
     layout->addWidget(make_choices());
     layout->addWidget(list_block(tree_, this), 1);
 
@@ -187,7 +192,6 @@ void EventsList::rebuild() {
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     apply_filter();
-    tree_->expandAll();
 }
 
 void EventsList::refresh() {
@@ -217,7 +221,10 @@ void EventsList::apply_filter() {
     for (int row = 0; row < filter_->rowCount(); ++row) {
         tree_->setFirstColumnSpanned(row, QModelIndex(), true);
     }
-    tree_->expandAll();
+    // Sections stay closed, unless a search shows what it found.
+    if (!search_->text().trimmed().isEmpty()) {
+        tree_->expandAll();
+    }
     update_count();
 }
 

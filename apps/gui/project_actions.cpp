@@ -1,5 +1,6 @@
 #include "project_actions.hpp"
 
+#include "progress_window.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 
@@ -12,7 +13,6 @@
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QMessageBox>
-#include <QProgressDialog>
 #include <QPushButton>
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
@@ -104,12 +104,7 @@ void export_wwise_project(QWidget* parent, Session& session) {
         return;
     }
 
-    QProgressDialog progress(tr("Экспорт в проект Wwise…"), QString(), 0, 0, parent);
-    progress.setWindowTitle(tr("Проект Wwise"));
-    progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(0);
-    progress.setAutoClose(false);
-    progress.setAutoReset(false);
+    ProgressWindow progress(tr("Проект Wwise"), tr("Экспорт в проект Wwise…"), parent);
     progress.show();
 
     wwtools::project::ProjectExportOptions options;
@@ -119,7 +114,7 @@ void export_wwise_project(QWidget* parent, Session& session) {
     QFutureWatcher<ExportResult> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    QProgressDialog* dialog = &progress;
+    ProgressWindow* dialog = &progress;
     watcher.setFuture(QtConcurrent::run([&workspace, options, dialog]() -> ExportResult {
         try {
             return wwtools::project::export_wwise_project(
@@ -128,12 +123,11 @@ void export_wwise_project(QWidget* parent, Session& session) {
                     QMetaObject::invokeMethod(
                         dialog,
                         [dialog, text, done, total] {
-                            dialog->setLabelText(QCoreApplication::translate("ProjectActions", "%1: %2 из %3")
-                                                     .arg(text)
-                                                     .arg(done)
-                                                     .arg(total));
-                            dialog->setMaximum(static_cast<int>(total));
-                            dialog->setValue(static_cast<int>(done));
+                            dialog->set_text(QCoreApplication::translate("ProjectActions", "%1: %2 из %3")
+                                                 .arg(text)
+                                                 .arg(done)
+                                                 .arg(total));
+                            dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
                         },
                         Qt::QueuedConnection);
                 });
@@ -142,7 +136,7 @@ void export_wwise_project(QWidget* parent, Session& session) {
         }
     }));
     loop.exec();
-    progress.close();
+    progress.finish();
 
     const ExportResult result = watcher.result();
     if (const auto* error = std::get_if<std::string>(&result)) {

@@ -46,6 +46,7 @@ private:
     EventsFilter* filter_ = nullptr;
     QTreeView* tree_ = nullptr;
     QLineEdit* search_ = nullptr;
+    QToolButton* fold_ = nullptr;
     QToolButton* all_ = nullptr;
     QToolButton* with_media_ = nullptr;
     QToolButton* changed_ = nullptr;
