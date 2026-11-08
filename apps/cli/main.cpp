@@ -1,12 +1,15 @@
 // wwtool: the command line side of wwiser tools.
 //   wwtool info    <files...>
 //   wwtool events  <files...>
-//   wwtool extract <files...> -o <folder>
+//   wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
 //   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
 //   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   wwtool dump    <files...> -o <file.xml>
 //   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
 //   wwtool project <files...> -o <folder>
+//   wwtool convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]
+//                  [--top-only] [--skip-existing]
+// Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
 // Files are banks, packages, loose .wem or folders with them. A sound that
 // isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. Names are
 // loaded from the files next to the banks and wwnames.db3 next to wwtool.
@@ -17,8 +20,11 @@
 #include "core/wem_info.hpp"
 #include "core/workspace.hpp"
 
+#include "audio/batch_convert.hpp"
 #include "audio/decoder.hpp"
+#include "audio/media_export.hpp"
 #include "audio/replacement.hpp"
+#include "audio/sound_format.hpp"
 
 #include "project/project_export.hpp"
 
@@ -52,20 +58,34 @@ struct Options {
     std::filesystem::path wem;
     std::optional<std::int64_t> id;
     std::filesystem::path program_folder;
+    // extract and convert
+    std::string format;  // "wem" or a sound format
+    bool names = false;
+    bool top_only = false;
+    bool skip_existing = false;
+    std::optional<int> bits;
+    std::optional<float> quality;
+    int rate = 0;
+    int channels = 0;
 };
 
 int usage() {
     std::cerr << "usage:\n"
                  "  wwtool info    <files...>\n"
                  "  wwtool events  <files...>\n"
-                 "  wwtool extract <files...> -o <folder>\n"
+                 "  wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
                  "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
                  "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
                  "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "  wwtool project <files...> -o <folder>   (a Wwise 2019.2 project)\n"
+                 "  wwtool convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]\n"
+                 "                 [--top-only] [--skip-existing]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
-                 "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n";
+                 "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
+                 "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
+                 "          --rate <Hz>, --channels <n>; without them the source's\n"
+                 "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n";
     return 2;
 }
 
@@ -76,6 +96,36 @@ std::optional<std::int64_t> parse_id(const std::string& text) {
         return std::nullopt;
     }
     return id;
+}
+
+template <class Number>
+std::optional<Number> parse_number(const std::string& text) {
+    Number value{};
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// The options with a number; false if the value isn't one.
+bool parse_number_option(const std::string& arg, const std::string& value, Options& options) {
+    if (arg == "--quality") {
+        options.quality = parse_number<float>(value);
+        return options.quality.has_value();
+    }
+    const auto number = parse_number<int>(value);
+    if (!number) {
+        return false;
+    }
+    if (arg == "--bits") {
+        options.bits = *number;
+    } else if (arg == "--rate") {
+        options.rate = *number;
+    } else {
+        options.channels = *number;
+    }
+    return true;
 }
 
 std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>& args) {
@@ -96,6 +146,18 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             if (!options.id) {
                 return std::nullopt;
             }
+        } else if (arg == "--format" && has_value) {
+            options.format = path_to_utf8(args[++i]);
+        } else if ((arg == "--bits" || arg == "--quality" || arg == "--rate" || arg == "--channels") && has_value) {
+            if (!parse_number_option(arg, path_to_utf8(args[++i]), options)) {
+                return std::nullopt;
+            }
+        } else if (arg == "--names") {
+            options.names = true;
+        } else if (arg == "--top-only") {
+            options.top_only = true;
+        } else if (arg == "--skip-existing") {
+            options.skip_existing = true;
         } else {
             options.inputs.push_back(args[i]);
         }
@@ -223,9 +285,63 @@ void write_file(const std::filesystem::path& file, std::span<const std::uint8_t>
     out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
 }
 
+// The settings of --format and the encoding options; none for "wem".
+std::optional<wwtools::audio::EncodeSettings> encode_settings(const Options& options) {
+    if (options.format.empty() || options.format == "wem") {
+        return std::nullopt;
+    }
+    const auto format = wwtools::audio::parse_sound_format(options.format);
+    if (!format) {
+        throw std::invalid_argument("unknown --format " + options.format + ": wav, flac or ogg");
+    }
+    wwtools::audio::EncodeSettings settings;
+    settings.format = *format;
+    settings.bits = options.bits.value_or(16);
+    settings.quality = options.quality.value_or(settings.quality);
+    settings.sample_rate = options.rate;
+    settings.channels = options.channels;
+    wwtools::audio::validate(settings);
+    return settings;
+}
+
+// Prints "done/total" now and then on one line.
+wwtools::audio::ConvertProgress console_progress() {
+    return [](std::size_t done, std::size_t total) {
+        if (done == total || done % 50 == 0) {
+            std::cerr << std::format("\r{}/{}", done, total) << (done == total ? "\n" : "") << std::flush;
+        }
+    };
+}
+
+// Every .wem of the open files, decoded into a usual format or as it is,
+// named by id or by what plays it.
+int export_sounds(const wwtools::Workspace& workspace, const Options& options) {
+    wwtools::audio::MediaExportOptions export_options;
+    export_options.folder = options.output;
+    export_options.encode = encode_settings(options);
+    export_options.naming = options.names ? wwtools::audio::MediaNaming::Readable : wwtools::audio::MediaNaming::Id;
+    const auto jobs = wwtools::audio::all_media_jobs(workspace);
+    const auto report = wwtools::audio::export_media(workspace, jobs, export_options, console_progress());
+    for (const auto& failure : report.failures) {
+        std::cerr << std::format("error: {}.wem: {}\n", failure.id, failure.error);
+    }
+    std::cout << std::format("{} files written to {}", report.written, path_to_utf8(options.output));
+    if (report.partial > 0) {
+        std::cout << std::format(", {} only the start the bank keeps (open the .pck too)", report.partial);
+    }
+    if (report.missing > 0) {
+        std::cout << std::format(", {} streamed from files that aren't open", report.missing);
+    }
+    std::cout << '\n';
+    return report.failures.empty() ? 0 : 1;
+}
+
 int extract(const wwtools::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
+    }
+    if (!options.format.empty() || options.names) {
+        return export_sounds(workspace, options);
     }
     std::size_t count = 0;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
@@ -350,7 +466,30 @@ int project(const wwtools::Workspace& workspace, const Options& options) {
     return 0;
 }
 
+// Sound files into another format; no banks needed.
+int convert(const Options& options) {
+    if (options.output.empty() || options.format.empty() || options.format == "wem") {
+        return usage();
+    }
+    const auto settings = encode_settings(options);
+    const auto jobs = wwtools::audio::plan_inputs(options.inputs, options.output, settings->format, !options.top_only);
+    if (jobs.empty()) {
+        std::cerr << "no sound files\n";
+        return 1;
+    }
+    const auto report = wwtools::audio::convert_files(jobs, *settings, !options.skip_existing, console_progress());
+    for (const auto& failure : report.failures) {
+        std::cerr << std::format("error: {}: {}\n", path_to_utf8(failure.source), failure.error);
+    }
+    std::cout << std::format("{} converted, {} skipped (existing), {} failed, into {}\n", report.converted,
+                             report.skipped, report.failures.size(), path_to_utf8(options.output));
+    return report.failures.empty() ? 0 : 1;
+}
+
 int run(Options& options) {
+    if (options.command == "convert") {
+        return convert(options);
+    }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "encode" && options.command != "dump" &&
         options.command != "wav" && options.command != "project") {

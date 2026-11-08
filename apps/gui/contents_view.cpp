@@ -374,7 +374,7 @@ void ContentsView::context_menu(const QPoint& position) {
         const auto ids = tree_model_->media_below(index);
         if (!ids.empty()) {
             const QString name = object_title(*target->object);
-            menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь все .wem (%1)…").arg(ids.size()), this,
+            menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь звуки (%1)…").arg(ids.size()), this,
                            [this, ids, name] { media_actions::extract_all(this, session_, ids, name); });
         }
     }

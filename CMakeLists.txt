@@ -82,6 +82,8 @@ add_library(wwtools_core STATIC
     src/core/loader.hpp
     src/core/media.cpp
     src/core/media.hpp
+    src/core/media_names.cpp
+    src/core/media_names.hpp
     src/core/modulators.cpp
     src/core/music.cpp
     src/core/decision_tree.cpp
@@ -89,6 +91,8 @@ add_library(wwtools_core STATIC
     src/core/modulators.hpp
     src/core/node_text.cpp
     src/core/node_text.hpp
+    src/core/parallel.cpp
+    src/core/parallel.hpp
     src/core/rtpc.cpp
     src/core/rtpc.hpp
     src/core/states.cpp
@@ -102,19 +106,36 @@ target_include_directories(wwtools_core PUBLIC src)
 target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
 
 # ---------------------------------------------------------------------------
-# wwtools_audio: decoding .wem (vgmstream) and playing it (miniaudio).
+# wwtools_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
+# Wwise Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
 add_library(wwtools_audio STATIC
+    src/audio/batch_convert.cpp
+    src/audio/batch_convert.hpp
     src/audio/bits.hpp
     src/audio/decoder.cpp
     src/audio/decoder.hpp
+    src/audio/flac_encoder.cpp
+    src/audio/flac_encoder.hpp
+    src/audio/md5.cpp
+    src/audio/md5.hpp
+    src/audio/media_export.cpp
+    src/audio/media_export.hpp
+    src/audio/ogg_vorbis.cpp
+    src/audio/ogg_vorbis.hpp
     src/audio/pcm.cpp
     src/audio/pcm.hpp
     src/audio/player.cpp
     src/audio/player.hpp
     src/audio/replacement.cpp
     src/audio/replacement.hpp
+    src/audio/sound_format.cpp
+    src/audio/sound_format.hpp
+    src/audio/vorbis_encoder.cpp
+    src/audio/vorbis_encoder.hpp
+    src/audio/wav_file.cpp
+    src/audio/wav_file.hpp
     src/audio/wem_encoder.cpp
     src/audio/wem_encoder.hpp
     src/audio/wem_vorbis.cpp
@@ -195,12 +216,16 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/changes_view.hpp
     apps/gui/contents_view.cpp
     apps/gui/contents_view.hpp
+    apps/gui/encode_settings.cpp
+    apps/gui/encode_settings.hpp
     apps/gui/events_list.cpp
     apps/gui/events_list.hpp
     apps/gui/explorer_model.cpp
     apps/gui/explorer_model.hpp
     apps/gui/explorer_view.cpp
     apps/gui/explorer_view.hpp
+    apps/gui/extract_dialog.cpp
+    apps/gui/extract_dialog.hpp
     apps/gui/field_edit.cpp
     apps/gui/field_edit.hpp
     apps/gui/fields_model.cpp
@@ -235,6 +260,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/qt_text.hpp
     apps/gui/session.cpp
     apps/gui/session.hpp
+    apps/gui/sound_converter.cpp
+    apps/gui/sound_converter.hpp
     apps/gui/style.cpp
     apps/gui/style.hpp
     apps/gui/target.hpp

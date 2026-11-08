@@ -132,4 +132,26 @@ Pcm resampled(const Pcm& pcm, int sample_rate) {
     return out;
 }
 
+Pcm with_format(const Pcm& pcm, int channels, int sample_rate) {
+    if (channels < pcm.channels) {
+        return resampled(with_channels(pcm, channels), sample_rate);
+    }
+    return with_channels(resampled(pcm, sample_rate), channels);
+}
+
+std::vector<std::int32_t> integer_samples(const Pcm& pcm, int bits) {
+    if (bits < 8 || bits > 24) {
+        throw std::invalid_argument("integer samples are 8 to 24 bits");
+    }
+    const double top = static_cast<double>((1 << (bits - 1)) - 1);
+    const double bottom = -top - 1.0;
+    std::vector<std::int32_t> out;
+    out.reserve(pcm.samples.size());
+    for (const float sample : pcm.samples) {
+        const double value = std::floor(static_cast<double>(sample) * top + 0.5);
+        out.push_back(static_cast<std::int32_t>(std::clamp(value, bottom, top)));
+    }
+    return out;
+}
+
 }  // namespace wwtools::audio

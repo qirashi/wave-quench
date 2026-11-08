@@ -1,5 +1,7 @@
 #include "audio/decoder.hpp"
 
+#include "audio/wav_file.hpp"
+
 extern "C" {
 #include <libvgmstream.h>
 }
@@ -8,11 +10,14 @@ extern "C" {
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
 
 namespace wwtools::audio {
 namespace {
+
+constexpr std::size_t kSmallFile = 0x1000;
 
 // ---------------------------------------------------------------- memory file
 
@@ -91,6 +96,13 @@ void keep_log(int /*level*/, const char* text) {
     }
 }
 
+// vgmstream reopens the file as needed and doesn't keep this handle.
+bool open_stream(libvgmstream_t* handle, std::vector<std::uint8_t> data, const std::string& name) {
+    const std::unique_ptr<libstreamfile_t, StreamFileCloser> file(
+        open_memory_file(std::make_shared<const std::vector<std::uint8_t>>(std::move(data)), name));
+    return libvgmstream_open_stream(handle, file.get(), 0) >= 0;
+}
+
 std::runtime_error open_error(const std::string& name) {
     std::string message = "vgmstream doesn't recognise " + name;
     if (!last_log.empty()) {
@@ -119,6 +131,11 @@ double StreamFormat::seconds() const noexcept {
 }
 
 Decoder::Decoder(std::vector<std::uint8_t> data, std::string name) : library_(std::make_unique<Library>()) {
+    // Opening probes formats and sets up codecs, and FFmpeg's (MP3, WMA...)
+    // fill shared tables then: two at once broke an assertion in FFmpeg. So
+    // one file opens at a time; decoding runs in parallel.
+    static std::mutex opening;
+    const std::lock_guard lock(opening);
     libvgmstream_set_log(LIBVGMSTREAM_LOG_LEVEL_INFO, keep_log);
     last_log.clear();
 
@@ -127,10 +144,17 @@ Decoder::Decoder(std::vector<std::uint8_t> data, std::string name) : library_(st
     config.force_sfmt = LIBVGMSTREAM_SFMT_FLOAT;
     libvgmstream_setup(library_->handle, &config);
 
-    // vgmstream reopens the file as needed and doesn't keep this handle.
-    const std::unique_ptr<libstreamfile_t, StreamFileCloser> file(
-        open_memory_file(std::make_shared<const std::vector<std::uint8_t>>(std::move(data)), name));
-    if (libvgmstream_open_stream(library_->handle, file.get(), 0) < 0) {
+    // vgmstream doesn't give files of 4 KB or less to FFmpeg (FLAC, MP3...).
+    // Zeros after the end make them big enough; decoding stops at the end of
+    // the stream.
+    const bool small = data.size() <= kSmallFile;
+    std::vector<std::uint8_t> padded;
+    if (small) {
+        padded = data;
+        padded.resize(kSmallFile + 1);
+    }
+    if (!open_stream(library_->handle, std::move(data), name) &&
+        !(small && open_stream(library_->handle, std::move(padded), name))) {
         throw open_error(name);
     }
 
@@ -173,30 +197,6 @@ void Decoder::seek(std::int64_t frame) {
     done_ = position_ >= format_.samples;
 }
 
-// ---------------------------------------------------------------- WAV
-
-namespace {
-
-void put_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
-    out.push_back(static_cast<std::uint8_t>(value));
-    out.push_back(static_cast<std::uint8_t>(value >> 8));
-}
-
-void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    put_u16(out, static_cast<std::uint16_t>(value));
-    put_u16(out, static_cast<std::uint16_t>(value >> 16));
-}
-
-void put_tag(std::vector<std::uint8_t>& out, const char (&tag)[5]) {
-    out.insert(out.end(), tag, tag + 4);
-}
-
-std::int16_t to_pcm16(float sample) {
-    return static_cast<std::int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f));
-}
-
-}  // namespace
-
 Pcm decode_all(Decoder& decoder) {
     const auto& format = decoder.format();
     const auto channels = static_cast<std::size_t>(format.channels);
@@ -211,38 +211,7 @@ Pcm decode_all(Decoder& decoder) {
 }
 
 std::vector<std::uint8_t> decode_to_wav(Decoder& decoder) {
-    const auto& format = decoder.format();
-    const auto channels = static_cast<std::uint16_t>(format.channels);
-    const auto rate = static_cast<std::uint32_t>(format.sample_rate);
-    constexpr std::uint16_t kBytesPerSample = 2;
-
-    const Pcm decoded = decode_all(decoder);
-    std::vector<std::uint8_t> pcm;
-    pcm.reserve(decoded.samples.size() * kBytesPerSample);
-    for (const float sample : decoded.samples) {
-        put_u16(pcm, static_cast<std::uint16_t>(to_pcm16(sample)));
-    }
-    if (pcm.size() > UINT32_MAX - 36) {
-        throw std::runtime_error("the sound is too long for a WAV file");
-    }
-
-    std::vector<std::uint8_t> wav;
-    wav.reserve(44 + pcm.size());
-    put_tag(wav, "RIFF");
-    put_u32(wav, static_cast<std::uint32_t>(36 + pcm.size()));
-    put_tag(wav, "WAVE");
-    put_tag(wav, "fmt ");
-    put_u32(wav, 16);
-    put_u16(wav, 1);  // PCM
-    put_u16(wav, channels);
-    put_u32(wav, rate);
-    put_u32(wav, rate * channels * kBytesPerSample);
-    put_u16(wav, static_cast<std::uint16_t>(channels * kBytesPerSample));
-    put_u16(wav, kBytesPerSample * 8);
-    put_tag(wav, "data");
-    put_u32(wav, static_cast<std::uint32_t>(pcm.size()));
-    wav.insert(wav.end(), pcm.begin(), pcm.end());
-    return wav;
+    return wav_file(decode_all(decoder), WavSample::Pcm16);
 }
 
 }  // namespace wwtools::audio

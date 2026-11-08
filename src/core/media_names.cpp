@@ -1,0 +1,136 @@
+#include "core/media_names.hpp"
+
+#include "core/event_tree.hpp"
+#include "core/media.hpp"
+#include "core/node_text.hpp"
+
+#include <algorithm>
+#include <format>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace wwtools {
+namespace {
+
+constexpr std::size_t kMaxNameBytes = 100;
+
+// A path name ("\Actor-Mixer Hierarchy\...\shot") gives its last part.
+std::string last_part(std::string name) {
+    const auto slash = name.find_last_of("\\/");
+    return slash == std::string::npos ? name : name.substr(slash + 1);
+}
+
+// The .wem played anywhere under an event.
+std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const wwiser::Object& event) {
+    std::vector<std::int64_t> media;
+    std::unordered_set<const wwiser::Object*> seen;
+    std::vector<EventNode> pending{{&event, std::nullopt}};
+    while (!pending.empty()) {
+        const EventNode node = std::move(pending.back());
+        pending.pop_back();
+        if (node.media) {
+            media.push_back(node.media->source_id);
+            continue;
+        }
+        if (!seen.insert(node.object).second) {
+            continue;
+        }
+        for (auto& child : event_children(hierarchy, node)) {
+            pending.push_back(std::move(child));
+        }
+    }
+    return media;
+}
+
+// Every .wem the open files hold or stream.
+std::vector<std::int64_t> known_media(const Workspace& workspace) {
+    std::vector<std::int64_t> ids;
+    for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
+        for (const auto& location : workspace.file_media({FileKind::Bank, i})) {
+            ids.push_back(location.id);
+        }
+        const auto streamed = streamed_media(*workspace.banks()[i].root);
+        ids.insert(ids.end(), streamed.begin(), streamed.end());
+    }
+    for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+        for (const auto& location : workspace.file_media({FileKind::Package, i})) {
+            ids.push_back(location.id);
+        }
+    }
+    for (const auto& media : workspace.media_files()) {
+        ids.push_back(media.id);
+    }
+    return ids;
+}
+
+void add_owner_names(const Workspace& workspace, std::unordered_map<std::int64_t, std::string>& names) {
+    for (const auto id : known_media(workspace)) {
+        if (names.contains(id)) {
+            continue;
+        }
+        for (const auto* owner : workspace.media_owners(id)) {
+            if (auto name = last_part(object_name(*owner)); !name.empty()) {
+                names.emplace(id, std::move(name));
+                break;
+            }
+        }
+    }
+}
+
+void add_event_names(const Workspace& workspace, std::unordered_map<std::int64_t, std::string>& names) {
+    std::vector<std::pair<std::string, const wwiser::Object*>> events;
+    for (const auto* event : workspace.hierarchy().events()) {
+        if (auto name = last_part(object_name(*event)); !name.empty()) {
+            events.emplace_back(std::move(name), event);
+        }
+    }
+    std::ranges::sort(events, {}, &std::pair<std::string, const wwiser::Object*>::first);
+    for (const auto& [name, event] : events) {
+        for (const auto id : event_media(workspace.hierarchy(), *event)) {
+            names.emplace(id, name);
+        }
+    }
+}
+
+bool forbidden(unsigned char c) {
+    return c < 0x20 || std::string_view("<>:\"/\\|?*").find(static_cast<char>(c)) != std::string_view::npos;
+}
+
+// Cut at a character boundary of UTF-8.
+std::string shortened(std::string text) {
+    if (text.size() <= kMaxNameBytes) {
+        return text;
+    }
+    std::size_t end = kMaxNameBytes;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
+        --end;
+    }
+    text.resize(end);
+    return text;
+}
+
+}  // namespace
+
+std::unordered_map<std::int64_t, std::string> media_names(const Workspace& workspace) {
+    std::unordered_map<std::int64_t, std::string> names;
+    add_owner_names(workspace, names);
+    add_event_names(workspace, names);
+    return names;
+}
+
+std::string media_file_stem(std::int64_t id, std::string_view name) {
+    std::string clean;
+    for (const char c : name) {
+        clean += forbidden(static_cast<unsigned char>(c)) ? '_' : c;
+    }
+    clean = shortened(std::move(clean));
+    // Windows drops trailing dots and spaces.
+    while (!clean.empty() && (clean.back() == '.' || clean.back() == ' ')) {
+        clean.pop_back();
+    }
+    return clean.empty() ? std::to_string(id) : std::format("{} [{}]", clean, id);
+}
+
+}  // namespace wwtools

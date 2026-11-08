@@ -15,6 +15,7 @@
 #include "property_editor.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
+#include "sound_converter.hpp"
 #include "style.hpp"
 #include "title_bar.hpp"
 #include "transport.hpp"
@@ -158,10 +159,16 @@ void MainWindow::create_actions() {
     close_all_action_ = new QAction(icons::get(QStringLiteral("close")), tr("&Закрыть всё"), this);
     connect(close_all_action_, &QAction::triggered, this, &MainWindow::close_all);
 
-    extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Извлечь все .wem банков…"), this);
+    extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Извлечь звуки…"), this);
     extract_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
+    extract_action_->setToolTip(tr("Все звуки открытых файлов: .wem как есть, WAV, FLAC или Ogg Vorbis, "
+                                   "с понятными именами"));
     connect(extract_action_, &QAction::triggered, this,
-            [this] { media_actions::extract_banks(this, *session_, session_->workspace().roots()); });
+            [this] { media_actions::extract_everything(this, *session_); });
+
+    converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tr("&Конвертер звука…"), this);
+    converter_action_->setToolTip(tr("Звуки папки в WAV, FLAC или Ogg Vorbis: .wem, WAV, Ogg, FLAC, MP3, M4A, Opus…"));
+    connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tr("&Дамп XML…"), this);
     dump_action_->setToolTip(tr("Все открытые банки в формате wwiser -d xml"));
@@ -196,6 +203,10 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     export_menu->addSeparator();
     export_menu->addAction(project_action_);
 
+    // Tools that work without the open files.
+    QMenu* tools_menu = menu_bar->addMenu(tr("&Утилиты"));
+    tools_menu->addAction(converter_action_);
+
     QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
     int number = 1;
     for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
@@ -226,6 +237,16 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* help_menu = menu_bar->addMenu(tr("&Справка"));
     help_menu->addAction(icons::get(QStringLiteral("info")), tr("&О программе…"), this, [this] { show_about(this); });
     help_menu->addAction(icons::get(QStringLiteral("library")), tr("О &Qt…"), qApp, &QApplication::aboutQt);
+}
+
+// One window at a time; it stays open beside the main one.
+void MainWindow::show_converter() {
+    if (!converter_) {
+        converter_ = new SoundConverter(this);
+    }
+    converter_->show();
+    converter_->raise();
+    converter_->activateWindow();
 }
 
 void MainWindow::create_toolbar() {

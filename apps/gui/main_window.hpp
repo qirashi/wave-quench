@@ -3,6 +3,7 @@
 #include "target.hpp"
 
 #include <QMainWindow>
+#include <QPointer>
 
 class QAction;
 class QDockWidget;
@@ -30,6 +31,7 @@ class LogView;
 class Playback;
 class PropertyEditor;
 class Session;
+class SoundConverter;
 class Transport;
 
 class MainWindow final : public QMainWindow {
@@ -70,6 +72,7 @@ private:
     void open_folder();
     void close_all();
     void save();
+    void show_converter();
 
     Session* session_ = nullptr;
     Playback* playback_ = nullptr;
@@ -102,6 +105,8 @@ private:
     QAction* extract_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* project_action_ = nullptr;
+    QAction* converter_action_ = nullptr;
+    QPointer<SoundConverter> converter_;
 };
 
 }  // namespace wwgui

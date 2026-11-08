@@ -328,7 +328,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         connect(add_button(QStringLiteral("play"), tr("Слушать")), &QPushButton::clicked, this,
                 [this, &object] { emit play_requested(Target::of_object(object)); });
         const QString name = object_title(object);
-        connect(add_button(QStringLiteral("extract"), tr("Извлечь .wem (%1)…").arg(media.size())),
+        connect(add_button(QStringLiteral("extract"), tr("Извлечь звуки (%1)…").arg(media.size())),
                 &QPushButton::clicked, this,
                 [this, media, name] { media_actions::extract_all(this, session_, media, name); });
     }
@@ -686,7 +686,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     set_header(bank_icon(), qs(bank.filename()), tr("Банк · версия %1").arg(bank.version()));
 
     const std::vector<const wwiser::Root*> banks{&bank};
-    connect(add_button(QStringLiteral("extract"), tr("Извлечь .wem банка…")), &QPushButton::clicked, this,
+    connect(add_button(QStringLiteral("extract"), tr("Извлечь звуки банка…")), &QPushButton::clicked, this,
             [this, banks] { media_actions::extract_banks(this, session_, banks); });
     connect(add_button(QStringLiteral("dump"), tr("Дамп XML…")), &QPushButton::clicked, this,
             [this, banks] { media_actions::dump_xml(this, session_, banks); });

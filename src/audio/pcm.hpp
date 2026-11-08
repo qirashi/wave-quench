@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 // A whole sound as float samples, to convert it before encoding.
@@ -25,5 +26,12 @@ Pcm with_channels(const Pcm& pcm, int channels);
 // The sound at `sample_rate`, with a windowed-sinc filter that keeps what
 // both rates can carry.
 Pcm resampled(const Pcm& pcm, int sample_rate);
+
+// Both of the above, fewer channels first (less to resample).
+Pcm with_format(const Pcm& pcm, int channels, int sample_rate);
+
+// Signed integers of `bits` (8 to 24), clamped. The scale is vgmstream's
+// (it divides 16-bit samples by 32767), so 16-bit sound comes back exactly.
+std::vector<std::int32_t> integer_samples(const Pcm& pcm, int bits);
 
 }  // namespace wwtools::audio

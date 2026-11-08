@@ -30,10 +30,14 @@ void revert(Session& session, std::int64_t id);
 
 // The whole copy if one is loaded, else the start a bank keeps.
 void extract(QWidget* parent, Session& session, std::int64_t id);
-void extract_all(QWidget* parent, Session& session, std::span<const std::int64_t> ids, const QString& name);
 
-// The .wem of banks, each bank into a folder of its own.
+// Sounds into a folder, as .wem or in a usual format (the extraction
+// dialog), with the progress and a report in the log.
+void extract_all(QWidget* parent, Session& session, std::span<const std::int64_t> ids, const QString& name);
+// Each bank into a folder of its own.
 void extract_banks(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks);
+// All banks, then what packages and loose .wem have besides.
+void extract_everything(QWidget* parent, Session& session);
 void dump_xml(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks);
 
 void extract_package(QWidget* parent, Session& session, std::size_t package);
