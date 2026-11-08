@@ -18,7 +18,7 @@ namespace wwtools::project {
 
 // Property types of .wwu files.
 // Real32: properties of plugins (Silence length, Vorbis quality).
-enum class PropType : std::uint8_t { Bool, Int16, Int32, Real32, Real64 };
+enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64 };
 
 using PropValue = std::variant<bool, std::int64_t, double>;
 
@@ -73,7 +73,8 @@ public:
     WwiseObject& add_child(WwiseObject child);
     std::vector<WwiseObject>& children() noexcept { return children_; }
 
-    // Sections written after the children, in the order they are added.
+    // Sections written after the children, in the order they are added; one
+    // per name (a second call returns the same section).
     XmlElement& section(std::string name);
     // Elements written right after the properties of an AudioFileSource
     // (Language, AudioFile, MediaIDList), before the children.

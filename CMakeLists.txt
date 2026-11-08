@@ -83,6 +83,7 @@ add_library(wwtools_core STATIC
     src/core/media.cpp
     src/core/media.hpp
     src/core/modulators.cpp
+    src/core/paths.cpp
     src/core/modulators.hpp
     src/core/node_text.cpp
     src/core/node_text.hpp

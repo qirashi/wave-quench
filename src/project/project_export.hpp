@@ -43,6 +43,7 @@ struct ProjectExportReport {
     std::size_t effects = 0;          // ShareSets and custom effects
     std::size_t ducks = 0;            // busses turned down by other busses
     std::size_t modulators = 0;
+    std::size_t paths = 0;            // objects with 3D position automation
     std::size_t game_parameters = 0;
     std::size_t state_groups = 0;
     std::size_t switch_groups = 0;

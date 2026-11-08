@@ -1,4 +1,5 @@
 #include "core/media.hpp"
+#include "core/paths.hpp"
 #include "core/wem_info.hpp"
 #include "project/project_builder.hpp"
 #include "project/property_rules.hpp"
@@ -10,9 +11,11 @@
 #include <format>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <span>
+#include <utility>
 
 // The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
 // unit per bank for the objects whose parent isn't exported.
@@ -175,6 +178,92 @@ std::int64_t transition_type(std::int64_t bank_mode) {
         case 5: return 3;  // trigger rate
         default: return 0;
     }
+}
+
+// Flags of a path point: the first point is marked, the others are 0.
+constexpr std::int64_t kFirstPathPointFlags = 12;
+constexpr std::int64_t kDefaultPathDuration = 5000;  // ms
+
+// A project coordinate for a bank one: Wwise stores float(float(p) * float(scale)),
+// so p is the float near bank / scale that gives the bank value back.
+double unscaled(double bank, double scale) {
+    if (scale == 1) {
+        return bank;
+    }
+    const auto target = static_cast<float>(bank);
+    const auto factor = static_cast<float>(scale);
+    const auto start = static_cast<float>(bank / scale);
+    constexpr int kSteps = 16;  // ulps tried on each side
+    float up = start;
+    float down = start;
+    for (int i = 0; i <= kSteps; ++i) {
+        if (up * factor == target) {
+            return up;
+        }
+        if (down * factor == target) {
+            return down;
+        }
+        up = std::nextafter(up, std::numeric_limits<float>::infinity());
+        down = std::nextafter(down, -std::numeric_limits<float>::infinity());
+    }
+    return bank / scale;
+}
+
+// <Path2D>: the bank's height (Y) is the project's ZPos. Times are absolute,
+// so LinearTime is off and the points keep their own spacing.
+WwiseObject path_object(const AutomationPath& path, std::size_t index, double scale, const Guid& owner) {
+    WwiseObject out("Path2D", std::format("Path {}", index + 1),
+                    Guid::ranked(std::format("path:{}:{}", owner.text(), index), static_cast<std::uint16_t>(index)));
+    std::int64_t time = 0;
+    XmlElement points("PointList");
+    for (std::size_t i = 0; i < path.vertices.size(); ++i) {
+        const PathVertex& vertex = path.vertices[i];
+        XmlElement& point = points.add("Point");
+        point.add("XPos").text(real_text(unscaled(vertex.x, scale)));
+        point.add("YPos").text(real_text(unscaled(vertex.z, scale)));
+        point.add("ZPos").text(real_text(unscaled(vertex.y, scale)));
+        point.add("Flags").text(std::to_string(i == 0 ? kFirstPathPointFlags : 0));
+        point.add("Time").text(std::to_string(time));
+        if (i + 1 < path.vertices.size()) {
+            time += vertex.duration_ms;
+        }
+    }
+    if (time != kDefaultPathDuration) {
+        out.set("Duration", PropType::Uint32, time);
+    }
+    out.set("LinearTime", PropType::Bool, false);
+    for (const auto& [name, range] :
+         {std::pair{"RandomX", path.x_range}, std::pair{"RandomY", path.y_range}, std::pair{"RandomZ", path.z_range}}) {
+        if (range != 0) {
+            out.set(name, PropType::Real64, unscaled(range, scale));
+        }
+    }
+    out.section("PointList") = std::move(points);
+    return out;
+}
+
+// <Position> of PositioningInfo: how the paths are played, and the paths.
+WwiseObject position_object(const PositionAutomation& automation, double scale, const Guid& owner) {
+    WwiseObject out("Position", "", Guid::from_key(std::format("position:{}", owner.text())));
+    if (automation.random) {
+        out.set("PlayMechanismRandomOrSequence", PropType::Int16, std::int64_t{1});
+    }
+    if (automation.continuous) {
+        out.set("PlayMechanismStepOrContinuous", PropType::Int16, std::int64_t{0});
+    }
+    if (automation.new_path_each_sound) {
+        out.set("NewPathForEachSound", PropType::Bool, true);
+    }
+    if (!automation.looping) {
+        out.set("PlayMechanismLoop", PropType::Bool, false);
+    }
+    if (automation.transition_ms != 1000) {
+        out.set("PlayMechanismTransitionTime", PropType::Real64, static_cast<double>(automation.transition_ms) / 1000.0);
+    }
+    for (std::size_t i = 0; i < automation.paths.size(); ++i) {
+        out.add_child(path_object(automation.paths[i], i, scale, owner));
+    }
+    return out;
 }
 
 }  // namespace
@@ -341,7 +430,7 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     const NodeView initial = initial_values(obj);
     const NodeView base = initial.object("NodeBaseParams");
     const std::vector<Rtpc> rtpcs = read_rtpcs(base.object("InitialRTPC"));
-    apply_node_base(base, rtpcs, out, !parent_.contains(id));
+    apply_node_base(base, rtpcs, out, id);
     std::vector<Rtpc> own;
     std::ranges::copy_if(rtpcs, std::back_inserter(own),
                          [](const Rtpc& rtpc) { return !panner_parameter(rtpc.param_id, rtpc.param); });
@@ -389,7 +478,8 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
 }
 
 void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out,
-                                     bool top_level) {
+                                     std::int64_t id) {
+    const bool top_level = !parent_.contains(id);
     const NodeView params = base.object("NodeInitialParams");
     apply_props(params, out, PropOwner::Audio, out.type() == "Sound");
     for (const BankRange& range : bank_ranges(params)) {
@@ -435,7 +525,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
         }
     }
 
-    apply_positioning(base.object("PositioningParams"), params, rtpcs, out);
+    apply_positioning(base.object("PositioningParams"), params, rtpcs, out, id);
     apply_aux(base.object("AuxParams"), out);
     apply_advanced(base.object("AdvSettingsParams"), out);
 }
@@ -472,7 +562,7 @@ void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropO
 }
 
 void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeView& params,
-                                       const std::vector<Rtpc>& rtpcs, WwiseObject& out) {
+                                       const std::vector<Rtpc>& rtpcs, WwiseObject& out, std::int64_t id) {
     const NodeView bits = bit_fields(positioning, "uBitsPositioning");
     const bool own = bits.integer_or("bPositioningInfoOverrideParent", 0) != 0;
     if (own) {
@@ -510,10 +600,10 @@ void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeVi
     if (!bits_3d) {
         return;  // inherited, or no listener relative routing: no 3D settings
     }
-    if (bits.integer_or("e3DPositionType", 0) != 0) {
-        // Without its paths an automated position makes Wwise warn: the
-        // object keeps the emitter position.
-        note("Пути 3D-позиционирования (automation) не перенесены, позиция от источника (объектов)");
+    if (const auto automation = read_position_automation(positioning)) {
+        set_int(out, "3DPosition", PropType::Int16, bits.integer_or("e3DPositionType", 0));
+        out.section("PositioningInfo").add(position_object(*automation, path_scale(id), out.id()).to_xml());
+        ++report_.paths;
     }
     if (const auto mode = bits_3d.integer_or("eSpatializationMode", 0); mode != 0) {
         set_int(out, "3DSpatialization", PropType::Int16, mode);

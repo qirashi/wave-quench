@@ -15,6 +15,7 @@ std::string_view type_name(PropType type) noexcept {
         case PropType::Bool: return "bool";
         case PropType::Int16: return "int16";
         case PropType::Int32: return "int32";
+        case PropType::Uint32: return "Uint32";
         case PropType::Real32: return "Real32";
         case PropType::Real64: return "Real64";
     }
@@ -162,6 +163,11 @@ WwiseObject& WwiseObject::add_child(WwiseObject child) {
 }
 
 XmlElement& WwiseObject::section(std::string name) {
+    for (XmlElement& section : sections_) {
+        if (section.name() == name) {
+            return section;
+        }
+    }
     return sections_.emplace_back(std::move(name));
 }
 

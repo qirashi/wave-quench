@@ -104,6 +104,17 @@
 - Randomizer свойства, которого нет в банке, ставится на умолчание Wwise.
 - X кривой RTPC от модулятора Time — время от 0 до Duration; кривая длиннее — `RtpcCurveStretched`.
 
+## Пути 3D-позиционирования
+
+- Объект: `3DPosition` (int16: 1 — источник с автоматизацией, 2 — слушатель с автоматизацией, как e3DPositionType банка). В `<PositioningInfo>` после Panner — `<Position Name="" ID>` со свойствами воспроизведения и детьми `<Path2D>`.
+- `Position`: бит 0 ePathMode → `PlayMechanismRandomOrSequence`=1; бит 1 (непрерывно) → `PlayMechanismStepOrContinuous`=0 (по умолчанию 1, шаг); бит 2 → `NewPathForEachSound`; bIsLooping=0 → `PlayMechanismLoop`=False (по умолчанию True); TransitionTime мс → `PlayMechanismTransitionTime` в секундах (по умолчанию 1).
+- `Path2D`: свойства `Duration` (Uint32, мс, по умолчанию 5000), `LinearTime` (по умолчанию True — Wwise раскладывает точки равномерно, поэтому пишем False), `RandomX/Y/Z` → fX/Y/ZRange. `<PointList><Point><XPos/><YPos/><ZPos/><Flags/><Time/></Point>`: Time — абсолютное время точки в мс, длительность вершины в банке — разница со следующей (у последней 0).
+- Оси: X банка = XPos, Y банка (высота) = ZPos, Z банка = YPos.
+- Flags: у первой точки 12, у остальных 0 (флаги 4 и 8 — только у первой), иначе предупреждение `_2DPathFirstPointFlags`.
+- Масштаб: точки проекта — в пределах ±100 (за ними `_2DPathPointRepositionned`), в банке они умножены на радиус затухания / 100 — во float: f32(f32(p) · f32(радиус/100)); диапазоны RandomX/Y/Z тоже. Радиус — наибольший X кривых аттенюации объекта; у объекта со своим позиционированием аттенюация родителя не действует (в 2019.2 она часть позиционирования). Без аттенюации множитель 1.
+- Путь из одной точки Wwise дополняет второй такой же с длительностью Duration; пишем все вершины банка как есть.
+- Порядок детей Path2D = порядок плейлиста банка (GUID по номеру, как у дорожек Blend).
+
 ## Мастер-шина
 
 - У «Master Audio Bus» в каждом проекте один и тот же GUID {1514A4D8-1DA6-412A-A17E-75CA0C2149F3} (на него ссылаются Factory Assets). Если шины с этим именем и GUID нет, Wwise создаёт свою — с тем же ID, что и мастер-шина банки, и в Init.bnk оказываются обе (`NameConflict`).

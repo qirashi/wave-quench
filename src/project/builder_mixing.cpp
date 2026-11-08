@@ -200,6 +200,43 @@ std::optional<ObjectRef> ProjectBuilder::bus_ref(std::int64_t id) const {
     return it == busses_ids_.end() ? std::nullopt : std::optional(it->second.ref());
 }
 
+double attenuation_radius(const NodeView& attenuation_initial) {
+    double radius = 0;
+    for (const NodeView& curve : attenuation_initial.list("curves").items()) {
+        for (const NodeView& point : curve.list("pRTPCMgr").items()) {
+            radius = std::max(radius, point.number_or("From", 0));
+        }
+    }
+    return radius;
+}
+
+double ProjectBuilder::path_scale(std::int64_t id) const {
+    constexpr double kPathRange = 100;  // project points are within ±100
+    for (std::int64_t current = id;;) {
+        const wwiser::Object* obj = workspace_.hierarchy().object(current);
+        if (obj == nullptr) {
+            return 1;
+        }
+        const NodeView base = initial_values(*obj).object("NodeBaseParams");
+        for (const BankProp& prop : bank_props(base.object("NodeInitialParams"))) {
+            if (prop.name != "AttenuationID") {
+                continue;
+            }
+            const wwiser::Object* attenuation = workspace_.hierarchy().object(std::llround(prop.value));
+            const double radius = attenuation != nullptr ? attenuation_radius(initial_values(*attenuation)) : 0;
+            return radius > 0 ? radius / kPathRange : 1;
+        }
+        // The attenuation is part of the positioning: an object with its own
+        // positioning doesn't take its parent's.
+        const NodeView bits(base.object("PositioningParams").field("uBitsPositioning"));
+        const auto parent = parent_.find(current);
+        if (bits.integer_or("bPositioningInfoOverrideParent", 0) != 0 || parent == parent_.end()) {
+            return 1;
+        }
+        current = parent->second;
+    }
+}
+
 std::optional<ObjectRef> ProjectBuilder::attenuation_ref(std::int64_t id) const {
     const auto it = attenuation_ids_.find(id);
     return it == attenuation_ids_.end() ? std::nullopt : std::optional(it->second.ref());
@@ -397,12 +434,7 @@ void ProjectBuilder::build_attenuations() {
         }
 
         const std::vector<NodeView> curves = initial.list("curves").items();
-        double radius = 0;
-        for (const NodeView& curve : curves) {
-            for (const NodeView& point : curve.list("pRTPCMgr").items()) {
-                radius = std::max(radius, point.number_or("From", 0));
-            }
-        }
+        const double radius = attenuation_radius(initial);
         if (radius > 0 && radius != 100) {
             out.set("RadiusMax", PropType::Real64, radius);
         }

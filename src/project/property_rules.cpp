@@ -164,7 +164,8 @@ PropValue typed_value(PropType type, double value) {
     switch (type) {
         case PropType::Bool: return value != 0;
         case PropType::Int16:
-        case PropType::Int32: return static_cast<std::int64_t>(std::lround(value));
+        case PropType::Int32:
+        case PropType::Uint32: return static_cast<std::int64_t>(std::lround(value));
         case PropType::Real32:
         case PropType::Real64: return value;
     }

@@ -33,6 +33,10 @@
 
 namespace wwtools::project {
 
+// Max distance of an attenuation: the largest X of its curves (initial values
+// of the CAkAttenuation); 0 if it has no points.
+double attenuation_radius(const NodeView& attenuation_initial);
+
 // Name and place of an object in the project, known before it is built.
 struct Identity {
     std::string name;
@@ -145,10 +149,13 @@ private:
     void build_actor_mixer();
     WwiseObject audio_object(const wwiser::Object& obj, int depth);
     // `rtpcs`: of the object; the ones on the 2D panner go to its Panner.
-    void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out, bool top_level);
+    void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out, std::int64_t id);
     // `params`: the NodeInitialParams with the 2D panner position (PAN_LR, PAN_FR).
     void apply_positioning(const NodeView& positioning, const NodeView& params, const std::vector<Rtpc>& rtpcs,
-                           WwiseObject& out);
+                           WwiseObject& out, std::int64_t id);
+    // Bank path points are project points (within ±100) times the radius of
+    // the object's attenuation / 100 (a parent's only while the positioning is inherited).
+    double path_scale(std::int64_t id) const;
     void apply_aux(const NodeView& aux, WwiseObject& out);
     void apply_advanced(const NodeView& advanced, WwiseObject& out);
     void apply_props(const NodeView& params, WwiseObject& out, PropOwner owner, bool is_sound);
