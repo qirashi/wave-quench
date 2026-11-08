@@ -1,6 +1,7 @@
 #include "core/rtpc.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <format>
 
@@ -33,25 +34,46 @@ Curve read_curve(const NodeView& table) {
     return curve;
 }
 
+std::string parameter_name(const NodeView& node, std::int64_t param_id) {
+    const auto name = node.node()->root().defs().rtpc_parameter_id().find(param_id);
+    return name ? std::string(*name) : std::format("0x{:X}", param_id);
+}
+
 std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
     std::vector<Rtpc> rtpcs;
     if (!initial_rtpc) {
         return rtpcs;
     }
-    const auto& defs = initial_rtpc.node()->root().defs();
     for (const NodeView& item : initial_rtpc.list("pRTPCMgr").items()) {
         Rtpc rtpc;
         rtpc.control_id = item.integer_or("RTPCID", 0);
         rtpc.source = static_cast<RtpcSource>(item.integer_or("rtpcType", 0));
         rtpc.param_id = item.integer_or("ParamID", 0);
-        const auto name = defs.rtpc_parameter_id().find(rtpc.param_id);
-        rtpc.param = name ? std::string(*name) : std::format("0x{:X}", rtpc.param_id);
+        rtpc.param = parameter_name(item, rtpc.param_id);
         rtpc.accumulation = item.integer_or("rtpcAccum", 0);
         rtpc.curve_id = item.integer_or("rtpcCurveID", 0);
         rtpc.curve = read_curve(item);
         rtpcs.push_back(std::move(rtpc));
     }
     return rtpcs;
+}
+
+std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings) {
+    std::vector<SwitchOnParameter> groups;
+    for (const NodeView& item : global_settings.list("pItems").items()) {
+        SwitchOnParameter group;
+        group.group_id = item.integer_or("SwitchGroupID", 0);
+        group.control_id = item.integer_or("rtpcID", 0);
+        group.source = static_cast<RtpcSource>(item.integer_or("rtpcType", 0));
+        for (const NodeView& point : item.list("pSwitchMgr").items()) {
+            // The switch ID is stored in the float field of a graph point.
+            const auto to = static_cast<float>(point.number_or("To", 0));
+            group.points.push_back({point.number_or("From", 0), std::bit_cast<std::uint32_t>(to),
+                                    static_cast<CurveShape>(point.integer_or("Interp", 9))});
+        }
+        groups.push_back(std::move(group));
+    }
+    return groups;
 }
 
 }  // namespace wwtools

@@ -229,6 +229,32 @@ std::optional<ObjectRef> ProjectBuilder::conversion_ref(std::int64_t codec) cons
     return it == conversion_ids_.end() ? std::nullopt : std::optional(it->second.ref());
 }
 
+// <SwitchOnRTPC> of a switch group: the game parameter and a curve whose Y
+// is the number of the switch among the group's children, from 1; 0 is none.
+void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, WwiseObject& out) {
+    const SwitchOnParameter& on_parameter = *group.on_parameter;
+    if (on_parameter.source != RtpcSource::GameParameter) {
+        note("Связь групп Switch с модулятором не перенесена (групп)");
+        return;
+    }
+    const std::optional<ObjectRef> control = game_param_ref(on_parameter.control_id);
+    if (!control) {
+        note("Связь групп Switch с неизвестным игровым параметром не перенесена (групп)");
+        return;
+    }
+    Curve curve;
+    for (const SwitchPoint& point : on_parameter.points) {
+        const auto found = std::ranges::find(group.values, point.switch_id);
+        const double y = found == group.values.end() ? 0 : static_cast<double>(found - group.values.begin() + 1);
+        curve.points.push_back({point.x, y, point.shape});
+    }
+    out.set("UseGameParameter", PropType::Bool, true);
+    XmlElement& section = out.section("SwitchOnRTPC");
+    section.add(object_ref(*control, "GameParameterRef"));
+    section.add(curve_xml(curve, "", curve_flags(CurveScaling::None, false),
+                          Guid::from_key(std::format("switch-curve:{}", group.id))));
+}
+
 // ------------------------------------------------------------------ busses
 
 void ProjectBuilder::build_busses() {
@@ -268,6 +294,7 @@ WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     const NodeView initial = initial_values(bus);
     apply_bus_settings(initial, out);
     apply_rtpcs(initial.object("InitialRTPC"), out);
+    apply_states(initial.object("StateChunk"), out);
     if (!aux && initial.integer_or("OverrideBusId", 0) == 0) {
         const auto device = device_ids_.find(initial.integer_or("idDeviceShareset", 0));
         out.reference("AudioDevice", device != device_ids_.end() ? device->second.ref() : system_device_->ref());
@@ -445,13 +472,12 @@ void ProjectBuilder::build_game_syncs() {
     for (const auto& [id, group] : switch_groups_) {
         const Identity& identity = switch_group_ids_.at(id);
         WwiseObject out("SwitchGroup", identity.name, identity.id);
-        if (group.on_game_parameter) {
-            out.set("UseGameParameter", PropType::Bool, true);
-            note("Связь групп Switch с игровым параметром (кривая) не перенесена (групп)");
-        }
         for (const std::int64_t value : group.values) {
             const Identity& item = switch_ids_.at({id, value});
             out.add_child(WwiseObject("Switch", item.name, item.id));
+        }
+        if (group.on_parameter) {
+            apply_switch_on_parameter(group, out);
         }
         switches.objects.push_back(std::move(out));
         ++report_.switch_groups;

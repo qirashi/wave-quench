@@ -4,6 +4,7 @@
 #include "core/bank_view.hpp"
 #include "core/blend.hpp"
 #include "core/rtpc.hpp"
+#include "core/states.hpp"
 #include "project/hash_name.hpp"
 #include "project/project_export.hpp"
 #include "project/project_model.hpp"
@@ -50,8 +51,7 @@ struct SyncGroup {
         double seconds = 0;
     };
     std::vector<Transition> transitions;
-    bool on_game_parameter = false;  // switch group driven by a game parameter
-    std::int64_t game_parameter = 0;
+    std::optional<SwitchOnParameter> on_parameter;  // a switch group driven by a game parameter
 
     void add_value(std::int64_t value);
 };
@@ -174,6 +174,8 @@ private:
     // RTPCs of an audio object or bus on its properties.
     void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
     void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out);
+    void apply_states(const NodeView& chunk, WwiseObject& out);
+    WwiseObject custom_state(std::int64_t values_id);
     void apply_blend_tracks(std::int64_t id, const NodeView& initial, WwiseObject& out);
     WwiseObject blend_track(std::int64_t container, const BlendTrack& track);
     XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key,
@@ -186,6 +188,7 @@ private:
     void apply_bus_settings(const NodeView& initial, WwiseObject& out);
     void build_attenuations();
     void build_game_syncs();
+    void apply_switch_on_parameter(const SyncGroup& group, WwiseObject& out);
     void build_conversions();
     void build_audio_devices();
     std::optional<ObjectRef> bus_ref(std::int64_t id) const;

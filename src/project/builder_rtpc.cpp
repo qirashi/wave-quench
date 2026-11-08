@@ -9,34 +9,9 @@
 #include <string>
 #include <vector>
 
+// RTPC curves of objects and busses, and the tracks of blend containers.
+
 namespace wwtools::project {
-namespace {
-
-// The property an RTPC parameter drives.
-struct RtpcTarget {
-    std::string name;
-    PropType type;
-    bool linked;
-    bool filter;  // LPF/HPF: its curve has the filter flag
-};
-
-bool is_filter(std::string_view wwise_name) {
-    return wwise_name.find("pass") != std::string_view::npos || wwise_name.find("LPF") != std::string_view::npos ||
-           wwise_name.find("HPF") != std::string_view::npos;
-}
-
-std::optional<RtpcTarget> rtpc_target(std::string_view param) {
-    if (const PropertyRule* rule = property_rule(param)) {
-        return RtpcTarget{std::string(rule->wwise), rule->type, rule->linked, is_filter(rule->wwise)};
-    }
-    // Not an AkPropID: the RTPC table has its own entries.
-    if (param == "PlayMechanismSpecialTransitionsValue") {
-        return RtpcTarget{std::string(param), PropType::Real64, false, false};
-    }
-    return std::nullopt;
-}
-
-}  // namespace
 
 void ProjectBuilder::apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out) {
     apply_rtpcs(read_rtpcs(initial_rtpc), out);
@@ -49,7 +24,7 @@ void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& ou
             note("Кривые RTPC от модуляторов не перенесены (кривых)");
             continue;
         }
-        const std::optional<RtpcTarget> target = rtpc_target(rtpc.param);
+        const std::optional<ParameterProperty> target = parameter_property(rtpc.param);
         if (!target) {
             note(std::format("Кривые RTPC свойства {} не перенесены (кривых)", rtpc.param));
             continue;

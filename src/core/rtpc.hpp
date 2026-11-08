@@ -67,6 +67,25 @@ struct Rtpc {
     Curve curve;
 };
 
+// A switch group driven by a game parameter (global settings of Init.bnk):
+// from each point on, the parameter selects its switch (0: none).
+struct SwitchPoint {
+    double x = 0;
+    std::int64_t switch_id = 0;
+    CurveShape shape = CurveShape::Constant;
+};
+
+struct SwitchOnParameter {
+    std::int64_t group_id = 0;
+    std::int64_t control_id = 0;
+    RtpcSource source = RtpcSource::GameParameter;
+    std::vector<SwitchPoint> points;
+};
+
+// Name of an AkRTPC_ParameterID ("Volume", "LPF"...) in the tables of the
+// bank `node` belongs to; "0x.." when the table has none.
+std::string parameter_name(const NodeView& node, std::int64_t param_id);
+
 // Y in property units (dB for dB curves). Silence is -200 dB, as in Wwise.
 double curve_y(double stored, CurveScaling scaling);
 
@@ -75,5 +94,8 @@ Curve read_curve(const NodeView& table);
 
 // RTPCs of an "InitialRTPC" object of an audio object or a bus.
 std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc);
+
+// Switch groups on game parameters of a "GlobalSettingsChunk".
+std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings);
 
 }  // namespace wwtools

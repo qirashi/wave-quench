@@ -62,6 +62,21 @@
 - Ребёнок, поставленный на дорожку несколько раз, — несколько BlendTrackAssoc, в банке одна кривая с точками всех участков. Ребёнок без кривой — BlendTrackAssoc без CrossfadingInfo.
 - Значения кривой — от 0 до 1, без eScaling.
 
+## Группы Switch на игровом параметре
+
+- У SwitchGroup свойство UseGameParameter (Bool) и после ChildrenList `<SwitchOnRTPC>`: `<GameParameterRef Name ID WorkUnitID/>`, затем `<Curve>` (Flags 1).
+- Y точки — номер переключателя среди детей группы с 1, 0 — «нет переключателя». Формы точек Constant. В банке (Init.bnk, pItems) «To» — id переключателя, записанный в поле f32.
+
+## Свойства по состояниям
+
+- `<StateInfo>` сразу после PositioningInfo (у шин — перед DuckingList), внутри (порядок любой, xs:all):
+  - `<StatePropertyList><Property Name=…/>` — какие свойства меняют состояния, имена свойств Wwise;
+  - `<StateGroupList><StateGroupInfo><StateGroupRef/>` (атрибут MusicSyncType — только у музыки);
+  - `<CustomStateList><CustomState><StateRef/><CustomState Name="" ID ShortID=…><PropertyList>` — значения для состояния; ShortID = id CAkState (ulStateInstanceID), свойства атрибутом `Value`.
+- Номера свойств в StateChunk и CAkState — из таблицы параметров RTPC, не AkPropID (MakeUpGain 7, BypassFX1 → BypassEffect1).
+- Список stateProps в банке Wwise сортирует сам по имени свойства Wwise; состояния без значений в банк не пишутся.
+- CAkState эффектов (CAkFxCustom) лежат в Init.bnk; пока эффекты не переносятся, их 13 нет в пересобранном Init.
+
 ## Известные отличия банок игры
 
 - В банках есть затухания, на которые не ссылается ни один объект банки. Wwise их не упаковывает, даже если включить в SoundBank.

@@ -51,13 +51,14 @@ QString project_folder(QWidget* parent) {
 }
 
 QString summary(const wwtools::project::ProjectExportReport& report) {
-    return tr("Звуков %1, контейнеров %2, событий %3, шин %4, кривых RTPC %5, дорожек Blend %6, банков %7, WAV %8.")
+    return tr("Звуков %1, контейнеров %2, событий %3, шин %4, кривых RTPC %5, дорожек Blend %6, со свойствами по состояниям %7, банков %8, WAV %9.")
         .arg(report.sounds)
         .arg(report.containers)
         .arg(report.events)
         .arg(report.busses)
         .arg(report.rtpcs)
         .arg(report.blend_tracks)
+        .arg(report.state_objects)
         .arg(report.soundbanks)
         .arg(report.audio_files);
 }

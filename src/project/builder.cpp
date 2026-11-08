@@ -6,7 +6,6 @@
 #include <wwiser/names.hpp>
 
 #include <algorithm>
-#include <bit>
 #include <cctype>
 #include <filesystem>
 #include <format>
@@ -36,9 +35,6 @@ std::string_view skipped_type_note(std::string_view type) {
     }
     if (type == "CAkFxCustom" || type == "CAkFxShareSet") {
         return "Эффекты не перенесены (объектов)";
-    }
-    if (type == "CAkState") {
-        return "Свойства по состояниям (State) не перенесены (объектов)";
     }
     if (type.find("Modulator") != std::string_view::npos) {
         return "Модуляторы не перенесены (объектов)";
@@ -166,6 +162,9 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         collect_action(obj);
         return;
     }
+    if (type == "CAkState") {
+        return;  // values of a state: written in the StateInfo of its owner
+    }
     if (type == "CAkAudioDevice") {
         devices_.push_back(&obj);
         return;
@@ -194,17 +193,14 @@ void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
             group.transitions.push_back({from, to, transition.number_or("TransitionTime", 0) / 1000.0});
         }
     }
-    for (const NodeView& item : settings.list("pItems").items()) {
-        SyncGroup& group = switch_group(item.integer_or("SwitchGroupID", 0));
-        group.on_game_parameter = true;
-        group.game_parameter = item.integer_or("rtpcID", 0);
-        GameParam& param = game_param(group.game_parameter);
-        for (const NodeView& point : item.list("pSwitchMgr").items()) {
-            // The switch ID is stored in the float field of a graph point.
-            const auto to = static_cast<float>(point.number_or("To", 0));
-            group.add_value(std::bit_cast<std::uint32_t>(to));
-            param.include(point.number_or("From", 0));
+    for (SwitchOnParameter& on_parameter : read_switch_parameters(settings)) {
+        SyncGroup& group = switch_group(on_parameter.group_id);
+        GameParam& param = game_param(on_parameter.control_id);
+        for (const SwitchPoint& point : on_parameter.points) {
+            group.add_value(point.switch_id);
+            param.include(point.x);
         }
+        group.on_parameter = std::move(on_parameter);
     }
     for (const NodeView& item : settings.list("pRTPCMgr").items()) {
         GameParam& param = game_param(item.integer_or("RTPC_ID", 0));
@@ -222,9 +218,6 @@ void ProjectBuilder::collect_state_chunk(const NodeView& chunk) {
         for (const NodeView& state : item.list("pStates").items()) {
             group.add_value(state.integer_or("ulStateID", 0));
         }
-    }
-    if (!chunk.list("pStateChunks").items().empty()) {
-        note("Свойства по состояниям (State) не перенесены (объектов)");
     }
 }
 

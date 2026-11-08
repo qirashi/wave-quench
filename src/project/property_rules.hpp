@@ -2,6 +2,8 @@
 
 #include "project/wwise_object.hpp"
 
+#include <optional>
+#include <string>
 #include <string_view>
 
 // How a value of a bank AkPropBundle becomes a property of a Wwise object.
@@ -26,5 +28,16 @@ struct PropertyRule {
 const PropertyRule* property_rule(std::string_view bank_name);
 
 double rule_default(const PropertyRule& rule, PropOwner owner) noexcept;
+
+// The property an AkRTPC_ParameterID drives (RTPCs, states). The names are
+// AkPropID names, plus entries only the parameter table has.
+struct ParameterProperty {
+    std::string name;
+    PropType type;
+    bool linked;
+    bool filter;  // LPF/HPF: its RTPC curve has the filter flag
+};
+
+std::optional<ParameterProperty> parameter_property(std::string_view param);
 
 }  // namespace wwtools::project

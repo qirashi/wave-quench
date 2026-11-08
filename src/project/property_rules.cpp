@@ -65,4 +65,41 @@ double rule_default(const PropertyRule& rule, PropOwner owner) noexcept {
     return owner == PropOwner::Bus ? rule.bus_default : rule.audio_default;
 }
 
+namespace {
+
+bool is_filter(std::string_view wwise_name) {
+    return wwise_name.find("pass") != std::string_view::npos || wwise_name.find("LPF") != std::string_view::npos ||
+           wwise_name.find("HPF") != std::string_view::npos;
+}
+
+// Parameters that aren't AkPropIDs: the parameter table has its own entries.
+struct ExtraParameter {
+    std::string_view bank;
+    std::string_view wwise;
+    PropType type;
+};
+
+constexpr ExtraParameter kExtraParameters[] = {
+    {"PlayMechanismSpecialTransitionsValue", "PlayMechanismSpecialTransitionsValue", PropType::Real64},
+    {"BypassFX0", "BypassEffect0", PropType::Bool},
+    {"BypassFX1", "BypassEffect1", PropType::Bool},
+    {"BypassFX2", "BypassEffect2", PropType::Bool},
+    {"BypassFX3", "BypassEffect3", PropType::Bool},
+    {"BypassAllFX", "BypassEffect", PropType::Bool},
+};
+
+}  // namespace
+
+std::optional<ParameterProperty> parameter_property(std::string_view param) {
+    if (const PropertyRule* rule = property_rule(param)) {
+        return ParameterProperty{std::string(rule->wwise), rule->type, rule->linked, is_filter(rule->wwise)};
+    }
+    for (const ExtraParameter& extra : kExtraParameters) {
+        if (extra.bank == param) {
+            return ParameterProperty{std::string(extra.wwise), extra.type, false, false};
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace wwtools::project

@@ -80,6 +80,8 @@ add_library(wwtools_core STATIC
     src/core/node_text.hpp
     src/core/rtpc.cpp
     src/core/rtpc.hpp
+    src/core/states.cpp
+    src/core/states.hpp
     src/core/wem_info.cpp
     src/core/wem_info.hpp
     src/core/workspace.cpp
@@ -125,6 +127,7 @@ add_library(wwtools_project STATIC
     src/project/builder_events.cpp
     src/project/builder_mixing.cpp
     src/project/builder_rtpc.cpp
+    src/project/builder_states.cpp
     src/project/curves.cpp
     src/project/curves.hpp
     src/project/guid.cpp
