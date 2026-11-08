@@ -1,7 +1,7 @@
-#include "log_view.hpp"
+#include "log_view.h"
 
-#include "blocks.hpp"
-#include "style.hpp"
+#include "blocks.h"
+#include "style.h"
 
 #include <QCheckBox>
 #include <QEvent>

@@ -1,14 +1,14 @@
-#include "changes_view.hpp"
+#include "changes_view.h"
 
-#include "application.hpp"
-#include "blocks.hpp"
-#include "buttons.hpp"
-#include "icons.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "application.h"
+#include "blocks.h"
+#include "buttons.h"
+#include "icons.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
 #include <QCheckBox>
 #include <QComboBox>

@@ -1,8 +1,8 @@
 // The icon and the file properties of an executable. CMake fills the
-// description and the file name per program; the version comes from version.hpp.
+// description and the file name per program; the version comes from version.h.
 
 #include <winver.h>
-#include "version.hpp"
+#include "version.h"
 
 IDI_ICON1 ICON "@WWTOOLS_ICON@"
 

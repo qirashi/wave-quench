@@ -1,6 +1,6 @@
-#include "buttons.hpp"
+#include "buttons.h"
 
-#include "icons.hpp"
+#include "icons.h"
 
 #include <QButtonGroup>
 #include <QFrame>

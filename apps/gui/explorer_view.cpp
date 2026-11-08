@@ -1,10 +1,10 @@
-#include "explorer_view.hpp"
+#include "explorer_view.h"
 
-#include "blocks.hpp"
-#include "buttons.hpp"
-#include "explorer_model.hpp"
-#include "icons.hpp"
-#include "session.hpp"
+#include "blocks.h"
+#include "buttons.h"
+#include "explorer_model.h"
+#include "icons.h"
+#include "session.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>

@@ -1,12 +1,12 @@
-#include "object_tree_model.hpp"
+#include "object_tree_model.h"
 
-#include "object_kinds.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "object_kinds.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "audio/replacement.hpp"
-#include "core/node_text.hpp"
+#include "audio/replacement.h"
+#include "core/node_text.h"
 
 #include <QFileInfo>
 #include <QFont>

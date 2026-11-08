@@ -1,8 +1,8 @@
-#include "extract_dialog.hpp"
+#include "extract_dialog.h"
 
-#include "encode_settings.hpp"
-#include "qt_text.hpp"
-#include "title_bar.hpp"
+#include "encode_settings.h"
+#include "qt_text.h"
+#include "title_bar.h"
 
 #include <QComboBox>
 #include <QCoreApplication>

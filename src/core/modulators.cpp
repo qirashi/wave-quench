@@ -1,6 +1,6 @@
-#include "core/modulators.hpp"
+#include "core/modulators.h"
 
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/hierarchy.h>
 
 namespace wwtools {
 namespace {

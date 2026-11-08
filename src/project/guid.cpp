@@ -1,4 +1,4 @@
-#include "project/guid.hpp"
+#include "project/guid.h"
 
 #include <cstddef>
 

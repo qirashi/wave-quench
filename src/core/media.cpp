@@ -1,9 +1,9 @@
-#include "core/media.hpp"
+#include "core/media.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
-#include <wwiser/finder.hpp>
-#include <wwiser/value.hpp>
+#include <wwiser/finder.h>
+#include <wwiser/value.h>
 
 namespace wwtools {
 namespace {

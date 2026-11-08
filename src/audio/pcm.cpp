@@ -1,4 +1,4 @@
-#include "audio/pcm.hpp"
+#include "audio/pcm.h"
 
 #include <algorithm>
 #include <cmath>

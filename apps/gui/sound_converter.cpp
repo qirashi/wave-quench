@@ -1,11 +1,11 @@
-#include "sound_converter.hpp"
+#include "sound_converter.h"
 
-#include "blocks.hpp"
-#include "encode_settings.hpp"
-#include "qt_text.hpp"
-#include "title_bar.hpp"
+#include "blocks.h"
+#include "encode_settings.h"
+#include "qt_text.h"
+#include "title_bar.h"
 
-#include "audio/replacement.hpp"
+#include "audio/replacement.h"
 
 #include <QCloseEvent>
 #include <QDesktopServices>

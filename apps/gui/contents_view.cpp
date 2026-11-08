@@ -1,16 +1,16 @@
-#include "contents_view.hpp"
+#include "contents_view.h"
 
-#include "blocks.hpp"
-#include "card.hpp"
-#include "icons.hpp"
-#include "media_actions.hpp"
-#include "media_list_model.hpp"
-#include "object_tree_model.hpp"
-#include "package_model.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
+#include "blocks.h"
+#include "card.h"
+#include "icons.h"
+#include "media_actions.h"
+#include "media_list_model.h"
+#include "object_tree_model.h"
+#include "package_model.h"
+#include "qt_text.h"
+#include "session.h"
 
-#include "core/media.hpp"
+#include "core/media.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>

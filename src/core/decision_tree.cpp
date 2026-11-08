@@ -1,4 +1,4 @@
-#include "core/decision_tree.hpp"
+#include "core/decision_tree.h"
 
 #include <cstddef>
 

@@ -1,12 +1,12 @@
-#include "fields_model.hpp"
+#include "fields_model.h"
 
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
-#include <wwiser/node.hpp>
+#include <wwiser/node.h>
 
 #include <vector>
 

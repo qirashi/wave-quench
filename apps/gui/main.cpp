@@ -1,5 +1,5 @@
-#include "application.hpp"
-#include "main_window.hpp"
+#include "application.h"
+#include "main_window.h"
 
 #include <QApplication>
 #include <QStringList>

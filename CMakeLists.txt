@@ -21,19 +21,19 @@ endif()
 set(CMAKE_INSTALL_BINDIR ".")
 
 # ---------------------------------------------------------------------------
-# wwiser-c from the sources: a prebuilt GCC library can't be linked by MSVC.
+# wwiserlib from the sources: a prebuilt GCC library can't be linked by MSVC.
 # ---------------------------------------------------------------------------
 set(WWISER_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(WWISER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WWISER_INSTALL OFF CACHE BOOL "" FORCE)
-add_subdirectory(external/wwiser-c EXCLUDE_FROM_ALL)
+add_subdirectory(external/wwiserlib EXCLUDE_FROM_ALL)
 
 # ---------------------------------------------------------------------------
 # Version and icon of the executables. The resource compiler doesn't report the
 # headers it reads, hence OBJECT_DEPENDS.
 # ---------------------------------------------------------------------------
 set(WWTOOLS_GENERATED "${CMAKE_BINARY_DIR}/generated")
-configure_file(resources/version.hpp.in "${WWTOOLS_GENERATED}/version.hpp" @ONLY)
+configure_file(resources/version.h.in "${WWTOOLS_GENERATED}/version.h" @ONLY)
 
 function(wwtools_add_version_info target description)
     target_include_directories(${target} PRIVATE "${WWTOOLS_GENERATED}")
@@ -46,7 +46,7 @@ function(wwtools_add_version_info target description)
     set(rc "${WWTOOLS_GENERATED}/${target}.rc")
     configure_file(resources/version_info.rc.in "${rc}" @ONLY)
     set_source_files_properties("${rc}" PROPERTIES
-        OBJECT_DEPENDS "${WWTOOLS_GENERATED}/version.hpp;${WWTOOLS_ICON}")
+        OBJECT_DEPENDS "${WWTOOLS_GENERATED}/version.h;${WWTOOLS_ICON}")
     target_sources(${target} PRIVATE "${rc}")
 endfunction()
 
@@ -65,44 +65,44 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(wwtools_core STATIC
     src/core/bank_view.cpp
-    src/core/bank_view.hpp
+    src/core/bank_view.h
     src/core/blend.cpp
-    src/core/blend.hpp
+    src/core/blend.h
     src/core/changes.cpp
-    src/core/changes.hpp
+    src/core/changes.h
     src/core/ducking.cpp
-    src/core/ducking.hpp
+    src/core/ducking.h
     src/core/plugin_layouts.cpp
-    src/core/plugin_layouts.hpp
+    src/core/plugin_layouts.h
     src/core/effects.cpp
-    src/core/effects.hpp
+    src/core/effects.h
     src/core/event_tree.cpp
-    src/core/event_tree.hpp
+    src/core/event_tree.h
     src/core/loader.cpp
-    src/core/loader.hpp
+    src/core/loader.h
     src/core/media.cpp
-    src/core/media.hpp
+    src/core/media.h
     src/core/media_names.cpp
-    src/core/media_names.hpp
+    src/core/media_names.h
     src/core/name_bases.cpp
-    src/core/name_bases.hpp
+    src/core/name_bases.h
     src/core/modulators.cpp
     src/core/music.cpp
     src/core/decision_tree.cpp
     src/core/paths.cpp
-    src/core/modulators.hpp
+    src/core/modulators.h
     src/core/node_text.cpp
-    src/core/node_text.hpp
+    src/core/node_text.h
     src/core/parallel.cpp
-    src/core/parallel.hpp
+    src/core/parallel.h
     src/core/rtpc.cpp
-    src/core/rtpc.hpp
+    src/core/rtpc.h
     src/core/states.cpp
-    src/core/states.hpp
+    src/core/states.h
     src/core/wem_info.cpp
-    src/core/wem_info.hpp
+    src/core/wem_info.h
     src/core/workspace.cpp
-    src/core/workspace.hpp
+    src/core/workspace.h
 )
 target_include_directories(wwtools_core PUBLIC src)
 target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
@@ -114,37 +114,37 @@ target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warning
 include(cmake/audio.cmake)
 add_library(wwtools_audio STATIC
     src/audio/batch_convert.cpp
-    src/audio/batch_convert.hpp
-    src/audio/bits.hpp
+    src/audio/batch_convert.h
+    src/audio/bits.h
     src/audio/decoder.cpp
-    src/audio/decoder.hpp
+    src/audio/decoder.h
     src/audio/flac_encoder.cpp
-    src/audio/flac_encoder.hpp
+    src/audio/flac_encoder.h
     src/audio/md5.cpp
-    src/audio/md5.hpp
+    src/audio/md5.h
     src/audio/media_export.cpp
-    src/audio/media_export.hpp
+    src/audio/media_export.h
     src/audio/ogg_vorbis.cpp
-    src/audio/ogg_vorbis.hpp
+    src/audio/ogg_vorbis.h
     src/audio/pcm.cpp
-    src/audio/pcm.hpp
+    src/audio/pcm.h
     src/audio/player.cpp
-    src/audio/player.hpp
+    src/audio/player.h
     src/audio/replacement.cpp
-    src/audio/replacement.hpp
+    src/audio/replacement.h
     src/audio/sound_format.cpp
-    src/audio/sound_format.hpp
+    src/audio/sound_format.h
     src/audio/vorbis_encoder.cpp
-    src/audio/vorbis_encoder.hpp
+    src/audio/vorbis_encoder.h
     src/audio/wav_file.cpp
-    src/audio/wav_file.hpp
+    src/audio/wav_file.h
     src/audio/wem_encoder.cpp
-    src/audio/wem_encoder.hpp
+    src/audio/wem_encoder.h
     src/audio/wem_vorbis.cpp
-    src/audio/wem_vorbis.hpp
+    src/audio/wem_vorbis.h
     src/audio/wwise_codebooks.h
     src/audio/wwise_setup.cpp
-    src/audio/wwise_setup.hpp
+    src/audio/wwise_setup.h
 )
 target_include_directories(wwtools_audio PUBLIC src)
 target_link_libraries(wwtools_audio
@@ -165,23 +165,23 @@ add_library(wwtools_project STATIC
     src/project/builder_rtpc.cpp
     src/project/builder_states.cpp
     src/project/curves.cpp
-    src/project/curves.hpp
+    src/project/curves.h
     src/project/guid.cpp
-    src/project/guid.hpp
+    src/project/guid.h
     src/project/hash_name.cpp
-    src/project/hash_name.hpp
-    src/project/project_builder.hpp
+    src/project/hash_name.h
+    src/project/project_builder.h
     src/project/project_export.cpp
-    src/project/project_export.hpp
+    src/project/project_export.h
     src/project/project_files.cpp
-    src/project/project_files.hpp
-    src/project/project_model.hpp
+    src/project/project_files.h
+    src/project/project_model.h
     src/project/property_rules.cpp
-    src/project/property_rules.hpp
+    src/project/property_rules.h
     src/project/wwise_object.cpp
-    src/project/wwise_object.hpp
+    src/project/wwise_object.h
     src/project/xml.cpp
-    src/project/xml.hpp
+    src/project/xml.h
 )
 target_include_directories(wwtools_project PUBLIC src)
 target_link_libraries(wwtools_project PUBLIC wwtools_core PRIVATE wwtools_audio wwtools_warnings)
@@ -218,78 +218,78 @@ qt_standard_project_setup(REQUIRES 6.10)
 
 qt_add_executable(wwiser_tools WIN32
     apps/gui/application.cpp
-    apps/gui/application.hpp
-    apps/gui/blocks.hpp
-    apps/gui/busy_bar.hpp
+    apps/gui/application.h
+    apps/gui/blocks.h
+    apps/gui/busy_bar.h
     apps/gui/buttons.cpp
-    apps/gui/buttons.hpp
+    apps/gui/buttons.h
     apps/gui/card.cpp
-    apps/gui/card.hpp
+    apps/gui/card.h
     apps/gui/changes_view.cpp
-    apps/gui/changes_view.hpp
+    apps/gui/changes_view.h
     apps/gui/contents_view.cpp
-    apps/gui/contents_view.hpp
+    apps/gui/contents_view.h
     apps/gui/encode_settings.cpp
-    apps/gui/encode_settings.hpp
+    apps/gui/encode_settings.h
     apps/gui/events_list.cpp
-    apps/gui/events_list.hpp
+    apps/gui/events_list.h
     apps/gui/explorer_model.cpp
-    apps/gui/explorer_model.hpp
+    apps/gui/explorer_model.h
     apps/gui/explorer_view.cpp
-    apps/gui/explorer_view.hpp
+    apps/gui/explorer_view.h
     apps/gui/extract_dialog.cpp
-    apps/gui/extract_dialog.hpp
+    apps/gui/extract_dialog.h
     apps/gui/field_edit.cpp
-    apps/gui/field_edit.hpp
+    apps/gui/field_edit.h
     apps/gui/fields_model.cpp
-    apps/gui/fields_model.hpp
+    apps/gui/fields_model.h
     apps/gui/fields_view.cpp
-    apps/gui/fields_view.hpp
+    apps/gui/fields_view.h
     apps/gui/icons.cpp
-    apps/gui/icons.hpp
+    apps/gui/icons.h
     apps/gui/inspector.cpp
-    apps/gui/inspector.hpp
+    apps/gui/inspector.h
     apps/gui/log_view.cpp
-    apps/gui/log_view.hpp
+    apps/gui/log_view.h
     apps/gui/main.cpp
     apps/gui/main_window.cpp
-    apps/gui/main_window.hpp
+    apps/gui/main_window.h
     apps/gui/media_actions.cpp
-    apps/gui/media_actions.hpp
+    apps/gui/media_actions.h
     apps/gui/name_base_store.cpp
-    apps/gui/name_base_store.hpp
+    apps/gui/name_base_store.h
     apps/gui/name_bases_dialog.cpp
-    apps/gui/name_bases_dialog.hpp
+    apps/gui/name_bases_dialog.h
     apps/gui/open_dialogs.cpp
-    apps/gui/open_dialogs.hpp
+    apps/gui/open_dialogs.h
     apps/gui/media_list_model.cpp
-    apps/gui/media_list_model.hpp
+    apps/gui/media_list_model.h
     apps/gui/object_kinds.cpp
-    apps/gui/object_kinds.hpp
+    apps/gui/object_kinds.h
     apps/gui/object_tree_model.cpp
-    apps/gui/object_tree_model.hpp
+    apps/gui/object_tree_model.h
     apps/gui/package_model.cpp
-    apps/gui/package_model.hpp
+    apps/gui/package_model.h
     apps/gui/playback.cpp
-    apps/gui/playback.hpp
+    apps/gui/playback.h
     apps/gui/progress_window.cpp
-    apps/gui/progress_window.hpp
+    apps/gui/progress_window.h
     apps/gui/project_actions.cpp
-    apps/gui/project_actions.hpp
+    apps/gui/project_actions.h
     apps/gui/property_editor.cpp
-    apps/gui/property_editor.hpp
-    apps/gui/qt_text.hpp
+    apps/gui/property_editor.h
+    apps/gui/qt_text.h
     apps/gui/session.cpp
-    apps/gui/session.hpp
+    apps/gui/session.h
     apps/gui/sound_converter.cpp
-    apps/gui/sound_converter.hpp
+    apps/gui/sound_converter.h
     apps/gui/style.cpp
-    apps/gui/style.hpp
-    apps/gui/target.hpp
+    apps/gui/style.h
+    apps/gui/target.h
     apps/gui/title_bar.cpp
-    apps/gui/title_bar.hpp
+    apps/gui/title_bar.h
     apps/gui/transport.cpp
-    apps/gui/transport.hpp
+    apps/gui/transport.h
 )
 target_include_directories(wwiser_tools PRIVATE apps/gui)
 target_link_libraries(wwiser_tools PRIVATE

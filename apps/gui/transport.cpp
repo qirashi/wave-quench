@@ -1,14 +1,14 @@
-#include "transport.hpp"
+#include "transport.h"
 
-#include "application.hpp"
-#include "buttons.hpp"
-#include "icons.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "application.h"
+#include "buttons.h"
+#include "icons.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "audio/decoder.hpp"
-#include "core/wem_info.hpp"
+#include "audio/decoder.h"
+#include "core/wem_info.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>

@@ -1,6 +1,6 @@
-#include "audio/wem_vorbis.hpp"
+#include "audio/wem_vorbis.h"
 
-#include "core/wem_info.hpp"
+#include "core/wem_info.h"
 
 #include <algorithm>
 #include <limits>

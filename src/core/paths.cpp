@@ -1,4 +1,4 @@
-#include "core/paths.hpp"
+#include "core/paths.h"
 
 #include <cstddef>
 

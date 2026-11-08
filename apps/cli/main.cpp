@@ -15,22 +15,22 @@
 // loaded from the files next to the banks and wwnames.db3 next to wwtool;
 // --wwnames <file.wwnames> (may repeat) adds a name base, for every command.
 
-#include "core/event_tree.hpp"
-#include "core/loader.hpp"
-#include "core/node_text.hpp"
-#include "core/wem_info.hpp"
-#include "core/workspace.hpp"
+#include "core/event_tree.h"
+#include "core/loader.h"
+#include "core/node_text.h"
+#include "core/wem_info.h"
+#include "core/workspace.h"
 
-#include "audio/batch_convert.hpp"
-#include "audio/decoder.hpp"
-#include "audio/media_export.hpp"
-#include "audio/replacement.hpp"
-#include "audio/sound_format.hpp"
+#include "audio/batch_convert.h"
+#include "audio/decoder.h"
+#include "audio/media_export.h"
+#include "audio/replacement.h"
+#include "audio/sound_format.h"
 
-#include "project/project_export.hpp"
+#include "project/project_export.h"
 
-#include <wwiser/parser.hpp>
-#include <wwiser/xml_dumper.hpp>
+#include <wwiser/parser.h>
+#include <wwiser/xml_dumper.h>
 
 #include <charconv>
 #include <exception>

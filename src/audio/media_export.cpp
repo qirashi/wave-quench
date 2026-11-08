@@ -1,8 +1,8 @@
-#include "audio/media_export.hpp"
+#include "audio/media_export.h"
 
-#include "core/media.hpp"
-#include "core/media_names.hpp"
-#include "core/parallel.hpp"
+#include "core/media.h"
+#include "core/media_names.h"
+#include "core/parallel.h"
 
 #include <algorithm>
 #include <format>

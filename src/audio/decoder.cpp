@@ -1,6 +1,6 @@
-#include "audio/decoder.hpp"
+#include "audio/decoder.h"
 
-#include "audio/wav_file.hpp"
+#include "audio/wav_file.h"
 
 extern "C" {
 #include <libvgmstream.h>

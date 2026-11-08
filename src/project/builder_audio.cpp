@@ -1,10 +1,10 @@
-#include "core/media.hpp"
-#include "core/paths.hpp"
-#include "core/wem_info.hpp"
-#include "project/project_builder.hpp"
-#include "project/property_rules.hpp"
+#include "core/media.h"
+#include "core/paths.h"
+#include "core/wem_info.h"
+#include "project/project_builder.h"
+#include "project/property_rules.h"
 
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <cmath>

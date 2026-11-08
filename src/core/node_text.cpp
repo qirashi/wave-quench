@@ -1,6 +1,6 @@
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
-#include <wwiser/value.hpp>
+#include <wwiser/value.h>
 
 #include <array>
 #include <format>

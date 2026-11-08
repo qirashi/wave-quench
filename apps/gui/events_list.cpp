@@ -1,12 +1,12 @@
-#include "events_list.hpp"
+#include "events_list.h"
 
-#include "blocks.hpp"
-#include "buttons.hpp"
-#include "icons.hpp"
-#include "input_place.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "blocks.h"
+#include "buttons.h"
+#include "icons.h"
+#include "input_place.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
 #include <QButtonGroup>
 #include <QHBoxLayout>

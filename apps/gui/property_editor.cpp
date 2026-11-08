@@ -1,18 +1,18 @@
-#include "property_editor.hpp"
+#include "property_editor.h"
 
-#include "blocks.hpp"
-#include "field_edit.hpp"
-#include "fields_view.hpp"
-#include "icons.hpp"
-#include "inspector.hpp"
-#include "media_actions.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "blocks.h"
+#include "field_edit.h"
+#include "fields_view.h"
+#include "icons.h"
+#include "inspector.h"
+#include "media_actions.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/media.hpp"
-#include "core/node_text.hpp"
-#include "core/wem_info.hpp"
+#include "core/media.h"
+#include "core/node_text.h"
+#include "core/wem_info.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>

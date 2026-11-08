@@ -1,4 +1,4 @@
-#include "core/ducking.hpp"
+#include "core/ducking.h"
 
 namespace wwtools {
 

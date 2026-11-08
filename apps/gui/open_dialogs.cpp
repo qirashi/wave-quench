@@ -1,4 +1,4 @@
-#include "open_dialogs.hpp"
+#include "open_dialogs.h"
 
 #include <QCoreApplication>
 #include <QDir>

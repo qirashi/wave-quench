@@ -1,6 +1,6 @@
-#include "audio/flac_encoder.hpp"
+#include "audio/flac_encoder.h"
 
-#include "audio/md5.hpp"
+#include "audio/md5.h"
 
 #include <algorithm>
 #include <array>

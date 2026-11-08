@@ -1,4 +1,4 @@
-#include "core/event_tree.hpp"
+#include "core/event_tree.h"
 
 namespace wwtools {
 namespace {

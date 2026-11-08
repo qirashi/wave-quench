@@ -1,7 +1,7 @@
-#include "application.hpp"
+#include "application.h"
 
-#include "style.hpp"
-#include "version.hpp"
+#include "style.h"
+#include "version.h"
 
 #include <QApplication>
 #include <QIcon>

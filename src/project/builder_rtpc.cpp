@@ -1,8 +1,8 @@
-#include "core/blend.hpp"
-#include "core/rtpc.hpp"
-#include "project/curves.hpp"
-#include "project/project_builder.hpp"
-#include "project/property_rules.hpp"
+#include "core/blend.h"
+#include "core/rtpc.h"
+#include "project/curves.h"
+#include "project/project_builder.h"
+#include "project/property_rules.h"
 
 #include <format>
 #include <optional>

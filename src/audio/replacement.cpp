@@ -1,8 +1,8 @@
-#include "audio/replacement.hpp"
+#include "audio/replacement.h"
 
-#include "audio/wem_encoder.hpp"
+#include "audio/wem_encoder.h"
 
-#include <wwiser/parser.hpp>
+#include <wwiser/parser.h>
 
 #include <algorithm>
 #include <array>

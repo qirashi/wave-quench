@@ -1,8 +1,8 @@
-#include "core/media_names.hpp"
+#include "core/media_names.h"
 
-#include "core/event_tree.hpp"
-#include "core/media.hpp"
-#include "core/node_text.hpp"
+#include "core/event_tree.h"
+#include "core/media.h"
+#include "core/node_text.h"
 
 #include <algorithm>
 #include <format>

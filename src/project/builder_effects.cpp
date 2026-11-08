@@ -1,9 +1,9 @@
-#include "core/ducking.hpp"
-#include "core/plugin_layouts.hpp"
-#include "project/project_builder.hpp"
-#include "project/property_rules.hpp"
+#include "core/ducking.h"
+#include "core/plugin_layouts.h"
+#include "project/project_builder.h"
+#include "project/property_rules.h"
 
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <format>

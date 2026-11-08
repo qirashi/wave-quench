@@ -1,0 +1,44 @@
+#pragma once
+
+#include "audio/pcm.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The usual sound formats a sound is written in: WAV, FLAC, Ogg Vorbis, with
+// the sample rate and channels kept or changed.
+
+namespace wwtools::audio {
+
+enum class SoundFormat : std::uint8_t { Wav, Flac, Ogg };
+
+struct EncodeSettings {
+    SoundFormat format = SoundFormat::Wav;
+    int bits = 16;            // WAV: 16, 24 or 32 (float); FLAC: 16 or 24
+    float quality = 6.0f;     // Ogg Vorbis, from -1 to 10 as in oggenc
+    int sample_rate = 0;      // 0: the source's
+    int channels = 0;         // 0: the source's
+};
+
+// "wav", "flac", "ogg".
+std::string_view extension(SoundFormat format) noexcept;
+
+// By the extension, any case, with or without the dot.
+std::optional<SoundFormat> parse_sound_format(std::string_view text);
+
+// Throws std::invalid_argument with what is wrong.
+void validate(const EncodeSettings& settings);
+
+// The sound converted to the settings' rate and channels and encoded.
+std::vector<std::uint8_t> encode_sound(const Pcm& pcm, const EncodeSettings& settings);
+
+// Any file the decoder reads (.wem, WAV, Ogg, FLAC, MP3...); `name` gives
+// its format by the extension. Throws std::runtime_error if it can't be
+// decoded.
+std::vector<std::uint8_t> transcode(std::vector<std::uint8_t> file, const std::string& name,
+                                    const EncodeSettings& settings);
+
+}  // namespace wwtools::audio

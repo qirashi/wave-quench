@@ -1,4 +1,4 @@
-#include "core/parallel.hpp"
+#include "core/parallel.h"
 
 #include <algorithm>
 #include <atomic>

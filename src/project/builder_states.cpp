@@ -1,8 +1,8 @@
-#include "core/states.hpp"
-#include "project/project_builder.hpp"
-#include "project/property_rules.hpp"
+#include "core/states.h"
+#include "project/project_builder.h"
+#include "project/property_rules.h"
 
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/hierarchy.h>
 
 #include <format>
 

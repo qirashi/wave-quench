@@ -1,10 +1,10 @@
-#include "session.hpp"
+#include "session.h"
 
-#include "name_base_store.hpp"
-#include "qt_text.hpp"
+#include "name_base_store.h"
+#include "qt_text.h"
 
-#include "audio/replacement.hpp"
-#include "core/name_bases.hpp"
+#include "audio/replacement.h"
+#include "core/name_bases.h"
 
 #include <QCoreApplication>
 #include <QDir>

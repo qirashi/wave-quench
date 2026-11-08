@@ -1,11 +1,11 @@
-#include "object_kinds.hpp"
+#include "object_kinds.h"
 
-#include "icons.hpp"
-#include "qt_text.hpp"
-#include "style.hpp"
+#include "icons.h"
+#include "qt_text.h"
+#include "style.h"
 
-#include "core/media.hpp"
-#include "core/node_text.hpp"
+#include "core/media.h"
+#include "core/node_text.h"
 
 #include <algorithm>
 #include <string_view>

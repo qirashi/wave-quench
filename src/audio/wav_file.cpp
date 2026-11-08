@@ -1,4 +1,4 @@
-#include "audio/wav_file.hpp"
+#include "audio/wav_file.h"
 
 #include <array>
 #include <bit>

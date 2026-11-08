@@ -1,9 +1,9 @@
-#include "name_base_store.hpp"
+#include "name_base_store.h"
 
-#include "application.hpp"
-#include "qt_text.hpp"
+#include "application.h"
+#include "qt_text.h"
 
-#include "core/name_bases.hpp"
+#include "core/name_bases.h"
 
 #include <QCoreApplication>
 #include <QDir>

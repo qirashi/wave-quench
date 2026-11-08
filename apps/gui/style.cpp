@@ -23,7 +23,7 @@
 // Altered source version: Style.cpp of Texture Core (nvtt-converter), with
 // the rules and colors of the wwiser tools views added (viewStyle, colors).
 
-#include "style.hpp"
+#include "style.h"
 
 #include <QAbstractItemView>
 #include <QAbstractNativeEventFilter>
@@ -1330,7 +1330,7 @@ QString viewStyle(const QColor &window, bool dark)
         .arg(faded, colorName(colors::modified()), colorName(blockBorderColor(window, dark).lighter(dark ? 160 : 100)));
 }
 
-// The panels of the window are cards on a darker ground (card.hpp); the lists
+// The panels of the window are cards on a darker ground (card.h); the lists
 // in them lie on the card itself. The transport's play button is round and
 // filled, the volume a thick bar.
 QString cardStyle(const QColor &window, bool dark, const QColor &accent)
@@ -1362,7 +1362,7 @@ QString cardStyle(const QColor &window, bool dark, const QColor &accent)
              colorName(accent));
 }
 
-// The buttons of buttons.hpp: each answers the mouse over it and a press.
+// The buttons of buttons.h: each answers the mouse over it and a press.
 QString buttonStyle(const QColor &window, bool dark, const QColor &accent)
 {
     const QColor line = dark ? window.lighter(135) : window.darker(118);

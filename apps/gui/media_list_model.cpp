@@ -1,12 +1,12 @@
-#include "media_list_model.hpp"
+#include "media_list_model.h"
 
-#include "object_kinds.hpp"
-#include "object_tree_model.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "object_kinds.h"
+#include "object_tree_model.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
 namespace wwgui {
 

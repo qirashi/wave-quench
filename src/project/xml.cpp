@@ -1,4 +1,4 @@
-#include "project/xml.hpp"
+#include "project/xml.h"
 
 namespace wwtools::project {
 

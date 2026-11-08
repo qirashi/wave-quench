@@ -1,12 +1,12 @@
-#include "core/workspace.hpp"
+#include "core/workspace.h"
 
-#include "core/media.hpp"
-#include "core/node_text.hpp"
+#include "core/media.h"
+#include "core/node_text.h"
 
-#include <wwiser/bank_edit.hpp>
-#include <wwiser/errors.hpp>
-#include <wwiser/parser.hpp>
-#include <wwiser/writer.hpp>
+#include <wwiser/bank_edit.h>
+#include <wwiser/errors.h>
+#include <wwiser/parser.h>
+#include <wwiser/writer.h>
 
 #include <algorithm>
 #include <exception>

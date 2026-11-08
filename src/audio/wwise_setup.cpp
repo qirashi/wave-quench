@@ -1,6 +1,6 @@
-#include "audio/wwise_setup.hpp"
+#include "audio/wwise_setup.h"
 
-#include "audio/bits.hpp"
+#include "audio/bits.h"
 #include "audio/wwise_codebooks.h"
 
 #include <algorithm>

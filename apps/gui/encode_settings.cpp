@@ -1,6 +1,6 @@
-#include "encode_settings.hpp"
+#include "encode_settings.h"
 
-#include "application.hpp"
+#include "application.h"
 
 #include <QComboBox>
 #include <QCoreApplication>

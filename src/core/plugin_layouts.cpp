@@ -1,4 +1,4 @@
-#include "core/plugin_layouts.hpp"
+#include "core/plugin_layouts.h"
 
 #include <algorithm>
 #include <bit>

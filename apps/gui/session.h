@@ -1,0 +1,79 @@
+#pragma once
+
+#include "core/workspace.h"
+
+#include <wwiser/log.h>
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <unordered_set>
+#include <vector>
+
+// The workspace of the window. Files are read and names loaded on a worker
+// thread; edits are refused meanwhile, as the worker reads the open banks.
+
+namespace wwgui {
+
+struct LoadJob;
+
+class Session final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit Session(QObject* parent = nullptr);
+    ~Session() override;
+
+    const wwtools::Workspace& workspace() const noexcept { return workspace_; }
+    bool busy() const noexcept { return watcher_ != nullptr; }
+
+    // Files and folders; queued while a load is running.
+    void open(const QStringList& paths);
+    void close_all();
+    // The names of the open banks again, with the name bases that are on now.
+    void reload_names();
+    // What a name base can name in the open banks (wwtools::hashed_ids).
+    const std::unordered_set<std::uint32_t>& hashed_ids() const noexcept { return hashed_ids_; }
+
+    // Edits. Errors are returned as text and logged.
+    // Every copy of the .wem, or only those of one language in packages. A
+    // sound that isn't a .wem is encoded like the original.
+    std::optional<QString> replace_media(std::int64_t id, const QString& wem_file,
+                                         std::optional<std::uint32_t> language = std::nullopt);
+    std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
+    void revert(std::size_t change);
+    void revert_media(std::int64_t id);
+    wwtools::SaveReport save(const wwtools::SaveOptions& options);
+
+    void log(wwiser::LogLevel level, const QString& message);
+
+signals:
+    void busy_changed(bool busy);
+    void files_changed();    // files were added or closed: rebuild the views
+    void content_changed();  // an edit, a revert or a save: refresh them
+    void message(wwiser::LogLevel level, const QString& text);
+
+private:
+    void start_load(QStringList paths);
+    void start_job(std::vector<wwtools::InputFile> inputs);
+    void finish_load();
+    void start_queued();
+    wwiser::Logger thread_logger();
+    bool refuse_while_busy();
+
+    wwtools::Workspace workspace_;
+    std::shared_ptr<const wwiser::NameDb> name_db_;
+    bool name_db_loaded_ = false;
+    QStringList queued_;
+    bool names_queued_ = false;
+    std::unordered_set<std::uint32_t> hashed_ids_;
+    std::unique_ptr<QFutureWatcher<std::shared_ptr<LoadJob>>> watcher_;
+};
+
+}  // namespace wwgui

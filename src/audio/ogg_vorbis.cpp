@@ -1,6 +1,6 @@
-#include "audio/ogg_vorbis.hpp"
+#include "audio/ogg_vorbis.h"
 
-#include "audio/vorbis_encoder.hpp"
+#include "audio/vorbis_encoder.h"
 
 #include <ogg/ogg.h>
 

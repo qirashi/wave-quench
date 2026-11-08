@@ -10,7 +10,7 @@
 
 | Часть | Путь | Описание |
 |---|---|---|
-| `wwiser-c` | `external/wwiser-c/` | Отдельный репозиторий, подключается как git submodule. Библиотека чтения и записи банков Wwise, порт wwiser. Без Qt, только C++20. |
+| `wwiserlib` | `external/wwiserlib/` | Отдельный репозиторий, подключается как git submodule. Библиотека чтения и записи банков Wwise, порт wwiser. Без Qt, только C++20. |
 | ядро | `src/core/` | Открытые файлы, связи `.wem`, правки и сохранение, чтение полей банка, кривых RTPC, дорожек Blend, свойств по состояниям, эффектов с параметрами плагинов, приглушения шин и модуляторов. Без Qt — общее для `wwtool` и GUI. |
 | звук | `src/audio/` | Декодирование `.wem` и других звуков из памяти (vgmstream), вывод на устройство (miniaudio), кодирование в Wwise Vorbis (aoTuV), запись WAV, FLAC (свой кодировщик) и Ogg Vorbis, пакетная конвертация и выгрузка звуков из открытых файлов. Без Qt. |
 | проект Wwise | `src/project/` | Экспорт открытых банков и пакетов в проект Wwise 2019.2 (`.wproj`, `.wwu`, WAV) без Wwise. Без Qt. |
@@ -44,13 +44,13 @@ build.cmd cli      rem только wwtool, без Qt
 ```
 
 Или пресеты CMake: `cmake --preset release`, `cmake --build --preset release` (в окружении `vcvars64`).
-`wwiser-c` собирается из исходников вместе с проектом.
+`wwiserlib` собирается из исходников вместе с проектом.
 
 Иконка обеих программ — `resources/icon/wwiser_tools.ico`, её рисует `python resources/icon/make_icon.py` (нужен Pillow).
 
 ## Исходники
 
-`wwiser-c`, `vgmstream`, `miniaudio`, `vorbis_aotuv` и `ogg` подключены как submodule, поэтому клонировать нужно с ними:
+`wwiserlib`, `vgmstream`, `miniaudio`, `vorbis_aotuv` и `ogg` подключены как submodule, поэтому клонировать нужно с ними:
 
 ```sh
 git clone --recursive <адрес репозитория>
@@ -58,7 +58,7 @@ git clone --recursive <адрес репозитория>
 git submodule update --init
 ```
 
-В `.gitmodules` для `wwiser-c` указан относительный адрес `../wwiser-c.git`: библиотека лежит рядом с проектом, у того же владельца. Остальные берутся с GitHub, без истории (`shallow`).
+В `.gitmodules` для `wwiserlib` указан относительный адрес `../wwiserlib.git`: библиотека лежит рядом с проектом, у того же владельца. Остальные берутся с GitHub, без истории (`shallow`).
 
 ## План
 

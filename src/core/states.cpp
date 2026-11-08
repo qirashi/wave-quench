@@ -1,6 +1,6 @@
-#include "core/states.hpp"
+#include "core/states.h"
 
-#include "core/rtpc.hpp"
+#include "core/rtpc.h"
 
 namespace wwtools {
 

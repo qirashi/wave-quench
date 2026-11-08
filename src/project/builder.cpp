@@ -1,10 +1,10 @@
-#include "core/media.hpp"
-#include "core/music.hpp"
-#include "project/project_builder.hpp"
+#include "core/media.h"
+#include "core/music.h"
+#include "project/project_builder.h"
 
-#include <wwiser/fnv.hpp>
-#include <wwiser/hierarchy.hpp>
-#include <wwiser/names.hpp>
+#include <wwiser/fnv.h>
+#include <wwiser/hierarchy.h>
+#include <wwiser/names.h>
 
 #include <algorithm>
 #include <cctype>

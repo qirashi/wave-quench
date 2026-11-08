@@ -1,7 +1,7 @@
-#include "core/effects.hpp"
+#include "core/effects.h"
 
-#include <wwiser/hierarchy.hpp>
-#include <wwiser/writer.hpp>
+#include <wwiser/hierarchy.h>
+#include <wwiser/writer.h>
 
 namespace wwtools {
 namespace {

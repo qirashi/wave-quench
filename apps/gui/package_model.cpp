@@ -1,10 +1,10 @@
-#include "package_model.hpp"
+#include "package_model.h"
 
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
 #include <algorithm>
 

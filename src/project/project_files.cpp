@@ -1,6 +1,6 @@
-#include "project/project_files.hpp"
+#include "project/project_files.h"
 
-#include "project/curves.hpp"
+#include "project/curves.h"
 
 #include <algorithm>
 #include <array>

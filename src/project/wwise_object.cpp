@@ -1,4 +1,4 @@
-#include "project/wwise_object.hpp"
+#include "project/wwise_object.h"
 
 #include <algorithm>
 #include <charconv>

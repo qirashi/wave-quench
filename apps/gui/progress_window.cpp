@@ -1,7 +1,7 @@
-#include "progress_window.hpp"
+#include "progress_window.h"
 
-#include "busy_bar.hpp"
-#include "title_bar.hpp"
+#include "busy_bar.h"
+#include "title_bar.h"
 
 #include <QCloseEvent>
 #include <QHBoxLayout>

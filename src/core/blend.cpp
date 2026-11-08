@@ -1,4 +1,4 @@
-#include "core/blend.hpp"
+#include "core/blend.h"
 
 namespace wwtools {
 namespace {

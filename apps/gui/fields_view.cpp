@@ -1,19 +1,19 @@
-#include "fields_view.hpp"
+#include "fields_view.h"
 
-#include "blocks.hpp"
-#include "field_edit.hpp"
-#include "fields_model.hpp"
-#include "icons.hpp"
-#include "inspector.hpp"
-#include "object_kinds.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "blocks.h"
+#include "field_edit.h"
+#include "fields_model.h"
+#include "icons.h"
+#include "inspector.h"
+#include "object_kinds.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/node_text.hpp"
+#include "core/node_text.h"
 
-#include <wwiser/reader.hpp>
-#include <wwiser/writer.hpp>
+#include <wwiser/reader.h>
+#include <wwiser/writer.h>
 
 #include <QHBoxLayout>
 #include <QHeaderView>

@@ -23,7 +23,7 @@
  * adapted for Texture Core, then for wwiser tools.
  */
 
-#include "icons.hpp"
+#include "icons.h"
 
 #include <QApplication>
 #include <QHash>

@@ -1,10 +1,10 @@
-#include "project_actions.hpp"
+#include "project_actions.h"
 
-#include "progress_window.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
+#include "progress_window.h"
+#include "qt_text.h"
+#include "session.h"
 
-#include "project/project_export.hpp"
+#include "project/project_export.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>

@@ -1,14 +1,14 @@
-#include "media_actions.hpp"
+#include "media_actions.h"
 
-#include "extract_dialog.hpp"
-#include "progress_window.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
+#include "extract_dialog.h"
+#include "progress_window.h"
+#include "qt_text.h"
+#include "session.h"
 
-#include "audio/media_export.hpp"
-#include "audio/replacement.hpp"
+#include "audio/media_export.h"
+#include "audio/replacement.h"
 
-#include <wwiser/xml_dumper.hpp>
+#include <wwiser/xml_dumper.h>
 
 #include <QApplication>
 #include <QDesktopServices>

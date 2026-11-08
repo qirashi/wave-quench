@@ -1,4 +1,4 @@
-#include "core/music.hpp"
+#include "core/music.h"
 
 #include <cstddef>
 #include <utility>

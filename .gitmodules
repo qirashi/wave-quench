@@ -1,6 +1,6 @@
-[submodule "external/wwiser-c"]
-	path = external/wwiser-c
-	url = ../wwiser-c.git
+[submodule "external/wwiserlib"]
+	path = external/wwiserlib
+	url = ../wwiserlib.git
 [submodule "external/vgmstream"]
 	path = external/vgmstream
 	url = https://github.com/vgmstream/vgmstream.git

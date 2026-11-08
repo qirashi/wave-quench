@@ -1,9 +1,9 @@
-#include "audio/sound_format.hpp"
+#include "audio/sound_format.h"
 
-#include "audio/decoder.hpp"
-#include "audio/flac_encoder.hpp"
-#include "audio/ogg_vorbis.hpp"
-#include "audio/wav_file.hpp"
+#include "audio/decoder.h"
+#include "audio/flac_encoder.h"
+#include "audio/ogg_vorbis.h"
+#include "audio/wav_file.h"
 
 #include <algorithm>
 #include <cctype>

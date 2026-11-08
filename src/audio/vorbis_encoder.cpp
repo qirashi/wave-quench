@@ -1,4 +1,4 @@
-#include "audio/vorbis_encoder.hpp"
+#include "audio/vorbis_encoder.h"
 
 #include <vorbis/vorbisenc.h>
 

@@ -1,8 +1,8 @@
-#include "core/media.hpp"
-#include "project/project_builder.hpp"
+#include "core/media.h"
+#include "project/project_builder.h"
 
-#include <wwiser/fnv.hpp>
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/fnv.h>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <cctype>

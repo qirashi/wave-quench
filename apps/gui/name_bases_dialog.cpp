@@ -1,11 +1,11 @@
-#include "name_bases_dialog.hpp"
+#include "name_bases_dialog.h"
 
-#include "name_base_store.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "title_bar.hpp"
+#include "name_base_store.h"
+#include "qt_text.h"
+#include "session.h"
+#include "title_bar.h"
 
-#include "core/name_bases.hpp"
+#include "core/name_bases.h"
 
 #include <QDesktopServices>
 #include <QDir>

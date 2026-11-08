@@ -1,9 +1,9 @@
-#include "project/curves.hpp"
-#include "project/project_builder.hpp"
-#include "project/property_rules.hpp"
+#include "project/curves.h"
+#include "project/project_builder.h"
+#include "project/property_rules.h"
 
-#include <wwiser/fnv.hpp>
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/fnv.h>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <array>

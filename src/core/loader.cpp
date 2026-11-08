@@ -1,9 +1,9 @@
-#include "core/loader.hpp"
+#include "core/loader.h"
 
-#include "core/name_bases.hpp"
+#include "core/name_bases.h"
 
-#include <wwiser/errors.hpp>
-#include <wwiser/parser.hpp>
+#include <wwiser/errors.h>
+#include <wwiser/parser.h>
 
 #include <algorithm>
 #include <cctype>

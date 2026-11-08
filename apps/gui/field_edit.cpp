@@ -1,7 +1,7 @@
-#include "field_edit.hpp"
+#include "field_edit.h"
 
-#include "qt_text.hpp"
-#include "session.hpp"
+#include "qt_text.h"
+#include "session.h"
 
 namespace wwgui {
 

@@ -1,9 +1,9 @@
-#include "project/project_export.hpp"
+#include "project/project_export.h"
 
-#include "audio/decoder.hpp"
-#include "core/workspace.hpp"
-#include "project/project_builder.hpp"
-#include "project/project_files.hpp"
+#include "audio/decoder.h"
+#include "core/workspace.h"
+#include "project/project_builder.h"
+#include "project/project_files.h"
 
 #include <array>
 #include <cstring>

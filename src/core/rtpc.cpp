@@ -1,4 +1,4 @@
-#include "core/rtpc.hpp"
+#include "core/rtpc.h"
 
 #include <algorithm>
 #include <array>

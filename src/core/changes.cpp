@@ -1,4 +1,4 @@
-#include "core/changes.hpp"
+#include "core/changes.h"
 
 namespace wwtools {
 

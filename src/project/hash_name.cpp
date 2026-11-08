@@ -1,6 +1,6 @@
-#include "project/hash_name.hpp"
+#include "project/hash_name.h"
 
-#include <wwiser/fnv.hpp>
+#include <wwiser/fnv.h>
 
 #include <algorithm>
 #include <array>

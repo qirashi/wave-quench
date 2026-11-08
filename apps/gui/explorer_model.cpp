@@ -1,11 +1,11 @@
-#include "explorer_model.hpp"
+#include "explorer_model.h"
 
-#include "input_place.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
-#include "style.hpp"
+#include "input_place.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
 
-#include "core/media.hpp"
+#include "core/media.h"
 
 #include <QDir>
 #include <QFont>

@@ -20,7 +20,7 @@
  *    distribution.
  */
 
-#include "title_bar.hpp"
+#include "title_bar.h"
 
 #include <QAbstractNativeEventFilter>
 #include <QApplication>

@@ -1,9 +1,9 @@
-#include "audio/batch_convert.hpp"
+#include "audio/batch_convert.h"
 
-#include "audio/replacement.hpp"
-#include "core/parallel.hpp"
+#include "audio/replacement.h"
+#include "core/parallel.h"
 
-#include <wwiser/parser.hpp>
+#include <wwiser/parser.h>
 
 #include <algorithm>
 #include <fstream>

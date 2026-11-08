@@ -1,6 +1,6 @@
-#include "project/curves.hpp"
+#include "project/curves.h"
 
-#include "project/wwise_object.hpp"
+#include "project/wwise_object.h"
 
 #include <cmath>
 #include <string>

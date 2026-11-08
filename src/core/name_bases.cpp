@@ -1,8 +1,8 @@
-#include "core/name_bases.hpp"
+#include "core/name_bases.h"
 
-#include <wwiser/fnv.hpp>
-#include <wwiser/parser.hpp>
-#include <wwiser/value.hpp>
+#include <wwiser/fnv.h>
+#include <wwiser/parser.h>
+#include <wwiser/value.h>
 
 #include <algorithm>
 #include <cctype>

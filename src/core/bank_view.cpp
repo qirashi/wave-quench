@@ -1,7 +1,7 @@
-#include "core/bank_view.hpp"
+#include "core/bank_view.h"
 
-#include <wwiser/format.hpp>
-#include <wwiser/value.hpp>
+#include <wwiser/format.h>
+#include <wwiser/value.h>
 
 #include <format>
 #include <variant>

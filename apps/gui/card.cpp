@@ -1,4 +1,4 @@
-#include "card.hpp"
+#include "card.h"
 
 #include <QFrame>
 #include <QHBoxLayout>

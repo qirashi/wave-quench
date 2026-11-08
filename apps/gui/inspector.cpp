@@ -1,9 +1,9 @@
-#include "inspector.hpp"
+#include "inspector.h"
 
-#include "style.hpp"
+#include "style.h"
 
-#include "core/node_text.hpp"
-#include "core/wem_info.hpp"
+#include "core/node_text.h"
+#include "core/wem_info.h"
 
 #include <algorithm>
 

@@ -1,9 +1,9 @@
-#include "core/music.hpp"
-#include "project/curves.hpp"
-#include "project/project_builder.hpp"
+#include "core/music.h"
+#include "project/curves.h"
+#include "project/project_builder.h"
 
-#include <wwiser/fnv.hpp>
-#include <wwiser/hierarchy.hpp>
+#include <wwiser/fnv.h>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <array>

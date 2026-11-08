@@ -1,10 +1,10 @@
-#include "audio/wem_encoder.hpp"
+#include "audio/wem_encoder.h"
 
-#include "audio/bits.hpp"
-#include "audio/decoder.hpp"
-#include "audio/vorbis_encoder.hpp"
-#include "audio/wem_vorbis.hpp"
-#include "audio/wwise_setup.hpp"
+#include "audio/bits.h"
+#include "audio/decoder.h"
+#include "audio/vorbis_encoder.h"
+#include "audio/wem_vorbis.h"
+#include "audio/wwise_setup.h"
 
 #include <algorithm>
 #include <array>

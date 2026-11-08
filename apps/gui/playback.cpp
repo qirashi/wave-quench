@@ -1,8 +1,8 @@
-#include "playback.hpp"
+#include "playback.h"
 
-#include "application.hpp"
-#include "qt_text.hpp"
-#include "session.hpp"
+#include "application.h"
+#include "qt_text.h"
+#include "session.h"
 
 #include <QSettings>
 
