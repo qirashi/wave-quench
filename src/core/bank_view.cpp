@@ -1,11 +1,11 @@
-#include "project/bank_view.hpp"
+#include "core/bank_view.hpp"
 
 #include <wwiser/value.hpp>
 
 #include <format>
 #include <variant>
 
-namespace wwtools::project {
+namespace wwtools {
 
 const wwiser::Node* NodeView::child(wwiser::NodeKind kind, std::string_view name) const {
     if (!node_) {
@@ -141,4 +141,4 @@ std::vector<BankRange> bank_ranges(const NodeView& params) {
     return ranges;
 }
 
-}  // namespace wwtools::project
+}  // namespace wwtools

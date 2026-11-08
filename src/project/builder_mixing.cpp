@@ -1,3 +1,4 @@
+#include "project/curves.hpp"
 #include "project/project_builder.hpp"
 #include "project/property_rules.hpp"
 
@@ -43,55 +44,6 @@ constexpr std::array kCurveSlots = {
     CurveSlot{"SpreadUsage", "Spread", 1, false},
     CurveSlot{"FocusUsage", "Focus", 1, false},
 };
-
-// AkCurveInterpolation -> SegmentShape (Linear is the default and not written).
-std::string_view segment_shape(std::int64_t interpolation) {
-    switch (interpolation) {
-        case 0: return "Log3";
-        case 1: return "Log2";  // "Sine" in banks
-        case 2: return "Log1";
-        case 3: return "InvertedSCurve";
-        case 5: return "SCurve";
-        case 6: return "Exp1";
-        case 7: return "Exp2";  // "SineRecip" in banks
-        case 8: return "Exp3";
-        case 9: return "Constant";
-        default: return {};
-    }
-}
-
-// Curve value in project units. Banks keep dB curves as linear gain - 1.
-double curve_value(double stored, std::int64_t scaling) {
-    if (scaling != 2) {
-        return stored;
-    }
-    const double gain = 1.0 + stored;
-    if (gain <= 1e-10) {
-        return -200;
-    }
-    return std::max(-200.0, 20.0 * std::log10(gain));
-}
-
-XmlElement curve_xml(const NodeView& table, const CurveSlot& slot, const Guid& id) {
-    XmlElement curve("Curve");
-    curve.attr("Name", std::string(slot.name)).attr("ID", id.text());
-    curve.add("PropertyList").add(property_xml({"Flags", PropType::Int32, std::int64_t{slot.flags}}));
-    XmlElement& points = curve.add("PointList");
-    const std::int64_t scaling = table.integer_or("eScaling", 0);
-    const std::vector<NodeView> items = table.list("pRTPCMgr").items();
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        XmlElement& point = points.add("Point");
-        point.add("XPos").text(real_text(items[i].number_or("From", 0)));
-        point.add("YPos").text(real_text(curve_value(items[i].number_or("To", 0), scaling)));
-        const bool first = i == 0;
-        const bool last = i + 1 == items.size();
-        point.add("Flags").text(first ? "5" : last ? "37" : "0");
-        if (const std::string_view shape = segment_shape(items[i].integer_or("Interp", 4)); !shape.empty() && !last) {
-            point.add("SegmentShape").text(std::string(shape));
-        }
-    }
-    return curve;
-}
 
 std::string_view conversion_name(std::int64_t codec) {
     switch (codec) {
@@ -315,6 +267,7 @@ WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     WwiseObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
     const NodeView initial = initial_values(bus);
     apply_bus_settings(initial, out);
+    apply_rtpcs(initial.object("InitialRTPC"), out);
     if (!aux && initial.integer_or("OverrideBusId", 0) == 0) {
         const auto device = device_ids_.find(initial.integer_or("idDeviceShareset", 0));
         out.reference("AudioDevice", device != device_ids_.end() ? device->second.ref() : system_device_->ref());
@@ -443,7 +396,7 @@ void ProjectBuilder::build_attenuations() {
             } else {
                 usage.attr("CurveToUse", "Custom");
                 const Guid curve_id = Guid::from_key(std::format("attenuation:{}:curve:{}", id, slot));
-                usage.add(curve_xml(curves[static_cast<std::size_t>(index)], info, curve_id));
+                usage.add(curve_xml(read_curve(curves[static_cast<std::size_t>(index)]), info.name, info.flags, curve_id));
             }
         }
         unit.objects.push_back(std::move(out));

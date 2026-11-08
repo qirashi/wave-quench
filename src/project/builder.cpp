@@ -238,9 +238,6 @@ void ProjectBuilder::collect_rtpcs(const NodeView& initial_rtpc) {
             param.include(point.number_or("From", 0));
         }
     }
-    if (!rtpcs.empty()) {
-        note("Кривые RTPC не перенесены (объектов)");
-    }
 }
 
 void ProjectBuilder::collect_switch_container(const NodeView& values) {

@@ -64,6 +64,8 @@ endif()
 # tool builds without it.
 # ---------------------------------------------------------------------------
 add_library(wwtools_core STATIC
+    src/core/bank_view.cpp
+    src/core/bank_view.hpp
     src/core/changes.cpp
     src/core/changes.hpp
     src/core/event_tree.cpp
@@ -74,6 +76,8 @@ add_library(wwtools_core STATIC
     src/core/media.hpp
     src/core/node_text.cpp
     src/core/node_text.hpp
+    src/core/rtpc.cpp
+    src/core/rtpc.hpp
     src/core/wem_info.cpp
     src/core/wem_info.hpp
     src/core/workspace.cpp
@@ -114,12 +118,13 @@ target_link_libraries(wwtools_audio
 # ---------------------------------------------------------------------------
 # Export of the open banks to a Wwise project (no Wwise needed).
 add_library(wwtools_project STATIC
-    src/project/bank_view.cpp
-    src/project/bank_view.hpp
     src/project/builder.cpp
     src/project/builder_audio.cpp
     src/project/builder_events.cpp
     src/project/builder_mixing.cpp
+    src/project/builder_rtpc.cpp
+    src/project/curves.cpp
+    src/project/curves.hpp
     src/project/guid.cpp
     src/project/guid.hpp
     src/project/hash_name.cpp

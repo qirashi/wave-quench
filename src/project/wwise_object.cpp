@@ -25,18 +25,18 @@ bool is_real(PropType type) noexcept {
     return type == PropType::Real32 || type == PropType::Real64;
 }
 
-std::string value_text(const Property& property) {
-    if (const auto* flag = std::get_if<bool>(&property.value)) {
+std::string value_text(PropType type, const PropValue& value) {
+    if (const auto* flag = std::get_if<bool>(&value)) {
         return *flag ? "True" : "False";
     }
-    if (const auto* integer = std::get_if<std::int64_t>(&property.value)) {
-        if (is_real(property.type)) {
+    if (const auto* integer = std::get_if<std::int64_t>(&value)) {
+        if (is_real(type)) {
             return real_text(static_cast<double>(*integer));
         }
         return std::to_string(*integer);
     }
-    const double real = std::get<double>(property.value);
-    if (is_real(property.type)) {
+    const double real = std::get<double>(value);
+    if (is_real(type)) {
         return real_text(real);
     }
     return std::to_string(static_cast<std::int64_t>(std::llround(real)));
@@ -64,10 +64,10 @@ std::string real_text(double value) {
 XmlElement property_xml(const Property& property) {
     XmlElement element("Property");
     element.attr("Name", property.name).attr("Type", std::string(type_name(property.type)));
-    if (property.linked) {
-        element.add("ValueList").add("Value").text(value_text(property));
-    } else {
-        element.attr("Value", value_text(property));
+    if (property.value && property.linked) {
+        element.add("ValueList").add("Value").text(value_text(property.type, *property.value));
+    } else if (property.value) {
+        element.attr("Value", value_text(property.type, *property.value));
     }
     if (property.modifier) {
         XmlElement& modifier = element.add("ModifierList").add("ModifierInfo").add("Modifier");
@@ -76,6 +76,12 @@ XmlElement property_xml(const Property& property) {
         list.add(property_xml({"Enabled", PropType::Bool, true}));
         list.add(property_xml({"Max", PropType::Real64, property.modifier->max}));
         list.add(property_xml({"Min", PropType::Real64, property.modifier->min}));
+    }
+    if (!property.rtpcs.empty()) {
+        XmlElement& list = element.add("RTPCList");
+        for (const XmlElement& rtpc : property.rtpcs) {
+            list.add(rtpc);
+        }
     }
     return element;
 }
@@ -96,23 +102,32 @@ void WwiseObject::attr(std::string key, std::string value) {
     attributes_.emplace_back(std::move(key), std::move(value));
 }
 
-void WwiseObject::set(std::string name, PropType type, PropValue value, bool linked) {
+Property& WwiseObject::property(std::string name, PropType type, bool linked) {
     const auto it = std::ranges::find(properties_, name, &Property::name);
-    Property property{std::move(name), type, value, linked};
     if (it != properties_.end()) {
-        *it = std::move(property);
-    } else {
-        properties_.push_back(std::move(property));
+        return *it;
     }
+    return properties_.emplace_back(Property{std::move(name), type, std::nullopt, linked});
+}
+
+void WwiseObject::set(std::string name, PropType type, PropValue value, bool linked) {
+    // Keeps the randomizer and RTPCs of the property.
+    Property& property = this->property(std::move(name), type, linked);
+    property.type = type;
+    property.linked = linked;
+    property.value = value;
 }
 
 void WwiseObject::set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier) {
-    auto it = std::ranges::find(properties_, name, &Property::name);
-    if (it == properties_.end()) {
-        properties_.push_back({std::move(name), type, value, linked});
-        it = std::prev(properties_.end());
+    Property& property = this->property(std::move(name), type, linked);
+    if (!property.value) {
+        property.value = value;
     }
-    it->modifier = modifier;
+    property.modifier = modifier;
+}
+
+void WwiseObject::add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc) {
+    property(std::move(name), type, linked).rtpcs.push_back(std::move(rtpc));
 }
 
 bool WwiseObject::has(std::string_view name) const {

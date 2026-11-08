@@ -9,11 +9,11 @@
 #include <vector>
 
 // Read-only access to a parsed bank object by the names of its direct
-// children, so the export reads "NodeBaseParams/AuxParams/byBitVector"
-// without walking the tree by hand. Missing nodes give empty views and
+// children, so the code reads "NodeBaseParams/AuxParams/byBitVector"
+// without walking the tree by hand (project export, RTPC curves). Missing nodes give empty views and
 // nullopt values: older bank versions lack some fields.
 
-namespace wwtools::project {
+namespace wwtools {
 
 class NodeView {
 public:
@@ -67,4 +67,4 @@ std::vector<BankRange> bank_ranges(const NodeView& params);
 // Number stored in a field, int or float.
 std::optional<double> field_number(const wwiser::Field& field);
 
-}  // namespace wwtools::project
+}  // namespace wwtools

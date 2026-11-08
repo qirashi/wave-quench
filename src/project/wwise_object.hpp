@@ -32,10 +32,12 @@ struct Modifier {
 struct Property {
     std::string name;
     PropType type = PropType::Real64;
-    PropValue value;
+    // None: the default value, the property is written for its RTPCs only.
+    std::optional<PropValue> value;
     // Linkable properties (per platform) are written as <ValueList>.
     bool linked = false;
     std::optional<Modifier> modifier;
+    std::vector<XmlElement> rtpcs;  // <RTPC> elements of its <RTPCList>
 };
 
 // What a reference or an ItemRef points to.
@@ -61,6 +63,8 @@ public:
     bool has(std::string_view name) const;
     // Adds a randomizer to a property; a missing property gets `value`.
     void set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier);
+    // Adds an <RTPC> to a property; a missing property keeps its default value.
+    void add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc);
     void reference(std::string name, ObjectRef target);
     bool has_reference(std::string_view name) const;
 
@@ -76,6 +80,9 @@ public:
     XmlElement to_xml() const;
 
 private:
+    // The property with that name, added without a value if missing.
+    Property& property(std::string name, PropType type, bool linked);
+
     std::string type_;
     std::string name_;
     Guid id_;

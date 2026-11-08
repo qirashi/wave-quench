@@ -1,7 +1,8 @@
 #pragma once
 
 #include "core/workspace.hpp"
-#include "project/bank_view.hpp"
+#include "core/bank_view.hpp"
+#include "core/rtpc.hpp"
 #include "project/hash_name.hpp"
 #include "project/project_export.hpp"
 #include "project/project_model.hpp"
@@ -165,6 +166,11 @@ private:
     void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
     void build_soundbanks();
     std::vector<std::int64_t> bank_inclusions(const wwiser::Root& bank, std::vector<std::int64_t>& events) const;
+
+    // ------------------------------------------------------- RTPC curves (builder_rtpc.cpp)
+    // RTPCs of an audio object or bus on its properties.
+    void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
+    XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key) const;
 
     // ------------------------------------------------------- mixing, game syncs (builder_mixing.cpp)
     void assign_mixing_identities();

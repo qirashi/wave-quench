@@ -246,6 +246,7 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
 
     const NodeView initial = initial_values(obj);
     apply_node_base(initial.object("NodeBaseParams"), out, !parent_.contains(id));
+    apply_rtpcs(initial.object("NodeBaseParams").object("InitialRTPC"), out);
     if (const auto weight = weights_.find(id); weight != weights_.end()) {
         set_real(out, "Weight", weight->second, true);
     }
