@@ -3,6 +3,7 @@
 #include "blocks.hpp"
 #include "buttons.hpp"
 #include "icons.hpp"
+#include "input_place.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "style.hpp"
@@ -27,6 +28,24 @@ namespace {
 
 constexpr int kEventRole = Qt::UserRole + 1;   // the event, as quintptr; none on bank rows
 constexpr int kSearchRole = Qt::UserRole + 2;
+
+// The title of each bank's section: the file name, with its folder when banks
+// of other folders have the same name ("voiceover_crew.bnk · ru").
+std::vector<QString> bank_titles(const wwtools::Workspace& workspace) {
+    std::map<QString, int> uses;
+    for (const auto& bank : workspace.banks()) {
+        ++uses[qs(bank.root->filename()).toLower()];
+    }
+    std::vector<QString> titles;
+    for (const auto& bank : workspace.banks()) {
+        QString title = qs(bank.root->filename());
+        if (uses[title.toLower()] > 1) {
+            title += QStringLiteral(" · ") + input_place(bank.input).join(QLatin1Char('/'));
+        }
+        titles.push_back(title);
+    }
+    return titles;
+}
 
 }  // namespace
 
@@ -164,11 +183,16 @@ void EventsList::rebuild() {
     media_.clear();
     // Banks in the order they were opened, events in their bank's order.
     std::map<std::size_t, QStandardItem*> banks;
+    const auto titles = bank_titles(workspace);
     for (const auto* event : hierarchy.events()) {
         const auto bank_index = workspace.bank_index(event->root()).value_or(0);
         auto& bank = banks[bank_index];
         if (!bank) {
             bank = new QStandardItem(qs(event->root().filename()));
+            if (bank_index < titles.size()) {
+                bank->setText(titles[bank_index]);
+                bank->setToolTip(QDir::toNativeSeparators(qs(workspace.banks()[bank_index].input.file)));
+            }
             bank->setSelectable(false);
             bank->setForeground(colors::muted());
             QFont font = bank->font();

@@ -45,7 +45,7 @@ void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inp
             continue;
         }
         if (const auto kind = file_kind(entry.path())) {
-            found.push_back({entry.path(), folder, *kind});
+            found.push_back({entry.path(), folder, *kind, true});
         }
     }
     std::ranges::sort(found, {}, &InputFile::file);

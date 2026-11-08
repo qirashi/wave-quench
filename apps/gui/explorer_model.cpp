@@ -1,5 +1,6 @@
 #include "explorer_model.hpp"
 
+#include "input_place.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
 #include "style.hpp"
@@ -33,11 +34,6 @@ QString table_title(wwiser::PackageTable table) {
     return {};
 }
 
-QString folder_of(const wwtools::InputFile& input) {
-    const auto relative = input.file.lexically_relative(input.base).parent_path();
-    return QDir::fromNativeSeparators(qs(relative));
-}
-
 // "ambient" of "ambient.bnk" and "ambient.pck", the bank first.
 std::pair<QString, int> file_key(const wwtools::Workspace& workspace, wwtools::FileRef file) {
     return {qs(workspace.input(file).file.stem()).toLower(), file.kind == wwtools::FileKind::Bank ? 0 : 1};
@@ -69,43 +65,86 @@ void ExplorerModel::rebuild() {
     endResetModel();
 }
 
+// The opened folders as a tree: their subfolders and files.
+struct ExplorerModel::Folder {
+    QString title;
+    QString path;   // the whole path, for the tooltip
+    QString place;  // "common/ru": the target's title
+    std::map<QString, std::unique_ptr<Folder>> folders;  // by the name in lower case
+    std::vector<wwtools::FileRef> files;
+
+    Folder& child(const QString& key, const QString& name, const QString& full) {
+        auto& slot = folders[key.toLower()];
+        if (!slot) {
+            slot = std::make_unique<Folder>();
+            slot->title = name;
+            slot->path = full;
+            slot->place = place.isEmpty() ? name : place + QLatin1Char('/') + name;
+        }
+        return *slot;
+    }
+
+    std::size_t count() const {
+        std::size_t total = files.size();
+        for (const auto& [key, folder] : folders) {
+            total += folder->count();
+        }
+        return total;
+    }
+};
+
+namespace {
+
+// The folder of the tree a file goes to; files opened by themselves stay on top.
+ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wwtools::InputFile& input) {
+    if (!input.in_folder) {
+        return top;
+    }
+    const QString base = QDir::toNativeSeparators(qs(input.base));
+    const QStringList place = input_place(input);
+    ExplorerModel::Folder* folder = &top.child(base, place.front(), base);
+    for (qsizetype i = 1; i < place.size(); ++i) {
+        folder = &folder->child(place[i], place[i], folder->path + QDir::separator() + place[i]);
+    }
+    return *folder;
+}
+
+}  // namespace
+
 void ExplorerModel::add_files(Item& root) {
     const auto& workspace = session_.workspace();
-    // As in a file manager: the subfolders (languages, mostly) first, then the
-    // files of the opened folder itself; a package next to its bank.
-    std::map<QString, std::vector<wwtools::FileRef>> folders;
+    Folder top;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        folders[folder_of(workspace.banks()[i].input)].push_back({wwtools::FileKind::Bank, i});
+        folder_for(top, workspace.banks()[i].input).files.push_back({wwtools::FileKind::Bank, i});
     }
     for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
-        folders[folder_of(workspace.packages()[i].input)].push_back({wwtools::FileKind::Package, i});
+        folder_for(top, workspace.packages()[i].input).files.push_back({wwtools::FileKind::Package, i});
     }
-    for (auto& [folder, files] : folders) {
-        std::ranges::stable_sort(files, [&](const wwtools::FileRef& a, const wwtools::FileRef& b) {
-            return file_key(workspace, a) < file_key(workspace, b);
-        });
-    }
-    for (const auto& [folder, files] : folders) {
-        if (folder.isEmpty()) {
-            continue;
-        }
-        Target target;
-        target.kind = Target::Kind::Folder;
-        target.title = folder;
-        Item& item = add(root, target, folder + QLatin1Char('/'), folder_icon(), QString::number(files.size()));
-        for (const auto file : files) {
-            add_file(item, file);
-        }
-    }
-    if (const auto top = folders.find(QString()); top != folders.end()) {
-        for (const auto file : top->second) {
-            add_file(root, file);
-        }
-    }
+    add_folder(root, top);
     if (!workspace.media_files().empty()) {
         Target target;
         target.kind = Target::Kind::LooseMedia;
         add(root, target, tr("Отдельные .wem"), media_icon(), QString::number(workspace.media_files().size()));
+    }
+}
+
+// As in a file manager: the subfolders first, then the files; a package next
+// to its bank.
+void ExplorerModel::add_folder(Item& item, Folder& folder) {
+    for (const auto& [key, sub] : folder.folders) {
+        Target target;
+        target.kind = Target::Kind::Folder;
+        target.title = sub->place;
+        Item& child = add(item, target, sub->title + QLatin1Char('/'), folder_icon(), QString::number(sub->count()));
+        child.tooltip = sub->path;
+        add_folder(child, *sub);
+    }
+    const auto& workspace = session_.workspace();
+    std::ranges::stable_sort(folder.files, [&](const wwtools::FileRef& a, const wwtools::FileRef& b) {
+        return file_key(workspace, a) < file_key(workspace, b);
+    });
+    for (const auto file : folder.files) {
+        add_file(item, file);
     }
 }
 
@@ -124,6 +163,7 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     target.kind = Target::Kind::Bank;
     target.bank = &bank;
     Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
+    item.tooltip = QDir::toNativeSeparators(qs(workspace.banks()[index].input.file));
 
     std::map<Category, std::size_t> counts;
     for (const auto* object : wwtools::hirc_items(bank)) {
@@ -162,6 +202,7 @@ void ExplorerModel::add_package(Item& parent, std::size_t index) {
     target.package = index;
     Item& item = add(parent, target, qs(file.input.file.filename()), package_icon(),
                      QStringLiteral("v%1").arg(file.package->version()));
+    item.tooltip = QDir::toNativeSeparators(qs(file.input.file));
     for (const auto table : kTables) {
         const auto count = file.package->entries(table).size();
         if (count == 0) {
@@ -265,10 +306,17 @@ bool ExplorerModel::changed(const Item& entry) const {
 }
 
 void ExplorerModel::refresh() {
-    for (const auto& child : root_->children) {
-        emit dataChanged(index_of(*child), index_of(*child));
-        for (const auto& grandchild : child->children) {
-            emit dataChanged(index_of(*grandchild), index_of(*grandchild));
+    refresh_files(*root_);
+}
+
+// The rows of files, in folders at any depth.
+void ExplorerModel::refresh_files(const Item& parent) {
+    for (const auto& child : parent.children) {
+        const auto kind = child->target.kind;
+        if (kind == Target::Kind::Folder) {
+            refresh_files(*child);
+        } else if (kind == Target::Kind::Bank || kind == Target::Kind::Package) {
+            emit dataChanged(index_of(*child), index_of(*child));
         }
     }
 }
@@ -337,7 +385,7 @@ QVariant ExplorerModel::data(const QModelIndex& index, int role) const {
                 return QStringLiteral("%1 · %2").arg(object_kind_text(*entry.target.object),
                                                      id ? id_text(*id) : QString());
             }
-            return {};
+            return entry.tooltip.isEmpty() ? QVariant() : QVariant(entry.tooltip);
         case SearchRole: {
             QString text = entry.text;
             if (entry.target.kind == Target::Kind::Object) {

@@ -10,8 +10,9 @@
 #include <memory>
 #include <vector>
 
-// The explorer's tree, as Wwise's Project Explorer: the opened files by
-// folder, banks and the packages they stream from side by side.
+// The explorer's tree, as Wwise's Project Explorer: the opened folders with
+// their subfolders (files opened by themselves on top), banks and the packages
+// they stream from side by side.
 // - bank -> categories (events, sound hierarchy, music, buses, other), the
 //   .wem it keeps and those it streams -> objects -> their children;
 // - package -> tables (sounds, banks, externals);
@@ -28,6 +29,8 @@ class ExplorerModel final : public QAbstractItemModel {
 public:
     enum Column { Name, Count, ColumnCount };
     static constexpr int SearchRole = Qt::UserRole + 1;
+
+    struct Folder;
 
     explicit ExplorerModel(Session& session, QObject* parent = nullptr);
     ~ExplorerModel() override;
@@ -52,6 +55,7 @@ private:
         QString text;
         QString count;
         QIcon icon;
+        QString tooltip;
         Item* parent = nullptr;
         int row = 0;
         std::vector<std::unique_ptr<Item>> children;
@@ -60,6 +64,7 @@ private:
 
     Item& add(Item& parent, Target target, QString text, QIcon icon, QString count = {}) const;
     void add_files(Item& root);
+    void add_folder(Item& item, Folder& folder);
     void add_file(Item& parent, wwtools::FileRef file);
     void add_bank(Item& parent, std::size_t index);
     void add_package(Item& parent, std::size_t index);
@@ -67,6 +72,7 @@ private:
     Item* item(const QModelIndex& index) const;
     QModelIndex index_of(const Item& item) const;
     bool changed(const Item& item) const;
+    void refresh_files(const Item& parent);
 
     Session& session_;
     std::unique_ptr<Item> root_;
