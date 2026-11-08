@@ -1,10 +1,11 @@
 # Общее у Tanks Blitz и WoT Blitz без событий: переключатели, состояния,
-# игровые параметры, триггеры, шины и банки. Из проекта Wwise с именами
-# (Tanks Blitz) и SoundbanksInfo.json обеих игр. Отступ — значения группы
-# или вложенные шины.
+# игровые параметры, триггеры, шины, эффекты, устройства вывода и банки.
+# Из проекта Wwise с именами (Tanks Blitz), SoundbanksInfo.json обеих игр
+# и проектов модов (стандартные эффекты и устройства Wwise). Отступ —
+# значения группы или вложенные шины.
 @title Tanks Blitz + WoT Blitz
 @game  TB, WoTB
-@kind  Переключатели, состояния, параметры, шины
+@kind  Переключатели, состояния, параметры, шины, эффекты
 
 [Switches]
 SWITCH_int_collision_hit
@@ -251,6 +252,19 @@ Master Audio Bus
     AUX_inside_tank_VO
     voiceover_fx_o20kyeq
 Motion Factory Bus
+
+[Effects]
+Brick_Wall_Minus_1dB_Peak_Fast_Release
+Brick_Wall_Minus_6dB_Peak_Fast_Release
+Dialog_Maximizer_1
+High_Pass_60Hz
+Medium
+Plate_Large
+
+[Audio Devices]
+System
+No_Output
+Default_Motion_Device
 
 [Banks]
 music_maps_skit
