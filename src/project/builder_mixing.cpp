@@ -89,18 +89,24 @@ std::int64_t device_fx(const wwiser::Object& device) {
 void ProjectBuilder::assign_mixing_identities() {
     const Guid busses_unit = work_unit_id(kMasterMixer, kDefault);
     NameScope bus_scope;
+    // Wwise adds a "Master Audio Bus" of its own when none has that name:
+    // with the same id as the bank's master, both end up in Init.bnk.
+    // It finds it by the GUID every project gives it (Factory Assets refer to it).
+    const std::string master_name = "Master Audio Bus";
+    const std::int64_t master_id = wwiser::fnv::hash(master_name);
+    const Guid master_guid = Guid::parse("{1514A4D8-1DA6-412A-A17E-75CA0C2149F3}").value_or(Guid::from_key("bus:master"));
+    auto bus_name = [&](std::int64_t id) { return id == master_id ? master_name : hashed_name(id); };
+    auto bus_guid = [&](std::int64_t id) { return id == master_id ? master_guid : Guid::from_key(std::format("bus:{}", id)); };
     for (const wwiser::Object* bus : busses_) {
         const std::int64_t id = std_id(*bus);
-        busses_ids_[id] = {bus_scope.take(hashed_name(id), id), Guid::from_key(std::format("bus:{}", id)),
-                           busses_unit};
+        busses_ids_[id] = {bus_scope.take(bus_name(id), id), bus_guid(id), busses_unit};
     }
 
     // Busses the banks use but no open bank defines (Init.bnk not open): a
     // bus with a name of the same hash keeps their ID in the built banks.
     std::erase_if(missing_busses_, [&](std::int64_t id) { return busses_ids_.contains(id); });
     for (const std::int64_t id : missing_busses_) {
-        busses_ids_[id] = {bus_scope.take(hashed_name(id), id), Guid::from_key(std::format("bus:{}", id)),
-                           busses_unit};
+        busses_ids_[id] = {bus_scope.take(bus_name(id), id), bus_guid(id), busses_unit};
     }
 
     const Guid attenuations_unit = work_unit_id(kAttenuations, kDefault);
@@ -179,16 +185,12 @@ void ProjectBuilder::assign_mixing_identities() {
         }
     }
     if (!master_bus_) {
-        const std::string name = "Master Audio Bus";
-        const std::int64_t master_id = wwiser::fnv::hash(name);
         if (const auto used = busses_ids_.find(master_id); used != busses_ids_.end()) {
             // The banks name the master bus itself: it is not a placeholder.
-            used->second.name = name;
             master_bus_ = used->second;
             std::erase(missing_busses_, master_id);
         } else {
-            master_bus_ = Identity{bus_scope.take(name, 0), Guid::from_key(std::format("bus:{}", master_id)),
-                                   busses_unit};
+            master_bus_ = Identity{bus_scope.take(master_name, 0), master_guid, busses_unit};
         }
     }
 }
@@ -293,8 +295,10 @@ WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     WwiseObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
     const NodeView initial = initial_values(bus);
     apply_bus_settings(initial, out);
+    apply_effects(initial.object("BusInitialFxParams"), out, false);
     apply_rtpcs(initial.object("InitialRTPC"), out);
     apply_states(initial.object("StateChunk"), out);
+    apply_ducks(initial, out);
     if (!aux && initial.integer_or("OverrideBusId", 0) == 0) {
         const auto device = device_ids_.find(initial.integer_or("idDeviceShareset", 0));
         out.reference("AudioDevice", device != device_ids_.end() ? device->second.ref() : system_device_->ref());
@@ -369,12 +373,6 @@ void ProjectBuilder::apply_bus_settings(const NodeView& initial, WwiseObject& ou
         if (const double duck = initial.number_or("fMaxDuckVolume", -96); duck != -96) {
             out.set("MaxDuckVolume", PropType::Real64, duck);
         }
-    }
-    if (initial.integer_or("ulDucks", 0) > 0) {
-        note("Приглушение шин (ducking) не перенесено (шин)");
-    }
-    if (initial.object("BusInitialFxParams").integer_or("uNumFx", 0) > 0) {
-        note("Эффекты на шинах не перенесены (шин)");
     }
 }
 

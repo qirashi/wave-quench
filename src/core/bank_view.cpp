@@ -1,5 +1,6 @@
 #include "core/bank_view.hpp"
 
+#include <wwiser/format.hpp>
 #include <wwiser/value.hpp>
 
 #include <format>
@@ -103,21 +104,34 @@ std::optional<double> field_number(const wwiser::Field& field) {
     return std::nullopt;
 }
 
+std::string lut_name(const wwiser::Field* field, std::int64_t id, const wwiser::LutFormatter& fallback) {
+    const auto* table = field ? dynamic_cast<const wwiser::LutFormatter*>(field->formatter()) : nullptr;
+    const auto name = (table ? *table : fallback).find(id);
+    return name ? std::string(*name) : std::format("0x{:X}", id);
+}
+
+namespace {
+
+// The table of the pID field: AkPropID, or the modulator properties.
+std::string prop_name(const NodeView& item, std::int64_t id) {
+    return lut_name(item.field("pID"), id, item.node()->root().defs().prop_id());
+}
+
+}  // namespace
+
 std::vector<BankProp> bank_props(const NodeView& params) {
     std::vector<BankProp> props;
     const NodeView bundle = params.object("AkPropBundle<AkPropValue,unsigned char>");
     if (!bundle) {
         return props;
     }
-    const auto& defs = bundle.node()->root().defs();
     for (const NodeView& item : bundle.list("pProps").items()) {
         const auto id = item.integer("pID");
         const auto value = item.number("pValue");
         if (!id || !value) {
             continue;
         }
-        const auto name = defs.prop_id().find(*id);
-        props.push_back({name ? std::string(*name) : std::format("0x{:X}", *id), *value});
+        props.push_back({prop_name(item, *id), *value});
     }
     return props;
 }
@@ -128,15 +142,12 @@ std::vector<BankRange> bank_ranges(const NodeView& params) {
     if (!bundle) {
         return ranges;
     }
-    const auto& defs = bundle.node()->root().defs();
     for (const NodeView& item : bundle.list("pProps").items()) {
         const auto id = item.integer("pID");
         if (!id) {
             continue;
         }
-        const auto name = defs.prop_id().find(*id);
-        ranges.push_back({name ? std::string(*name) : std::format("0x{:X}", *id), item.number_or("min", 0),
-                          item.number_or("max", 0)});
+        ranges.push_back({prop_name(item, *id), item.number_or("min", 0), item.number_or("max", 0)});
     }
     return ranges;
 }

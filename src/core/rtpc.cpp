@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <format>
 
 namespace wwtools {
 
 double curve_y(double stored, CurveScaling scaling) {
+    if (scaling == CurveScaling::Log) {
+        return std::pow(10.0, stored);  // frequencies of plugins: log10 of the value
+    }
     if (scaling != CurveScaling::DB) {
         return stored;
     }
@@ -35,8 +37,7 @@ Curve read_curve(const NodeView& table) {
 }
 
 std::string parameter_name(const NodeView& node, std::int64_t param_id) {
-    const auto name = node.node()->root().defs().rtpc_parameter_id().find(param_id);
-    return name ? std::string(*name) : std::format("0x{:X}", param_id);
+    return lut_name(nullptr, param_id, node.node()->root().defs().rtpc_parameter_id());
 }
 
 std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
@@ -49,10 +50,12 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
         rtpc.control_id = item.integer_or("RTPCID", 0);
         rtpc.source = static_cast<RtpcSource>(item.integer_or("rtpcType", 0));
         rtpc.param_id = item.integer_or("ParamID", 0);
-        rtpc.param = parameter_name(item, rtpc.param_id);
+        // Modulators have their own parameter table, set on the field by the parser.
+        rtpc.param = lut_name(item.field("ParamID"), rtpc.param_id, item.node()->root().defs().rtpc_parameter_id());
         rtpc.accumulation = item.integer_or("rtpcAccum", 0);
         rtpc.curve_id = item.integer_or("rtpcCurveID", 0);
         rtpc.curve = read_curve(item);
+        rtpc.index = rtpcs.size();
         rtpcs.push_back(std::move(rtpc));
     }
     return rtpcs;

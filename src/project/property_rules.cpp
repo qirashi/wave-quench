@@ -1,6 +1,7 @@
 #include "project/property_rules.hpp"
 
 #include <array>
+#include <cmath>
 
 namespace wwtools::project {
 namespace {
@@ -86,6 +87,53 @@ constexpr ExtraParameter kExtraParameters[] = {
     {"BypassFX2", "BypassEffect2", PropType::Bool},
     {"BypassFX3", "BypassEffect3", PropType::Bool},
     {"BypassAllFX", "BypassEffect", PropType::Bool},
+    // RTPCs on modulators (their own parameter table).
+    {"ModulatorLfoDepth", "LfoDepth", PropType::Real64},
+    {"ModulatorLfoAttack", "LfoAttack", PropType::Real64},
+    {"ModulatorLfoFrequency", "LfoFrequency", PropType::Real64},
+    {"ModulatorLfoWaveform", "LfoWaveform", PropType::Int32},
+    {"ModulatorLfoSmoothing", "LfoSmoothing", PropType::Real64},
+    {"ModulatorLfoPWM", "LfoPWM", PropType::Real64},
+    {"ModulatorLfoInitialPhase", "LfoInitialPhase", PropType::Real64},
+    {"ModulatorEnvelopeAttackTime", "EnvelopeAttackTime", PropType::Real64},
+    {"ModulatorEnvelopeAttackCurve", "EnvelopeAttackCurve", PropType::Real64},
+    {"ModulatorEnvelopeDecayTime", "EnvelopeDecayTime", PropType::Real64},
+    {"ModulatorEnvelopeSustainLevel", "EnvelopeSustainLevel", PropType::Real64},
+    {"ModulatorEnvelopeSustainTime", "EnvelopeSustainTime", PropType::Real64},
+    {"ModulatorEnvelopeReleaseTime", "EnvelopeReleaseTime", PropType::Real64},
+    {"ModulatorTimePlaybackSpeed", "TimeModPlaybackRate", PropType::Real64},
+    {"ModulatorTimeInitialDelay", "TimeModInitialDelay", PropType::Real64},
+};
+
+// Properties of modulators: names of AkModulatorPropID; defaults from WObjects.xml.
+struct ModulatorRule {
+    std::string_view bank;
+    std::string_view wwise;
+    PropType type;
+    double default_value;
+};
+
+constexpr ModulatorRule kModulatorProps[] = {
+    {"Scope", "ModulatorScope", PropType::Int32, 1},
+    {"Envelope_StopPlayback", "EnvelopeStopPlayback", PropType::Bool, 1},
+    {"Lfo_Depth", "LfoDepth", PropType::Real64, 100},
+    {"Lfo_Attack", "LfoAttack", PropType::Real64, 0},
+    {"Lfo_Frequency", "LfoFrequency", PropType::Real64, 1},
+    {"Lfo_Waveform", "LfoWaveform", PropType::Int32, 0},
+    {"Lfo_Smoothing", "LfoSmoothing", PropType::Real64, 0},
+    {"Lfo_PWM", "LfoPWM", PropType::Real64, 50},
+    {"Lfo_InitialPhase", "LfoInitialPhase", PropType::Real64, 0},
+    {"Envelope_AttackTime", "EnvelopeAttackTime", PropType::Real64, 0.2},
+    {"Envelope_AttackCurve", "EnvelopeAttackCurve", PropType::Real64, 50},
+    {"Envelope_DecayTime", "EnvelopeDecayTime", PropType::Real64, 0.2},
+    {"Envelope_SustainLevel", "EnvelopeSustainLevel", PropType::Real64, 100},
+    {"Envelope_SustainTime", "EnvelopeSustainTime", PropType::Real64, 0},
+    {"Envelope_ReleaseTime", "EnvelopeReleaseTime", PropType::Real64, 0.5},
+    {"Envelope_TriggerOn", "EnvelopeTriggerOn", PropType::Int32, 1},
+    {"Time_Duration", "TimeModDuration", PropType::Real64, 1},
+    {"Time_Loops", "TimeModLoops", PropType::Int32, 1},
+    {"Time_PlaybackRate", "TimeModPlaybackRate", PropType::Real64, 1},
+    {"Time_InitialDelay", "TimeModInitialDelay", PropType::Real64, 0},
 };
 
 }  // namespace
@@ -97,6 +145,36 @@ std::optional<ParameterProperty> parameter_property(std::string_view param) {
     for (const ExtraParameter& extra : kExtraParameters) {
         if (extra.bank == param) {
             return ParameterProperty{std::string(extra.wwise), extra.type, false, false};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<ParameterProperty> panner_parameter(std::int64_t, std::string_view param) {
+    if (param == "Position_PAN_X_2D") {
+        return ParameterProperty{"PanX", PropType::Real64, false, false};
+    }
+    if (param == "Position_PAN_Y_2D") {
+        return ParameterProperty{"PanY", PropType::Real64, false, false};
+    }
+    return std::nullopt;
+}
+
+PropValue typed_value(PropType type, double value) {
+    switch (type) {
+        case PropType::Bool: return value != 0;
+        case PropType::Int16:
+        case PropType::Int32: return static_cast<std::int64_t>(std::lround(value));
+        case PropType::Real32:
+        case PropType::Real64: return value;
+    }
+    return value;
+}
+
+std::optional<ModulatorProperty> modulator_property(std::string_view bank_name) {
+    for (const ModulatorRule& rule : kModulatorProps) {
+        if (rule.bank == bank_name) {
+            return ModulatorProperty{std::string(rule.wwise), rule.type, rule.default_value};
         }
     }
     return std::nullopt;

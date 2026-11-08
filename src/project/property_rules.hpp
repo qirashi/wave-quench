@@ -2,6 +2,7 @@
 
 #include "project/wwise_object.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,5 +40,26 @@ struct ParameterProperty {
 };
 
 std::optional<ParameterProperty> parameter_property(std::string_view param);
+
+// parameter_property() as a PropertyResolver of audio objects and busses.
+inline std::optional<ParameterProperty> object_parameter(std::int64_t, std::string_view param) {
+    return parameter_property(param);
+}
+
+// RTPC parameters of the 2D position, on the Panner object of an audio
+// object (PanX, PanY); nullopt for the others.
+std::optional<ParameterProperty> panner_parameter(std::int64_t id, std::string_view param);
+
+// A bank value (always a number) as a value of that property type.
+PropValue typed_value(PropType type, double value);
+
+// The property of a modulator for an AkModulatorPropID name ("Lfo_Depth"...).
+struct ModulatorProperty {
+    std::string name;
+    PropType type;
+    double default_value;  // Wwise's; a randomizer of a missing property is set on it
+};
+
+std::optional<ModulatorProperty> modulator_property(std::string_view bank_name);
 
 }  // namespace wwtools::project

@@ -2,6 +2,7 @@
 
 #include "project/wwise_object.hpp"
 
+#include <cmath>
 #include <string>
 
 namespace wwtools::project {
@@ -27,16 +28,46 @@ std::string_view segment_shape(CurveShape shape) noexcept {
 constexpr double kSilenceDb = -200;
 constexpr double kNearSilence = -199;
 
-// Wwise writes a flat segment between two equal points as Constant. A
-// silent segment that isn't Constant in the bank gets its end at -199 dB:
-// still stored as -1 in a float, and the shape is kept (checked with
-// Wwise 2019.2 on the bus curves of the game).
-bool silent_flat_end(const Curve& curve, std::size_t index) {
-    if (index == 0 || curve.scaling != CurveScaling::DB) {
-        return false;
+// The float a bank stores for a Y in property units (inverse of curve_y).
+double stored_y(double y, CurveScaling scaling) {
+    switch (scaling) {
+        case CurveScaling::DB: return y >= 0 ? 1.0 - std::pow(10.0, -y / 20.0) : std::pow(10.0, y / 20.0) - 1.0;
+        case CurveScaling::Log: return std::log10(y);
+        default: return y;
+    }
+}
+
+// A Y next to `y` that the bank stores as the same float.
+double nudged_y(double y, CurveScaling scaling) {
+    const auto stored = static_cast<float>(stored_y(y, scaling));
+    for (double step = 1e-12; step < 1e-3; step *= 2) {
+        for (const double candidate : {y + step, y - step}) {
+            if (static_cast<float>(stored_y(candidate, scaling)) == stored && real_text(candidate) != real_text(y)) {
+                return candidate;
+            }
+        }
+    }
+    return y;
+}
+
+// Wwise writes a flat segment between two equal points as Constant. When the
+// bank keeps another shape there, the end point is written a hair away:
+// still the same float in the bank, and the shape is kept. Silence ends at
+// -199 dB, also -1 in a float (checked with Wwise 2019.2 on the bus curves
+// of the game).
+double written_y(const Curve& curve, std::size_t index) {
+    const double y = curve.points[index].y;
+    if (index == 0) {
+        return y;
     }
     const CurvePoint& previous = curve.points[index - 1];
-    return curve.points[index].y == kSilenceDb && previous.y == kSilenceDb && previous.shape != CurveShape::Constant;
+    if (previous.y != y || previous.shape == CurveShape::Constant) {
+        return y;
+    }
+    if (curve.scaling == CurveScaling::DB && y == kSilenceDb) {
+        return kNearSilence;
+    }
+    return nudged_y(y, curve.scaling);
 }
 
 }  // namespace
@@ -45,6 +76,8 @@ std::int64_t curve_flags(CurveScaling scaling, bool filter) noexcept {
     std::int64_t flags = 1;
     if (scaling == CurveScaling::DB) {
         flags |= 2;
+    } else if (scaling == CurveScaling::Log) {
+        flags |= 4;
     }
     if (filter) {
         flags |= 0x10000;
@@ -63,7 +96,7 @@ XmlElement curve_xml(const Curve& curve, std::string_view name, std::int64_t fla
         const bool last = i + 1 == curve.points.size();
         XmlElement& point = points.add("Point");
         point.add("XPos").text(real_text(source.x));
-        point.add("YPos").text(real_text(silent_flat_end(curve, i) ? kNearSilence : source.y));
+        point.add("YPos").text(real_text(written_y(curve, i)));
         point.add("Flags").text(first ? "5" : last ? "37" : "0");
         if (source.shape != CurveShape::Linear && !last) {  // Linear is the default
             point.add("SegmentShape").text(std::string(segment_shape(source.shape)));

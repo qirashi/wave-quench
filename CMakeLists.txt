@@ -70,12 +70,20 @@ add_library(wwtools_core STATIC
     src/core/blend.hpp
     src/core/changes.cpp
     src/core/changes.hpp
+    src/core/ducking.cpp
+    src/core/ducking.hpp
+    src/core/effect_plugins.cpp
+    src/core/effect_plugins.hpp
+    src/core/effects.cpp
+    src/core/effects.hpp
     src/core/event_tree.cpp
     src/core/event_tree.hpp
     src/core/loader.cpp
     src/core/loader.hpp
     src/core/media.cpp
     src/core/media.hpp
+    src/core/modulators.cpp
+    src/core/modulators.hpp
     src/core/node_text.cpp
     src/core/node_text.hpp
     src/core/rtpc.cpp
@@ -124,6 +132,7 @@ target_link_libraries(wwtools_audio
 add_library(wwtools_project STATIC
     src/project/builder.cpp
     src/project/builder_audio.cpp
+    src/project/builder_effects.cpp
     src/project/builder_events.cpp
     src/project/builder_mixing.cpp
     src/project/builder_rtpc.cpp

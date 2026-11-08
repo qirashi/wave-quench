@@ -14,31 +14,48 @@
 namespace wwtools::project {
 
 void ProjectBuilder::apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out) {
-    apply_rtpcs(read_rtpcs(initial_rtpc), out);
+    apply_rtpcs(read_rtpcs(initial_rtpc), out, object_parameter);
 }
 
-void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out) {
-    for (std::size_t i = 0; i < rtpcs.size(); ++i) {
-        const Rtpc& rtpc = rtpcs[i];
-        if (rtpc.source != RtpcSource::GameParameter) {
-            note("Кривые RTPC от модуляторов не перенесены (кривых)");
-            continue;
-        }
-        const std::optional<ParameterProperty> target = parameter_property(rtpc.param);
+void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out, const PropertyResolver& resolve) {
+    for (const Rtpc& rtpc : rtpcs) {
+        const std::optional<ParameterProperty> target = resolve(rtpc.param_id, rtpc.param);
         if (!target) {
             note(std::format("Кривые RTPC свойства {} не перенесены (кривых)", rtpc.param));
             continue;
         }
-        const std::optional<ObjectRef> control = game_param_ref(rtpc.control_id);
+        const std::optional<ObjectRef> control = rtpc_control(rtpc, "Кривые RTPC");
         if (!control) {
-            note("Кривые RTPC неизвестного игрового параметра не перенесены (кривых)");
             continue;
         }
-        const std::string key = std::format("rtpc:{}:{}", out.id().text(), i);
+        // Wwise writes an object's RTPCs (with its Panner's) in GUID order:
+        // the GUID keeps the place in the bank's list.
+        const std::string key = std::format("rtpc:{}:{}", out.id().text(), rtpc.index);
         out.add_rtpc(target->name, target->type, target->linked,
-                     rtpc_xml(rtpc, *control, curve_flags(rtpc.curve.scaling, target->filter), key, i));
+                     rtpc_xml(rtpc, *control, curve_flags(rtpc.curve.scaling, target->filter), key, rtpc.index));
         ++report_.rtpcs;
     }
+}
+
+std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, std::string_view what) {
+    switch (rtpc.source) {
+        case RtpcSource::GameParameter:
+            if (auto control = game_param_ref(rtpc.control_id)) {
+                return control;
+            }
+            note(std::format("{} неизвестного игрового параметра не перенесены", what));
+            return std::nullopt;
+        case RtpcSource::Modulator:
+            if (auto control = modulator_ref(rtpc.control_id)) {
+                return control;
+            }
+            note(std::format("{} от модулятора, которого нет в открытых банках, не перенесены", what));
+            return std::nullopt;
+        case RtpcSource::MidiParameter:
+            break;
+    }
+    note(std::format("{} от параметров MIDI не перенесены", what));
+    return std::nullopt;
 }
 
 // <RTPC ShortID=curve id>: the game parameter as ControlInput, then the curve.
@@ -68,7 +85,7 @@ void ProjectBuilder::apply_blend_tracks(std::int64_t id, const NodeView& initial
 WwiseObject ProjectBuilder::blend_track(std::int64_t container, const BlendTrack& track) {
     WwiseObject out("BlendTrack", std::to_string(track.id), Guid::from_key(std::format("blend:{}", track.id)),
                     static_cast<std::uint32_t>(track.id));
-    apply_rtpcs(track.rtpcs, out);
+    apply_rtpcs(track.rtpcs, out, object_parameter);
     if (track.control_id != 0) {
         if (track.source != RtpcSource::GameParameter) {
             note("Кроссфейд дорожек Blend от модуляторов не перенесён (дорожек)");

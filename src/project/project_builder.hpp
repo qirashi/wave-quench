@@ -3,6 +3,8 @@
 #include "core/workspace.hpp"
 #include "core/bank_view.hpp"
 #include "core/blend.hpp"
+#include "core/effects.hpp"
+#include "core/modulators.hpp"
 #include "core/rtpc.hpp"
 #include "core/states.hpp"
 #include "project/hash_name.hpp"
@@ -70,6 +72,10 @@ struct GameParam {
     void include(double x);
 };
 
+// The Wwise property a parameter of an RTPC or a state drives: by its name
+// in the bank's tables for objects, by the plugin's property id for effects.
+using PropertyResolver = std::function<std::optional<ParameterProperty>(std::int64_t id, std::string_view name)>;
+
 // Wwise refuses some characters in names.
 std::string clean_name(std::string_view name);
 
@@ -115,6 +121,7 @@ private:
     void collect_rtpcs(const NodeView& initial_rtpc);
     void collect_blend_tracks(const NodeView& initial);
     void collect_switch_container(const NodeView& values);
+    void collect_effect(const wwiser::Object& fx);
     // Each object once: from the first bank that has it.
     void for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const;
     void collect_action(const wwiser::Object& action);
@@ -137,9 +144,11 @@ private:
     void rank_blend_children();
     void build_actor_mixer();
     WwiseObject audio_object(const wwiser::Object& obj, int depth);
-    void apply_node_base(const NodeView& base, WwiseObject& out, bool top_level);
+    // `rtpcs`: of the object; the ones on the 2D panner go to its Panner.
+    void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out, bool top_level);
     // `params`: the NodeInitialParams with the 2D panner position (PAN_LR, PAN_FR).
-    void apply_positioning(const NodeView& positioning, const NodeView& params, WwiseObject& out);
+    void apply_positioning(const NodeView& positioning, const NodeView& params, const std::vector<Rtpc>& rtpcs,
+                           WwiseObject& out);
     void apply_aux(const NodeView& aux, WwiseObject& out);
     void apply_advanced(const NodeView& advanced, WwiseObject& out);
     void apply_props(const NodeView& params, WwiseObject& out, PropOwner owner, bool is_sound);
@@ -173,13 +182,30 @@ private:
     // ------------------------------------------------------- RTPC curves (builder_rtpc.cpp)
     // RTPCs of an audio object or bus on its properties.
     void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
-    void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out);
+    void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out, const PropertyResolver& resolve);
+    // The game parameter or modulator of an RTPC; notes why when there is none.
+    std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, std::string_view what);
     void apply_states(const NodeView& chunk, WwiseObject& out);
-    WwiseObject custom_state(std::int64_t values_id);
+    void apply_states(const StateChunk& states, WwiseObject& out, const PropertyResolver& resolve);
+    WwiseObject custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
+                             const PropertyResolver& resolve);
     void apply_blend_tracks(std::int64_t id, const NodeView& initial, WwiseObject& out);
     WwiseObject blend_track(std::int64_t container, const BlendTrack& track);
     XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key,
                         std::size_t index) const;
+
+    // ------------------------------------------------------- effects, modulators (builder_effects.cpp)
+    void assign_effect_identities();
+    void build_effects();
+    void build_modulators();
+    // The Effect object of a ShareSet or a custom effect; nullopt (with a
+    // note) when its plugin's parameters aren't known.
+    std::optional<WwiseObject> effect_object(std::int64_t id);
+    // Effect slots of "NodeInitialFxParams" / "BusInitialFxParams".
+    void apply_effects(const NodeView& fx_params, WwiseObject& out, bool audio);
+    void apply_ducks(const NodeView& bus_initial, WwiseObject& out);
+    std::optional<ObjectRef> effect_ref(std::int64_t id) const;
+    std::optional<ObjectRef> modulator_ref(std::int64_t id) const;
 
     // ------------------------------------------------------- mixing, game syncs (builder_mixing.cpp)
     void assign_mixing_identities();
@@ -213,6 +239,9 @@ private:
     std::vector<const wwiser::Object*> busses_;
     std::vector<const wwiser::Object*> attenuations_;
     std::vector<const wwiser::Object*> devices_;
+    std::unordered_map<std::int64_t, Effect> effects_;  // ShareSets and custom effects by id
+    std::vector<std::int64_t> sharesets_;               // in bank order
+    std::vector<Modulator> modulators_;
     std::map<std::int64_t, SyncGroup> state_groups_;
     std::map<std::int64_t, SyncGroup> switch_groups_;
     std::map<std::int64_t, GameParam> game_params_;
@@ -236,6 +265,9 @@ private:
     std::unordered_map<std::int64_t, Identity> game_param_ids_;
     std::unordered_map<std::int64_t, Identity> conversion_ids_;  // by codec
     std::unordered_map<std::int64_t, Identity> device_ids_;
+    std::unordered_map<std::int64_t, Identity> effect_ids_;  // ShareSets
+    std::unordered_map<std::int64_t, Identity> modulator_ids_;
+    std::unordered_set<std::int64_t> written_customs_;  // custom effects keep their ShortID once
     std::optional<Identity> system_device_;  // used when a bus names no known device
     std::optional<Identity> master_bus_;  // output of the top-level audio objects
     std::vector<std::int64_t> missing_busses_;  // used by the banks but not loaded: placeholders

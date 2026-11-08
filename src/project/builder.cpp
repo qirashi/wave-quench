@@ -33,12 +33,6 @@ std::string_view skipped_type_note(std::string_view type) {
     if (type.starts_with("CAkMusic")) {
         return "Интерактивная музыка не перенесена (объектов)";
     }
-    if (type == "CAkFxCustom" || type == "CAkFxShareSet") {
-        return "Эффекты не перенесены (объектов)";
-    }
-    if (type.find("Modulator") != std::string_view::npos) {
-        return "Модуляторы не перенесены (объектов)";
-    }
     if (type == "CAkDialogueEvent") {
         return "Диалоговые события не перенесены";
     }
@@ -75,11 +69,14 @@ ProjectModel ProjectBuilder::build() {
     collect();
 
     assign_mixing_identities();
+    assign_effect_identities();
     assign_audio_identities();
     assign_event_identities();
 
     build_conversions();
     build_audio_devices();
+    build_effects();
+    build_modulators();
     build_busses();
     build_attenuations();
     build_game_syncs();
@@ -171,6 +168,15 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
     }
     // Parameters of a source plugin: written in the SourcePlugin of its sound.
     if (type == "CAkFxCustom" && (initial.integer_or("fxID", 0) & 0xF) == kPluginTypeSource) {
+        return;
+    }
+    if (type == "CAkFxCustom" || type == "CAkFxShareSet") {
+        collect_effect(obj);
+        return;
+    }
+    if (std::optional<Modulator> modulator = read_modulator(obj)) {
+        collect_rtpcs(NodeView(&obj).object("ModulatorInitialValues").object("InitialRTPC"));
+        modulators_.push_back(std::move(*modulator));
         return;
     }
     const std::string_view skipped = skipped_type_note(type);

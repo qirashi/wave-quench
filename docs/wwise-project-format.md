@@ -20,7 +20,7 @@
 ## ID
 
 - Атрибут `ShortID` у Sound, контейнеров, Action, Attenuation становится ulID в банке; `<MediaIDList><MediaID ID=…>` у AudioFileSource — номером .wem.
-- У событий, шин, групп и игровых параметров ID — хеш FNV имени. Имя должно быть идентификатором (не начинаться с цифры), иначе Wwise его переименует. Неизвестные имена — `id_<7 символов>_<ID>`, подобранные встречным перебором под тот же хеш (`src/project/hash_name.cpp`).
+- У событий, шин, групп, игровых параметров и ShareSet-эффектов ID — хеш FNV имени (ShortID у ShareSet Wwise выбрасывает при сохранении). Имя должно быть идентификатором (не начинаться с цифры), иначе Wwise его переименует. Неизвестные имена — `id_<7 символов>_<ID>`, подобранные встречным перебором под тот же хеш (`src/project/hash_name.cpp`).
 
 ## Свойства
 
@@ -46,12 +46,14 @@
 - Запись кривой: `<Curve Name="">`, свойство Flags (1; +2 для дБ; +0x10000 для LPF/HPF; разброс и фокус — 1), точки XPos / YPos / Flags и SegmentShape. Flags точек: первая 5, последняя 37, средние 0. Форма Linear не пишется; Sine в проекте называется Log2, SineRecip — Exp2, InvSCurve — InvertedSCurve.
 - **Децибелы в банке хранятся симметрично:** ниже 0 дБ — 10^(дБ/20) − 1, выше 0 дБ — 1 − 10^(−дБ/20). У затуханий значения почти всегда ниже нуля, поэтому вторая половина видна только на кривых Make-Up Gain.
 - **Тишина −200 дБ.** У Make-Up Gain диапазон от −96 дБ, Wwise при загрузке предупреждает `RtpcCurveClamped`, но в банку пишет −1, как в оригинале. Запись −96 даёт −0.99998, то есть −96 дБ вместо тишины. −150 тоже не годится: −0.99999994.
-- **Плоский отрезок** между двумя равными точками Wwise превращает в Constant. Если в банке он не Constant (бывает у тишины), вторая точка пишется как −199 дБ: во float это всё ещё −1, а форма отрезка сохраняется.
-- RTPC: `<Property Name Type [Value]>` (значение необязательно), внутри `<RTPCList><RTPC Name="" ID ShortID=rtpcCurveID>`, ReferenceList с Reference «ControlInput» на GameParameter, затем Curve. Имена параметров RTPC в банке (`rtpc_parameter_id`) совпадают с именами AkPropID.
+- **Плоский отрезок** между двумя равными точками Wwise превращает в Constant (сравнивает значения проекта, а не float банки). Если в банке он не Constant, вторая точка пишется чуть в стороне — так, чтобы float в банке был тем же: у тишины −199 дБ (во float всё ещё −1), у остальных — сдвиг в 12-м знаке.
+- **Логарифмическая шкала** (eScaling 3, частоты плагинов): в банке точка — log10 значения, в проекте — само значение, Flags кривой +4.
+- RTPC: `<Property Name Type [Value]>` (значение необязательно), внутри `<RTPCList><RTPC Name="" ID ShortID=rtpcCurveID>`, ReferenceList с Reference «ControlInput» на GameParameter или модулятор, затем Curve. Имена параметров RTPC в банке (`rtpc_parameter_id`) совпадают с именами AkPropID; у RTPC на модуляторах своя таблица (AkRTPC_ModulatorParamID: ModulatorLfoDepth → LfoDepth).
+- RTPC на панораме 2D (Position_PAN_X_2D / Y) живут на объекте Panner внутри PositioningInfo (PanX / PanY).
 
 ## Порядок в банке по GUID
 
-- Некоторые списки банки Wwise пишет не в порядке проекта, а по GUID: RTPC объекта (все свойства вместе) и детей дорожки Blend. GUID сравниваются как числа: сначала Data3, затем Data2, затем Data1 (проверено на всех 77 таких списках собранных банок).
+- Некоторые списки банки Wwise пишет не в порядке проекта, а по GUID: RTPC объекта (все свойства вместе, и кривые его Panner тоже) и детей дорожки Blend. GUID сравниваются как числа: сначала Data3, затем Data2, затем Data1 (проверено на всех 77 таких списках собранных банок).
 - Порядок оригинала поэтому восстанавливается своими GUID: в младшие 12 бит Data3 пишется номер в списке банки (`Guid::ranked`). У детей Blend номер общий для всех дорожек контейнера — порядок, совместимый со всеми дорожками.
 
 ## Дорожки Blend
@@ -75,7 +77,34 @@
   - `<CustomStateList><CustomState><StateRef/><CustomState Name="" ID ShortID=…><PropertyList>` — значения для состояния; ShortID = id CAkState (ulStateInstanceID), свойства атрибутом `Value`.
 - Номера свойств в StateChunk и CAkState — из таблицы параметров RTPC, не AkPropID (MakeUpGain 7, BypassFX1 → BypassEffect1).
 - Список stateProps в банке Wwise сортирует сам по имени свойства Wwise; состояния без значений в банк не пишутся.
-- CAkState эффектов (CAkFxCustom) лежат в Init.bnk; пока эффекты не переносятся, их 13 нет в пересобранном Init.
+- Свойство из StatePropertyList, которого нет в CAkState, в банке означает сдвиг 0. Wwise же, не найдя его в CustomState, берёт умолчание свойства (у Stereo Delay −12 дБ) и пишет его в банку, поэтому такие значения пишутся явно нулём.
+- У эффектов номера свойств в StateChunk и CAkState — номера свойств плагина (AudioEnginePropertyID), как и ParamID их RTPC.
+
+## Эффекты
+
+- **ShareSet** (CAkFxShareSet) — `<Effect Name ID PluginName CompanyID PluginID PluginType="3">` в `Effects/Default Work Unit.wwu`, без ShortID: ID — хеш имени. На него ссылается `<Reference Name="Effect0..3"><ObjectRef/>`.
+- **Свой эффект** (CAkFxCustom) пишется внутри слота: `<Reference Name="EffectN"><Custom><Effect … ShortID=id>`; ShortID Wwise сохраняет.
+- Слоты: BypassEffect0..3 — биты 0..3 `bitsFXBypass`, BypassEffect (все) — бит 4, RenderEffectN — `bIsRendered`; все Bool со связью (ValueList). Бит обхода пустого слота Wwise в банку не пишет.
+- **Параметры плагина** в банке — блок значений как есть (float32, uint32 или байт) в постоянном порядке, без пересчёта. Порядок, кодировка, умолчания и номера свойств найдены сборкой эффектов с одним изменённым свойством (таблица — `src/core/effect_plugins.cpp`): Gain, Meter, Parametric EQ, Stereo Delay, RoomVerb, Flanger, Compressor, Peak Limiter, Tremolo. Свойства, равные умолчанию, не пишутся.
+- **Meter**: игровой параметр вывода — `<PluginData><GameParameter Name ID/></PluginData>` после StateInfo; в банке это uint32 в конце блока.
+- Список propertyValues эффекта (свойства с RTPC и состояниями) Wwise пишет сам.
+- Не переносятся: Convolution Reverb (плагина нет в Wwise без лицензии, у него ещё и импульсная характеристика в .wem), McDSP ML1 и iZotope Trash (без лицензии Wwise их не собирает) — слот остаётся пустым, в отчёте заметка.
+
+## Приглушение шин
+
+- `<DuckingList>` после StateInfo шины: `<DuckItem><BusRef/><DuckingParam>` с Volume, FadeInTime, FadeOutTime (секунды; в банке миллисекунды с теми же именами), FadeCurve (FadeLog3 … FadeExp3; Sine → FadeLog2, SineRecip → FadeExp2), TargetProp только для BusVolume.
+- TargetProp в банке — номер AkPropID: 0 Volume, 5 BusVolume.
+
+## Модуляторы
+
+- `ModulatorLfo` / `ModulatorEnvelope` / `ModulatorTime` в `Modulators/Default Work Unit.wwu` со ShortID (Wwise его сохраняет). Свойства банки (AkModulatorPropID: Lfo_Depth, Time_Duration…) — свойства Wwise (LfoDepth, TimeModDuration…).
+- Банка не хранит значения, равные умолчанию движка, а оно не всегда равно умолчанию проекта (WObjects.xml): Scope без значения — 0 (Voice), в проекте умолчание 1; Time_Duration без значения — 10 с (кривые RTPC от таких модуляторов кончаются на 10), в проекте 1 с. Такие значения пишутся в проект явно.
+- Randomizer свойства, которого нет в банке, ставится на умолчание Wwise.
+- X кривой RTPC от модулятора Time — время от 0 до Duration; кривая длиннее — `RtpcCurveStretched`.
+
+## Мастер-шина
+
+- У «Master Audio Bus» в каждом проекте один и тот же GUID {1514A4D8-1DA6-412A-A17E-75CA0C2149F3} (на него ссылаются Factory Assets). Если шины с этим именем и GUID нет, Wwise создаёт свою — с тем же ID, что и мастер-шина банки, и в Init.bnk оказываются обе (`NameConflict`).
 
 ## Известные отличия банок игры
 

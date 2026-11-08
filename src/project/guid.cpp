@@ -41,6 +41,33 @@ Guid Guid::ranked(std::string_view key, std::uint16_t rank) noexcept {
     return guid;
 }
 
+std::optional<Guid> Guid::parse(std::string_view text) noexcept {
+    if (text.size() != 38 || text.front() != '{' || text.back() != '}') {
+        return std::nullopt;
+    }
+    auto digit = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        return -1;
+    };
+    Guid guid;
+    std::size_t byte = 0;
+    for (std::size_t i = 1; i + 1 < text.size(); ++i) {
+        if (text[i] == '-') {
+            continue;
+        }
+        const int high = digit(text[i]);
+        const int low = i + 2 < text.size() ? digit(text[i + 1]) : -1;
+        if (high < 0 || low < 0 || byte >= guid.bytes_.size()) {
+            return std::nullopt;
+        }
+        guid.bytes_[byte++] = static_cast<std::uint8_t>(high * 16 + low);
+        ++i;
+    }
+    return byte == guid.bytes_.size() ? std::optional(guid) : std::nullopt;
+}
+
 std::string Guid::text() const {
     constexpr char digits[] = "0123456789ABCDEF";
     std::string out = "{";

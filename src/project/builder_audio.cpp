@@ -9,6 +9,7 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -305,8 +306,13 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     WwiseObject out(std::string(wwise_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
 
     const NodeView initial = initial_values(obj);
-    apply_node_base(initial.object("NodeBaseParams"), out, !parent_.contains(id));
-    apply_rtpcs(initial.object("NodeBaseParams").object("InitialRTPC"), out);
+    const NodeView base = initial.object("NodeBaseParams");
+    const std::vector<Rtpc> rtpcs = read_rtpcs(base.object("InitialRTPC"));
+    apply_node_base(base, rtpcs, out, !parent_.contains(id));
+    std::vector<Rtpc> own;
+    std::ranges::copy_if(rtpcs, std::back_inserter(own),
+                         [](const Rtpc& rtpc) { return !panner_parameter(rtpc.param_id, rtpc.param); });
+    apply_rtpcs(own, out, object_parameter);
     apply_states(initial.object("NodeBaseParams").object("StateChunk"), out);
     if (const auto weight = weights_.find(id); weight != weights_.end()) {
         set_real(out, "Weight", weight->second, true);
@@ -349,7 +355,8 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     return out;
 }
 
-void ProjectBuilder::apply_node_base(const NodeView& base, WwiseObject& out, bool top_level) {
+void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out,
+                                     bool top_level) {
     const NodeView params = base.object("NodeInitialParams");
     apply_props(params, out, PropOwner::Audio, out.type() == "Sound");
     for (const BankRange& range : bank_ranges(params)) {
@@ -382,9 +389,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, WwiseObject& out, boo
     if (fx.integer_or("bIsOverrideParentFX", 0) != 0) {
         set_flag(out, "OverrideEffect", true);
     }
-    if (fx.integer_or("uNumFx", 0) > 0) {
-        note("Эффекты на объектах не перенесены (объектов)");
-    }
+    apply_effects(fx, out, true);
 
     if (const auto bus = base.integer_or("OverrideBusId", 0); bus != 0) {
         if (const auto ref = bus_ref(bus)) {
@@ -397,7 +402,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, WwiseObject& out, boo
         }
     }
 
-    apply_positioning(base.object("PositioningParams"), params, out);
+    apply_positioning(base.object("PositioningParams"), params, rtpcs, out);
     apply_aux(base.object("AuxParams"), out);
     apply_advanced(base.object("AdvSettingsParams"), out);
 }
@@ -433,7 +438,8 @@ void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropO
     }
 }
 
-void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeView& params, WwiseObject& out) {
+void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeView& params,
+                                       const std::vector<Rtpc>& rtpcs, WwiseObject& out) {
     const NodeView bits = bit_fields(positioning, "uBitsPositioning");
     const bool own = bits.integer_or("bPositioningInfoOverrideParent", 0) != 0;
     if (own) {
@@ -443,13 +449,21 @@ void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeVi
     if (own && bits.integer_or("bHasListenerRelativeRouting", 1) == 0) {
         set_flag(out, "ListenerRelativeRouting", false);
     }
-    if (const auto panner = bits.integer_or("ePannerType", 0); panner != 0) {
-        // Balance-fade needs its panner object with the 2D position.
-        set_int(out, "SpeakerPanning", PropType::Int16, 1);
-        if (panner != 1) {
+    std::vector<Rtpc> pan_rtpcs;
+    std::ranges::copy_if(rtpcs, std::back_inserter(pan_rtpcs),
+                         [](const Rtpc& rtpc) { return panner_parameter(rtpc.param_id, rtpc.param).has_value(); });
+    const auto panner = bits.integer_or("ePannerType", 0);
+    if (panner != 0 || !pan_rtpcs.empty()) {
+        // Balance-fade needs its panner object with the 2D position; RTPCs
+        // on the 2D position are on that object too.
+        if (panner != 0) {
+            set_int(out, "SpeakerPanning", PropType::Int16, 1);
+        }
+        if (panner > 1) {
             note("Тип панорамы, которого нет в Wwise 2019.2, заменён на Balance-Fade (объектов)");
         }
         WwiseObject pan("Panner", "", Guid::from_key(std::format("panner:{}", out.id().text())));
+        apply_rtpcs(pan_rtpcs, pan, panner_parameter);
         for (const BankProp& prop : bank_props(params)) {
             if (prop.name == "PAN_LR" && prop.value != 0) {
                 pan.set("PanX", PropType::Real64, prop.value);

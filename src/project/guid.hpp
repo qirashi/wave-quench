@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -22,6 +23,8 @@ public:
     // track): it compares Data3, then Data2, then Data1 as numbers, and the
     // rank goes into Data3.
     static Guid ranked(std::string_view key, std::uint16_t rank) noexcept;
+    // "{8CCCD6EE-C488-4F45-AE14-D11F36B9D1C0}"; nullopt if malformed.
+    static std::optional<Guid> parse(std::string_view text) noexcept;
 
     // "{8CCCD6EE-C488-4F45-AE14-D11F36B9D1C0}"
     std::string text() const;

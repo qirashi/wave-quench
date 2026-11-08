@@ -66,6 +66,8 @@ public:
     // Adds an <RTPC> to a property; a missing property keeps its default value.
     void add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc);
     void reference(std::string name, ObjectRef target);
+    // A reference to an object written inside it (<Custom>): an effect of its own.
+    void custom_reference(std::string name, const WwiseObject& target);
     bool has_reference(std::string_view name) const;
 
     WwiseObject& add_child(WwiseObject child);
@@ -82,6 +84,7 @@ public:
 private:
     // The property with that name, added without a value if missing.
     Property& property(std::string name, PropType type, bool linked);
+    void set_reference(std::string name, XmlElement content);
 
     std::string type_;
     std::string name_;
@@ -89,7 +92,7 @@ private:
     std::optional<std::uint32_t> short_id_;
     std::vector<std::pair<std::string, std::string>> attributes_;
     std::vector<Property> properties_;
-    std::vector<std::pair<std::string, ObjectRef>> references_;
+    std::vector<std::pair<std::string, XmlElement>> references_;  // name, content of the <Reference>
     std::vector<XmlElement> inner_;
     std::vector<WwiseObject> children_;
     std::vector<XmlElement> sections_;

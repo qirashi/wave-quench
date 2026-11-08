@@ -135,11 +135,21 @@ bool WwiseObject::has(std::string_view name) const {
 }
 
 void WwiseObject::reference(std::string name, ObjectRef target) {
-    const auto it = std::ranges::find(references_, name, &std::pair<std::string, ObjectRef>::first);
+    set_reference(std::move(name), object_ref(target));
+}
+
+void WwiseObject::custom_reference(std::string name, const WwiseObject& target) {
+    XmlElement custom("Custom");
+    custom.add(target.to_xml());
+    set_reference(std::move(name), std::move(custom));
+}
+
+void WwiseObject::set_reference(std::string name, XmlElement content) {
+    const auto it = std::ranges::find(references_, name, &std::pair<std::string, XmlElement>::first);
     if (it != references_.end()) {
-        it->second = std::move(target);
+        it->second = std::move(content);
     } else {
-        references_.emplace_back(std::move(name), std::move(target));
+        references_.emplace_back(std::move(name), std::move(content));
     }
 }
 
@@ -182,11 +192,14 @@ XmlElement WwiseObject::to_xml() const {
         }
     }
     if (!references_.empty()) {
-        auto sorted = references_;
-        std::ranges::sort(sorted, {}, &std::pair<std::string, ObjectRef>::first);
+        std::vector<const std::pair<std::string, XmlElement>*> sorted;
+        for (const auto& item : references_) {
+            sorted.push_back(&item);
+        }
+        std::ranges::sort(sorted, {}, [](const auto* item) { return item->first; });
         XmlElement& list = element.add("ReferenceList");
-        for (const auto& [name, target] : sorted) {
-            list.add("Reference").attr("Name", name).add(object_ref(target));
+        for (const auto* item : sorted) {
+            list.add("Reference").attr("Name", item->first).add(item->second);
         }
     }
     for (const XmlElement& inner : inner_) {

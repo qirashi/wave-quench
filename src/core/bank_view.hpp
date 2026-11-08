@@ -1,5 +1,6 @@
 #pragma once
 
+#include <wwiser/format.hpp>
 #include <wwiser/node.hpp>
 
 #include <cstdint>
@@ -66,5 +67,9 @@ std::vector<BankRange> bank_ranges(const NodeView& params);
 
 // Number stored in a field, int or float.
 std::optional<double> field_number(const wwiser::Field& field);
+
+// Name of `id` in the table the parser gave `field` (modulators and objects
+// use different tables for the same field), else in `fallback`; "0x.." if none.
+std::string lut_name(const wwiser::Field* field, std::int64_t id, const wwiser::LutFormatter& fallback);
 
 }  // namespace wwtools

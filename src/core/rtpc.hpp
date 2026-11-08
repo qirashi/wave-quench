@@ -2,6 +2,7 @@
 
 #include "core/bank_view.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -32,7 +33,7 @@ enum class CurveScaling : std::uint8_t {
     None = 0,
     Unsupported = 1,
     DB = 2,  // 10^(dB/20) - 1 below 0 dB, 1 - 10^(-dB/20) above
-    Log = 3,
+    Log = 3,  // log10 of the value (frequencies)
     DBToLin = 4,
 };
 
@@ -65,6 +66,7 @@ struct Rtpc {
     std::int64_t accumulation = 0;  // AkRtpcAccum: 1 exclusive, 2 additive...; 0 in old banks
     std::int64_t curve_id = 0;
     Curve curve;
+    std::size_t index = 0;  // place in the bank's list
 };
 
 // A switch group driven by a game parameter (global settings of Init.bnk):
