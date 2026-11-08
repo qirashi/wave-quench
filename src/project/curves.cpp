@@ -7,7 +7,7 @@
 namespace wwtools::project {
 namespace {
 
-// SegmentShape of a point; Linear is the default and not written.
+// SegmentShape as a .wwu names it.
 std::string_view segment_shape(CurveShape shape) noexcept {
     switch (shape) {
         case CurveShape::Log3: return "Log3";
@@ -19,7 +19,7 @@ std::string_view segment_shape(CurveShape shape) noexcept {
         case CurveShape::SineRecip: return "Exp2";
         case CurveShape::Exp3: return "Exp3";
         case CurveShape::Constant: return "Constant";
-        case CurveShape::Linear: return {};
+        case CurveShape::Linear: return "Linear";
     }
     return {};
 }
@@ -65,11 +65,60 @@ XmlElement curve_xml(const Curve& curve, std::string_view name, std::int64_t fla
         point.add("XPos").text(real_text(source.x));
         point.add("YPos").text(real_text(silent_flat_end(curve, i) ? kNearSilence : source.y));
         point.add("Flags").text(first ? "5" : last ? "37" : "0");
-        if (const std::string_view shape = segment_shape(source.shape); !shape.empty() && !last) {
-            point.add("SegmentShape").text(std::string(shape));
+        if (source.shape != CurveShape::Linear && !last) {  // Linear is the default
+            point.add("SegmentShape").text(std::string(segment_shape(source.shape)));
         }
     }
     return element;
+}
+
+std::vector<CrossfadeBox> crossfade_boxes(const Curve& crossfade) {
+    const std::vector<CurvePoint>& points = crossfade.points;
+    const auto full = [&](std::size_t i) { return points[i].y >= 0.5; };
+    std::vector<CrossfadeBox> boxes;
+    std::size_t i = 0;
+    while (i < points.size()) {
+        CrossfadeBox box;
+        box.left = points[i].x;
+        if (!full(i)) {  // fade in from the edge of the box
+            box.fade_in_shape = points[i].shape;
+            if (++i == points.size()) {
+                break;  // a curve that never reaches full volume
+            }
+            box.fade_in_end = points[i].x;
+        }
+        std::size_t last_full = i;
+        while (last_full + 1 < points.size() && full(last_full + 1)) {
+            ++last_full;
+        }
+        box.fade_out_shape = points[last_full].shape;
+        if (last_full + 1 < points.size()) {  // fade out to the edge of the box
+            box.fade_out_start = points[last_full].x;
+            box.right = points[last_full + 1].x;
+            i = last_full + 2;
+        } else {
+            box.right = points[last_full].x;
+            i = last_full + 1;
+        }
+        boxes.push_back(box);
+    }
+    return boxes;
+}
+
+XmlElement crossfading_xml(const CrossfadeBox& box) {
+    XmlElement info("CrossfadingInfo");
+    const auto edge = [&](std::string_view side, double edge_pos, const std::optional<double>& fade, CurveShape shape) {
+        const std::string prefix(side);
+        info.add(prefix + "EdgePos").text(real_text(edge_pos));
+        info.add(prefix + "FadingMode").text(fade ? "Manual" : "None");
+        info.add(prefix + "FadingSegmentShape").text(std::string(segment_shape(shape)));
+        if (fade) {
+            info.add(prefix + "FadingPos").text(real_text(*fade));
+        }
+    };
+    edge("Left", box.left, box.fade_in_end, box.fade_in_shape);
+    edge("Right", box.right, box.fade_out_start, box.fade_out_shape);
+    return info;
 }
 
 }  // namespace wwtools::project

@@ -34,6 +34,13 @@ Guid Guid::from_key(std::string_view key) noexcept {
     return guid;
 }
 
+Guid Guid::ranked(std::string_view key, std::uint16_t rank) noexcept {
+    Guid guid = from_key(key);
+    guid.bytes_[6] = static_cast<std::uint8_t>(0x40 | ((rank >> 8) & 0x0F));
+    guid.bytes_[7] = static_cast<std::uint8_t>(rank & 0xFF);
+    return guid;
+}
+
 std::string Guid::text() const {
     constexpr char digits[] = "0123456789ABCDEF";
     std::string out = "{";

@@ -141,6 +141,7 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         }
         collect_state_chunk(base.object("StateChunk"));
         collect_rtpcs(base.object("InitialRTPC"));
+        collect_blend_tracks(initial);
         for (const wwiser::MediaRef& source : wwiser::Hierarchy::sources(obj)) {
             codecs_.insert(source.plugin_id >> 16);
         }
@@ -236,6 +237,24 @@ void ProjectBuilder::collect_rtpcs(const NodeView& initial_rtpc) {
         GameParam& param = game_param(rtpc.integer_or("RTPCID", 0));
         for (const NodeView& point : rtpc.list("pRTPCMgr").items()) {
             param.include(point.number_or("From", 0));
+        }
+    }
+}
+
+// Game parameters of blend tracks: the crossfade and the track RTPCs.
+void ProjectBuilder::collect_blend_tracks(const NodeView& initial) {
+    for (const NodeView& layer : initial.list("pLayers").items()) {
+        const NodeView values = layer.object("LayerInitialValues");
+        collect_rtpcs(values.object("InitialRTPC"));
+        const std::int64_t control = values.integer_or("rtpcID", 0);
+        if (control == 0 || values.integer_or("rtpcType", 0) != 0) {
+            continue;
+        }
+        GameParam& param = game_param(control);
+        for (const NodeView& assoc : values.list("assocs").items()) {
+            for (const NodeView& point : assoc.list("pRTPCMgr").items()) {
+                param.include(point.number_or("From", 0));
+            }
         }
     }
 }

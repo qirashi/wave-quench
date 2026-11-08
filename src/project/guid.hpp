@@ -17,6 +17,11 @@ public:
 
     // Same key, same GUID. Keys name the kind of object and its bank ID.
     static Guid from_key(std::string_view key) noexcept;
+    // A GUID from a key that sorts by `rank` (below 4096). Wwise writes some
+    // lists of a bank in GUID order (RTPCs of an object, children of a blend
+    // track): it compares Data3, then Data2, then Data1 as numbers, and the
+    // rank goes into Data3.
+    static Guid ranked(std::string_view key, std::uint16_t rank) noexcept;
 
     // "{8CCCD6EE-C488-4F45-AE14-D11F36B9D1C0}"
     std::string text() const;

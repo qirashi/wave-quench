@@ -49,6 +49,19 @@
 - **Плоский отрезок** между двумя равными точками Wwise превращает в Constant. Если в банке он не Constant (бывает у тишины), вторая точка пишется как −199 дБ: во float это всё ещё −1, а форма отрезка сохраняется.
 - RTPC: `<Property Name Type [Value]>` (значение необязательно), внутри `<RTPCList><RTPC Name="" ID ShortID=rtpcCurveID>`, ReferenceList с Reference «ControlInput» на GameParameter, затем Curve. Имена параметров RTPC в банке (`rtpc_parameter_id`) совпадают с именами AkPropID.
 
+## Порядок в банке по GUID
+
+- Некоторые списки банки Wwise пишет не в порядке проекта, а по GUID: RTPC объекта (все свойства вместе) и детей дорожки Blend. GUID сравниваются как числа: сначала Data3, затем Data2, затем Data1 (проверено на всех 77 таких списках собранных банок).
+- Порядок оригинала поэтому восстанавливается своими GUID: в младшие 12 бит Data3 пишется номер в списке банки (`Guid::ranked`). У детей Blend номер общий для всех дорожек контейнера — порядок, совместимый со всеми дорожками.
+
+## Дорожки Blend
+
+- `<BlendTrackList>` после StateInfo контейнера; у BlendTrack — `ShortID` = ulLayerID, свойство EnableCrossFading (Bool) и ссылка LayerCrossFadeControlInput на игровой параметр, RTPC дорожки — как у объектов (Volume, MakeUpGain, Pitch, Lowpass, Highpass).
+- `<BlendTrackAssocList>`: на каждое размещение ребёнка — BlendTrackAssoc с ItemRef и CrossfadingInfo (LeftEdgePos, LeftFadingMode, LeftFadingSegmentShape, LeftFadingPos, то же для Right). Позиции — значения игрового параметра. Пустой `<BlendTrackAssocList/>` Wwise не загружает.
+- Кривая ребёнка в банке строится из участков: 0 на левом краю (форма — форма входа) → 1 в LeftFadingPos (Constant) → 1 в RightFadingPos (форма выхода) → 0 на правом краю (Constant). Без входа (`None`) первая точка — 1 на левом краю с формой Constant; без выхода последняя — 1 на правом краю с формой RightFadingSegmentShape. Режим Manual с позициями даёт точки побайтно, в том числе вход нулевой ширины (130 → 130).
+- Ребёнок, поставленный на дорожку несколько раз, — несколько BlendTrackAssoc, в банке одна кривая с точками всех участков. Ребёнок без кривой — BlendTrackAssoc без CrossfadingInfo.
+- Значения кривой — от 0 до 1, без eScaling.
+
 ## Известные отличия банок игры
 
 - В банках есть затухания, на которые не ссылается ни один объект банки. Wwise их не упаковывает, даже если включить в SoundBank.

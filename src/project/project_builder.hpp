@@ -2,6 +2,7 @@
 
 #include "core/workspace.hpp"
 #include "core/bank_view.hpp"
+#include "core/blend.hpp"
 #include "core/rtpc.hpp"
 #include "project/hash_name.hpp"
 #include "project/project_export.hpp"
@@ -112,6 +113,7 @@ private:
     void collect_global_settings(const wwiser::Root& bank);
     void collect_state_chunk(const NodeView& chunk);
     void collect_rtpcs(const NodeView& initial_rtpc);
+    void collect_blend_tracks(const NodeView& initial);
     void collect_switch_container(const NodeView& values);
     // Each object once: from the first bank that has it.
     void for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const;
@@ -132,6 +134,7 @@ private:
 
     // ------------------------------------------------------- audio objects (builder_audio.cpp)
     void assign_audio_identities();
+    void rank_blend_children();
     void build_actor_mixer();
     WwiseObject audio_object(const wwiser::Object& obj, int depth);
     void apply_node_base(const NodeView& base, WwiseObject& out, bool top_level);
@@ -170,7 +173,11 @@ private:
     // ------------------------------------------------------- RTPC curves (builder_rtpc.cpp)
     // RTPCs of an audio object or bus on its properties.
     void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
-    XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key) const;
+    void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out);
+    void apply_blend_tracks(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    WwiseObject blend_track(std::int64_t container, const BlendTrack& track);
+    XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key,
+                        std::size_t index) const;
 
     // ------------------------------------------------------- mixing, game syncs (builder_mixing.cpp)
     void assign_mixing_identities();
@@ -212,6 +219,7 @@ private:
     // Tree of the audio objects: parent by DirectParentID when it is exported.
     std::unordered_map<std::int64_t, std::int64_t> parent_;
     std::unordered_map<std::int64_t, std::vector<std::int64_t>> children_;
+    std::unordered_map<std::int64_t, std::uint16_t> blend_ranks_;  // children of blend tracks: GUID order
 
     // Identities by bank id.
     std::unordered_map<std::int64_t, Identity> audio_;

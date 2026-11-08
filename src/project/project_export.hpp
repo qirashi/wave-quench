@@ -38,6 +38,7 @@ struct ProjectExportReport {
     std::size_t busses = 0;
     std::size_t attenuations = 0;
     std::size_t rtpcs = 0;            // RTPC curves on objects and busses
+    std::size_t blend_tracks = 0;     // tracks of blend containers
     std::size_t game_parameters = 0;
     std::size_t state_groups = 0;
     std::size_t switch_groups = 0;

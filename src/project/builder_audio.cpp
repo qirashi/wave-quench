@@ -9,6 +9,8 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <map>
+#include <set>
 
 // The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
 // unit per bank for the objects whose parent isn't exported.
@@ -31,6 +33,38 @@ std::string_view wwise_type(std::string_view bank_type) {
 
 std::int64_t std_id(const wwiser::Object& obj) {
     return wwiser::Hierarchy::id(obj).value_or(0);
+}
+
+// One order that keeps the order of every list (a topological sort; ties in
+// order of first appearance). Items of a cycle keep their first appearance.
+std::vector<std::int64_t> merge_orders(const std::vector<std::vector<std::int64_t>>& lists) {
+    std::vector<std::int64_t> items;
+    std::map<std::int64_t, std::set<std::int64_t>> before;  // item -> items that must come first
+    for (const auto& list : lists) {
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (std::ranges::find(items, list[i]) == items.end()) {
+                items.push_back(list[i]);
+            }
+            if (i > 0 && list[i - 1] != list[i]) {
+                before[list[i]].insert(list[i - 1]);
+            }
+        }
+    }
+    std::vector<std::int64_t> order;
+    while (order.size() < items.size()) {
+        const auto ready = [&](std::int64_t item) {
+            return std::ranges::find(order, item) == order.end() &&
+                   std::ranges::all_of(before[item], [&](std::int64_t first) {
+                       return std::ranges::find(order, first) != order.end();
+                   });
+        };
+        auto next = std::ranges::find_if(items, ready);
+        if (next == items.end()) {  // a cycle
+            next = std::ranges::find_if(items, [&](std::int64_t item) { return std::ranges::find(order, item) == order.end(); });
+        }
+        order.push_back(*next);
+    }
+    return order;
 }
 
 // Subfields of a bit field ("uBitsPositioning/ePannerType").
@@ -113,7 +147,30 @@ std::int64_t transition_type(std::int64_t bank_mode) {
 
 // ------------------------------------------------------------------ identities
 
+// Wwise writes the children of a blend track in GUID order. The tracks of a
+// container list their children in one order (the GUIDs of the original
+// project); it's restored from all tracks and kept in the GUIDs.
+void ProjectBuilder::rank_blend_children() {
+    for (const wwiser::Object* obj : audio_objects_) {
+        if (obj->name() != "CAkLayerCntr") {
+            continue;
+        }
+        std::vector<std::vector<std::int64_t>> lists;
+        for (const BlendTrack& track : read_blend_tracks(initial_values(*obj))) {
+            std::vector<std::int64_t>& list = lists.emplace_back();
+            for (const BlendChild& child : track.children) {
+                list.push_back(child.child_id);
+            }
+        }
+        const std::vector<std::int64_t> order = merge_orders(lists);
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            blend_ranks_[order[i]] = static_cast<std::uint16_t>(i);
+        }
+    }
+}
+
 void ProjectBuilder::assign_audio_identities() {
+    rank_blend_children();
     for (const wwiser::Object* obj : audio_objects_) {
         const std::int64_t id = std_id(*obj);
         const auto parent = initial_values(*obj).object("NodeBaseParams").integer_or("DirectParentID", 0);
@@ -162,7 +219,10 @@ void ProjectBuilder::assign_audio_identities() {
         if (audio_.contains(id)) {
             return;  // a cycle in the parents
         }
-        audio_[id] = {scope.take(object_name(id), id), Guid::from_key(std::format("audio:{}", id)), unit};
+        const std::string key = std::format("audio:{}", id);
+        const auto rank = blend_ranks_.find(id);
+        audio_[id] = {scope.take(object_name(id), id),
+                      rank == blend_ranks_.end() ? Guid::from_key(key) : Guid::ranked(key, rank->second), unit};
         NameScope children_scope;
         for (const std::int64_t child : children_[id]) {
             assign(child, unit, children_scope);
@@ -277,9 +337,7 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
         if (initial.integer_or("bIsContinuousValidation", 0) != 0) {
             set_int(out, "BlendBehavior", PropType::Int16, 1);
         }
-        if (initial.integer_or("ulNumLayers", 0) > 0) {
-            note("Дорожки Blend-контейнеров (кроссфейд по RTPC) не перенесены (контейнеров)");
-        }
+        apply_blend_tracks(id, initial, out);
     }
 
     for (const std::int64_t child : children_[id]) {

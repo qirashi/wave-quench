@@ -66,6 +66,8 @@ endif()
 add_library(wwtools_core STATIC
     src/core/bank_view.cpp
     src/core/bank_view.hpp
+    src/core/blend.cpp
+    src/core/blend.hpp
     src/core/changes.cpp
     src/core/changes.hpp
     src/core/event_tree.cpp
