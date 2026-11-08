@@ -84,6 +84,8 @@ add_library(wwtools_core STATIC
     src/core/media.hpp
     src/core/media_names.cpp
     src/core/media_names.hpp
+    src/core/name_bases.cpp
+    src/core/name_bases.hpp
     src/core/modulators.cpp
     src/core/music.cpp
     src/core/decision_tree.cpp
@@ -190,6 +192,17 @@ wwtools_add_version_info(wwtool "wwtool - Wwise banks from the command line")
 wwtools_add_codec_dlls(wwtool)
 install(TARGETS wwtool RUNTIME DESTINATION ".")
 
+# Name bases that come with the program (docs/wwnames-format.md): next to the
+# executables, in the build folder too.
+set(WWTOOLS_NAME_BASES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/WWNames")
+function(wwtools_add_name_bases target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WWTOOLS_NAME_BASES_DIR}" "$<TARGET_FILE_DIR:${target}>/WWNames"
+        VERBATIM)
+endfunction()
+wwtools_add_name_bases(wwtool)
+install(DIRECTORY "${WWTOOLS_NAME_BASES_DIR}/" DESTINATION "WWNames")
+
 if(NOT WWTOOLS_BUILD_GUI)
     return()
 endif()
@@ -243,6 +256,10 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/main_window.hpp
     apps/gui/media_actions.cpp
     apps/gui/media_actions.hpp
+    apps/gui/name_base_store.cpp
+    apps/gui/name_base_store.hpp
+    apps/gui/name_bases_dialog.cpp
+    apps/gui/name_bases_dialog.hpp
     apps/gui/media_list_model.cpp
     apps/gui/media_list_model.hpp
     apps/gui/object_kinds.cpp
@@ -278,6 +295,7 @@ target_compile_definitions(wwiser_tools PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wwtools_add_version_info(wwiser_tools "Wwiser Tools")
 wwtools_add_codec_dlls(wwiser_tools)
+wwtools_add_name_bases(wwiser_tools)
 qt_add_resources(wwiser_tools "app_assets"
     PREFIX "/app"
     BASE resources

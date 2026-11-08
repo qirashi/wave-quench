@@ -31,6 +31,7 @@ class LogView;
 class Playback;
 class PropertyEditor;
 class Session;
+class NameBasesDialog;
 class SoundConverter;
 class Transport;
 
@@ -73,6 +74,7 @@ private:
     void close_all();
     void save();
     void show_converter();
+    void show_name_bases();
 
     Session* session_ = nullptr;
     Playback* playback_ = nullptr;
@@ -107,6 +109,8 @@ private:
     QAction* project_action_ = nullptr;
     QAction* converter_action_ = nullptr;
     QPointer<SoundConverter> converter_;
+    QAction* name_bases_action_ = nullptr;
+    QPointer<NameBasesDialog> name_bases_;
 };
 
 }  // namespace wwgui

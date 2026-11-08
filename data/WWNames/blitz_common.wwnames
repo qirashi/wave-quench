@@ -1,0 +1,376 @@
+# Общее у Tanks Blitz и WoT Blitz без событий: переключатели, состояния,
+# игровые параметры, триггеры, шины и банки. Из проекта Wwise с именами
+# (Tanks Blitz) и SoundbanksInfo.json обеих игр. Отступ — значения группы
+# или вложенные шины.
+@title Tanks Blitz + WoT Blitz
+@game  TB, WoTB
+@kind  Переключатели, состояния, параметры, шины
+
+[Switches]
+SWITCH_int_collision_hit
+  hit_light
+  hit_heavy
+SWITCH_int_collision_downfall_hit
+  hit_mid
+SWITCH_int_eng_accel
+  accel_on
+  accel_off
+SWITCH_int_eng_start_idle
+  start_idle_on
+  start_idle_off
+SWITCH_int_eng_turning_accel_short
+SWITCH_int_eng_deccel
+  decel_off
+  decel_on
+SWITCH_int_eng_turning_decel_short
+SWITCH_int_eng_stop
+  stop_off
+  stop_on
+SWITCH_int_eng_damaged_accel
+SWITCH_int_eng_turning_decel_long
+SWITCH_int_eng_repaired_accel
+SWITCH_int_eng_furious_accel
+SWITCH_int_eng_gear
+  gear_off
+  gear_on
+SWITCH_int_trk_lt_start
+  trk_start_on
+  trk_start_off
+SWITCH_int_trk_ht_start
+SWITCH_int_trk_traktor_stop
+  trk_stop_on
+  trk_stop_off
+SWITCH_int_trk_ht_stop
+SWITCH_int_trk_lt_stop
+SWITCH_int_trk_tractor_start
+SWITCH_buskshot_size
+  buskshot_size_01
+  buskshot_size_02
+  buskshot_size_03
+  buskshot_size_04
+SWITCH_wpn_gun_mode
+  default_gun
+  shotgun
+SWITCH_ext_break_intensity
+  low_impact
+  high_impact
+
+[States]
+STATE_music_volume_fadeout
+  None
+  STATE_music_volume_on
+  STATE_music_volume_off
+STATE_master_volume
+  STATE_master_volume_mute
+  STATE_master_volume_unmute
+STATE_view_play_mode
+  STATE_view_play_mode_arcade
+  STATE_view_play_mode_sniper
+
+[Game Parameters]
+RTPC_int_collision_distance_50m
+hardness
+load
+speed
+RTPC_int_eng_sc_deccel
+destroyed
+furious
+damaged
+highrpm
+RTPC_int_tank_explosion_600m
+RPM
+Playback_Rate
+Simulation_FA_SSGrain
+Proximity_FA_SSGrain
+Instrument_FA_SSGrain
+RPM_FA_SSGrain
+Immersion_FA_SSGrain
+Density_FA_SSGrain
+RTPC_int_azimuth
+RTPC_int_distance_600m
+RTPC_int_distance_300m
+RTPC_int_emitter_cone
+RTPC_int_hit_1p_sc
+RTPC_int_hit_pc_npc_500m
+RTPC_int_music_rslt_scr_menu_sidechain
+RTPC_int_music_hng_ev_sidechain
+RTPC_int_music_hng_ev_sidechain_special
+hover
+RTPC_ext_settings_volume_master_music
+RTPC_ext_settings_volume_master_fx
+RTPC_ext_settings_volume_master_general
+fly
+RTPC_ext_tracks_speed
+RTPC_ext_tracks_speed_lt
+RTPC_ext_tracks_speed_ht
+RTPC_ext_tracks_speed_tractor
+roughness
+ground
+snow
+sand
+water
+stone
+wood
+mud
+RTPC_ext_transmission_speed_lt
+RTPC_ext_transmission_speed_ht
+RTPC_ext_transmission_speed_tractor
+hangar
+RT_ui_result_score_progr
+percent
+breaking
+custom_music
+pan
+viewplayMode
+RTPC_int_wpn_3p_sidechain
+RTPC_int_wpn_1p_sidechain
+RTPC_int_wpn_600m_npc
+RTPC_int_buckshot_size
+RTPC_int_gun_mode
+int_hover
+RTPC_int_hng_distance
+
+[Buses]
+Master Audio Bus
+  HDR
+    SFX
+      AMBIENT_group_azdtbs2
+        AMBIENT
+          AMB_PLANES
+          AMB_PLANTS
+          AMB_COMBAT_ATM
+          AMB_WATER
+          AMB_WIND
+          AMB_BIRDS
+          AMB_OBJECTS
+          AMB_NATURE
+          AMB_ANIMALS
+        OBJECTS
+      SFX_group_yebtbix
+        RELOAD
+          RELOAD_INT
+          RELOAD_EXT
+        EXPLOSIONS
+          EXPL_TANKS
+          EXPL_AMB
+        HITS
+          hits_npc_mev0kn6
+          hits_pc_muj2dga
+            hits_pc_damage_signal_j09ydyd
+            hits_pc_noshqre
+              hits_pc_int_frgn0h4
+                hits_not_pierce_pc_int_ej2ipgx
+                hits_pc_int_hebhlyx
+                hits_pc_int_glleqbg
+              hits_pc_ext_g0j1kkr
+                hits_pc_ext_nokg1ys
+                hits_ricochet_pc_ext_bumr0i5
+                hits_not_pierce_pc_ext__j0wgur
+                hits_pierce_pc_ext_lf2dke
+            hits_pc_damage_signal_xlu0eai
+          hits_surface_xp0iaoo
+      UI
+        UI_BATTLE
+          ui_battle_lamp_xmtfe3u
+            ui_battle_lamp_r1nrqk9
+            ui_battle_enemy_sighted_f0mre4d
+          ui_battle_snipermode_m1tz0vc
+          ui_battle_domination_b268234
+          UI_CHAT_QUICK_COMMANDS
+        UI_MENU
+      VEHICLE_group_b06wusy
+        VEHICLE_control
+          ENGINE_TRACKS_PC
+            SURFACE_PC
+            TRACKS_PC
+            roughness_w2e_6j7
+              roughness_ext_hidiw50
+              roughness_int_vad_gpc
+            ENGINE_PC
+              engine_int_eo0bgqa
+              engine_damaged_p1gpb0h
+              engine_ext_irkfpzm
+            TRANSMISSION_PC
+          ENGINE_TRACKS_NPC
+            ENGINE_NPC
+            TRACKS_NPC
+          COLLISION_GEN
+            collision_a2wcslv
+              collision_downfall_g05xnlq
+              collision_tanks_b2a263w
+            collision_surface_w1mbv54
+          DAMAGE
+            DAMAGE_GEN
+              tank_track_breakdown__fuhnhl
+            DAMAGE_PC
+              tank_fire_prgpi1w
+                tank_fire_cadn1xh
+                tank_fire_signal_u0fwlc1
+              tank_track_repaired_ziotdlk
+          turret_ukc08a3
+        ABILITY
+          ABL_PC_ROCKET_REVERSE
+          ABL_HALLOWEN_2021
+            ABL_GRAVITON_PASSIVE
+          ABL_HALLOWEN_2019
+          ABL_HALLOWEN_2018
+          ABL_NPC_ROCKET_ENGINE
+          ABL_PC_ROCKET_ENGINE
+          ABL_NPC_ROCKET_REVERSE
+          ABL_MOVABLE
+        TUT_2021_ENGINE
+        hangar_avadscj7
+          hangar_aofn2bt
+        hangar_at06d1j8
+        tut_2021_login_screen_x3e0rr
+        hangar_an1phff9
+        aux_hng_gen_reverb
+      AUX_inside_tank
+    MUSIC
+      MUSIC_HANGAR
+        music_hangar_ugc247n
+        music_hangar_main_zmr034s
+        MUSIC_EVENT_SPECIAL
+          hangar_rev
+        music_loginscreen_aklubgu
+        music_aftershot_ehstgz2
+      MUSIC_BATTLE
+        music_prebattle_a1425a5
+        music_battle_a2pfgms
+  WEAPON
+    wpn_f08gicw
+    WPN_PC
+      wpn_int_oykofdn
+      wpn_ext_sg24sdp
+    WPN_NPC
+      wpn_npc_azidg4h
+        wpn_npc_aygwye8
+      wpn_npc_zet_9_s
+  VOICEOVER
+    voiceover_crew_qoeyxi7
+    AUX_inside_tank_VO
+    voiceover_fx_o20kyeq
+Motion Factory Bus
+
+[Banks]
+music_maps_skit
+tracks
+music_maps_japan
+music_maps_karelia
+engine
+customization_skins
+music_maps_america_lakville
+tutor_2021_intro
+tape_recorder
+music_maps_lumber
+event_birthday_2021
+event_birthday_2022
+ui_buttons_tasks
+event_hng_party_2025_music
+music_maps_lagoon
+movable_armor
+music_maps_glacier_standart
+engine_basic
+apk
+music_maps_middleburg
+music_maps_europe_himmelsdorf
+utility_events
+music_maps_promzone
+music_maps_mars
+voiceover_crew
+event_ny_2026
+Init
+hangar_normal
+event_may_9_2022
+event_may_9_2026
+hangar_customization
+hangar_weather
+ui_battle_royale
+music_maps_kastilya
+event_twister_2020
+music_maps_europe_ruinberg
+ability_halloween_2021
+ability_halloween_2019
+ability_halloween_2018
+ui_ny
+collision
+music_result_screen_basic
+music_maps_russian_malinovka_oligarkh
+music_maps_rift
+ui_elements
+ambient_destructible
+event_halloween_2026_music
+music_maps_eshelon
+music_maps_mountain
+hits_basic
+ui_tutor_2021_hints
+music_maps_desert_sand_river
+tracks_basic
+ambient_persistent
+music_maps_milbase
+music_maps_rock
+event_season_2023_03
+music_maps_chinese
+event_ny_2026_music
+ambient_basic
+music_maps_port
+hangar_premium
+music_maps_new_bay
+music_maps_canyon
+music_maps_himmelsdorf
+maps_20_cyber
+music_maps_italy
+music_maps_russian_malinovka
+event_halloween_2026
+music_maps_molendejk
+music_maps_20_map
+event_may_9_2026_music
+event_season_2023
+maps_33_neptune
+ambient_combat
+music_maps_desert_airfield
+event_oliver_tree_2021
+ui_tutor_2021
+objects_basic
+music_maps_europe_mannerheim
+music_maps_glacier_battle_royale
+ui_rewards
+weapon_basic
+ui_battle_basic
+music_maps_normandie
+event_hng_party_2025
+music_maps_america_overlord
+music_maps_fort
+music_maps_ukon
+music_maps_faust
+event_may_9_2025_music
+music_maps_protoka
+hangar_platoon
+music_result_screen
+event_ny_2024_music
+event_ny_2023_music
+event_ny_2025
+event_ny_2023
+event_halloween_2025_music
+event_halloween_2018
+event_halloween_2022
+event_halloween_2023
+event_halloween_2021
+event_halloween_2024
+event_halloween_2025
+event_may_9_2025
+music_maps_russian_prokhorovka
+event_may_9_2024_music
+event_may_9_2024
+event_ny_2024
+ev_clb
+event_season_4_2024
+hangar_garage_gear
+event_nc_2026
+event_season_3_2024
+event_season_5_2024
+event_season_2_2023
+event_season_4_2024_music
+event_season_3_2024_music
+ev_ny_2026_chest
+ev_clb_mus

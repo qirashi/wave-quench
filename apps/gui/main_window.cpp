@@ -15,6 +15,7 @@
 #include "property_editor.hpp"
 #include "qt_text.hpp"
 #include "session.hpp"
+#include "name_bases_dialog.hpp"
 #include "sound_converter.hpp"
 #include "style.hpp"
 #include "title_bar.hpp"
@@ -170,6 +171,11 @@ void MainWindow::create_actions() {
     converter_action_->setToolTip(tr("Звуки папки в WAV, FLAC или Ogg Vorbis: .wem, WAV, Ogg, FLAC, MP3, M4A, Opus…"));
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
+    name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tr("&Базы имён…"), this);
+    name_bases_action_->setToolTip(tr("Файлы .wwnames: имена событий, переключателей, состояний, параметров и шин "
+                                      "для банков без имён"));
+    connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
+
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tr("&Дамп XML…"), this);
     dump_action_->setToolTip(tr("Все открытые банки в формате wwiser -d xml"));
     connect(dump_action_, &QAction::triggered, this,
@@ -206,6 +212,7 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     // Tools that work without the open files.
     QMenu* tools_menu = menu_bar->addMenu(tr("&Утилиты"));
     tools_menu->addAction(converter_action_);
+    tools_menu->addAction(name_bases_action_);
 
     QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
     int number = 1;
@@ -247,6 +254,15 @@ void MainWindow::show_converter() {
     converter_->show();
     converter_->raise();
     converter_->activateWindow();
+}
+
+void MainWindow::show_name_bases() {
+    if (!name_bases_) {
+        name_bases_ = new NameBasesDialog(*session_, this);
+    }
+    name_bases_->show();
+    name_bases_->raise();
+    name_bases_->activateWindow();
 }
 
 void MainWindow::create_toolbar() {

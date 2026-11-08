@@ -9,9 +9,12 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <unordered_set>
+#include <vector>
 
 // The workspace of the window. Files are read and names loaded on a worker
 // thread; edits are refused meanwhile, as the worker reads the open banks.
@@ -33,6 +36,10 @@ public:
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
     void close_all();
+    // The names of the open banks again, with the name bases that are on now.
+    void reload_names();
+    // What a name base can name in the open banks (wwtools::hashed_ids).
+    const std::unordered_set<std::uint32_t>& hashed_ids() const noexcept { return hashed_ids_; }
 
     // Edits. Errors are returned as text and logged.
     // Every copy of the .wem, or only those of one language in packages. A
@@ -54,7 +61,9 @@ signals:
 
 private:
     void start_load(QStringList paths);
+    void start_job(std::vector<wwtools::InputFile> inputs);
     void finish_load();
+    void start_queued();
     wwiser::Logger thread_logger();
     bool refuse_while_busy();
 
@@ -62,6 +71,8 @@ private:
     std::shared_ptr<const wwiser::NameDb> name_db_;
     bool name_db_loaded_ = false;
     QStringList queued_;
+    bool names_queued_ = false;
+    std::unordered_set<std::uint32_t> hashed_ids_;
     std::unique_ptr<QFutureWatcher<std::shared_ptr<LoadJob>>> watcher_;
 };
 

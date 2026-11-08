@@ -64,6 +64,7 @@ LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& l
 // What the names are looked up in.
 struct NameSources {
     std::vector<std::filesystem::path> lists;  // wwnames.txt besides the ones next to the banks
+    std::vector<std::filesystem::path> bases;  // .wwnames, after everything else: names found so are kept
     std::shared_ptr<const wwiser::NameDb> database;
 };
 
@@ -75,6 +76,7 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
 // once more without ids: WoTB's lists events, states and parameters by name
 // only, and wwiser takes a name from it only together with an "Id". The ids
 // of those objects are hashes of the names, so a name is kept if it hashes.
+// The name bases come last and only name IDs left without a name.
 std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                                           const wwiser::Logger& logger);
 

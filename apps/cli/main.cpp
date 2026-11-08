@@ -12,7 +12,8 @@
 // Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
 // Files are banks, packages, loose .wem or folders with them. A sound that
 // isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. Names are
-// loaded from the files next to the banks and wwnames.db3 next to wwtool.
+// loaded from the files next to the banks and wwnames.db3 next to wwtool;
+// --wwnames <file.wwnames> (may repeat) adds a name base, for every command.
 
 #include "core/event_tree.hpp"
 #include "core/loader.hpp"
@@ -58,6 +59,7 @@ struct Options {
     std::filesystem::path wem;
     std::optional<std::int64_t> id;
     std::filesystem::path program_folder;
+    std::vector<std::filesystem::path> name_bases;  // --wwnames
     // extract and convert
     std::string format;  // "wem" or a sound format
     bool names = false;
@@ -85,7 +87,8 @@ int usage() {
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
                  "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
                  "          --rate <Hz>, --channels <n>; without them the source's\n"
-                 "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n";
+                 "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n"
+                 "--wwnames <file.wwnames>: a name base (may repeat), e.g. WWNames/wotb.wwnames\n";
     return 2;
 }
 
@@ -152,6 +155,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             if (!parse_number_option(arg, path_to_utf8(args[++i]), options)) {
                 return std::nullopt;
             }
+        } else if (arg == "--wwnames" && has_value) {
+            options.name_bases.push_back(args[++i]);
         } else if (arg == "--names") {
             options.names = true;
         } else if (arg == "--top-only") {
@@ -182,6 +187,7 @@ wwtools::Workspace open_workspace(const Options& options) {
     wwtools::NameSources sources;
     sources.lists.push_back(options.program_folder / "wwnames.txt");
     sources.database = wwtools::load_name_db(options.program_folder / "wwnames.db3", print_log);
+    sources.bases = options.name_bases;
     const auto roots = workspace.roots();
     auto names = wwtools::load_names(roots, sources, print_log);
     const auto coverage = wwtools::name_coverage(roots, *names);

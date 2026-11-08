@@ -1,5 +1,7 @@
 #include "core/loader.hpp"
 
+#include "core/name_bases.hpp"
+
 #include <wwiser/errors.hpp>
 #include <wwiser/parser.hpp>
 
@@ -150,6 +152,23 @@ void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Roo
     }
 }
 
+void add_base_names(wwiser::Names& names, const std::filesystem::path& file, const wwiser::Logger& logger) {
+    try {
+        const auto base = read_name_base(file);
+        const std::size_t added = add_name_base(names, base);
+        log(logger, wwiser::LogLevel::Info,
+            std::format("names: {} of {} names from {}", added, base.names.size(), wwiser::path_to_utf8(file)));
+        if (!base.rejected_lines.empty()) {
+            log(logger, wwiser::LogLevel::Warning,
+                std::format("names: {}: {} lines aren't names Wwise hashes (the first is line {})",
+                            wwiser::path_to_utf8(file.filename()), base.rejected_lines.size(),
+                            base.rejected_lines.front()));
+        }
+    } catch (const std::exception& e) {
+        log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
+    }
+}
+
 }  // namespace
 
 std::optional<FileKind> file_kind(const std::filesystem::path& file) {
@@ -215,6 +234,9 @@ std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> b
     names->set_database(sources.database);
     names->load_for_banks(banks, sources.lists);
     add_soundbanks_info_names(*names, banks, logger);
+    for (const auto& base : sources.bases) {
+        add_base_names(*names, base, logger);
+    }
     return names;
 }
 

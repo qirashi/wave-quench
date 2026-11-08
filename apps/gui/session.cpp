@@ -1,8 +1,10 @@
 #include "session.hpp"
 
+#include "name_base_store.hpp"
 #include "qt_text.hpp"
 
 #include "audio/replacement.hpp"
+#include "core/name_bases.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -22,6 +24,8 @@ struct LoadJob {
     std::shared_ptr<wwiser::Names> names;
     wwtools::NameCoverage coverage;
     std::shared_ptr<const wwiser::NameDb> name_db;
+    std::unordered_set<std::uint32_t> hashed_ids;
+    bool names_only = false;  // no files: the names again, with other bases
 };
 
 namespace {
@@ -86,7 +90,22 @@ void Session::start_load(QStringList paths) {
         return;
     }
     log(wwiser::LogLevel::Info, tr("Загрузка: %n файл(ов)", nullptr, static_cast<int>(inputs.size())));
+    start_job(std::move(inputs));
+}
 
+void Session::reload_names() {
+    if (busy()) {
+        names_queued_ = true;
+        return;
+    }
+    if (workspace_.roots().empty()) {
+        return;
+    }
+    start_job({});
+}
+
+void Session::start_job(std::vector<wwtools::InputFile> inputs) {
+    names_queued_ = false;
     const auto existing = workspace_.roots();
     const auto logger = thread_logger();
     const auto name_db = name_db_;
@@ -95,8 +114,11 @@ void Session::start_load(QStringList paths) {
 
     watcher_ = std::make_unique<QFutureWatcher<std::shared_ptr<LoadJob>>>();
     connect(watcher_.get(), &QFutureWatcherBase::finished, this, &Session::finish_load);
-    watcher_->setFuture(QtConcurrent::run([inputs = std::move(inputs), existing, logger, name_db, load_db] {
+    auto bases = enabled_base_files();
+    watcher_->setFuture(QtConcurrent::run([inputs = std::move(inputs), existing, logger, name_db, load_db,
+                                           bases = std::move(bases)] {
         auto job = std::make_shared<LoadJob>();
+        job->names_only = inputs.empty();
         job->batch = wwtools::load_inputs(inputs, logger);
         job->name_db = load_db ? wwtools::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
 
@@ -107,8 +129,10 @@ void Session::start_load(QStringList paths) {
         wwtools::NameSources sources;
         sources.lists.push_back(program_folder() / "wwnames.txt");
         sources.database = job->name_db;
+        sources.bases = bases;
         job->names = wwtools::load_names(banks, sources, logger);
         job->coverage = wwtools::name_coverage(banks, *job->names);
+        job->hashed_ids = wwtools::hashed_ids(banks);
         return job;
     }));
     emit busy_changed(true);
@@ -118,6 +142,15 @@ void Session::finish_load() {
     const auto job = watcher_->result();
     watcher_.reset();
     name_db_ = job->name_db;
+    hashed_ids_ = std::move(job->hashed_ids);
+    if (job->names_only) {
+        workspace_.set_names(job->names, job->coverage);
+        log(wwiser::LogLevel::Info,
+            tr("Имена обновлены: с именем %1 из %2 объектов").arg(job->coverage.named).arg(job->coverage.total));
+        emit files_changed();
+        start_queued();
+        return;
+    }
     const auto banks = job->batch.banks.size();
     const auto packages = job->batch.packages.size();
     const auto media = job->batch.media.size();
@@ -131,9 +164,17 @@ void Session::finish_load() {
     }
     log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
     emit files_changed();
+    start_queued();
+}
 
+// A load picks the bases that are on when it starts: a reload of the names
+// waits only if no load follows.
+void Session::start_queued() {
     if (!queued_.isEmpty()) {
         start_load(std::exchange(queued_, {}));
+    }
+    if (!busy() && names_queued_) {
+        reload_names();
     }
     if (!busy()) {
         emit busy_changed(false);
@@ -145,6 +186,7 @@ void Session::close_all() {
         return;
     }
     workspace_.clear();
+    hashed_ids_.clear();
     emit files_changed();
 }
 
