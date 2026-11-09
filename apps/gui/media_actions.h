@@ -26,6 +26,9 @@ namespace media_actions {
 void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<std::uint32_t> language = {});
 void replace_with(QWidget* parent, Session& session, std::int64_t id, const QString& file,
                   std::optional<std::uint32_t> language = {});
+// Sounds of a folder in place of the .wem they name (core/replace_matching.h),
+// after a report of what replaces what; encoded in the background.
+void replace_from_folder(QWidget* parent, Session& session);
 void revert(Session& session, std::int64_t id);
 
 // The whole copy if one is loaded, else the start a bank keeps.

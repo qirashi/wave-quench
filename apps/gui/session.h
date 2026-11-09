@@ -42,10 +42,11 @@ public:
     const std::unordered_set<std::uint32_t>& hashed_ids() const noexcept { return hashed_ids_; }
 
     // Edits. Errors are returned as text and logged.
-    // Every copy of the .wem, or only those of one language in packages. A
-    // sound that isn't a .wem is encoded like the original.
-    std::optional<QString> replace_media(std::int64_t id, const QString& wem_file,
-                                         std::optional<std::uint32_t> language = std::nullopt);
+    // New .wem, already encoded (audio/batch_replace.h), for every copy of
+    // each or only those of one language in packages; `copies` gets the
+    // number of copies of each. After an error the ones before it stay.
+    std::optional<QString> replace_media(std::vector<wwtools::MediaReplacement> replacements,
+                                         std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);

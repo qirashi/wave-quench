@@ -1,6 +1,7 @@
 #include "core/workspace.h"
 
 #include "core/media.h"
+#include "core/music_length.h"
 #include "core/node_text.h"
 
 #include <wwiser/bank_edit.h>
@@ -404,8 +405,8 @@ void Workspace::record_media(const MediaLocation& location, std::vector<std::uin
     changes_.push_back(std::move(change));
 }
 
-void Workspace::replace_media_at(const MediaLocation& location, std::vector<std::uint8_t> data,
-                                 const std::filesystem::path& source) {
+void Workspace::replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
+                             const std::filesystem::path& source) {
     const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
         return change.kind == ChangeKind::Media && same_copy(change.location, location);
     });
@@ -414,24 +415,70 @@ void Workspace::replace_media_at(const MediaLocation& location, std::vector<std:
     apply_media(location, stored);
     record_media(location, std::move(original), stored, std::move(data), source);
     unsaved_ = true;
-    reindex();
     log(LogLevel::Info, std::format("{}.wem replaced in {}", location.id, location_name(location)));
 }
 
-std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> data,
-                                     const std::filesystem::path& source, std::optional<std::uint32_t> language) {
+void Workspace::replace_media_at(const MediaLocation& location, std::vector<std::uint8_t> data,
+                                 const std::filesystem::path& source) {
+    replace_copy(location, std::move(data), source);
+    reindex();
+}
+
+std::size_t Workspace::replace_copies(MediaReplacement replacement) {
     std::size_t count = 0;
-    for (const auto& location : locate_media(id)) {
-        const bool other_language = language && location.file.kind == FileKind::Package && location.language != *language;
+    for (const auto& location : locate_media(replacement.id)) {
+        const bool other_language = replacement.language && location.file.kind == FileKind::Package &&
+                                    location.language != *replacement.language;
         if (!other_language) {
-            replace_media_at(location, data, source);
+            replace_copy(location, replacement.data, replacement.source);
             ++count;
         }
+    }
+    if (count > 0) {
+        fit_music_length(replacement.id, replacement.data);
     }
     return count;
 }
 
-void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
+std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> replacements) {
+    std::vector<std::size_t> counts;
+    counts.reserve(replacements.size());
+    try {
+        for (auto& replacement : replacements) {
+            counts.push_back(replace_copies(std::move(replacement)));
+        }
+    } catch (...) {
+        reindex();  // the copies replaced so far stay, with their changes
+        throw;
+    }
+    reindex();
+    return counts;
+}
+
+std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> data,
+                                     const std::filesystem::path& source, std::optional<std::uint32_t> language) {
+    std::vector<MediaReplacement> replacements;
+    replacements.push_back({id, std::move(data), source, language});
+    return replace_media(std::move(replacements)).front();
+}
+
+void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem) {
+    const auto info = read_wem_info(wem);
+    if (!info || !info->samples || info->sample_rate == 0) {
+        return;
+    }
+    const double duration_ms = static_cast<double>(*info->samples) * 1000.0 / info->sample_rate;
+    const auto edits = music_length_edits(roots(), id, duration_ms);
+    for (const auto& edit : edits) {
+        // The workspace owns the banks; the edits only point into them.
+        record_field(const_cast<wwiser::Field&>(*edit.field), edit.value, id);
+    }
+    if (!edits.empty()) {
+        log(LogLevel::Info, std::format("{}.wem: music length {:.3f} ms ({} fields)", id, duration_ms, edits.size()));
+    }
+}
+
+void Workspace::record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id) {
     const auto bank = bank_index(field.root());
     if (!bank) {
         throw wwiser::Error("the field isn't in a loaded bank");
@@ -455,12 +502,17 @@ void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
         change.field = &field;
         change.original_value = original;
         change.value = std::move(value);
+        change.media_id = media_id;
         changes_.push_back(std::move(change));
     }
+}
+
+void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
+    record_field(field, std::move(value), 0);
     reindex();
 }
 
-void Workspace::revert(std::size_t index) {
+void Workspace::revert_change(std::size_t index) {
     const Change change = changes_.at(index);
     if (change.kind == ChangeKind::Field) {
         change.field->set_value(change.original_value);
@@ -471,15 +523,29 @@ void Workspace::revert(std::size_t index) {
     }
     changes_.erase(changes_.begin() + static_cast<std::ptrdiff_t>(index));
     unsaved_ = true;
+}
+
+void Workspace::revert(std::size_t index) {
+    const Change& change = changes_.at(index);
+    const std::int64_t media = change.kind == ChangeKind::Media ? change.location.id : 0;
+    revert_change(index);
+    if (media != 0 && !media_changed(media)) {
+        revert_media(media);  // the music lengths set with it
+        return;
+    }
     reindex();
 }
 
 void Workspace::revert_media(std::int64_t id) {
     for (std::size_t i = changes_.size(); i-- > 0;) {
-        if (changes_[i].kind == ChangeKind::Media && changes_[i].location.id == id) {
-            revert(i);
+        const Change& change = changes_[i];
+        const bool media = change.kind == ChangeKind::Media && change.location.id == id;
+        const bool linked = change.kind == ChangeKind::Field && change.media_id == id;
+        if (media || linked) {
+            revert_change(i);
         }
     }
+    reindex();
 }
 
 bool Workspace::media_changed(std::int64_t id) const {

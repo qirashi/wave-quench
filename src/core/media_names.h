@@ -4,7 +4,9 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 // Names of .wem a person recognises, for files taken out of the banks.
 
@@ -18,5 +20,14 @@ std::unordered_map<std::int64_t, std::string> media_names(const Workspace& works
 // replaced, or "<id>" without a name. The id in brackets lets the file be
 // matched back to its .wem.
 std::string media_file_stem(std::int64_t id, std::string_view name);
+
+// The name as media_file_stem() writes it, without the id.
+std::string safe_file_name(std::string_view name);
+
+// A path name ("\Actor-Mixer Hierarchy\...\shot") gives its last part.
+std::string last_part(std::string name);
+
+// The .wem played anywhere under an event, in the order found; may repeat.
+std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const wwiser::Object& event);
 
 }  // namespace wwtools

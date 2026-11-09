@@ -88,6 +88,8 @@ add_library(wwtools_core STATIC
     src/core/name_bases.h
     src/core/modulators.cpp
     src/core/music.cpp
+    src/core/music_length.cpp
+    src/core/music_length.h
     src/core/decision_tree.cpp
     src/core/paths.cpp
     src/core/modulators.h
@@ -95,6 +97,8 @@ add_library(wwtools_core STATIC
     src/core/node_text.h
     src/core/parallel.cpp
     src/core/parallel.h
+    src/core/replace_matching.cpp
+    src/core/replace_matching.h
     src/core/rtpc.cpp
     src/core/rtpc.h
     src/core/states.cpp
@@ -115,6 +119,8 @@ include(cmake/audio.cmake)
 add_library(wwtools_audio STATIC
     src/audio/batch_convert.cpp
     src/audio/batch_convert.h
+    src/audio/batch_replace.cpp
+    src/audio/batch_replace.h
     src/audio/bits.h
     src/audio/decoder.cpp
     src/audio/decoder.h
@@ -256,6 +262,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/main_window.h
     apps/gui/media_actions.cpp
     apps/gui/media_actions.h
+    apps/gui/replace_folder_dialog.cpp
+    apps/gui/replace_folder_dialog.h
     apps/gui/name_base_store.cpp
     apps/gui/name_base_store.h
     apps/gui/name_bases_dialog.cpp

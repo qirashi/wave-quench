@@ -16,34 +16,6 @@ namespace {
 
 constexpr std::size_t kMaxNameBytes = 100;
 
-// A path name ("\Actor-Mixer Hierarchy\...\shot") gives its last part.
-std::string last_part(std::string name) {
-    const auto slash = name.find_last_of("\\/");
-    return slash == std::string::npos ? name : name.substr(slash + 1);
-}
-
-// The .wem played anywhere under an event.
-std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const wwiser::Object& event) {
-    std::vector<std::int64_t> media;
-    std::unordered_set<const wwiser::Object*> seen;
-    std::vector<EventNode> pending{{&event, std::nullopt}};
-    while (!pending.empty()) {
-        const EventNode node = std::move(pending.back());
-        pending.pop_back();
-        if (node.media) {
-            media.push_back(node.media->source_id);
-            continue;
-        }
-        if (!seen.insert(node.object).second) {
-            continue;
-        }
-        for (auto& child : event_children(hierarchy, node)) {
-            pending.push_back(std::move(child));
-        }
-    }
-    return media;
-}
-
 // Every .wem the open files hold or stream.
 std::vector<std::int64_t> known_media(const Workspace& workspace) {
     std::vector<std::int64_t> ids;
@@ -120,7 +92,7 @@ std::unordered_map<std::int64_t, std::string> media_names(const Workspace& works
     return names;
 }
 
-std::string media_file_stem(std::int64_t id, std::string_view name) {
+std::string safe_file_name(std::string_view name) {
     std::string clean;
     for (const char c : name) {
         clean += forbidden(static_cast<unsigned char>(c)) ? '_' : c;
@@ -130,7 +102,38 @@ std::string media_file_stem(std::int64_t id, std::string_view name) {
     while (!clean.empty() && (clean.back() == '.' || clean.back() == ' ')) {
         clean.pop_back();
     }
+    return clean;
+}
+
+std::string media_file_stem(std::int64_t id, std::string_view name) {
+    const std::string clean = safe_file_name(name);
     return clean.empty() ? std::to_string(id) : std::format("{} [{}]", clean, id);
+}
+
+std::string last_part(std::string name) {
+    const auto slash = name.find_last_of("\\/");
+    return slash == std::string::npos ? name : name.substr(slash + 1);
+}
+
+std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const wwiser::Object& event) {
+    std::vector<std::int64_t> media;
+    std::unordered_set<const wwiser::Object*> seen;
+    std::vector<EventNode> pending{{&event, std::nullopt}};
+    while (!pending.empty()) {
+        const EventNode node = std::move(pending.back());
+        pending.pop_back();
+        if (node.media) {
+            media.push_back(node.media->source_id);
+            continue;
+        }
+        if (!seen.insert(node.object).second) {
+            continue;
+        }
+        for (auto& child : event_children(hierarchy, node)) {
+            pending.push_back(std::move(child));
+        }
+    }
+    return media;
 }
 
 }  // namespace wwtools

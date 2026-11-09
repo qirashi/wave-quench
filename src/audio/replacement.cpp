@@ -53,12 +53,24 @@ std::vector<std::uint8_t> original_wem(const Workspace& workspace, std::int64_t 
     return workspace.media_bytes(*copy);
 }
 
-std::vector<std::uint8_t> replacement_wem(const Workspace& workspace, std::int64_t id, std::vector<std::uint8_t> file,
-                                          const std::filesystem::path& path) {
-    if (extension_of(path) == "wem") {
+bool is_wem_file(const std::filesystem::path& path) {
+    return extension_of(path) == "wem";
+}
+
+std::vector<std::uint8_t> encode_replacement(std::span<const std::uint8_t> original, std::vector<std::uint8_t> file,
+                                             const std::filesystem::path& path) {
+    if (is_wem_file(path)) {
         return file;
     }
-    return convert_like(original_wem(workspace, id), std::move(file), wwiser::path_to_utf8(path.filename()));
+    return convert_like(original, std::move(file), wwiser::path_to_utf8(path.filename()));
+}
+
+std::vector<std::uint8_t> replacement_wem(const Workspace& workspace, std::int64_t id, std::vector<std::uint8_t> file,
+                                          const std::filesystem::path& path) {
+    if (is_wem_file(path)) {
+        return file;
+    }
+    return encode_replacement(original_wem(workspace, id), std::move(file), path);
 }
 
 }  // namespace wwtools::audio

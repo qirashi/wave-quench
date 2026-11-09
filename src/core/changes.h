@@ -53,6 +53,7 @@ struct Change {
     wwiser::Field* field = nullptr;
     wwiser::FieldValue original_value;
     wwiser::FieldValue value;
+    std::int64_t media_id = 0;  // changed with that .wem (music lengths) and reverted with it; 0 if by hand
 };
 
 // Something to look at before saving a change.

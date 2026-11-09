@@ -169,6 +169,13 @@ void MainWindow::create_actions() {
     connect(extract_action_, &QAction::triggered, this,
             [this] { media_actions::extract_everything(this, *session_); });
 
+    replace_folder_action_ = new QAction(icons::get(QStringLiteral("replace")), tr("&Заменить звуки из папки…"), this);
+    replace_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
+    replace_folder_action_->setToolTip(tr("Файлы «123456.wav», «имя [123456].wav» или «Имя события.wav» встают на "
+                                          "места своих .wem; сначала — отчёт, что заменится"));
+    connect(replace_folder_action_, &QAction::triggered, this,
+            [this] { media_actions::replace_from_folder(this, *session_); });
+
     converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tr("&Конвертер звука…"), this);
     converter_action_->setToolTip(tr("Звуки папки в WAV, FLAC или Ogg Vorbis: .wem, WAV, Ogg, FLAC, MP3, M4A, Opus…"));
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
@@ -190,13 +197,15 @@ void MainWindow::create_actions() {
             [this] { project_actions::export_wwise_project(this, *session_); });
 
     // They work from anywhere in the window, menus closed or not.
-    addActions({open_action_, open_folder_action_, save_action_, extract_action_});
+    addActions({open_action_, open_folder_action_, save_action_, extract_action_, replace_folder_action_});
 }
 
 void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* file_menu = menu_bar->addMenu(tr("&Файл"));
     file_menu->addAction(open_action_);
     file_menu->addAction(open_folder_action_);
+    file_menu->addSeparator();
+    file_menu->addAction(replace_folder_action_);
     file_menu->addSeparator();
     file_menu->addAction(save_action_);
     file_menu->addSeparator();
@@ -471,6 +480,7 @@ void MainWindow::busy_changed(bool busy) {
     busy_bar_->setVisible(busy);
     save_action_->setEnabled(!busy);
     close_all_action_->setEnabled(!busy);
+    replace_folder_action_->setEnabled(!busy);
     update_status();
 }
 

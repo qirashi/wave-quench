@@ -3,6 +3,7 @@
 //   wwtool events  <files...>
 //   wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
 //   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
+//   wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
 //   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   wwtool dump    <files...> -o <file.xml>
 //   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
@@ -11,17 +12,21 @@
 //                  [--top-only] [--skip-existing]
 // Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
 // Files are banks, packages, loose .wem or folders with them. A sound that
-// isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. Names are
+// isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. With
+// --folder each sound finds its .wem by its name (core/replace_matching.h):
+// "<id>", "<name> [<id>]", an event or a sound. Names are
 // loaded from the files next to the banks and wwnames.db3 next to wwtool;
 // --wwnames <file.wwnames> (may repeat) adds a name base, for every command.
 
 #include "core/event_tree.h"
 #include "core/loader.h"
 #include "core/node_text.h"
+#include "core/replace_matching.h"
 #include "core/wem_info.h"
 #include "core/workspace.h"
 
 #include "audio/batch_convert.h"
+#include "audio/batch_replace.h"
 #include "audio/decoder.h"
 #include "audio/media_export.h"
 #include "audio/replacement.h"
@@ -57,6 +62,8 @@ struct Options {
     std::vector<std::filesystem::path> inputs;
     std::filesystem::path output;
     std::filesystem::path wem;
+    std::filesystem::path folder;  // replace: sounds matched by their names
+    bool every_wem = false;        // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;
     std::filesystem::path program_folder;
     std::vector<std::filesystem::path> name_bases;  // --wwnames
@@ -77,6 +84,7 @@ int usage() {
                  "  wwtool events  <files...>\n"
                  "  wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
                  "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
                  "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
                  "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
@@ -88,6 +96,8 @@ int usage() {
                  "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
                  "          --rate <Hz>, --channels <n>; without them the source's\n"
                  "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n"
+                 "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\" or \"<sound>\" find their .wem;\n"
+                 "          --every-wem: a name of several .wem (variations) replaces all of them\n"
                  "--wwnames <file.wwnames>: a name base (may repeat), e.g. WWNames/wotb.wwnames\n";
     return 2;
 }
@@ -149,6 +159,10 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             if (!options.id) {
                 return std::nullopt;
             }
+        } else if (arg == "--folder" && has_value) {
+            options.folder = args[++i];
+        } else if (arg == "--every-wem") {
+            options.every_wem = true;
         } else if (arg == "--format" && has_value) {
             options.format = path_to_utf8(args[++i]);
         } else if ((arg == "--bits" || arg == "--quality" || arg == "--rate" || arg == "--channels") && has_value) {
@@ -374,19 +388,50 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-int replace(wwtools::Workspace& workspace, const Options& options) {
-    if (!options.id || options.wem.empty() || options.output.empty()) {
-        return usage();
+std::string miss_text(const wwtools::FileMiss& miss) {
+    const auto ids = [&miss] {
+        std::string text;
+        for (const auto id : miss.candidates) {
+            text += std::format("{}{}.wem", text.empty() ? "" : ", ", id);
+        }
+        return text;
+    };
+    switch (miss.reason) {
+        case wwtools::MissReason::UnknownId: return "no bank or package has this id";
+        case wwtools::MissReason::NotLoaded:
+            return miss.name.empty() ? "its .wem isn't loaded (load its .pck or .wem)"
+                                     : std::format("{}: its .wem isn't loaded", miss.name);
+        case wwtools::MissReason::UnknownName: return "no id, event or sound of this name";
+        case wwtools::MissReason::SeveralMedia:
+            return std::format("{} plays several .wem: {} (--every-wem replaces all)", miss.name, ids());
+        case wwtools::MissReason::SeveralFiles: return std::format("another file replaces {} too", ids());
     }
-    auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
-    std::cout << std::format("new: {}\n", wem_text(data));
-    const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
-    if (copies == 0) {
-        std::cerr << std::format("{}.wem isn't in the loaded files\n", *options.id);
-        return 1;
+    return {};
+}
+
+std::string match_text(const wwtools::FileMatch& match) {
+    switch (match.kind) {
+        case wwtools::MatchKind::Id: return std::format("{}.wem", match.id);
+        case wwtools::MatchKind::Event: return std::format("{}.wem (event {})", match.id, match.name);
+        case wwtools::MatchKind::Object: return std::format("{}.wem (sound {})", match.id, match.name);
     }
+    return {};
+}
+
+// "sfx.bnk (start), sfx.pck": where the copies of a .wem are replaced.
+std::string copies_text(const wwtools::Workspace& workspace, std::int64_t id) {
+    std::string text;
+    for (const auto& copy : workspace.locate_media(id)) {
+        text += std::format("{}{}{}", text.empty() ? "" : ", ", workspace.location_name(copy),
+                            copy.prefetch ? " (start)" : "");
+    }
+    return text;
+}
+
+int save_changes(wwtools::Workspace& workspace, const Options& options) {
     for (const auto& issue : workspace.check()) {
-        std::cerr << "warning: " << issue_text(issue) << '\n';
+        std::cerr << std::format("warning: {}.wem: {}\n", workspace.changes().at(issue.change).location.id,
+                                 issue_text(issue));
     }
     wwtools::SaveOptions save;
     save.folder = options.output;
@@ -395,6 +440,53 @@ int replace(wwtools::Workspace& workspace, const Options& options) {
         std::cout << "written " << path_to_utf8(file) << '\n';
     }
     return report.errors.empty() ? 0 : 1;
+}
+
+// Every sound of a folder in place of the .wem it names.
+int replace_folder(wwtools::Workspace& workspace, const Options& options) {
+    const auto files = wwtools::audio::replacement_files(options.folder, !options.top_only);
+    const auto plan = wwtools::match_files(workspace, files, options.every_wem);
+    for (const auto& miss : plan.misses) {
+        std::cerr << std::format("skipped {}: {}\n", path_to_utf8(miss.file.lexically_relative(options.folder)),
+                                 miss_text(miss));
+    }
+    std::vector<wwtools::audio::ReplaceJob> jobs;
+    for (const auto& match : plan.matches) {
+        std::cout << std::format("{} -> {} in {}\n", path_to_utf8(match.file.lexically_relative(options.folder)),
+                                 match_text(match), copies_text(workspace, match.id));
+        jobs.push_back({match.file, match.id, std::nullopt});
+    }
+    if (jobs.empty()) {
+        std::cerr << std::format("no sound of {} matches a loaded .wem\n", path_to_utf8(options.folder));
+        return 1;
+    }
+    auto prepared = wwtools::audio::prepare_replacements(workspace, jobs);
+    for (const auto& failure : prepared.failures) {
+        std::cerr << std::format("error: {} -> {}.wem: {}\n", path_to_utf8(failure.file), failure.id, failure.error);
+    }
+    const auto ready = prepared.ready.size();
+    workspace.replace_media(std::move(prepared.ready));
+    std::cout << std::format("{} replaced, {} failed, {} skipped\n", ready, prepared.failures.size(),
+                             plan.misses.size());
+    const int saved = save_changes(workspace, options);
+    return prepared.failures.empty() ? saved : 1;
+}
+
+int replace(wwtools::Workspace& workspace, const Options& options) {
+    if (options.output.empty() || (options.folder.empty() && (!options.id || options.wem.empty()))) {
+        return usage();
+    }
+    if (!options.folder.empty()) {
+        return replace_folder(workspace, options);
+    }
+    auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    std::cout << std::format("new: {}\n", wem_text(data));
+    const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
+    if (copies == 0) {
+        std::cerr << std::format("{}.wem isn't in the loaded files\n", *options.id);
+        return 1;
+    }
+    return save_changes(workspace, options);
 }
 
 // The .wem a sound would become, to listen to it or compare it.

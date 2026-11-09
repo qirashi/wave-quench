@@ -34,6 +34,14 @@ struct PackageFile {
     std::unique_ptr<wwiser::Package> package;
 };
 
+// A new .wem for every copy of `id` (only `language` in packages, if set).
+struct MediaReplacement {
+    std::int64_t id = 0;
+    std::vector<std::uint8_t> data;
+    std::filesystem::path source;
+    std::optional<std::uint32_t> language;
+};
+
 struct MediaFile {
     InputFile input;
     std::int64_t id = 0;
@@ -94,10 +102,14 @@ public:
     // ------------------------------------------------------------ editing
 
     // Replaces every copy of the .wem (only `language` in packages, if set);
-    // a prefetched copy gets the start of the new file. Returns the number of
-    // copies replaced.
+    // a prefetched copy gets the start of the new file. Music tracks that
+    // play it get its length (music_length.h), reverted with the .wem.
+    // Returns the number of copies replaced.
     std::size_t replace_media(std::int64_t id, std::vector<std::uint8_t> data, const std::filesystem::path& source,
                               std::optional<std::uint32_t> language = std::nullopt);
+    // The same for many .wem, the links rebuilt once. The number of copies
+    // of each.
+    std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
     // Replaces one copy.
     void replace_media_at(const MediaLocation& location, std::vector<std::uint8_t> data,
                           const std::filesystem::path& source);
@@ -124,6 +136,12 @@ private:
     void log(wwiser::LogLevel level, std::string_view message) const;
     bool is_open(const std::filesystem::path& file) const;
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
+    void replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
+                      const std::filesystem::path& source);
+    std::size_t replace_copies(MediaReplacement replacement);
+    void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
+    void record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id);
+    void revert_change(std::size_t index);
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
                       std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,

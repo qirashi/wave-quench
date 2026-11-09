@@ -105,6 +105,7 @@ private:
     QAction* save_action_ = nullptr;
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;
+    QAction* replace_folder_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* project_action_ = nullptr;
     QAction* converter_action_ = nullptr;
