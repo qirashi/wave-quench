@@ -67,6 +67,9 @@ STATE_master_volume
 STATE_view_play_mode
   STATE_view_play_mode_arcade
   STATE_view_play_mode_sniper
+STATE_game_state
+  STATE_game_state_battle
+  STATE_game_state_hangar
 
 [Game Parameters]
 RTPC_int_collision_distance_50m
@@ -130,12 +133,84 @@ RTPC_int_buckshot_size
 RTPC_int_gun_mode
 int_hover
 RTPC_int_hng_distance
+RTPC_ext_tank_death
+RTPC_ext_transmission_speed
+FMOD_PITCH
+FMOD_VOLUME
 
 [Buses]
+# Дерево — как в банках Tanks Blitz 26.x. Имена вида name_xxxxxxx с
+# случайным хвостом — заглушки: строка подобрана под ID, настоящее имя не
+# найдено. Остальные — настоящие (из строк игры или подобраны перебором по
+# словам из имён событий и соседних шин; см. docs/wwnames-format.md).
 Master Audio Bus
   HDR
     SFX
-      AMBIENT_group_azdtbs2
+      01_fg
+        RELOAD
+          RELOAD_INT
+          RELOAD_EXT
+        HITS
+          01_hit_1p
+            hits_pc_noshqre
+              01_external_1p
+                ext_critical_hit
+                ext_ricochet
+                ext_armor_pierce
+                ext_armor_not_pierce
+              02_internal_1p
+                hits_not_pierce_pc_int_ej2ipgx
+                hits_pc_int_hebhlyx
+                hits_pc_int_glleqbg
+            hits_pc_damage_signal_j09ydyd
+            hits_pc_damage_signal_xlu0eai
+          02_hit_3p
+          03_surface
+      02_mg
+        VEHICLE_control
+          ENGINE_TRACKS_PC
+            ENGINE_PC
+              01_eng_main
+              engine_int_eo0bgqa
+              03_eng_damaged_fx
+            TRACKS_PC
+            SURFACE_PC
+            TRANSMISSION_PC
+            roughness_w2e_6j7
+              roughness_ext_hidiw50
+              roughness_int_vad_gpc
+          ENGINE_TRACKS_NPC
+            ENGINE_NPC
+            TRACKS_NPC
+          COLLISION_GEN
+            coll_tanks_gen
+              coll_tanks_hit
+              coll_tanks_downfall_hit
+            coll_surface_gen
+          collision_pc
+          DAMAGE
+            DAMAGE_GEN
+              dmg_tracks_damaged
+            DAMAGE_PC
+              dmg_engine_fire_started
+                engine_fire_flame
+                engine_fire_alarm
+              tank_track_repaired_ziotdlk
+        ABILITY
+          ABL_PC_ROCKET_ENGINE
+          ABL_PC_ROCKET_REVERSE
+          ABL_NPC_ROCKET_ENGINE
+          ABL_NPC_ROCKET_REVERSE
+          ABL_MOVABLE
+          ABL_HALLOWEN_2018
+          ABL_HALLOWEN_2019
+          ABL_HALLOWEN_2021
+            ABL_GRAVITON_PASSIVE
+          skin_customization_pc
+          skin_customization_npc
+          skin_customization_hangar
+          gun_cooling
+      03_bg
         AMBIENT
           AMB_PLANES
           AMB_PLANTS
@@ -147,110 +222,59 @@ Master Audio Bus
           AMB_NATURE
           AMB_ANIMALS
         OBJECTS
-      SFX_group_yebtbix
-        RELOAD
-          RELOAD_INT
-          RELOAD_EXT
-        EXPLOSIONS
-          EXPL_TANKS
-          EXPL_AMB
-        HITS
-          hits_npc_mev0kn6
-          hits_pc_muj2dga
-            hits_pc_damage_signal_j09ydyd
-            hits_pc_noshqre
-              hits_pc_int_frgn0h4
-                hits_not_pierce_pc_int_ej2ipgx
-                hits_pc_int_hebhlyx
-                hits_pc_int_glleqbg
-              hits_pc_ext_g0j1kkr
-                hits_pc_ext_nokg1ys
-                hits_ricochet_pc_ext_bumr0i5
-                hits_not_pierce_pc_ext__j0wgur
-                hits_pierce_pc_ext_lf2dke
-            hits_pc_damage_signal_xlu0eai
-          hits_surface_xp0iaoo
       UI
         UI_BATTLE
-          ui_battle_lamp_xmtfe3u
-            ui_battle_lamp_r1nrqk9
-            ui_battle_enemy_sighted_f0mre4d
-          ui_battle_snipermode_m1tz0vc
-          ui_battle_domination_b268234
+          ui_visibility_notification
+            ui_visibility_notification_pc
+            ui_visibility_notification_enemy
+          ui_sniper_mode
+          ui_point_capture
+          ui_base_capture_timer
           UI_CHAT_QUICK_COMMANDS
         UI_MENU
-      VEHICLE_group_b06wusy
-        VEHICLE_control
-          ENGINE_TRACKS_PC
-            SURFACE_PC
-            TRACKS_PC
-            roughness_w2e_6j7
-              roughness_ext_hidiw50
-              roughness_int_vad_gpc
-            ENGINE_PC
-              engine_int_eo0bgqa
-              engine_damaged_p1gpb0h
-              engine_ext_irkfpzm
-            TRANSMISSION_PC
-          ENGINE_TRACKS_NPC
-            ENGINE_NPC
-            TRACKS_NPC
-          COLLISION_GEN
-            collision_a2wcslv
-              collision_downfall_g05xnlq
-              collision_tanks_b2a263w
-            collision_surface_w1mbv54
-          DAMAGE
-            DAMAGE_GEN
-              tank_track_breakdown__fuhnhl
-            DAMAGE_PC
-              tank_fire_prgpi1w
-                tank_fire_cadn1xh
-                tank_fire_signal_u0fwlc1
-              tank_track_repaired_ziotdlk
-          turret_ukc08a3
-        ABILITY
-          ABL_PC_ROCKET_REVERSE
-          ABL_HALLOWEN_2021
-            ABL_GRAVITON_PASSIVE
-          ABL_HALLOWEN_2019
-          ABL_HALLOWEN_2018
-          ABL_NPC_ROCKET_ENGINE
-          ABL_PC_ROCKET_ENGINE
-          ABL_NPC_ROCKET_REVERSE
-          ABL_MOVABLE
+      HANGAR
         TUT_2021_ENGINE
+        tut_2021_plane_intro
+        tape_recorder
         hangar_avadscj7
           hangar_aofn2bt
-        hangar_at06d1j8
-        tut_2021_login_screen_x3e0rr
+          hangar_at06d1j8
         hangar_an1phff9
         aux_hng_gen_reverb
       AUX_inside_tank
     MUSIC
       MUSIC_HANGAR
-        music_hangar_ugc247n
-        music_hangar_main_zmr034s
+        music_main_hng
+        music_event_hng
         MUSIC_EVENT_SPECIAL
           hangar_rev
-        music_loginscreen_aklubgu
-        music_aftershot_ehstgz2
+        music_loginscreen
+        music_result_screen_menu
+        # группа над инструментами (ID 3029024230) не найдена
+          01_harp
+          02_hoir
+          03_piano
+          04_viola
       MUSIC_BATTLE
-        music_prebattle_a1425a5
+        music_maps_prebattle
         music_battle_a2pfgms
+  EXPLOSIONS
+    EXPL_TANKS
+    EXPL_AMB
+    expl_bk
   WEAPON
-    wpn_f08gicw
     WPN_PC
-      wpn_int_oykofdn
-      wpn_ext_sg24sdp
+      01_wpn_ext_pc
+      02_wpn_int_pc
     WPN_NPC
-      wpn_npc_azidg4h
+      03_wpn_ext_npc
         wpn_npc_aygwye8
-      wpn_npc_zet_9_s
+      03_wpn_ext_npc_old
+    04_wpn_tracer
   VOICEOVER
-    voiceover_crew_qoeyxi7
+    01_vo_crew
+    02_vo_crew_fx
     AUX_inside_tank_VO
-    voiceover_fx_o20kyeq
 Motion Factory Bus
 
 [Effects]
