@@ -129,6 +129,9 @@ public:
     std::vector<Issue> check() const;
     // Where save() writes a file.
     std::filesystem::path output_path(FileRef file, const SaveOptions& options) const;
+    // Writes the changed files. A changed bank that a package also holds (as
+    // the game's packages do: a copy of the loose bank) goes into it too, and
+    // the package is written: the game may load either.
     SaveReport save(const SaveOptions& options);
 
 private:
@@ -148,6 +151,9 @@ private:
                       const std::filesystem::path& source);
     void write_file(FileRef file, const std::filesystem::path& out) const;
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
+    void find_packed_banks();
+    std::vector<FileRef> update_packed_banks();
+    std::vector<FileRef> files_to_save();
 
     wwiser::Logger logger_;
     std::vector<BankFile> banks_;
@@ -159,6 +165,13 @@ private:
     std::unordered_multimap<std::int64_t, MediaLocation> media_index_;
     std::unordered_multimap<std::int64_t, const wwiser::Object*> media_owners_;
     std::vector<Change> changes_;
+    // A loaded bank that a package holds byte for byte as loaded.
+    struct PackedBank {
+        std::size_t bank = 0;
+        std::size_t package = 0;
+        std::uint32_t language = 0;
+    };
+    std::vector<PackedBank> packed_banks_;
     bool unsaved_ = false;
 };
 

@@ -4,6 +4,8 @@
 #include "core/media.h"
 #include "core/music.h"
 
+#include <wwiser/fnv.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -15,6 +17,9 @@ namespace {
 
 constexpr double kSameEndMs = 1.0;      // a segment ends with its clips
 constexpr double kSameLengthMs = 0.001;  // a clip already of the new length
+// Wwise names the segment markers; their ids are the hashes of the names.
+const std::int64_t kEntryCueId = wwiser::fnv::hash("Entry Cue");
+const std::int64_t kExitCueId = wwiser::fnv::hash("Exit Cue");
 
 // "CAkMusicTrack" -> its "MusicTrackInitialValues".
 NodeView initial_values(const wwiser::Object& object) {
@@ -39,9 +44,15 @@ Clip read_clip(const NodeView& item) {
             item.number_or("fEndTrimOffset", 0), item.number_or("fSrcDuration", 0)};
 }
 
-// The source is `duration_ms` long now; trims that no longer fit are dropped.
-void fit_clip(Clip& clip, double duration_ms) {
+// The source is `duration_ms` long now. The only clip of a source plays the
+// new sound whole; clips that cut one source into parts keep their trims
+// while they fit in it.
+void fit_clip(Clip& clip, double duration_ms, bool only_clip) {
     clip.duration = duration_ms;
+    if (only_clip) {
+        clip.begin_trim = 0;
+        clip.end_trim = 0;
+    }
     if (clip.begin_trim >= duration_ms) {
         clip.begin_trim = 0;
     }
@@ -67,21 +78,34 @@ void add_clip_edits(std::vector<FieldEdit>& edits, const Clip& clip) {
 
 // The clips of a track; those of `id` fitted to the new length.
 std::vector<Clip> track_clips(const NodeView& initial, std::int64_t id, double duration_ms) {
+    const std::vector<NodeView> items = initial.list("pPlaylist").items();
+    const auto clips_of_id =
+        std::ranges::count_if(items, [id](const NodeView& item) { return item.integer_or("sourceID", 0) == id; });
     std::vector<Clip> clips;
-    for (const NodeView& item : initial.list("pPlaylist").items()) {
+    for (const NodeView& item : items) {
         Clip clip = read_clip(item);
         if (item.integer_or("sourceID", 0) == id && std::abs(clip.duration - duration_ms) > kSameLengthMs) {
-            fit_clip(clip, duration_ms);
+            fit_clip(clip, duration_ms, clips_of_id == 1);
         }
         clips.push_back(clip);
     }
     return clips;
 }
 
-// Where the last clip of the segment's tracks ends, before and after.
+// Where the last clip of the segment's tracks ends, before and after, and
+// whether the last one after is a clip of the new sound.
 struct SegmentEnd {
     double before = -std::numeric_limits<double>::infinity();
     double after = -std::numeric_limits<double>::infinity();
+    bool new_sound_last = false;
+
+    void add(const Clip& clip) {
+        before = std::max(before, read_clip(clip.item).end());
+        if (clip.end() > after) {
+            after = clip.end();
+            new_sound_last = clip.edited;
+        }
+    }
 };
 
 void add_segment_edits(std::vector<FieldEdit>& edits, const NodeView& initial, const SegmentEnd& end) {
@@ -91,9 +115,20 @@ void add_segment_edits(std::vector<FieldEdit>& edits, const NodeView& initial, c
         return;
     }
     add_edit(edits, initial, "fDuration", end.after);
-    for (const NodeView& marker : initial.list("pArrayMarkers").items()) {
+    const std::vector<NodeView> markers = initial.list("pArrayMarkers").items();
+    double entry = 0;
+    for (const NodeView& marker : markers) {
+        if (marker.integer_or("id", 0) == kEntryCueId) {
+            entry = marker.number_or("fPosition", 0);
+        }
+    }
+    for (const NodeView& marker : markers) {
         const double position = marker.number_or("fPosition", 0);
-        if (std::abs(position - *duration) < kSameEndMs || position > end.after) {
+        if (marker.integer_or("id", 0) == kExitCueId) {
+            // The playlist goes on at the exit cue: after the new sound, when it
+            // ends the segment now, else where it was.
+            add_edit(edits, marker, "fPosition", end.new_sound_last ? end.after : std::clamp(position, entry, end.after));
+        } else if (std::abs(position - *duration) < kSameEndMs || position > end.after) {
             add_edit(edits, marker, "fPosition", end.after);
         }
     }
@@ -141,8 +176,7 @@ void add_bank_edits(std::vector<FieldEdit>& edits, const wwiser::Root& bank, std
             const NodeView track_initial = initial_values(*track->second);
             touched = touched || plays(track_initial, id);
             for (const Clip& clip : track_clips(track_initial, id, duration_ms)) {
-                end.before = std::max(end.before, read_clip(clip.item).end());
-                end.after = std::max(end.after, clip.end());
+                end.add(clip);
             }
         }
         if (touched) {

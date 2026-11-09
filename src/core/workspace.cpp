@@ -131,6 +131,7 @@ void Workspace::add(LoadBatch batch) {
             media_.push_back({std::move(media.input), media.id, media.size, std::nullopt});
         }
     }
+    find_packed_banks();
     reindex();
 }
 
@@ -140,6 +141,7 @@ void Workspace::clear() {
     banks_.clear();
     packages_.clear();
     media_.clear();
+    packed_banks_.clear();
     names_.reset();
     coverage_ = {};
     unsaved_ = false;
@@ -651,9 +653,68 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
     return std::nullopt;
 }
 
+// The game's packages hold a copy of their loose bank; the bank file read
+// from disk tells it is the same bank.
+void Workspace::find_packed_banks() {
+    packed_banks_.clear();
+    for (std::size_t b = 0; b < banks_.size(); ++b) {
+        const auto id = banks_[b].root->id();
+        if (!id) {
+            continue;
+        }
+        std::optional<std::vector<std::uint8_t>> loose;  // read for the first package with that id
+        for (std::size_t p = 0; p < packages_.size(); ++p) {
+            const auto& package = *packages_[p].package;
+            for (const auto& entry : package.entries(wwiser::PackageTable::Banks)) {
+                if (static_cast<std::int64_t>(entry.id) != *id) {
+                    continue;
+                }
+                if (!loose) {
+                    loose = read_file(banks_[b].input.file);
+                }
+                if (std::ranges::equal(package.bytes(entry), *loose)) {
+                    packed_banks_.push_back({b, p, entry.language_id});
+                }
+            }
+        }
+    }
+}
+
+// Each package copy as its bank is now; the packages that changed.
+std::vector<FileRef> Workspace::update_packed_banks() {
+    std::vector<FileRef> updated;
+    for (const auto& packed : packed_banks_) {
+        const auto& root = *banks_.at(packed.bank).root;
+        auto& package = *packages_.at(packed.package).package;
+        const auto* entry = package.find(wwiser::PackageTable::Banks, static_cast<std::uint64_t>(*root.id()),
+                                         packed.language);
+        auto bytes = wwiser::write_bank(root);
+        if (!entry || std::ranges::equal(package.bytes(*entry), bytes)) {
+            continue;
+        }
+        package.replace(wwiser::PackageTable::Banks, entry->id, std::move(bytes), packed.language);
+        const FileRef file{FileKind::Package, packed.package};
+        if (std::ranges::find(updated, file) == updated.end()) {
+            updated.push_back(file);
+        }
+        log(LogLevel::Info, std::format("{}: its copy in {} updated", root.filename(), file_name(file)));
+    }
+    return updated;
+}
+
+std::vector<FileRef> Workspace::files_to_save() {
+    auto files = changed_files();
+    for (const FileRef package : update_packed_banks()) {
+        if (std::ranges::find(files, package) == files.end()) {
+            files.push_back(package);
+        }
+    }
+    return files;
+}
+
 SaveReport Workspace::save(const SaveOptions& options) {
     SaveReport report;
-    for (const FileRef file : changed_files()) {
+    for (const FileRef file : files_to_save()) {
         const auto out = output_path(file, options);
         try {
             if (options.target == SaveTarget::InPlace) {

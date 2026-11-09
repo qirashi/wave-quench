@@ -22,10 +22,14 @@ struct FieldEdit {
 // The edits for the clips that play `id` with `duration_ms` as the new
 // length of the source:
 // - fSrcDuration is the new length;
-// - trims are kept while they fit in it, else dropped;
+// - the only clip of the source in a track plays the new sound whole (no
+//   trims); clips that cut one source into parts keep their trims while
+//   they fit;
 // - a segment that ended where its last clip ended (within 1 ms) ends where
-//   that clip ends now, with the exit cue (and the cues at the old end)
-//   moved; cues past the new end are pulled back to it.
+//   its last clip ends now. The playlist goes on at the exit cue: it moves
+//   to the new end when the new sound ends the segment, else stays (pulled
+//   back to the end if past it). Other cues at the old end move to the new
+//   one, cues past it are pulled back to it.
 // Nothing for the clips already of that length. Every bank is looked at: a
 // track can be in several.
 std::vector<FieldEdit> music_length_edits(std::span<const wwiser::Root* const> banks, std::int64_t id,
