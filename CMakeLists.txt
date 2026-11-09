@@ -76,6 +76,8 @@ add_library(wwtools_core STATIC
     src/core/plugin_layouts.h
     src/core/effects.cpp
     src/core/effects.h
+    src/core/event_pick.cpp
+    src/core/event_pick.h
     src/core/event_tree.cpp
     src/core/event_tree.h
     src/core/loader.cpp
@@ -147,6 +149,8 @@ add_library(wwtools_audio STATIC
     src/audio/flac_encoder.cpp
     src/audio/flac_encoder.h
     src/audio/md5.cpp
+    src/audio/mixdown.cpp
+    src/audio/mixdown.h
     src/audio/md5.h
     src/audio/media_export.cpp
     src/audio/media_export.h

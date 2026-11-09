@@ -44,6 +44,7 @@ public:
 
     bool is_current(const QString& key) const { return player_.loaded() && key_ == key; }
     bool playing() const { return player_.loaded() && !player_.paused(); }
+    bool finished() const { return player_.loaded() && player_.finished(); }  // played to the end
     double position() const;  // seconds
     double duration() const;
 

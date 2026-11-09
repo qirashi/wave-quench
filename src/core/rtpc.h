@@ -105,6 +105,10 @@ std::string parameter_name(const NodeView& node, std::int64_t param_id);
 // Y in property units (dB for dB curves). Silence is -200 dB, as in Wwise.
 double curve_y(double stored, CurveScaling scaling);
 
+// Y of the curve at `x`, straight between the points (their shapes are left
+// out, Constant keeps the value of its point); the ends hold outside. 0 without points.
+double curve_value(const Curve& curve, double x);
+
 // "eScaling" and the "pRTPCMgr" points of an RTPC or a CAkConversionTable.
 Curve read_curve(const NodeView& table);
 

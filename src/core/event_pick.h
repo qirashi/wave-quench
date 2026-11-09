@@ -1,0 +1,125 @@
+#pragma once
+
+#include <wwiser/hierarchy.h>
+#include <wwiser/node.h>
+
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <optional>
+#include <random>
+#include <span>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+// What an event (or an action, a container) plays, worked out roughly as the
+// game would: the sounds ("voices") with their start, volume, pitch, loops
+// and fades. Play actions with their delay, fade-in and probability; Random
+// by the weights of its playlist, not repeating the last ones; Sequence the
+// next one in order; continuous Random/Sequence one after another with their
+// transition (crossfade, delay, trigger rate); Switch all children of the
+// chosen value or the default one; Blend all children together. Volume and
+// pitch add up from the sound through its parents, with the Randomizer, the
+// states (StateChunk) and the curves of game parameters (straight between the
+// points: the shapes are left out), and the Blend crossfades. SetSwitch,
+// SetState and SetGameParameter of the event apply before what plays after
+// them. Left out: buses, other actions, effects, positioning; music plays the
+// tracks of a segment together from their start.
+
+namespace wwtools {
+
+// What the picks remember between plays: positions of sequences and the last
+// variants of random containers, by container id.
+struct PickMemory {
+    std::mt19937 random{std::random_device{}()};
+    std::unordered_map<std::int64_t, std::size_t> next;
+    std::unordered_map<std::int64_t, std::deque<std::int64_t>> recent;
+    std::unordered_map<std::int64_t, std::unordered_set<std::int64_t>> played;  // shuffle: this round
+};
+
+// The game the pick plays in: switch and state values by group (a group
+// left out plays the default value of each container, a state group "None"),
+// and the values of game parameters.
+struct GameValues {
+    std::unordered_map<std::int64_t, std::int64_t> switches;  // switch group -> switch
+    std::unordered_map<std::int64_t, std::int64_t> states;    // state group -> state
+    std::unordered_map<std::int64_t, double> parameters;      // game parameter -> value
+    // Init.bnk: the value a parameter has before the game sets it.
+    std::unordered_map<std::int64_t, double> parameter_defaults;
+};
+
+// Default values of game parameters from the global settings of the banks (Init.bnk).
+std::unordered_map<std::int64_t, double> parameter_defaults(std::span<const wwiser::Root* const> banks);
+
+// A switch or state group the pick depends on.
+struct GroupUse {
+    bool state = false;
+    std::int64_t id = 0;
+    std::optional<std::int64_t> value;  // played with; none: the defaults of the containers
+    bool set_by_event = false;
+    // Values the banks know: of the Switch containers (with what they play,
+    // for a name when the value has none) and of the states that change properties.
+    struct Value {
+        std::int64_t id = 0;
+        const wwiser::Object* plays = nullptr;
+    };
+    std::vector<Value> values;
+};
+
+// A game parameter the pick depends on: its curves, from the first point to the last.
+struct ParameterUse {
+    std::int64_t id = 0;
+    double min = 0;
+    double max = 0;
+    double value = 0;  // played with
+    bool set_by_event = false;
+};
+
+// A container on the way to the sounds and what it chose.
+struct PickStep {
+    enum class Way : std::uint8_t { Random, Shuffle, Sequence, Continuous, Switch, Blend, Together };
+
+    const wwiser::Object* container = nullptr;
+    Way way = Way::Random;
+    std::size_t index = 0;  // of the chosen child (Switch: of the value; Continuous: sounds played)
+    std::size_t count = 0;  // children to choose from (Switch: values)
+    std::int64_t value = 0;                    // Switch: the value it plays
+    std::vector<const wwiser::Field*> values;  // Switch: its values (ulSwitchID), for their names
+    std::int64_t group = 0;                    // Switch: its switch or state group
+    bool state = false;
+};
+
+// One sound of the plan. Times in seconds from the start of the event.
+struct Voice {
+    const wwiser::Object* sound = nullptr;
+    wwiser::MediaRef media;
+    double start = 0;
+    double length = 0;  // of one play of the source at its pitch
+    double volume_db = 0;
+    double pitch_cents = 0;
+    int plays = 1;           // the source repeats (Loop of the sound)
+    bool infinite = false;   // loops forever: `plays` is only how many are heard
+    double fade_in = 0;
+    double fade_out = 0;     // before `end`
+    std::optional<double> end;  // cut here (a crossfade to the next one)
+
+    double stop() const { return end.value_or(start + length * plays); }
+};
+
+struct Pick {
+    std::vector<PickStep> steps;
+    std::vector<Voice> voices;
+    std::vector<GroupUse> groups;
+    std::vector<ParameterUse> parameters;
+    GameValues set;  // what the event set (its states stay set in the game)
+    int skipped_actions = 0;  // not imitated: Stop, Pause, Seek...
+};
+
+// Seconds of a .wem, if it's in the open files (0 if its length is unknown).
+using MediaLength = std::function<std::optional<double>(std::int64_t media_id)>;
+
+Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start, const GameValues& game,
+                const MediaLength& media_length, PickMemory& memory);
+
+}  // namespace wwtools

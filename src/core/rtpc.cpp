@@ -53,6 +53,28 @@ double curve_y(double stored, CurveScaling scaling) {
     return std::max(kSilence, 20.0 * std::log10(gain));
 }
 
+double curve_value(const Curve& curve, double x) {
+    const auto& points = curve.points;
+    if (points.empty()) {
+        return 0;
+    }
+    if (x <= points.front().x) {
+        return points.front().y;
+    }
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        const CurvePoint& from = points[i - 1];
+        const CurvePoint& to = points[i];
+        if (x > to.x) {
+            continue;
+        }
+        if (from.shape == CurveShape::Constant || to.x <= from.x) {
+            return from.y;
+        }
+        return from.y + (to.y - from.y) * (x - from.x) / (to.x - from.x);
+    }
+    return points.back().y;
+}
+
 Curve read_curve(const NodeView& table) {
     Curve curve;
     curve.scaling = static_cast<CurveScaling>(table.integer_or("eScaling", 0));

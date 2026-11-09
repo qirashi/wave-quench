@@ -9,14 +9,20 @@
 #include "style.h"
 
 #include "audio/decoder.h"
+#include "audio/mixdown.h"
+#include "audio/wav_file.h"
+#include "core/node_text.h"
 #include "core/wem_info.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSlider>
 #include <QTimer>
@@ -27,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <stdexcept>
 
 namespace wwgui {
 namespace {
@@ -209,16 +216,55 @@ private:
     float right_ = 0.0f;
 };
 
+// One line cut in the middle to the width, so a long name doesn't widen
+// the dock; the whole of it is in the tooltip.
+class ElidedLabel final : public QLabel {
+public:
+    explicit ElidedLabel(QWidget* parent) : QLabel(parent) {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+    void set_full_text(const QString& text) {
+        full_ = text;
+        setToolTip(text);
+        elide();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override {
+        QLabel::resizeEvent(event);
+        elide();
+    }
+
+private:
+    void elide() { setText(fontMetrics().elidedText(full_, Qt::ElideMiddle, std::max(width(), 20))); }
+
+    QString full_;
+};
+
+namespace {
+
+QFont scaled_font(const QFont& base, double scale, bool bold = false) {
+    QFont font = base;
+    font.setPointSizeF(std::max(6.5, font.pointSizeF() * scale));
+    font.setBold(bold);
+    return font;
+}
+
+}  // namespace
+
 Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     : QWidget(parent), session_(session), playback_(playback) {
-    title_ = new QLabel(tx(Text::CommonNothingSelected), this);
-    title_->setFont(monoFont());
-    title_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    title_ = new ElidedLabel(this);
+    title_->setFont(scaled_font(font(), 1.0, true));
+    title_->set_full_text(tx(Text::CommonNothingSelected));
     subtitle_ = new QLabel(tx(Text::TransportSelectASoundOrWemSpace), this);
     subtitle_->setObjectName(QStringLiteral("muted"));
+    subtitle_->setFont(scaled_font(font(), 0.9));
     subtitle_->setWordWrap(true);
 
     wave_ = new Waveform(this);
+    wave_->setMinimumHeight(44);
     time_ = new QLabel(this);
     time_->setObjectName(QStringLiteral("muted"));
     time_->setFont(monoFont());
@@ -236,9 +282,11 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayPauseSpaceInAList), 20);
     loop_ = tool(QStringLiteral("loop"), tx(Text::TransportLoop), 15);
     loop_->setCheckable(true);
+    another_ = tool(QStringLiteral("random"), tx(Text::TransportAnotherVariant), 15);
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
     make_round(loop_, QStringLiteral("roundButton"), 34);
+    make_round(another_, QStringLiteral("roundButton"), 34);
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(12);
@@ -246,7 +294,28 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     buttons->addWidget(stop_);
     buttons->addWidget(play_);
     buttons->addWidget(loop_);
+    buttons->addWidget(another_);
     buttons->addStretch();
+
+    // What the event depends on and plays: switch and state groups, game
+    // parameters, then the containers and the sounds with their start. One
+    // list, shrinks to nothing when the dock is low.
+    plan_ = new QListWidget(this);
+    plan_->setFont(scaled_font(font(), 0.9));
+    plan_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    plan_->setMinimumHeight(0);
+    plan_->setSelectionMode(QAbstractItemView::NoSelection);
+    plan_->setFocusPolicy(Qt::NoFocus);
+    plan_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    plan_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    plan_->setTextElideMode(Qt::ElideMiddle);
+    plan_->hide();
+    plan_->viewport()->installEventFilter(this);
+    // A change of a value picks again a moment later: not while a slider is
+    // dragged, nor from the signal of a list that the new pick replaces.
+    repick_timer_ = new QTimer(this);
+    repick_timer_->setSingleShot(true);
+    repick_timer_->setInterval(120);
 
     replacement_ = segment(tx(Text::CommonReplacement), this);
     original_ = segment(tx(Text::CommonOriginal), this);
@@ -257,16 +326,21 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     follow_ = new QCheckBox(tx(Text::TransportPlayOnSelect), this);
     follow_->setChecked(settings().value(kFollowKey, true).toBool());
 
+    auto* options = new QHBoxLayout;
+    options->setSpacing(8);
+    options->addWidget(versions, 1);
+    options->addWidget(follow_);
+
     auto* controls = new QVBoxLayout;
-    controls->setSpacing(6);
+    controls->setSpacing(4);
     controls->addWidget(title_);
     controls->addWidget(subtitle_);
     controls->addWidget(wave_);
     controls->addWidget(time_);
     controls->addLayout(buttons);
-    controls->addWidget(versions);
-    controls->addWidget(follow_);
-    controls->addStretch();
+    controls->addLayout(options);
+    controls->addWidget(plan_, 1);
+    controls->addStretch(0);
 
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(2, 2, 0, 2);
@@ -281,6 +355,8 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
 
     connect(play_, &QToolButton::clicked, this, &Transport::toggle);
     connect(stop_, &QToolButton::clicked, &playback_, &Playback::stop);
+    connect(another_, &QToolButton::clicked, this, [this] { another_variant(false); });
+    connect(repick_timer_, &QTimer::timeout, this, &Transport::repick);
     connect(loop_, &QToolButton::toggled, &playback_, &Playback::set_loop);
     connect(original_, &QToolButton::toggled, this, &Transport::choose_original);
     connect(follow_, &QCheckBox::toggled, this, [](bool on) { settings().setValue(kFollowKey, on); });
@@ -345,27 +421,139 @@ QWidget* Transport::make_volume() {
     return column;
 }
 
-std::optional<Transport::Choice> Transport::choice_for(const Target& target) const {
+namespace {
+
+// A sound or a music track plays its own .wem; events and containers pick one.
+bool plays_itself(const wwiser::Object& object) {
+    return object.name() == "CAkSound" || object.name() == "CAkMusicTrack";
+}
+
+bool picks(const wwiser::Object& object) {
+    const auto category = object_category(object);
+    return !plays_itself(object) && (category == Category::Events || category == Category::Actions ||
+                                     category == Category::Sounds || category == Category::Music);
+}
+
+QString value_name(const wwiser::Field& field) {
+    const auto name = wwtools::id_name(field);
+    return name.empty() ? QStringLiteral("#%1").arg(field.int_value()) : qs(name);
+}
+
+}  // namespace
+
+std::optional<Transport::Choice> Transport::media_choice(std::int64_t id, const QString& subtitle) const {
     const auto& workspace = session_.workspace();
-    const auto media_choice = [&](std::int64_t id, const QString& subtitle) -> std::optional<Choice> {
+    const auto copy = workspace.preferred_copy(id);
+    if (!copy) {
+        return std::nullopt;
+    }
+    Choice choice{playback_.media(id), playback_.original_media(id), QStringLiteral("%1.wem").arg(id), subtitle,
+                  std::nullopt};
+    try {
+        if (const auto info = wwtools::read_wem_info(workspace.media_bytes(*copy))) {
+            choice.length = info->seconds();
+        }
+    } catch (const std::exception& e) {
+        choice.subtitle = qs(e.what());
+    }
+    if (copy->prefetch && !choice.original) {
+        choice.subtitle += tx(Text::TransportOnlyTheStartIsInThe);
+    }
+    return choice;
+}
+
+// What the event or container plays now, as the game would pick it, mixed
+// into one sound.
+std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& start) {
+    const auto& workspace = session_.workspace();
+    const wwtools::MediaLength length = [&workspace](std::int64_t id) -> std::optional<double> {
         const auto copy = workspace.preferred_copy(id);
         if (!copy) {
             return std::nullopt;
         }
-        Choice choice{playback_.media(id), playback_.original_media(id), QStringLiteral("%1.wem").arg(id), subtitle,
-                      std::nullopt};
         try {
             if (const auto info = wwtools::read_wem_info(workspace.media_bytes(*copy))) {
-                choice.length = info->seconds();
+                return info->seconds().value_or(0.0);
             }
-        } catch (const std::exception& e) {
-            choice.subtitle = qs(e.what());
+        } catch (const std::exception&) {
+            return 0.0;  // unknown length: the mix finds it when decoding, or reports the error
         }
-        if (copy->prefetch && !choice.original) {
-            choice.subtitle += tx(Text::TransportOnlyTheStartIsInThe);
-        }
-        return choice;
+        return 0.0;
     };
+    memory_before_ = memory_;
+    game_.parameter_defaults = wwtools::parameter_defaults(workspace.roots());
+    auto pick = wwtools::pick_sound(workspace.hierarchy(), start, game_, length, memory_);
+    // A state the event sets stays set in the game, for the next events too.
+    for (const auto& [group, value] : pick.set.states) {
+        game_.states[group] = value;
+    }
+    if (pick.voices.empty() && pick.steps.empty() && pick.groups.empty() && pick.parameters.empty()) {
+        return std::nullopt;
+    }
+    QString where = QStringLiteral("%1 · %2 · %3")
+                        .arg(object_kind_text(start), qs(start.root().filename()),
+                             tx(Text::TransportSounds).arg(pick.voices.size()));
+    if (pick.skipped_actions > 0) {
+        where += QStringLiteral(" · ") + tx(Text::TransportSkippedActions).arg(pick.skipped_actions);
+    }
+    Choice choice;
+    choice.title = object_title(start);
+    choice.start = &start;
+    if (pick.voices.empty()) {
+        choice.sound = {QStringLiteral("none"), {}, [] { return std::vector<std::uint8_t>{}; }};
+        choice.subtitle = QStringLiteral("%1 · %2").arg(where, tx(Text::TransportNothingLoadedPlays));
+        choice.playable = false;
+    } else {
+        double end = 0;
+        bool replaced = false;
+        for (const auto& voice : pick.voices) {
+            end = std::max(end, voice.stop());
+            replaced = replaced || playback_.original_media(voice.media.source_id).has_value();
+        }
+        const int serial = ++mix_serial_;
+        choice.sound = mix_sound(pick, false, serial);
+        if (replaced) {
+            choice.original = mix_sound(pick, true, serial);
+        }
+        choice.subtitle = where;
+        choice.length = end;
+    }
+    choice.pick = std::move(pick);
+    return choice;
+}
+
+Playback::Sound Transport::mix_sound(const wwtools::Pick& pick, bool original, int serial) {
+    std::vector<wwtools::audio::MixVoice> voices;
+    std::vector<Playback::Sound> sources;
+    for (const auto& voice : pick.voices) {
+        const auto id = voice.media.source_id;
+        sources.push_back(original ? playback_.original_media(id).value_or(playback_.media(id)) : playback_.media(id));
+        voices.push_back({{}, sources.back().name.toStdString(), voice.start, voice.volume_db, voice.pitch_cents,
+                          voice.plays, voice.fade_in, voice.fade_out, voice.end});
+    }
+    auto cache = std::make_shared<std::vector<std::uint8_t>>();
+    const QString key = QStringLiteral("mix:%1:%2").arg(serial).arg(original ? 1 : 0);
+    return {key, QStringLiteral("mix.wav"), [this, cache, voices = std::move(voices), sources = std::move(sources)] {
+                if (cache->empty()) {
+                    auto filled = voices;
+                    for (std::size_t i = 0; i < filled.size(); ++i) {
+                        filled[i].bytes = sources[i].bytes();
+                    }
+                    const auto mix = wwtools::audio::mix_voices(filled);
+                    for (const auto& error : mix.errors) {
+                        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
+                    }
+                    if (mix.pcm.samples.empty()) {
+                        throw std::runtime_error("no sound of the event could be decoded");
+                    }
+                    *cache = wwtools::audio::wav_file(mix.pcm, wwtools::audio::WavSample::Pcm16);
+                }
+                return *cache;
+            }};
+}
+
+std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
+    const auto& workspace = session_.workspace();
     switch (target.kind) {
         case Target::Kind::Media: {
             const auto copy = workspace.preferred_copy(target.media);
@@ -378,6 +566,9 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) con
                                                                                  object_title(*owners.front())));
         }
         case Target::Kind::Object: {
+            if (picks(*target.object)) {
+                return pick_choice(*target.object);
+            }
             // The first .wem it plays that is loaded.
             for (const auto& ref : workspace.hierarchy().media(*target.object)) {
                 if (workspace.preferred_copy(ref.source_id)) {
@@ -417,40 +608,307 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) con
     }
 }
 
+// The same event or container is chosen again: it keeps the variant picked.
+bool Transport::same_choice(const Target& target) const {
+    return choice_ && choice_->start && target.kind == Target::Kind::Object && choice_->start == target.object;
+}
+
 void Transport::choose(const Target& target) {
-    // Only one sound; a container or an event is played with Space.
-    const bool sound = target.kind == Target::Kind::Media || target.kind == Target::Kind::PackageEntry ||
-                       (target.kind == Target::Kind::Object &&
-                        (target.object->name() == "CAkSound" || target.object->name() == "CAkMusicTrack"));
-    if (!sound) {
+    const bool playable = target.kind == Target::Kind::Media || target.kind == Target::Kind::PackageEntry ||
+                          target.kind == Target::Kind::Object;
+    if (!playable || same_choice(target)) {
         return;
     }
     auto choice = choice_for(target);
-    if (!choice || (choice_ && choice_->sound.key == choice->sound.key)) {
+    if (!choice || (choice_ && !choice->start && !choice_->start && choice_->sound.key == choice->sound.key)) {
         return;
     }
     set_choice(std::move(*choice));
-    if (follow_->isChecked()) {
+    if (follow_->isChecked() && choice_->playable) {
         playback_.play(chosen());
     }
 }
 
 void Transport::play(const Target& target) {
+    if (same_choice(target)) {
+        toggle();
+        return;
+    }
     auto choice = choice_for(target);
     if (!choice) {
         return;
     }
-    if (choice_ && choice_->sound.key == choice->sound.key) {
+    if (choice_ && !choice->start && !choice_->start && choice_->sound.key == choice->sound.key) {
         toggle();
         return;
     }
     set_choice(std::move(*choice));
-    playback_.play(chosen());
+    if (choice_->playable) {
+        playback_.play(chosen());
+    }
+}
+
+void Transport::another_variant(bool play) {
+    if (!choice_ || !choice_->start) {
+        return;
+    }
+    const bool was_playing = play || (current() && playback_.playing());
+    auto choice = pick_choice(*choice_->start);
+    if (!choice) {
+        return;
+    }
+    set_choice(std::move(*choice));
+    if (was_playing && choice_->playable) {
+        playback_.play(chosen());
+    }
+}
+
+void Transport::repick() {
+    if (!choice_ || !choice_->start) {
+        return;
+    }
+    const bool was_playing = current() && playback_.playing();
+    const double position = current() ? playback_.position() : 0.0;
+    const int scroll = plan_->verticalScrollBar()->value();
+    memory_ = memory_before_;
+    auto choice = pick_choice(*choice_->start);
+    if (!choice) {
+        return;
+    }
+    set_choice(std::move(*choice));
+    plan_->verticalScrollBar()->setValue(scroll);
+    if (was_playing && choice_->playable) {
+        playback_.play(chosen(), std::min(position, choice_->length.value_or(position)));
+    }
+}
+
+void Transport::choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value) {
+    auto& values = state ? game_.states : game_.switches;
+    if (value) {
+        values[group] = *value;
+    } else {
+        values.erase(group);
+    }
+    repick_timer_->start();
+}
+
+// Name of a switch, state or game parameter from the loaded names, else "#id".
+QString Transport::id_text(std::int64_t id) const {
+    if (const auto* names = session_.workspace().names()) {
+        if (const auto* row = names->row(id)) {
+            for (const auto* name : {&row->hashname, &row->guidname, &row->objpath, &row->path}) {
+                if (*name && !(*name)->empty()) {
+                    return qs(**name);
+                }
+            }
+        }
+    }
+    return QStringLiteral("#%1").arg(id);
+}
+
+void Transport::add_row(QWidget* row) {
+    auto* item = new QListWidgetItem(plan_);
+    item->setSizeHint(QSize(0, row->sizeHint().height()));
+    // The list makes a row as wide as its widest line: kept to what is seen.
+    row->setMaximumWidth(plan_->viewport()->width());
+    plan_->setItemWidget(item, row);
+}
+
+bool Transport::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == plan_->viewport() && event->type() == QEvent::Resize) {
+        for (int i = 0; i < plan_->count(); ++i) {
+            if (QWidget* row = plan_->itemWidget(plan_->item(i))) {
+                row->setMaximumWidth(plan_->viewport()->width());
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+// A switch or state group: its values to choose, the default first.
+QWidget* Transport::group_row(const wwtools::GroupUse& group) {
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(2, 1, 2, 1);
+    layout->setSpacing(6);
+    const QFont small = scaled_font(font(), 0.9);
+    auto* label = new ElidedLabel(row);
+    label->setFont(small);
+    label->set_full_text(tx(group.state ? Text::TransportGroupState : Text::TransportGroupSwitch).arg(id_text(group.id)));
+    auto* values = new QComboBox(row);
+    values->setFont(small);
+    values->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    values->setMinimumContentsLength(6);
+    values->addItem(tx(Text::TransportGroupDefault));
+    for (const auto& value : group.values) {
+        QString text = id_text(value.id);
+        // Without a name the value is told by what it plays.
+        if (text.startsWith(QLatin1Char('#')) && value.plays && !wwtools::object_name(*value.plays).empty()) {
+            text += QStringLiteral(" · ") + object_title(*value.plays);
+        }
+        values->addItem(text, QVariant::fromValue<qlonglong>(value.id));
+    }
+    if (group.value) {
+        int index = values->findData(QVariant::fromValue<qlonglong>(*group.value));
+        if (index < 0) {
+            values->addItem(id_text(*group.value), QVariant::fromValue<qlonglong>(*group.value));
+            index = values->count() - 1;
+        }
+        values->setCurrentIndex(index);
+    }
+    const QString tip = group.set_by_event ? tx(Text::TransportSetByEvent)
+                                           : tx(group.state ? Text::TransportGroupStateTip : Text::TransportGroupSwitchTip);
+    row->setToolTip(tip);
+    values->setToolTip(tip);
+    values->setEnabled(!group.set_by_event);
+    connect(values, &QComboBox::activated, this, [this, values, state = group.state, id = group.id](int index) {
+        const QVariant data = values->itemData(index);
+        choose_group(state, id, data.isValid() ? std::optional<std::int64_t>(data.toLongLong()) : std::nullopt);
+    });
+    layout->addWidget(label, 1);
+    layout->addWidget(values, 1);
+    return row;
+}
+
+// A game parameter: a slider over the range of its curves.
+QWidget* Transport::parameter_row(const wwtools::ParameterUse& parameter) {
+    constexpr int kSteps = 1000;
+    const double min = parameter.min;
+    const double max = parameter.max > parameter.min ? parameter.max : parameter.min + 100;
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(2, 1, 2, 1);
+    layout->setSpacing(6);
+    const QFont small = scaled_font(font(), 0.9);
+    auto* label = new ElidedLabel(row);
+    label->setFont(small);
+    label->set_full_text(id_text(parameter.id));
+    auto* slider = new QSlider(Qt::Horizontal, row);
+    slider->setRange(0, kSteps);
+    const auto position = [=](double value) {
+        return static_cast<int>(std::lround(std::clamp((value - min) / (max - min), 0.0, 1.0) * kSteps));
+    };
+    const auto value_at = [=](int step) { return min + (max - min) * step / kSteps; };
+    slider->setValue(position(parameter.value));
+    auto* value = new QLabel(QString::number(parameter.value, 'g', 4), row);
+    value->setFont(small);
+    value->setObjectName(QStringLiteral("muted"));
+    value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-0000.0")));
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    const QString tip = parameter.set_by_event
+                            ? tx(Text::TransportSetByEvent)
+                            : QStringLiteral("%1\n%2 … %3").arg(tx(Text::TransportParameterTip)).arg(min).arg(max);
+    row->setToolTip(tip);
+    slider->setToolTip(tip);
+    slider->setEnabled(!parameter.set_by_event);
+    connect(slider, &QSlider::valueChanged, this, [this, slider, value, value_at, id = parameter.id](int step) {
+        const double x = value_at(step);
+        value->setText(QString::number(x, 'g', 4));
+        game_.parameters[id] = x;
+        if (!slider->isSliderDown()) {
+            repick_timer_->start();
+        }
+    });
+    connect(slider, &QSlider::sliderReleased, repick_timer_, qOverload<>(&QTimer::start));
+    slider->setMinimumWidth(40);
+    layout->addWidget(label, 1);
+    layout->addWidget(slider, 1);
+    layout->addWidget(value);
+    return row;
+}
+
+// How the sound was picked: a line for each container on the way, a switch
+// with its values to choose.
+void Transport::show_way() {
+    plan_->clear();
+    const bool shown = choice_ && choice_->start;
+    plan_->setVisible(shown);
+    if (!shown) {
+        return;
+    }
+    const auto& pick = choice_->pick;
+    for (const auto& group : pick.groups) {
+        add_row(group_row(group));
+    }
+    // What the event sets for the game without playing by it.
+    const auto set_groups = [&](const auto& values, bool state) {
+        for (const auto& [id, value] : values) {
+            if (std::ranges::none_of(pick.groups, [&](const auto& g) { return g.state == state && g.id == id; })) {
+                add_row(group_row({state, id, value, true, {}}));
+            }
+        }
+    };
+    set_groups(pick.set.states, true);
+    set_groups(pick.set.switches, false);
+    for (const auto& parameter : pick.parameters) {
+        add_row(parameter_row(parameter));
+    }
+    for (const auto& [id, value] : pick.set.parameters) {
+        if (std::ranges::none_of(pick.parameters, [id](const auto& p) { return p.id == id; })) {
+            add_row(parameter_row({id, value, value, value, true}));
+        }
+    }
+    using Way = wwtools::PickStep::Way;
+    for (const auto& step : choice_->pick.steps) {
+        const QString title = object_title(*step.container);
+        if (step.way != Way::Switch) {
+            const Text text = step.way == Way::Random       ? Text::TransportStepRandom
+                              : step.way == Way::Shuffle    ? Text::TransportStepShuffle
+                              : step.way == Way::Sequence   ? Text::TransportStepSequence
+                              : step.way == Way::Continuous ? Text::TransportStepContinuous
+                              : step.way == Way::Together   ? Text::TransportStepTogether
+                                                            : Text::TransportStepBlend;
+            const bool counted = step.way == Way::Continuous || step.way == Way::Together || step.way == Way::Blend;
+            auto* item = new QListWidgetItem(object_icon(*step.container),
+                                             tx(text).arg(title).arg(counted ? step.index : step.index + 1).arg(step.count));
+            item->setForeground(colors::muted());
+            plan_->addItem(item);
+            continue;
+        }
+        // The value is chosen in its group above; here what this container plays.
+        QString value = step.index < step.values.size() ? value_name(*step.values[step.index]) : id_text(step.value);
+        if (value.startsWith(QLatin1Char('#'))) {
+            value = id_text(step.value);
+        }
+        if (step.index >= step.values.size()) {
+            value = tx(Text::TransportSwitchPlaysNothing).arg(value);
+        }
+        auto* item = new QListWidgetItem(object_icon(*step.container), tx(Text::TransportSwitchValue).arg(title, value));
+        item->setForeground(colors::muted());
+        plan_->addItem(item);
+    }
+    auto voices = choice_->pick.voices;
+    std::ranges::stable_sort(voices, {}, &wwtools::Voice::start);
+    for (const auto& voice : voices) {
+        QStringList parts{tx(Text::TransportVoice)
+                              .arg(time_text(voice.start))
+                              .arg(voice.media.source_id)
+                              .arg(object_title(*voice.sound))};
+        if (std::abs(voice.volume_db) >= 0.05) {
+            parts << tx(Text::TransportVoiceVolume).arg(QString::number(voice.volume_db, 'f', 1));
+        }
+        if (std::abs(voice.pitch_cents) >= 0.5) {
+            parts << tx(Text::TransportVoicePitch).arg(std::lround(voice.pitch_cents));
+        }
+        if (voice.infinite) {
+            parts << tx(Text::TransportVoiceLoopsForever).arg(voice.plays);
+        } else if (voice.plays > 1) {
+            parts << tx(Text::TransportVoiceLoops).arg(voice.plays);
+        }
+        if (voice.fade_in > 0) {
+            parts << tx(Text::TransportVoiceFadeIn).arg(QString::number(voice.fade_in, 'f', 2));
+        }
+        const QString text = parts.join(QStringLiteral(" · "));
+        auto* item = new QListWidgetItem(media_icon(), text);
+        item->setToolTip(text);
+        plan_->addItem(item);
+    }
 }
 
 void Transport::rebuild() {
     choice_.reset();
-    title_->setText(tx(Text::CommonNothingSelected));
+    show_way();
+    title_->set_full_text(tx(Text::CommonNothingSelected));
     subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
     wave_->set_peaks({});
     update_state();
@@ -463,8 +921,9 @@ void Transport::set_choice(Choice choice) {
         const QSignalBlocker block(original_);
         replacement_->setChecked(true);
     }
-    title_->setText(choice_->title);
+    title_->set_full_text(choice_->title);
     subtitle_->setText(choice_->subtitle);
+    show_way();
     load_wave();
     update_state();
 }
@@ -477,10 +936,16 @@ bool Transport::current() const {
     return choice_ && playback_.is_current(chosen().key);
 }
 
+// An event played to the end picks again, as the game does on each play.
 void Transport::toggle() {
-    if (choice_) {
-        playback_.toggle(chosen());
+    if (!choice_ || !choice_->playable) {
+        return;
     }
+    if (choice_->start && current() && playback_.finished()) {
+        another_variant(true);
+        return;
+    }
+    playback_.toggle(chosen());
 }
 
 // The other version from the same moment, to compare them.
@@ -500,6 +965,9 @@ void Transport::choose_original(bool original) {
 
 void Transport::load_wave() {
     wave_->set_peaks({});
+    if (!choice_->playable) {
+        return;
+    }
     wave_key_ = chosen().key;
     try {
         wave_watcher_->setFuture(QtConcurrent::run(wave_peaks, chosen().bytes(), chosen().name.toStdString()));
@@ -509,10 +977,11 @@ void Transport::load_wave() {
 }
 
 void Transport::update_state() {
-    const bool has = choice_.has_value();
+    const bool has = choice_.has_value() && choice_->playable;
     play_->setEnabled(has);
     stop_->setEnabled(has);
     wave_->setEnabled(has);
+    another_->setEnabled(choice_ && choice_->start);
     const bool comparable = has && choice_->original.has_value();
     replacement_->setEnabled(comparable);
     original_->setEnabled(comparable);
