@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/player.h"
+#include "core/event_pick.h"
 
 #include <QObject>
 #include <QString>
@@ -26,6 +27,7 @@ public:
         QString key;   // the same key pauses and resumes instead of restarting
         QString name;  // "123.wem": vgmstream knows the format by it
         std::function<std::vector<std::uint8_t>()> bytes;
+        std::optional<wwtools::LoopRegion> loop;  // seconds that repeat until stopped
     };
 
     explicit Playback(Session& session, QObject* parent = nullptr);
@@ -55,9 +57,9 @@ public:
     // Mutes, or brings back the volume before muting.
     void toggle_mute();
 
-    // From the start again at the end.
+    // From the start again at the end. A sound with its own loop repeats it either way.
     bool loop() const noexcept { return loop_; }
-    void set_loop(bool loop) { loop_ = loop; }
+    void set_loop(bool loop);
 
     // Peaks of the left and right channels since the last call, as heard.
     wwtools::audio::Player::Peaks take_peaks();
@@ -69,6 +71,7 @@ signals:
 
 private:
     void tick();
+    std::optional<wwtools::audio::Player::Loop> loop_frames(const wwtools::audio::StreamFormat& format) const;
 
     Session& session_;
     wwtools::audio::Player player_;
@@ -77,6 +80,7 @@ private:
     int volume_ = 0;
     int unmuted_volume_ = 0;
     bool loop_ = false;
+    std::optional<wwtools::LoopRegion> sound_loop_;  // of the sound playing
 };
 
 }  // namespace wwgui

@@ -127,6 +127,8 @@ void Playback::play(const Sound& sound, double seconds) {
         if (seconds > 0.0) {
             decoder->seek(static_cast<std::int64_t>(seconds * decoder->format().sample_rate));
         }
+        sound_loop_ = sound.loop;
+        player_.set_loop(loop_frames(decoder->format()));
         player_.play(std::move(decoder));
     } catch (const std::exception& e) {
         session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(sound.name, qs(e.what())));
@@ -164,6 +166,27 @@ double Playback::position() const {
 double Playback::duration() const {
     const auto* format = player_.format();
     return format ? format->seconds() : 0.0;
+}
+
+void Playback::set_loop(bool loop) {
+    loop_ = loop;
+    if (const auto* format = player_.format()) {
+        player_.set_loop(loop_frames(*format));
+    }
+}
+
+// The loop of the sound, or the whole sound with "Loop" on.
+std::optional<wwtools::audio::Player::Loop> Playback::loop_frames(const wwtools::audio::StreamFormat& format) const {
+    const auto frame = [&format](double seconds) {
+        return std::clamp(static_cast<std::int64_t>(seconds * format.sample_rate), std::int64_t{0}, format.samples);
+    };
+    if (sound_loop_) {
+        return wwtools::audio::Player::Loop{frame(sound_loop_->start), frame(sound_loop_->end)};
+    }
+    if (loop_ && format.samples > 0) {
+        return wwtools::audio::Player::Loop{0, format.samples};
+    }
+    return std::nullopt;
 }
 
 wwtools::audio::Player::Peaks Playback::take_peaks() {

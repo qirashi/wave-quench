@@ -83,6 +83,16 @@ std::string action_type(const wwiser::Object& action) {
     return field ? bracket_text(field_text(*field)) : std::string{};
 }
 
+std::string effect_plugin(const wwiser::Object& effect) {
+    for (const auto& child : effect.children()) {
+        if (child->kind() == wwiser::NodeKind::Object && child->name() == "FxBaseInitialValues") {
+            const auto* field = direct_field(*child, "fxID");
+            return field ? bracket_text(field_text(*field)) : std::string{};
+        }
+    }
+    return {};
+}
+
 std::string_view storage_name(wwiser::MediaStorage storage) {
     switch (storage) {
         case wwiser::MediaStorage::Bank: return "bank";

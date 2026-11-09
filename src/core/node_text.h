@@ -34,6 +34,10 @@ std::string field_text(const wwiser::Field& field);
 // ulActionType of an action as text ("Play", "Stop"...), empty if not an action.
 std::string action_type(const wwiser::Object& action);
 
+// Plugin of an effect (fxID of CAkFxShareSet, CAkFxCustom) as text
+// ("Wwise Parametric EQ"), empty if not an effect.
+std::string effect_plugin(const wwiser::Object& effect);
+
 std::string_view storage_name(wwiser::MediaStorage storage);
 
 // "12.3 KB" style sizes.

@@ -18,8 +18,9 @@ namespace {
 constexpr int kMaxDepth = 40;            // a broken bank may loop
 constexpr double kMaxSeconds = 60;       // continuous containers stop here
 constexpr std::size_t kMaxVoices = 64;
-constexpr int kInfinitePlays = 3;        // how many plays of an endless loop are heard
-constexpr int kInfiniteRounds = 2;       // rounds of an endless continuous container
+constexpr int kInfiniteRounds = 2;       // rounds of an endless continuous container: the 2nd repeats
+constexpr double kMaxLoopEnd = 170;      // seconds; the mix stops at 180
+constexpr double kTimeTolerance = 1e-3;  // of a play: the .wem and the bank differ in the last ms
 constexpr double kUnknownLength = 1.0;   // seconds, a .wem without a length in its header
 constexpr double kSilenceDb = -200;
 
@@ -107,6 +108,7 @@ public:
         if (!walk(start, 0, 0.0)) {
             pick_.steps = std::move(unplayable_steps_);
         }
+        close_loop();
         for (GroupUse& group : pick_.groups) {
             group.set_by_event = (group.state ? pick_.set.states : pick_.set.switches).contains(group.id);
         }
@@ -145,11 +147,14 @@ private:
         if (kind == "CAkMusicSegment") {
             return together(object, PickStep::Way::Together, depth, at);
         }
+        if (kind == "CAkMusicTrack") {
+            return music_track(object, depth, at);
+        }
         if (const auto end = own_source(object, at)) {
             return end;
         }
         for (const auto child : child_ids(hierarchy_, object)) {
-            const auto* found = hierarchy_.object(child);
+            const auto* found = hierarchy_.object(child, object);
             if (const auto end = found ? walk(*found, depth + 1, at) : std::nullopt) {
                 return end;
             }
@@ -350,8 +355,8 @@ private:
                 } else if (prop.name == "InitialDelay") {
                     voice.start += std::max(prop.value, 0.0);
                 } else if (prop.name == "Loop" && object == &sound) {
-                    voice.infinite = prop.value == 0;
-                    voice.plays = voice.infinite ? kInfinitePlays : std::max(1, static_cast<int>(prop.value));
+                    voice.infinite = prop.value == 0;  // close_loop sets its plays
+                    voice.plays = std::max(1, static_cast<int>(prop.value));
                 }
             }
             for (const BankRange& range : bank_ranges(params)) {
@@ -415,11 +420,11 @@ private:
 
     // Tries the children from `index` on, round the list; the step of this
     // container gets the index of the one that plays.
-    std::optional<double> try_from(const std::vector<std::int64_t>& children, std::size_t index, int depth,
-                                   double at) {
+    std::optional<double> try_from(const wwiser::Object& container, const std::vector<std::int64_t>& children,
+                                   std::size_t index, int depth, double at) {
         for (std::size_t i = 0; i < children.size(); ++i) {
             const std::size_t position = (index + i) % children.size();
-            const auto* child = hierarchy_.object(children[position]);
+            const auto* child = hierarchy_.object(children[position], container);
             if (const auto end = child ? walk(*child, depth + 1, at) : std::nullopt) {
                 pick_.steps[mine(depth)].index = position;
                 return end;
@@ -447,7 +452,7 @@ private:
         std::optional<double> end;
         if (!items.empty()) {
             end = continuous ? play_continuous(container, initial, items, ids, sequence, shuffle, depth, at)
-                             : try_from(ids, choose(container, initial, items, sequence, shuffle), depth, at);
+                             : try_from(container, ids, choose(container, initial, items, sequence, shuffle), depth, at);
         }
         if (!end) {
             pop(depth);
@@ -482,15 +487,17 @@ private:
 
         std::optional<double> end;
         double time = at;
+        double round_start = at;
         std::size_t played = 0;
         std::optional<std::size_t> previous;  // first voice of the previous child
         for (int round = 0; round < rounds; ++round) {
+            round_start = time;
             for (std::size_t k = 0; k < items.size(); ++k) {
                 if (time - at > kMaxSeconds || pick_.voices.size() >= kMaxVoices) {
                     break;
                 }
                 const std::size_t index = sequence ? k : choose(container, initial, items, false, shuffle);
-                const auto* child = hierarchy_.object(ids[index]);
+                const auto* child = hierarchy_.object(ids[index], container);
                 const std::size_t from = pick_.voices.size();
                 const auto child_end = child ? walk(*child, depth + 1, time) : std::nullopt;
                 if (!child_end) {
@@ -514,6 +521,9 @@ private:
             }
         }
         pick_.steps[mine(depth)].index = played;
+        if (loops <= 0 && end && time > round_start) {
+            continuous_loop_ = LoopRegion{round_start, time};  // the last round, to where the next one would start
+        }
         return end;
     }
 
@@ -559,7 +569,8 @@ private:
         const auto group_id = initial.integer_or("ulGroupID", 0);
         std::vector<GroupUse::Value> values;
         for (const SwitchGroup& value : groups) {
-            values.push_back({value.id, value.nodes.empty() ? nullptr : hierarchy_.object(value.nodes.front())});
+            values.push_back(
+                {value.id, value.nodes.empty() ? nullptr : hierarchy_.object(value.nodes.front(), container)});
         }
         const std::int64_t value =
             use_group(state, group_id, values).value_or(initial.integer_or("ulDefaultSwitch", 0));
@@ -581,7 +592,7 @@ private:
         std::optional<double> end;
         if (group < groups.size()) {
             for (const auto node : groups[group].nodes) {
-                const auto* child = hierarchy_.object(node);
+                const auto* child = hierarchy_.object(node, container);
                 end = later(end, child ? walk(*child, depth + 1, at) : std::nullopt);
             }
         }
@@ -605,7 +616,7 @@ private:
         std::optional<double> end;
         std::size_t playing = 0;
         for (const auto child : ids) {
-            const auto* object = hierarchy_.object(child);
+            const auto* object = hierarchy_.object(child, parent);
             const std::size_t from = pick_.voices.size();
             if (const auto child_end = object ? walk(*object, depth + 1, at) : std::nullopt) {
                 end = later(end, child_end);
@@ -640,6 +651,162 @@ private:
         }
     }
 
+    // A music track: the clips of its sub-track at their places in the
+    // segment. A random or sequence track plays one sub-track, maybe an empty
+    // one; a switch track the sub-track of the value of its group.
+    std::optional<double> music_track(const wwiser::Object& track, int depth, double at) {
+        const NodeView initial = initial_values(track);
+        const MusicTrackInfo info = read_music_track(initial);
+        const auto sub_track = choose_sub_track(track, initial, info, depth);
+        if (!sub_track) {
+            return std::nullopt;
+        }
+        std::optional<double> end;
+        for (const MusicClip& clip : info.clips) {
+            if (info.type == MusicTrackType::Normal || clip.sub_track == *sub_track) {
+                end = later(end, music_clip(track, clip, at));
+            }
+        }
+        return end;
+    }
+
+    // The sub-track that plays (any of a normal track), nothing if none does.
+    // Other than a normal track, the track gets a step in the list.
+    std::optional<std::size_t> choose_sub_track(const wwiser::Object& track, const NodeView& initial,
+                                                const MusicTrackInfo& info, int depth) {
+        const auto id = wwiser::Hierarchy::id(track).value_or(0);
+        const std::size_t count = std::max<std::size_t>(info.sub_tracks, 1);
+        switch (info.type) {
+            case MusicTrackType::Normal: return 0;
+            case MusicTrackType::RandomStep: {
+                std::vector<Item> items;
+                for (std::size_t i = 0; i < count; ++i) {
+                    items.push_back({static_cast<std::int64_t>(i), 1});
+                }
+                push(track, PickStep::Way::Random, count, depth);
+                const std::size_t index = random_index(id, items, false, 0);
+                pick_.steps[mine(depth)].index = index;
+                return index;
+            }
+            case MusicTrackType::SequenceStep: {
+                auto& next = memory_.next[id];
+                push(track, PickStep::Way::Sequence, count, depth);
+                const std::size_t index = next % count;
+                next = index + 1;
+                pick_.steps[mine(depth)].index = index;
+                return index;
+            }
+            case MusicTrackType::Switch: return switch_sub_track(track, initial, info, depth);
+        }
+        return std::nullopt;
+    }
+
+    // The sub-track of the value of the group (its default value when the group is left out).
+    std::optional<std::size_t> switch_sub_track(const wwiser::Object& track, const NodeView& initial,
+                                                const MusicTrackInfo& info, int depth) {
+        if (!info.switching) {
+            return std::nullopt;
+        }
+        const TrackSwitch& switching = *info.switching;
+        std::vector<GroupUse::Value> values;
+        for (const auto value : switching.values) {
+            values.push_back({value, nullptr});
+        }
+        const std::int64_t value =
+            use_group(switching.state, switching.group_id, values).value_or(switching.default_value);
+        push(track, PickStep::Way::Switch, switching.values.size(), depth);
+        PickStep& step = pick_.steps.back();
+        step.value = value;
+        step.group = switching.group_id;
+        step.state = switching.state;
+        for (const NodeView& item : initial.object("SwitchParams").list("arSwitchAssoc").items()) {
+            step.values.push_back(item.field("ulSwitchAssoc"));
+        }
+        const auto found = std::ranges::find(switching.values, value);
+        step.index = static_cast<std::size_t>(found - switching.values.begin());
+        if (found == switching.values.end() || step.values.size() != switching.values.size()) {
+            step.index = step.values.size();  // shown as playing nothing
+            return std::nullopt;
+        }
+        return step.index;
+    }
+
+    // A clip: its source from the begin trim, at fPlayAt of the segment, to
+    // the end trim; an end trim past the source repeats it.
+    std::optional<double> music_clip(const wwiser::Object& track, const MusicClip& clip, double at) {
+        if (clip.event_id != 0 || pick_.voices.size() >= kMaxVoices) {
+            return std::nullopt;
+        }
+        const auto sources = wwiser::Hierarchy::sources(track);
+        const auto source = std::ranges::find(sources, clip.source_id, &wwiser::MediaRef::source_id);
+        const auto seconds = source != sources.end() ? media_length_(clip.source_id) : std::nullopt;
+        if (!seconds) {
+            return std::nullopt;
+        }
+        Voice voice;
+        voice.sound = &track;
+        voice.media = *source;
+        voice.start = at;
+        apply_props(track, voice);
+        const double rate = std::exp2(voice.pitch_cents / 1200.0);
+        const double source_seconds = *seconds > 0                ? *seconds
+                                      : clip.source_duration > 0 ? clip.source_duration / 1000.0
+                                                                  : kUnknownLength;
+        voice.length = source_seconds / rate;
+        const double duration = clip.source_duration > 0 ? clip.source_duration / 1000.0 : source_seconds;
+        const double begin = std::max(clip.begin_trim, 0.0) / 1000.0;
+        double heard = (duration + clip.end_trim / 1000.0 - begin) / rate;
+        voice.start += clip.play_at / 1000.0 + begin / rate;
+        voice.offset = std::fmod(begin / rate, voice.length);
+        if (voice.start < at) {  // starts before the segment: heard from its start
+            const double early = at - voice.start;
+            voice.offset = std::fmod(voice.offset + early, voice.length);
+            heard -= early;
+            voice.start = at;
+        }
+        if (heard <= 0) {
+            return std::nullopt;
+        }
+        voice.end = voice.start + heard;
+        voice.plays = std::max(1, static_cast<int>(std::ceil((voice.offset + heard) / voice.length - kTimeTolerance)));
+        pick_.voices.push_back(voice);
+        return voice.end;
+    }
+
+    // An endless loop is heard once after everything else has ended, and then
+    // repeats: the last play of the longest looping sound, or else the last
+    // round of an endless continuous container.
+    void close_loop() {
+        const Voice* longest = nullptr;
+        double others_end = 0;  // where the sounds that end have ended and all loops have started
+        for (const Voice& voice : pick_.voices) {
+            if (!voice.infinite || voice.length <= 0) {
+                others_end = std::max(others_end, voice.stop());
+                continue;
+            }
+            others_end = std::max(others_end, voice.start);
+            if (!longest || voice.length > longest->length) {
+                longest = &voice;
+            }
+        }
+        if (!longest) {
+            pick_.loop = continuous_loop_;
+            return;
+        }
+        const double length = longest->length;
+        const double after = std::max(others_end - longest->start, 0.0);
+        auto plays = 1 + static_cast<int>(std::ceil(after / length - kTimeTolerance));
+        plays = std::min(plays, std::max(1, static_cast<int>((kMaxLoopEnd - longest->start) / length)));
+        const double end = longest->start + plays * length;
+        pick_.loop = LoopRegion{end - length, end};
+        for (Voice& voice : pick_.voices) {
+            if (voice.infinite && voice.length > 0) {
+                voice.plays = std::max(1, static_cast<int>(std::ceil((end - voice.start) / voice.length - kTimeTolerance)));
+                voice.end = std::min(voice.end.value_or(end), end);
+            }
+        }
+    }
+
     const wwiser::Hierarchy& hierarchy_;
     GameValues game_;
     const MediaLength& media_length_;
@@ -647,6 +814,7 @@ private:
     Pick pick_;
     std::vector<PickStep> unplayable_steps_;
     std::unordered_map<int, std::size_t> step_at_;
+    std::optional<LoopRegion> continuous_loop_;
 };
 
 }  // namespace

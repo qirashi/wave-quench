@@ -189,8 +189,12 @@ enum class Text : std::uint16_t {
     KindBlendContainer,
     KindBusses,
     KindDialogueEvent,
+    KindEffect,
+    KindEffectShareSet,
+    KindEnvelopeModulator,
     KindEvent,
     KindInteractiveMusic,
+    KindLfoModulator,
     KindMusicPlaylist,
     KindMusicSegment,
     KindMusicSwitch,
@@ -202,6 +206,7 @@ enum class Text : std::uint16_t {
     KindSoundHierarchy,
     KindState,
     KindSwitchContainer,
+    KindTimeModulator,
 
     // Property Editor
     PropsAddYourOwnSoundsWithAdd,

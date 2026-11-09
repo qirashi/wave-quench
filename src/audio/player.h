@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 // Plays one decoded sound on the default output device (miniaudio). The
 // device runs its own thread and pulls the frames from the decoder; the
@@ -24,6 +25,14 @@ public:
     void stop();
     void set_paused(bool paused);
     void set_volume(float volume);  // 0..1
+
+    // Frames [start, end) that play again and again, with no gap; none: the
+    // sound plays to its end once. Kept for the next sounds too.
+    struct Loop {
+        std::int64_t start = 0;
+        std::int64_t end = 0;
+    };
+    void set_loop(std::optional<Loop> loop);
 
     bool loaded() const noexcept;    // a sound is loaded, finished or not
     bool paused() const noexcept;
@@ -46,6 +55,7 @@ private:
     struct Device;
     std::unique_ptr<Device> device_;
     float volume_ = 1.0f;
+    std::optional<Loop> loop_;
 };
 
 }  // namespace wwtools::audio

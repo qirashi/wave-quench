@@ -444,10 +444,14 @@ void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& obje
         page.add_row(tx(Text::CommonID), id_text(*id), true);
     }
     page.add_row(tx(Text::CommonBank), qs(object.root().filename()));
-    if (const auto* parent = hierarchy.parent(object)) {
+    const auto* parent = hierarchy.parent(object);
+    if (parent) {
         page.add_row(tx(Text::PropsParent), link(*parent));
     }
-    if (auto* bus = find_field(object, "OverrideBusId"); bus && wwiser::as_int(bus->value()).value_or(0) != 0) {
+    // a bus's OverrideBusId is its parent, already shown when it's loaded
+    const bool bus_parent_shown = parent && wwiser::Hierarchy::is_bus(object);
+    if (auto* bus = find_field(object, "OverrideBusId");
+        bus && !bus_parent_shown && wwiser::as_int(bus->value()).value_or(0) != 0) {
         const auto* target = hierarchy.object(*wwiser::as_int(bus->value()));
         page.add_row(tx(Text::CommonBus), target ? link(*target) : field_editor(*bus));
     }

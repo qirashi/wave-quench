@@ -118,6 +118,15 @@ QIcon object_icon(const wwiser::Object& object) {
     if (name == "CAkMusicTrack"sv) {
         return icons::get(QStringLiteral("music"), colors::sound());
     }
+    if (name == "CAkMusicSegment"sv) {
+        return icons::get(QStringLiteral("music-segment"), colors::container());
+    }
+    if (name == "CAkMusicRanSeqCntr"sv) {
+        return icons::get(QStringLiteral("music-playlist"), colors::container());
+    }
+    if (name == "CAkMusicSwitchCntr"sv) {
+        return icons::get(QStringLiteral("music-switch"), colors::container());
+    }
     if (is_music(name)) {
         return icons::get(QStringLiteral("music"), colors::container());
     }
@@ -194,6 +203,21 @@ QString object_kind_text(const wwiser::Object& object) {
     if (name == "CAkState"sv) {
         return tx(Text::KindState);
     }
+    if (name == "CAkFxShareSet"sv) {
+        return tx(Text::KindEffectShareSet);
+    }
+    if (name == "CAkFxCustom"sv) {
+        return tx(Text::KindEffect);
+    }
+    if (name == "CAkLFOModulator"sv) {
+        return tx(Text::KindLfoModulator);
+    }
+    if (name == "CAkEnvelopeModulator"sv) {
+        return tx(Text::KindEnvelopeModulator);
+    }
+    if (name == "CAkTimeModulator"sv) {
+        return tx(Text::KindTimeModulator);
+    }
     return qs(wwtools::object_kind(object));
 }
 
@@ -214,7 +238,15 @@ QString object_title(const wwiser::Object& object) {
         return qs(name);
     }
     const auto id = object_id(object);
-    return id ? QStringLiteral("#%1").arg(*id) : qs(wwtools::object_kind(object));
+    if (!id) {
+        return qs(wwtools::object_kind(object));
+    }
+    // objects of "Other" share one icon and have random ids: the kind tells them apart
+    if (object_category(object) == Category::Other) {
+        const auto plugin = wwtools::effect_plugin(object);
+        return QStringLiteral("%1 #%2").arg(plugin.empty() ? object_kind_text(object) : qs(plugin)).arg(*id);
+    }
+    return QStringLiteral("#%1").arg(*id);
 }
 
 QIcon media_icon() {

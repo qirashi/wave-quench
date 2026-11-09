@@ -19,6 +19,7 @@ struct MixVoice {
     double start = 0;  // seconds
     double volume_db = 0;
     double pitch_cents = 0;
+    double offset = 0;  // seconds into the first play, at its pitch
     int plays = 1;
     double fade_in = 0;
     double fade_out = 0;        // before the end

@@ -24,8 +24,12 @@
 // states (StateChunk) and the curves of game parameters (straight between the
 // points: the shapes are left out), and the Blend crossfades. SetSwitch,
 // SetState and SetGameParameter of the event apply before what plays after
-// them. Left out: buses, other actions, effects, positioning; music plays the
-// tracks of a segment together from their start.
+// them. Music: the tracks of a segment together, each clip at its place
+// (fPlayAt) with its trims; a random, sequence or switch track plays one
+// sub-track. An endless loop (a sound or a continuous container) is heard
+// once and then repeats its last round until stopped (Pick::loop). Left out:
+// buses, other actions, effects, positioning; playlists and switches of music
+// play their first segment, without transitions.
 
 namespace wwtools {
 
@@ -96,15 +100,22 @@ struct Voice {
     wwiser::MediaRef media;
     double start = 0;
     double length = 0;  // of one play of the source at its pitch
+    double offset = 0;  // into the first play: a music clip trimmed at its start
     double volume_db = 0;
     double pitch_cents = 0;
     int plays = 1;           // the source repeats (Loop of the sound)
-    bool infinite = false;   // loops forever: `plays` is only how many are heard
+    bool infinite = false;   // loops forever: `plays` reach the end of Pick::loop
     double fade_in = 0;
     double fade_out = 0;     // before `end`
     std::optional<double> end;  // cut here (a crossfade to the next one)
 
-    double stop() const { return end.value_or(start + length * plays); }
+    double stop() const { return end.value_or(start + length * plays - offset); }
+};
+
+// Seconds of the mix that repeat until the sound is stopped.
+struct LoopRegion {
+    double start = 0;
+    double end = 0;
 };
 
 struct Pick {
@@ -113,6 +124,7 @@ struct Pick {
     std::vector<GroupUse> groups;
     std::vector<ParameterUse> parameters;
     GameValues set;  // what the event set (its states stay set in the game)
+    std::optional<LoopRegion> loop;  // something loops forever
     int skipped_actions = 0;  // not imitated: Stop, Pause, Seek...
 };
 

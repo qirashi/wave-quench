@@ -32,11 +32,13 @@ Pcm voice_sound(const MixVoice& voice) {
     return out;
 }
 
-// Adds the voice to `out` from its start, its loops, cut and fades.
+// Adds the voice to `out` from its start (and its offset into the sound), its
+// loops, cut and fades.
 void add_voice(const MixVoice& voice, const Pcm& sound, std::vector<float>& out) {
     const std::size_t length = sound.frames();
     const std::size_t start = frames_of(voice.start);
-    std::size_t total = length * static_cast<std::size_t>(std::max(voice.plays, 1));
+    const std::size_t offset = frames_of(voice.offset) % length;
+    std::size_t total = length * static_cast<std::size_t>(std::max(voice.plays, 1)) - offset;
     if (voice.end) {
         total = std::min(total, frames_of(*voice.end - voice.start));
     }
@@ -58,7 +60,7 @@ void add_voice(const MixVoice& voice, const Pcm& sound, std::vector<float>& out)
         if (total - frame <= fade_out) {
             level *= static_cast<float>(total - frame) / static_cast<float>(fade_out);
         }
-        const std::size_t from = (frame % length) * kChannels;
+        const std::size_t from = ((offset + frame) % length) * kChannels;
         const std::size_t to = (start + frame) * kChannels;
         for (std::size_t c = 0; c < kChannels; ++c) {
             out[to + c] += sound.samples[from + c] * level;

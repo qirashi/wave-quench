@@ -324,7 +324,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     QFrame* versions = segmented({replacement_, original_}, this);
 
     follow_ = new QCheckBox(tx(Text::TransportPlayOnSelect), this);
-    follow_->setChecked(settings().value(kFollowKey, true).toBool());
+    follow_->setChecked(settings().value(kFollowKey, false).toBool());
 
     auto* options = new QHBoxLayout;
     options->setSpacing(8);
@@ -529,7 +529,7 @@ Playback::Sound Transport::mix_sound(const wwtools::Pick& pick, bool original, i
         const auto id = voice.media.source_id;
         sources.push_back(original ? playback_.original_media(id).value_or(playback_.media(id)) : playback_.media(id));
         voices.push_back({{}, sources.back().name.toStdString(), voice.start, voice.volume_db, voice.pitch_cents,
-                          voice.plays, voice.fade_in, voice.fade_out, voice.end});
+                          voice.offset, voice.plays, voice.fade_in, voice.fade_out, voice.end});
     }
     auto cache = std::make_shared<std::vector<std::uint8_t>>();
     const QString key = QStringLiteral("mix:%1:%2").arg(serial).arg(original ? 1 : 0);
@@ -549,7 +549,8 @@ Playback::Sound Transport::mix_sound(const wwtools::Pick& pick, bool original, i
                     *cache = wwtools::audio::wav_file(mix.pcm, wwtools::audio::WavSample::Pcm16);
                 }
                 return *cache;
-            }};
+            },
+            pick.loop};
 }
 
 std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
@@ -891,7 +892,7 @@ void Transport::show_way() {
             parts << tx(Text::TransportVoicePitch).arg(std::lround(voice.pitch_cents));
         }
         if (voice.infinite) {
-            parts << tx(Text::TransportVoiceLoopsForever).arg(voice.plays);
+            parts << tx(Text::TransportVoiceLoopsForever);
         } else if (voice.plays > 1) {
             parts << tx(Text::TransportVoiceLoops).arg(voice.plays);
         }
