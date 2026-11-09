@@ -8,6 +8,7 @@
 class QAction;
 class QDockWidget;
 class QLabel;
+class QMenu;
 class QMenuBar;
 class QStackedWidget;
 class QTabBar;
@@ -75,6 +76,9 @@ private:
     void close_all();
     void save();
     void show_converter();
+    void create_language_menu(QMenu* settings_menu);
+    void change_language(const QString& code);
+    void restart();
     void show_name_bases();
 
     Session* session_ = nullptr;

@@ -1,5 +1,6 @@
 #include "object_tree_model.h"
 
+#include "gui_text.h"
 #include "object_kinds.h"
 #include "qt_text.h"
 #include "session.h"
@@ -38,9 +39,9 @@ QColor kind_color(const wwtools::EventNode& node) {
 
 QString storage_text(wwiser::MediaStorage storage) {
     switch (storage) {
-        case wwiser::MediaStorage::Bank: return ObjectTreeModel::tr(".wem в банке");
-        case wwiser::MediaStorage::Prefetch: return ObjectTreeModel::tr(".wem prefetch");
-        case wwiser::MediaStorage::Streamed: return ObjectTreeModel::tr(".wem поток");
+        case wwiser::MediaStorage::Bank: return tx(Text::TreeWemInTheBank);
+        case wwiser::MediaStorage::Prefetch: return tx(Text::TreeWemPrefetch);
+        case wwiser::MediaStorage::Streamed: return tx(Text::TreeWemStreamed);
     }
     return {};
 }
@@ -245,7 +246,7 @@ QVariant ObjectTreeModel::display(Item& item, int column) const {
             for (const auto& location : workspace.locate_media(node.media->source_id)) {
                 places << qs(workspace.location_name(location));
             }
-            return places.isEmpty() ? tr("не загружен") : places.join(QStringLiteral(", "));
+            return places.isEmpty() ? tx(Text::TreeNotLoaded) : places.join(QStringLiteral(", "));
         }
         case Size: {
             if (!node.media) {
@@ -256,7 +257,7 @@ QVariant ObjectTreeModel::display(Item& item, int column) const {
                 return {};
             }
             const auto size = qs(wwtools::size_text(copy->size));
-            return copy->prefetch ? tr("%1 (начало)").arg(size) : size;
+            return copy->prefetch ? tx(Text::CommonSizeStart).arg(size) : size;
         }
         case Bank: return qs(node.object->root().filename());
         default: return {};
@@ -291,9 +292,9 @@ QString ObjectTreeModel::tooltip(const Item& item) const {
     const auto& workspace = session_.workspace();
     QStringList lines;
     for (const auto& location : workspace.locate_media(item.node.media->source_id)) {
-        lines << tr("%1: %2%3")
+        lines << QStringLiteral("%1: %2%3")
                      .arg(qs(workspace.location_name(location)), qs(wwtools::size_text(location.size)),
-                          location.prefetch ? tr(", только начало") : QString());
+                          location.prefetch ? tx(Text::TreeStartOnly) : QString());
     }
     return lines.join(QLatin1Char('\n'));
 }
@@ -335,12 +336,12 @@ QVariant ObjectTreeModel::headerData(int section, Qt::Orientation orientation, i
         return {};
     }
     switch (section) {
-        case Name: return tr("Имя");
-        case Kind: return tr("Тип");
-        case Id: return tr("ID");
-        case Media: return tr(".wem");
-        case Size: return tr("Размер");
-        case Bank: return tr("Банк");
+        case Name: return tx(Text::CommonName);
+        case Kind: return tx(Text::CommonType);
+        case Id: return tx(Text::CommonID);
+        case Media: return tx(Text::CommonWemColumn);
+        case Size: return tx(Text::CommonSize);
+        case Bank: return tx(Text::CommonBank);
         default: return {};
     }
 }

@@ -1,12 +1,12 @@
 #include "project_actions.h"
 
+#include "gui_text.h"
 #include "progress_window.h"
 #include "qt_text.h"
 #include "session.h"
 
 #include "project/project_export.h"
 
-#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEventLoop>
@@ -26,15 +26,11 @@ namespace {
 
 const QString kProjectFolder = QStringLiteral("project");
 
-QString tr(const char* text) {
-    return QCoreApplication::translate("ProjectActions", text);
-}
-
 using ExportResult = std::variant<wwtools::project::ProjectExportReport, std::string>;
 
 // An empty folder for the project: the chosen one, or a new folder in it.
 QString project_folder(QWidget* parent) {
-    const QString chosen = QFileDialog::getExistingDirectory(parent, tr("Папка для проекта Wwise"),
+    const QString chosen = QFileDialog::getExistingDirectory(parent, tx(Text::ProjectFolderForTheWwiseProject),
                                                              last_folder(kProjectFolder));
     if (chosen.isEmpty()) {
         return {};
@@ -45,15 +41,13 @@ QString project_folder(QWidget* parent) {
     }
     const QString inner = QDir(chosen).filePath(QStringLiteral("Wwise Project"));
     const auto answer = QMessageBox::question(
-        parent, tr("Проект Wwise"),
-        tr("Папка %1 не пуста. Создать проект во вложенной папке «Wwise Project»?").arg(QDir::toNativeSeparators(chosen)));
+        parent, tx(Text::ProjectWwiseProject),
+        tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen)));
     return answer == QMessageBox::Yes ? inner : QString();
 }
 
 QString summary(const wwtools::project::ProjectExportReport& report) {
-    return tr("Звуков %1, контейнеров %2, событий %3 (диалоговых %16), шин %4, кривых RTPC %5, дорожек Blend %6, "
-              "со свойствами по состояниям %7, эффектов %8, приглушений %9, модуляторов %10, с путями 3D %11, "
-              "музыкальных объектов %12, триггеров %13, банков %14, WAV %15.")
+    return tx(Text::ProjectSoundsContainersEventsDialogue6Busses)
         .arg(report.sounds)
         .arg(report.containers)
         .arg(report.events)
@@ -73,18 +67,17 @@ QString summary(const wwtools::project::ProjectExportReport& report) {
 }
 
 void report_to_log(Session& session, const wwtools::project::ProjectExportReport& report) {
-    session.log(wwiser::LogLevel::Info, tr("Проект Wwise записан: %1. %2")
+    session.log(wwiser::LogLevel::Info, tx(Text::ProjectWwiseProjectWritten)
                                             .arg(QDir::toNativeSeparators(QString::fromStdWString(
                                                 report.project_file.wstring())))
                                             .arg(summary(report)));
     if (report.unnamed_hashed > 0) {
         session.log(wwiser::LogLevel::Info,
-                    tr("Без известного имени: %1 (события, шины, группы State/Switch, параметры). Им даны "
-                       "имена вида id_xxxxxxx_<ID> с тем же хешем: ID после сборки не изменятся.")
+                    tx(Text::ProjectWithoutAKnownNameEventsBusses)
                         .arg(report.unnamed_hashed));
     }
     for (const std::string& note : report.notes) {
-        session.log(wwiser::LogLevel::Warning, tr("Проект Wwise: %1").arg(qs(note)));
+        session.log(wwiser::LogLevel::Warning, tx(Text::ProjectWwiseProjectError).arg(qs(note)));
     }
 }
 
@@ -92,11 +85,11 @@ void report_to_log(Session& session, const wwtools::project::ProjectExportReport
 
 void export_wwise_project(QWidget* parent, Session& session) {
     if (session.busy()) {
-        session.log(wwiser::LogLevel::Warning, tr("Подождите, файлы ещё загружаются"));
+        session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
     }
     if (session.workspace().banks().empty()) {
-        QMessageBox::information(parent, tr("Проект Wwise"), tr("Откройте банки (и их пакеты .pck)."));
+        QMessageBox::information(parent, tx(Text::ProjectWwiseProject), tx(Text::ProjectOpenBanksAndTheirPckPackages));
         return;
     }
     const QString folder = project_folder(parent);
@@ -104,11 +97,12 @@ void export_wwise_project(QWidget* parent, Session& session) {
         return;
     }
 
-    ProgressWindow progress(tr("Проект Wwise"), tr("Экспорт в проект Wwise…"), parent);
+    ProgressWindow progress(tx(Text::ProjectWwiseProject), tx(Text::ProjectExportingToAWwiseProject), parent);
     progress.show();
 
     wwtools::project::ProjectExportOptions options;
     options.folder = to_path(folder);
+    options.language = ui_language();
     const wwtools::Workspace& workspace = session.workspace();
     // The modal window keeps the workspace unchanged while the worker reads it.
     QFutureWatcher<ExportResult> watcher;
@@ -123,7 +117,7 @@ void export_wwise_project(QWidget* parent, Session& session) {
                     QMetaObject::invokeMethod(
                         dialog,
                         [dialog, text, done, total] {
-                            dialog->set_text(QCoreApplication::translate("ProjectActions", "%1: %2 из %3")
+                            dialog->set_text(tx(Text::ProjectStageProgress)
                                                  .arg(text)
                                                  .arg(done)
                                                  .arg(total));
@@ -140,17 +134,17 @@ void export_wwise_project(QWidget* parent, Session& session) {
 
     const ExportResult result = watcher.result();
     if (const auto* error = std::get_if<std::string>(&result)) {
-        session.log(wwiser::LogLevel::Error, tr("Проект Wwise: %1").arg(qs(*error)));
-        QMessageBox::warning(parent, tr("Проект Wwise"), qs(*error));
+        session.log(wwiser::LogLevel::Error, tx(Text::ProjectWwiseProjectError).arg(qs(*error)));
+        QMessageBox::warning(parent, tx(Text::ProjectWwiseProject), qs(*error));
         return;
     }
     const auto& report = std::get<wwtools::project::ProjectExportReport>(result);
     report_to_log(session, report);
 
-    QMessageBox box(QMessageBox::Information, tr("Проект Wwise"),
-                    tr("Проект записан.\n%1\nЧто не перенесено — в логе.").arg(summary(report)), QMessageBox::Ok,
+    QMessageBox box(QMessageBox::Information, tx(Text::ProjectWwiseProject),
+                    tx(Text::ProjectTheProjectIsWrittenWhatWasnt).arg(summary(report)), QMessageBox::Ok,
                     parent);
-    QPushButton* open = box.addButton(tr("Открыть папку"), QMessageBox::ActionRole);
+    QPushButton* open = box.addButton(tx(Text::CommonOpenFolder), QMessageBox::ActionRole);
     box.exec();
     if (box.clickedButton() == open) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));

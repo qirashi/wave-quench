@@ -7,21 +7,23 @@
 #include "contents_view.h"
 #include "events_list.h"
 #include "explorer_view.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "log_view.h"
 #include "media_actions.h"
-#include "project_actions.h"
+#include "name_bases_dialog.h"
+#include "open_dialogs.h"
 #include "playback.h"
+#include "project_actions.h"
 #include "property_editor.h"
 #include "qt_text.h"
 #include "session.h"
-#include "name_bases_dialog.h"
-#include "open_dialogs.h"
 #include "sound_converter.h"
 #include "style.h"
 #include "title_bar.h"
 #include "transport.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -36,6 +38,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QProcess>
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -45,6 +48,9 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <utility>
+#include <vector>
 
 namespace wwgui {
 namespace {
@@ -71,7 +77,7 @@ QToolButton* close_button(QDockWidget* dock) {
     close->setIcon(icons::get(QStringLiteral("close")));
     close->setIconSize(QSize(12, 12));
     close->setAutoRaise(true);
-    close->setToolTip(MainWindow::tr("Закрыть (вернуть — меню «Вид»)"));
+    close->setToolTip(tx(Text::MainCloseBringItBackFromThe));
     QObject::connect(close, &QToolButton::clicked, dock, &QDockWidget::close);
     return close;
 }
@@ -102,7 +108,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* center = new QSplitter(Qt::Vertical, this);
     center->setHandleWidth(6);
     center->setChildrenCollapsible(false);
-    center->addWidget(card(card_head({card_title(tr("Редактор свойств"), this)}, this), card_body(properties_, this),
+    center->addWidget(card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this), card_body(properties_, this),
                            center));
     center->addWidget(contents_);
     center->setStretchFactor(1, 1);
@@ -144,56 +150,52 @@ MainWindow::~MainWindow() = default;
 // ---------------------------------------------------------------- menus and bars
 
 void MainWindow::create_actions() {
-    open_action_ = new QAction(icons::get(QStringLiteral("open")), tr("&Открыть файлы…"), this);
+    open_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenFiles), this);
     open_action_->setShortcut(QKeySequence::Open);
-    open_action_->setToolTip(tr("Банки .bnk, пакеты .pck и .wem; кнопка «Выбрать эту папку» открывает папку целиком"));
+    open_action_->setToolTip(tx(Text::MainBnkBanksPckPackagesAndWem));
     connect(open_action_, &QAction::triggered, this, &MainWindow::open_files);
 
-    open_folder_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tr("Открыть &папку…"), this);
+    open_folder_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tx(Text::MainOpenFolder), this);
     open_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    open_folder_action_->setToolTip(tr("Все банки, пакеты и .wem в папках и вложенных; "
-                                       "можно выбрать несколько папок, например SFX и языковую"));
+    open_folder_action_->setToolTip(tx(Text::MainAllBanksPackagesAndWemIn));
     connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_folder);
 
-    save_action_ = new QAction(icons::get(QStringLiteral("save")), tr("&Сохранить"), this);
+    save_action_ = new QAction(icons::get(QStringLiteral("save")), tx(Text::MainSave), this);
     save_action_->setShortcut(QKeySequence::Save);
-    save_action_->setToolTip(tr("Записывает изменённые файлы, как выбрано в виджете «Изменения»"));
+    save_action_->setToolTip(tx(Text::MainWritesTheChangedFilesAsChosen));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
-    close_all_action_ = new QAction(icons::get(QStringLiteral("close")), tr("&Закрыть всё"), this);
+    close_all_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseAll), this);
     connect(close_all_action_, &QAction::triggered, this, &MainWindow::close_all);
 
-    extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Извлечь звуки…"), this);
+    extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainExtractSounds), this);
     extract_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
-    extract_action_->setToolTip(tr("Все звуки открытых файлов: .wem как есть, WAV, FLAC или Ogg Vorbis, "
-                                   "с понятными именами"));
+    extract_action_->setToolTip(tx(Text::MainAllSoundsOfTheOpenFiles));
     connect(extract_action_, &QAction::triggered, this,
             [this] { media_actions::extract_everything(this, *session_); });
 
-    replace_folder_action_ = new QAction(icons::get(QStringLiteral("replace")), tr("&Заменить звуки из папки…"), this);
+    replace_folder_action_ = new QAction(icons::get(QStringLiteral("replace")), tx(Text::MainReplaceSoundsFromAFolder), this);
     replace_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
-    replace_folder_action_->setToolTip(tr("Файлы «123456.wav», «имя [123456].wav» или «Имя события.wav» встают на "
-                                          "места своих .wem; сначала — отчёт, что заменится"));
+    replace_folder_action_->setToolTip(tx(Text::MainFiles123456WavName123456Wav));
     connect(replace_folder_action_, &QAction::triggered, this,
             [this] { media_actions::replace_from_folder(this, *session_); });
 
-    converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tr("&Конвертер звука…"), this);
-    converter_action_->setToolTip(tr("Звуки папки в WAV, FLAC или Ogg Vorbis: .wem, WAV, Ogg, FLAC, MP3, M4A, Opus…"));
+    converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tx(Text::MainSoundConverter), this);
+    converter_action_->setToolTip(tx(Text::MainTheSoundsOfAFolderTo));
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
-    name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tr("&Базы имён…"), this);
-    name_bases_action_->setToolTip(tr("Файлы .wwnames: имена событий, переключателей, состояний, параметров и шин "
-                                      "для банков без имён"));
+    name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tx(Text::MainNameBases), this);
+    name_bases_action_->setToolTip(tx(Text::MainWwnamesFilesNamesOfEventsSwitches));
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
-    dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tr("&Дамп XML…"), this);
-    dump_action_->setToolTip(tr("Все открытые банки в формате wwiser -d xml"));
+    dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
+    dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
     connect(dump_action_, &QAction::triggered, this,
             [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
-    project_action_ = new QAction(icons::get(QStringLiteral("extract")), tr("&Проект Wwise…"), this);
+    project_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainWwiseProject), this);
     project_action_->setToolTip(
-        tr("Открытые банки и пакеты как проект Wwise 2019.2: объекты, события, шины, звук в WAV"));
+        tx(Text::MainTheOpenBanksAndPackagesAs));
     connect(project_action_, &QAction::triggered, this,
             [this] { project_actions::export_wwise_project(this, *session_); });
 
@@ -202,7 +204,7 @@ void MainWindow::create_actions() {
 }
 
 void MainWindow::create_menus(QMenuBar* menu_bar) {
-    QMenu* file_menu = menu_bar->addMenu(tr("&Файл"));
+    QMenu* file_menu = menu_bar->addMenu(tx(Text::MainFile));
     file_menu->addAction(open_action_);
     file_menu->addAction(open_folder_action_);
     file_menu->addSeparator();
@@ -212,21 +214,21 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     file_menu->addSeparator();
     file_menu->addAction(close_all_action_);
     file_menu->addSeparator();
-    file_menu->addAction(icons::get(QStringLiteral("exit")), tr("&Выход"), this, &QWidget::close);
+    file_menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
 
     // What is taken out of the open files, apart from the editing.
-    QMenu* export_menu = menu_bar->addMenu(tr("&Экспорт"));
+    QMenu* export_menu = menu_bar->addMenu(tx(Text::MainExport));
     export_menu->addAction(extract_action_);
     export_menu->addAction(dump_action_);
     export_menu->addSeparator();
     export_menu->addAction(project_action_);
 
     // Tools that work without the open files.
-    QMenu* tools_menu = menu_bar->addMenu(tr("&Утилиты"));
+    QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
     tools_menu->addAction(converter_action_);
     tools_menu->addAction(name_bases_action_);
 
-    QMenu* view_menu = menu_bar->addMenu(tr("&Вид"));
+    QMenu* view_menu = menu_bar->addMenu(tx(Text::MainView));
     int number = 1;
     for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
         // A check box instead of the icon: it shows whether the widget is open.
@@ -236,15 +238,15 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
         addAction(action);
     }
     view_menu->addSeparator();
-    view_menu->addAction(icons::get(QStringLiteral("fit")), tr("&Раскладка по умолчанию"), this,
+    view_menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this,
                          &MainWindow::default_layout);
 
-    QMenu* settings_menu = menu_bar->addMenu(tr("&Настройки"));
-    QMenu* theme_menu = settings_menu->addMenu(icons::get(QStringLiteral("theme")), tr("&Тема"));
+    QMenu* settings_menu = menu_bar->addMenu(tx(Text::MainSettings));
+    QMenu* theme_menu = settings_menu->addMenu(icons::get(QStringLiteral("theme")), tx(Text::MainTheme));
     auto* themes = new QActionGroup(this);
-    const std::pair<QString, QString> kThemes[] = {{QString(), tr("Как в системе")},
-                                                   {QStringLiteral("dark"), tr("Тёмная")},
-                                                   {QStringLiteral("light"), tr("Светлая")}};
+    const std::pair<QString, QString> kThemes[] = {{QString(), tx(Text::MainSystem)},
+                                                   {QStringLiteral("dark"), tx(Text::MainDark)},
+                                                   {QStringLiteral("light"), tx(Text::MainLight)}};
     for (const auto& [code, name] : kThemes) {
         QAction* action = theme_menu->addAction(name);
         action->setCheckable(true);
@@ -252,10 +254,60 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
         themes->addAction(action);
         connect(action, &QAction::triggered, this, [code] { set_theme(code); });
     }
+    create_language_menu(settings_menu);
 
-    QMenu* help_menu = menu_bar->addMenu(tr("&Справка"));
-    help_menu->addAction(icons::get(QStringLiteral("info")), tr("&О программе…"), this, [this] { show_about(this); });
-    help_menu->addAction(icons::get(QStringLiteral("library")), tr("О &Qt…"), qApp, &QApplication::aboutQt);
+    QMenu* help_menu = menu_bar->addMenu(tx(Text::MainHelp));
+    help_menu->addAction(icons::get(QStringLiteral("info")), tx(Text::MainAbout), this, [this] { show_about(this); });
+    help_menu->addAction(icons::get(QStringLiteral("library")), tx(Text::MainAboutQt), qApp, &QApplication::aboutQt);
+}
+
+// The languages by their own names, so that one is found whatever is shown.
+void MainWindow::create_language_menu(QMenu* settings_menu) {
+    QMenu* menu = settings_menu->addMenu(icons::get(QStringLiteral("language")), tx(Text::MainLanguage));
+    auto* group = new QActionGroup(this);
+    std::vector<std::pair<QString, QString>> choices = {{QString(), tx(Text::MainSystem)}};
+    for (const Language language : wwtools::i18n::kLanguages) {
+        choices.emplace_back(qs(wwtools::i18n::code(language)), qs(wwtools::i18n::native_name(language)));
+    }
+    for (const auto& [code, name] : choices) {
+        QAction* action = menu->addAction(name);
+        action->setCheckable(true);
+        action->setChecked(code == language());
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, code] { change_language(code); });
+    }
+}
+
+// The texts are set as the windows are made, so a new language needs a new
+// start. The question is in the new language: it is the one chosen.
+void MainWindow::change_language(const QString& code) {
+    if (code == language()) {
+        return;
+    }
+    set_language(code);
+    const Language next = chosen_language(code);
+    QMessageBox box(QMessageBox::Question, tx(next, Text::MainRestartTitle), tx(next, Text::MainRestartQuestion),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.button(QMessageBox::Yes)->setText(tx(next, Text::MainRestartNow));
+    box.button(QMessageBox::No)->setText(tx(next, Text::MainRestartLater));
+    if (box.exec() == QMessageBox::Yes) {
+        restart();
+    }
+}
+
+// The open files are opened again; unsaved changes are asked about first.
+void MainWindow::restart() {
+    QStringList files;
+    for (const auto& file : session_->workspace().files()) {
+        files << qs(file);
+    }
+    if (!close()) {
+        return;
+    }
+    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), files)) {
+        QMessageBox::warning(nullptr, QStringLiteral("Wwiser Tools"),
+                             tx(Text::MainCouldntStartTheProgramAgainPlease));
+    }
 }
 
 // One window at a time; it stays open beside the main one.
@@ -278,7 +330,7 @@ void MainWindow::show_name_bases() {
 }
 
 void MainWindow::create_toolbar() {
-    toolbar_ = new QToolBar(tr("Панель инструментов"), this);
+    toolbar_ = new QToolBar(tx(Text::MainToolbar), this);
     toolbar_->setObjectName(QStringLiteral("mainToolBar"));
     toolbar_->setMovable(false);
     toolbar_->setIconSize(QSize(18, 18));
@@ -297,7 +349,7 @@ void MainWindow::create_status_bar() {
     status_->setContentsMargins(4, 0, 6, 0);
     bar->addWidget(status_, 1);
 
-    busy_label_ = new QLabel(tr("Загрузка…"), bar);
+    busy_label_ = new QLabel(tx(Text::MainLoading), bar);
     busy_label_->hide();
     bar->addPermanentWidget(busy_label_);
     busy_bar_ = new BusyBar(bar);
@@ -305,8 +357,7 @@ void MainWindow::create_status_bar() {
     bar->addPermanentWidget(busy_bar_);
     bar->addPermanentWidget(separator(bar));
     coverage_ = new QLabel(bar);
-    coverage_->setToolTip(tr("Для скольких объектов найдены имена: файлы рядом с банками, wwnames.txt и "
-                             "wwnames.db3 рядом с программой"));
+    coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
     bar->addPermanentWidget(coverage_);
     bar->addPermanentWidget(separator(bar));
 
@@ -314,13 +365,13 @@ void MainWindow::create_status_bar() {
     problems_->setAutoRaise(true);
     problems_->setIcon(icons::get(QStringLiteral("log")));
     problems_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    problems_->setToolTip(tr("Открыть лог"));
+    problems_->setToolTip(tx(Text::MainOpenLog));
     bar->addPermanentWidget(problems_);
     const auto show_problems = [this](int count) {
-        problems_->setText(count == 0 ? tr("Лог") : tr("Предупреждений: %1 — открыть лог").arg(count));
+        problems_->setText(count == 0 ? tx(Text::MainLog) : tx(Text::MainWarningsOpenTheLog).arg(count));
         problems_->setStyleSheet(count == 0 ? QString()
                                             : QStringLiteral("color: %1;").arg(colors::modified().name()));
-        notes_tabs_->setTabText(LogPage, count == 0 ? tr("Лог") : tr("Лог · %1").arg(count));
+        notes_tabs_->setTabText(LogPage, count == 0 ? tx(Text::MainLog) : tx(Text::MainLogCount).arg(count));
         notes_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
     };
     show_problems(0);
@@ -347,8 +398,8 @@ QDockWidget* MainWindow::add_notes_dock() {
     notes_tabs_ = new QTabBar(notes);
     notes_tabs_->setDrawBase(false);
     notes_tabs_->setExpanding(false);
-    notes_tabs_->addTab(icons::get(QStringLiteral("changes")), tr("Изменения"));
-    notes_tabs_->addTab(icons::get(QStringLiteral("log")), tr("Лог"));
+    notes_tabs_->addTab(icons::get(QStringLiteral("changes")), tx(Text::MainChanges));
+    notes_tabs_->addTab(icons::get(QStringLiteral("log")), tx(Text::MainLog));
     notes_pages_ = new QStackedWidget(notes);
     notes_pages_->addWidget(changes_);
     notes_pages_->addWidget(log_);
@@ -359,7 +410,7 @@ QDockWidget* MainWindow::add_notes_dock() {
     layout->addWidget(notes_tabs_);
     layout->addWidget(notes_pages_, 1);
     connect(notes_tabs_, &QTabBar::currentChanged, notes_pages_, &QStackedWidget::setCurrentIndex);
-    return add_dock(QStringLiteral("notes"), tr("Изменения и лог"), QStringLiteral("changes"), notes);
+    return add_dock(QStringLiteral("notes"), tx(Text::MainChangesAndLog), QStringLiteral("changes"), notes);
 }
 
 void MainWindow::show_notes(int page) {
@@ -375,10 +426,10 @@ void MainWindow::create_docks() {
     log_ = new LogView(this);
     transport_ = new Transport(*session_, *playback_, this);
 
-    explorer_dock_ = add_dock(QStringLiteral("explorer"), tr("Проводник"), QStringLiteral("tree"), explorer_);
-    events_dock_ = add_dock(QStringLiteral("events"), tr("События"), QStringLiteral("events"), events_);
+    explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
+    events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
     notes_dock_ = add_notes_dock();
-    transport_dock_ = add_dock(QStringLiteral("transport"), tr("Транспорт"), QStringLiteral("play"), transport_);
+    transport_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainTransport), QStringLiteral("play"), transport_);
 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
@@ -426,7 +477,7 @@ void MainWindow::open(const QStringList& paths) {
 }
 
 void MainWindow::open_files() {
-    const QStringList paths = choose_files_or_folder(this, tr("Открыть"), last_folder(kOpenFolder));
+    const QStringList paths = choose_files_or_folder(this, tx(Text::CommonOpen), last_folder(kOpenFolder));
     if (!paths.isEmpty()) {
         remember_folder(kOpenFolder, paths.front());
         open(paths);
@@ -434,7 +485,7 @@ void MainWindow::open_files() {
 }
 
 void MainWindow::open_folder() {
-    const QStringList folders = choose_folders(this, tr("Открыть папки"), last_folder(kOpenFolder));
+    const QStringList folders = choose_folders(this, tx(Text::MainOpenFolders), last_folder(kOpenFolder));
     if (!folders.isEmpty()) {
         // The next window starts beside them, not inside the first one.
         remember_folder(kOpenFolder, QFileInfo(folders.front()).absolutePath());
@@ -444,7 +495,7 @@ void MainWindow::open_folder() {
 
 void MainWindow::close_all() {
     if (!session_->workspace().unsaved() ||
-        QMessageBox::question(this, tr("Закрыть всё"), tr("Есть несохранённые изменения. Закрыть без них?")) ==
+        QMessageBox::question(this, tx(Text::MainCloseAllTool), tx(Text::MainThereAreUnsavedChangesCloseWithout)) ==
             QMessageBox::Yes) {
         session_->close_all();
     }
@@ -495,17 +546,17 @@ void MainWindow::busy_changed(bool busy) {
 void MainWindow::update_title() {
     const auto& workspace = session_->workspace();
     const auto changes = workspace.changes().size();
-    notes_tabs_->setTabText(ChangesPage, changes == 0 ? tr("Изменения") : tr("Изменения · %1").arg(changes));
+    notes_tabs_->setTabText(ChangesPage, changes == 0 ? tx(Text::MainChanges) : tx(Text::MainChangesCount).arg(changes));
 
     const auto files = workspace.changed_files().size();
-    save_action_->setText(!workspace.unsaved() || files == 0 ? tr("&Сохранить") : tr("&Сохранить · %1").arg(files));
+    save_action_->setText(!workspace.unsaved() || files == 0 ? tx(Text::MainSave) : tx(Text::MainSaveCount).arg(files));
     const QString name = QGuiApplication::applicationDisplayName();
     setWindowTitle(workspace.unsaved() ? name + QStringLiteral("  •") : name);
 
     const auto coverage = workspace.coverage();
     coverage_->setText(coverage.total == 0
                            ? QString()
-                           : tr("Имена: %1 из %2 (%3%)")
+                           : tx(Text::MainNamesFound)
                                  .arg(coverage.named)
                                  .arg(coverage.total)
                                  .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total),
@@ -518,8 +569,8 @@ void MainWindow::update_status() {
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
         media += workspace.file_media({wwtools::FileKind::Bank, i}).size();
     }
-    status_->setText(workspace.empty() ? tr("Откройте банки, пакеты или папку игры — или перетащите их в окно")
-                                       : tr("Банков: %1 · пакетов: %2 · событий: %3 · .wem в банках: %4")
+    status_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
+                                       : tx(Text::MainBanksPackagesEventsWemInBanks)
                                              .arg(workspace.banks().size())
                                              .arg(workspace.packages().size())
                                              .arg(workspace.hierarchy().events().size())
@@ -547,7 +598,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (session_->workspace().unsaved() &&
-        QMessageBox::question(this, tr("Выход"), tr("Есть несохранённые изменения. Выйти без сохранения?")) !=
+        QMessageBox::question(this, tx(Text::MainExitTitle), tx(Text::MainThereAreUnsavedChangesExitWithout)) !=
             QMessageBox::Yes) {
         event->ignore();
         return;

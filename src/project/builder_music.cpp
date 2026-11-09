@@ -257,7 +257,7 @@ void ProjectBuilder::apply_stingers(const NodeView& initial, WwiseObject& out) {
         const MusicStinger& stinger = stingers[i];
         const std::optional<ObjectRef> trigger = trigger_ref(stinger.trigger_id);
         if (!trigger) {
-            note("Стингер без триггера не перенесён");
+            note(Text::ExportStingerNoTrigger);
             continue;
         }
         WwiseObject item("MusicStinger", "", Guid::from_key(std::format("stinger:{}:{}", out.id().text(), i)));
@@ -278,7 +278,7 @@ void ProjectBuilder::apply_stingers(const NodeView& initial, WwiseObject& out) {
             if (const auto segment = audio_ref(stinger.segment_id)) {
                 item.section("SegmentRef") = object_ref({segment->name, segment->id, std::nullopt}, "SegmentRef");
             } else {
-                note("Сегмент стингера не найден среди перенесённых объектов");
+                note(Text::ExportStingerSegmentNotFound);
             }
         }
         out.section("StingerList").add(item.to_xml());
@@ -308,7 +308,7 @@ void ProjectBuilder::apply_music_meter(std::int64_t id, const NodeView& initial,
             set_int16(out, "GridFrequencyPreset", *preset);
         }
     } else {
-        note("Сетка музыки не совпала ни с одним делением Wwise, оставлены 4 такта (объектов)");
+        note(Text::ExportMusicGrid);
     }
     if (meter.grid_offset_ms != 0) {
         set_int16(out, "GridOffsetPreset", 1);  // custom
@@ -364,7 +364,7 @@ void ProjectBuilder::apply_music_track(const wwiser::Object& obj, const NodeView
             // An event cue: posts the event when the track reaches it.
             const std::optional<ObjectRef> event = event_ref(clip.event_id);
             if (!event) {
-                note("Событие клипа-события (Event cue) не найдено среди перенесённых, клип не перенесён");
+                note(Text::ExportEventCueNotFound);
                 continue;
             }
             WwiseObject cue("MusicEventCue", "", Guid::from_key(std::format("clip:{}:{}", id, index)));
@@ -377,7 +377,7 @@ void ProjectBuilder::apply_music_track(const wwiser::Object& obj, const NodeView
         }
         const WwiseObject* source = source_object(clip.source_id);
         if (source == nullptr) {
-            note("Клип музыкального трека без своего источника не перенесён");
+            note(Text::ExportClipNoSource);
             continue;
         }
         WwiseObject out_clip("MusicClip", source->name(), Guid::from_key(std::format("clip:{}:{}", id, index)));
@@ -460,7 +460,7 @@ std::optional<WwiseObject> ProjectBuilder::playlist_object(std::int64_t containe
     if (segment) {
         segment_ref = child_ref(container, item.segment_id);
         if (!segment_ref) {
-            note("Сегмент плейлиста не найден среди детей контейнера, элемент не перенесён");
+            note(Text::ExportPlaylistSegmentNotFound);
             return std::nullopt;
         }
         set_int16(out, "PlaylistItemType", 1);
@@ -511,19 +511,19 @@ void ProjectBuilder::apply_music_switch(std::int64_t id, const NodeView& initial
     // Depth 0: no group decides, the tree is only its root.
     if (!tree.arguments.empty()) {
         const auto child = [this, id](std::int64_t node) { return child_ref(id, node); };
-        apply_decision_tree(tree, child, "музыкального Switch-контейнера", out);
+        apply_decision_tree(tree, child, Text::ExportOwnerMusicSwitch, out);
     }
 }
 
 // The groups in <ArgumentList>, one <Entry> per leaf: its values in <Path>
 // (the group itself for "any value"), then the object that plays.
 void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of,
-                                         std::string_view owner, WwiseObject& out) {
+                                         Text owner, WwiseObject& out) {
     std::vector<ObjectRef> groups;
     for (const DecisionArgument& argument : tree.arguments) {
         const std::optional<ObjectRef> group = group_ref(argument.group_id, argument.state);
         if (!group) {
-            note(std::format("Группа дерева решений {} не найдена, дерево не перенесено", owner));
+            note(Text::ExportDecisionGroupNotFound, localized(owner));
             return;
         }
         groups.push_back(*group);
@@ -536,7 +536,7 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
     for (const DecisionPath& path : decision_paths(tree)) {
         const std::optional<ObjectRef> target = target_of(path.audio_node_id);
         if (!target) {
-            note(std::format("Объект пути дерева решений {} не найден среди перенесённых, путь не перенесён", owner));
+            note(Text::ExportDecisionObjectNotFound, localized(owner));
             continue;
         }
         XmlElement& entry = entries.add("Entry");
@@ -600,7 +600,7 @@ void ProjectBuilder::apply_track_switch(const TrackSwitch& switching, std::vecto
     if (const auto group = group_ref(switching.group_id, switching.state)) {
         out.reference("SwitchGroupOrStateGroup", *group);
     } else {
-        note("Группа Switch-трека не найдена, трек переключаться не будет");
+        note(Text::ExportSwitchTrackGroupNotFound);
         return;
     }
     if (const auto value = sync_ref(switching.group_id, switching.default_value, switching.state)) {
@@ -627,7 +627,7 @@ WwiseObject ProjectBuilder::transition_object(std::int64_t container, const Tran
             return;
         }
         if (ids.size() > 1) {
-            note("Правило перехода с несколькими объектами перенесено для первого из них");
+            note(Text::ExportTransitionSeveralObjects);
         }
         if (const auto ref = audio_ref(ids.front())) {
             set_int16(out, std::string(type), 2);
@@ -696,7 +696,7 @@ std::string ProjectBuilder::cue_name(std::int64_t hash) {
     if (const auto it = cue_names_.find(hash); it != cue_names_.end()) {
         return it->second;
     }
-    note("Имя сигнала (cue) в правиле перехода неизвестно, оставлено по умолчанию");
+    note(Text::ExportCueNameUnknown);
     return "None";
 }
 

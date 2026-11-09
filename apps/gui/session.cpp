@@ -1,5 +1,6 @@
 #include "session.h"
 
+#include "gui_text.h"
 #include "name_base_store.h"
 #include "qt_text.h"
 
@@ -65,7 +66,7 @@ void Session::log(wwiser::LogLevel level, const QString& text) {
 
 bool Session::refuse_while_busy() {
     if (busy()) {
-        log(wwiser::LogLevel::Warning, tr("Подождите, файлы ещё загружаются"));
+        log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
     }
     return busy();
 }
@@ -85,10 +86,10 @@ void Session::start_load(QStringList paths) {
     }
     auto inputs = wwtools::collect_inputs(files);
     if (inputs.empty()) {
-        log(wwiser::LogLevel::Warning, tr("Нет файлов .bnk, .pck или .wem"));
+        log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
         return;
     }
-    log(wwiser::LogLevel::Info, tr("Загрузка: %n файл(ов)", nullptr, static_cast<int>(inputs.size())));
+    log(wwiser::LogLevel::Info, tx(Text::SessionLoadingFiles).arg(inputs.size()));
     start_job(std::move(inputs));
 }
 
@@ -145,7 +146,7 @@ void Session::finish_load() {
     if (job->names_only) {
         workspace_.set_names(job->names, job->coverage);
         log(wwiser::LogLevel::Info,
-            tr("Имена обновлены: с именем %1 из %2 объектов").arg(job->coverage.named).arg(job->coverage.total));
+            tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
         emit files_changed();
         start_queued();
         return;
@@ -157,9 +158,9 @@ void Session::finish_load() {
     workspace_.add(std::move(job->batch));
     workspace_.set_names(job->names, job->coverage);
 
-    QString summary = tr("Загружено: банков %1, пакетов %2, .wem %3").arg(banks).arg(packages).arg(media);
+    QString summary = tx(Text::SessionLoadedBanksPackagesWem).arg(banks).arg(packages).arg(media);
     if (failed != 0) {
-        summary += tr(", с ошибкой %1").arg(failed);
+        summary += tx(Text::SessionWithErrors).arg(failed);
     }
     log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
     emit files_changed();
@@ -192,7 +193,7 @@ void Session::close_all() {
 std::optional<QString> Session::replace_media(std::vector<wwtools::MediaReplacement> replacements,
                                              std::vector<std::size_t>* copies) {
     if (refuse_while_busy()) {
-        return tr("Файлы ещё загружаются");
+        return tx(Text::SessionTheFilesAreStillLoading);
     }
     std::optional<QString> error;
     try {
@@ -210,7 +211,7 @@ std::optional<QString> Session::replace_media(std::vector<wwtools::MediaReplacem
 
 std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldValue value) {
     if (refuse_while_busy()) {
-        return tr("Файлы ещё загружаются");
+        return tx(Text::SessionTheFilesAreStillLoading);
     }
     try {
         workspace_.set_field(field, std::move(value));
@@ -224,7 +225,7 @@ std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldVal
 template <class Edit>
 std::optional<QString> Session::edit_structure(Edit edit) {
     if (refuse_while_busy()) {
-        return tr("Файлы ещё загружаются");
+        return tx(Text::SessionTheFilesAreStillLoading);
     }
     std::int64_t focus_id = 0;
     try {
@@ -293,7 +294,7 @@ void Session::revert_media(std::int64_t id) {
 
 wwtools::SaveReport Session::save(const wwtools::SaveOptions& options) {
     if (refuse_while_busy()) {
-        return {{}, {tr("Файлы ещё загружаются").toStdString()}};
+        return {{}, {tx(Text::SessionTheFilesAreStillLoading).toStdString()}};
     }
     auto report = workspace_.save(options);
     emit content_changed();

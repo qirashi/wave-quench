@@ -1,6 +1,7 @@
 #include "progress_window.h"
 
 #include "busy_bar.h"
+#include "gui_text.h"
 #include "title_bar.h"
 
 #include <QCloseEvent>
@@ -47,7 +48,7 @@ ProgressWindow::ProgressWindow(const QString& title, const QString& text, QWidge
     content->addWidget(bar_);
     content->addWidget(busy_);
     if (stop_) {
-        stop_button_ = new QPushButton(tr("Остановить"), this);
+        stop_button_ = new QPushButton(tx(Text::CommonStop), this);
         connect(stop_button_, &QPushButton::clicked, this, &ProgressWindow::request_stop);
         auto* buttons = new QHBoxLayout;
         buttons->addStretch();
@@ -90,7 +91,7 @@ void ProgressWindow::request_stop() {
         return;
     }
     stopping_ = true;
-    text_->setText(tr("Останавливается: файлы, что уже в работе, допишутся…"));
+    text_->setText(tx(Text::CommonStoppingTheFilesAlreadyInWork));
     stop_button_->setEnabled(false);
     stop_();
 }

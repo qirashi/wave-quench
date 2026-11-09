@@ -3,6 +3,7 @@
 #include "blocks.h"
 #include "field_edit.h"
 #include "fields_model.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "inspector.h"
 #include "object_kinds.h"
@@ -100,7 +101,7 @@ FieldsView::FieldsView(Session& session, QWidget* parent) : QWidget(parent), ses
 QWidget* FieldsView::make_header() {
     auto* bar = new QWidget(this);
     search_ = new QLineEdit(bar);
-    search_->setPlaceholderText(tr("Найти поле, значение или имя — Enter: следующее"));
+    search_->setPlaceholderText(tx(Text::FieldsFindAFieldValueOrName));
     search_->setClearButtonEnabled(true);
     search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
     found_ = new QLabel(bar);
@@ -159,16 +160,15 @@ void FieldsView::find_next() {
             return;
         }
     }
-    found_->setText(tr("не найдено"));
+    found_->setText(tx(Text::FieldsNotFound));
 }
 
 void FieldsView::show_details() {
     inspector_->clear();
     const auto* node = model_->node(tree_->currentIndex());
     if (!node) {
-        inspector_->set_title(tr("Поля"));
-        inspector_->add_text(tr("Выберите поле, чтобы изменить его значение. Размеры чанков и объектов "
-                                "пересчитываются при сохранении."));
+        inspector_->set_title(tx(Text::FieldsFields));
+        inspector_->add_text(tx(Text::FieldsSelectAFieldToChangeIts));
         inspector_->finish();
         return;
     }
@@ -182,20 +182,20 @@ void FieldsView::show_details() {
 
 void FieldsView::show_node(const wwiser::Node& node) {
     inspector_->set_title(qs(node.name().empty() ? node.tag() : node.name()), qs(node.tag()));
-    inspector_->add_section(tr("Узел"));
-    inspector_->add_row(tr("Дочерних"), QString::number(node.children().size()));
+    inspector_->add_section(tx(Text::FieldsNode));
+    inspector_->add_row(tx(Text::FieldsChildren), QString::number(node.children().size()));
     if (node.kind() != wwiser::NodeKind::Object) {
         return;
     }
     const auto& object = static_cast<const wwiser::Object&>(node);
     if (const auto* id = wwtools::id_field(object)) {
-        inspector_->add_row(tr("ID"), qs(wwiser::python_str(id->value())), true);
+        inspector_->add_row(tx(Text::CommonID), qs(wwiser::python_str(id->value())), true);
         const auto name = wwtools::id_name(*id);
         if (!name.empty()) {
-            inspector_->add_row(tr("Имя"), qs(name));
+            inspector_->add_row(tx(Text::CommonName), qs(name));
         }
         if (&object != model_->root()) {
-            auto* go = new QPushButton(object_icon(object), tr("Открыть объект"));
+            auto* go = new QPushButton(object_icon(object), tx(Text::FieldsOpenObject));
             connect(go, &QPushButton::clicked, this, [this, &object] { emit navigate(&object); });
             inspector_->add_widget(go);
         }
@@ -210,12 +210,12 @@ void FieldsView::add_hex(const wwiser::Field& field) {
     const auto bytes = bank.reader().data();
     const std::size_t offset = std::min(*field.offset(), bytes.size());
     const std::size_t size = std::min(field.size(), bytes.size() - offset);
-    inspector_->add_section(tr("Байты"));
-    inspector_->add_row(tr("В файле"), hex(bytes.subspan(offset, size)), true);
+    inspector_->add_section(tx(Text::FieldsBytes));
+    inspector_->add_row(tx(Text::FieldsInTheFile), hex(bytes.subspan(offset, size)), true);
     if (session_.workspace().field_change(field) && field.type() != wwiser::FieldType::Gap) {
         try {
             const auto encoded = wwiser::encode_field(bank, field.type(), field.value());
-            inspector_->add_row(tr("Запишется"), hex(encoded), true)->setObjectName(QStringLiteral("warning"));
+            inspector_->add_row(tx(Text::FieldsToBeWritten), hex(encoded), true)->setObjectName(QStringLiteral("warning"));
         } catch (const std::exception& e) {
             inspector_->add_text(qs(e.what()), QStringLiteral("warning"));
         }
@@ -227,35 +227,35 @@ void FieldsView::show_field(wwiser::Field& field) {
     const auto* change = workspace.field_change(field);
     inspector_->set_title(qs(field.name()), qs(field.type_name()));
 
-    inspector_->add_section(tr("Поле"));
+    inspector_->add_section(tx(Text::FieldsField));
     if (field.physical()) {
-        inspector_->add_row(tr("Смещение"), QStringLiteral("0x%1 (%2)")
+        inspector_->add_row(tx(Text::CommonOffset), QStringLiteral("0x%1 (%2)")
                                                 .arg(QString::number(*field.offset(), 16).toUpper())
                                                 .arg(*field.offset()),
                             true);
-        inspector_->add_row(tr("Размер"), tr("%1 байт").arg(field.size()));
+        inspector_->add_row(tx(Text::CommonSize), tx(Text::FieldsBytesCount).arg(field.size()));
     }
-    inspector_->add_row(tr("Значение"), qs(wwtools::field_text(field)), true);
+    inspector_->add_row(tx(Text::FieldsValue), qs(wwtools::field_text(field)), true);
     if (change) {
-        inspector_->add_row(tr("Было"), qs(wwiser::python_str(change->original_value)), true)
+        inspector_->add_row(tx(Text::FieldsWas), qs(wwiser::python_str(change->original_value)), true)
             ->setObjectName(QStringLiteral("muted"));
     }
     const auto name = wwtools::id_name(field);
     if (!name.empty()) {
-        inspector_->add_row(tr("Имя"), qs(name));
+        inspector_->add_row(tx(Text::CommonName), qs(name));
     }
     if (field.is_size()) {
-        inspector_->add_text(tr("Размер: пересчитывается при сохранении"));
+        inspector_->add_text(tx(Text::FieldsSizeRecalculatedOnSaving));
     }
 
     if (editable(field)) {
-        inspector_->add_section(tr("Изменить"));
+        inspector_->add_section(tx(Text::FieldsChange));
         auto* editor = new QWidget;
         auto* input = new QLineEdit(edit_text(field.value()), editor);
         input->setFont(monoFont());
-        auto* apply_button = new QPushButton(tr("Применить"), editor);
+        auto* apply_button = new QPushButton(tx(Text::FieldsApply), editor);
         apply_button->setDefault(true);
-        auto* reset_button = new QPushButton(icons::get(QStringLiteral("undo")), tr("Сбросить"), editor);
+        auto* reset_button = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::FieldsReset), editor);
         reset_button->setEnabled(change != nullptr);
         auto* row = new QHBoxLayout(editor);
         row->setContentsMargins(0, 0, 0, 0);
@@ -283,7 +283,7 @@ void FieldsView::show_field(wwiser::Field& field) {
         const auto id = wwiser::as_int(field.value());
         const auto* object = id ? workspace.hierarchy().object(*id) : nullptr;
         if (object && object != field.parent()) {
-            auto* go = new QPushButton(object_icon(*object), tr("Открыть: %1").arg(object_title(*object)));
+            auto* go = new QPushButton(object_icon(*object), tx(Text::CommonOpenNamed).arg(object_title(*object)));
             connect(go, &QPushButton::clicked, this, [this, object] { emit navigate(object); });
             inspector_->add_widget(go);
         }

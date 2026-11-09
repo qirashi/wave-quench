@@ -152,15 +152,14 @@ void ProjectBuilder::build_effects() {
 std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
     const auto it = effects_.find(id);
     if (it == effects_.end()) {
-        note("Эффекты, которых нет в открытых банках, не перенесены (слотов)");
+        note(Text::ExportEffectsMissing);
         return std::nullopt;
     }
     const Effect& effect = it->second;
     const PluginLayout* plugin = effect_layout(effect.fx_id);
     const auto values = plugin ? decode_params(*plugin, effect.params) : std::nullopt;
     if (!values) {
-        note(std::format("Эффекты плагина {} не перенесены: параметры плагина неизвестны (слотов)",
-                         plugin_label(effect.fx_id)));
+        note(Text::ExportPluginEffectsUnknown, plugin_label(effect.fx_id));
         return std::nullopt;
     }
 
@@ -176,7 +175,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
         // A custom effect belongs to one object: other users get a copy.
         guid = Guid::from_key(std::format("effect:{}:{}", id, report_.effects));
         short_id.reset();
-        note("Собственный эффект на нескольких объектах: у копий новый ID (эффектов)");
+        note(Text::ExportCustomEffectShared);
     }
     WwiseObject out("Effect", std::move(name), guid, short_id);
     out.attr("PluginName", std::string(plugin->name));
@@ -185,9 +184,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
     out.attr("PluginType", std::to_string(kPluginEffect));
     apply_plugin_values(effect, *plugin, *values, out);  // StateInfo comes before PluginData
     if (!effect.media.empty()) {
-        note(std::format("Импульсный отклик эффекта {} не перенесён: в банке он уже обработан Wwise, "
-                         "WAV из него не восстановить — укажите файл в Wwise (эффектов)",
-                         plugin->name));
+        note(Text::ExportImpulseNotCarried, plugin->name);
     }
 
     std::optional<std::int64_t> output_param;
@@ -200,7 +197,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
         if (const std::optional<ObjectRef> param = game_param_ref(*output_param)) {
             out.section("PluginData").add(object_ref({param->name, param->id, std::nullopt}, "GameParameter"));
         } else {
-            note("Игровой параметр вывода Meter не найден (эффектов)");
+            note(Text::ExportMeterParameterNotFound);
         }
     }
     ++report_.effects;
@@ -262,7 +259,7 @@ void ProjectBuilder::apply_ducks(const NodeView& bus_initial, WwiseObject& out) 
     for (const Duck& duck : read_ducks(bus_initial)) {
         const std::optional<ObjectRef> bus = bus_ref(duck.bus_id);
         if (!bus) {
-            note("Приглушение шин, которых нет в открытых банках, не перенесено");
+            note(Text::ExportDuckingMissingBusses);
             continue;
         }
         XmlElement& item = list.add("DuckItem");
@@ -306,13 +303,13 @@ void ProjectBuilder::build_modulators() {
             if (const std::optional<ModulatorProperty> target = modulator_property(prop.name)) {
                 out.set(target->name, target->type, typed_value(target->type, prop.value));
             } else {
-                note(std::format("Свойство модулятора {} не перенесено", prop.name));
+                note(Text::ExportModulatorPropertyNotCarried, prop.name);
             }
         }
         for (const BankRange& range : modulator.ranges) {
             const std::optional<ModulatorProperty> target = modulator_property(range.name);
             if (!target) {
-                note(std::format("Случайное отклонение (Randomizer) свойства модулятора {} не перенесено", range.name));
+                note(Text::ExportModulatorRandomizerNotCarried, range.name);
                 continue;
             }
             const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", identity.id.text(), target->name)),

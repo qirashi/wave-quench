@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n/language.h"
+
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -26,6 +28,7 @@ struct ProjectExportOptions {
     std::string name;              // of the .wproj; the folder name if empty
     bool write_audio = true;       // decode every .wem to Originals
     double vorbis_quality = 4;     // QualityFactor of the Vorbis conversion
+    i18n::Language language = i18n::Language::English;  // of the notes, stages and errors
 };
 
 struct ProjectExportReport {
@@ -59,7 +62,7 @@ struct ProjectExportReport {
     std::vector<std::string> notes;
 };
 
-// done/total of the current stage ("Объекты", "Звук").
+// done/total of the current stage ("Objects", "Audio" in the language of the export).
 using ExportProgress = std::function<void(std::string_view stage, std::size_t done, std::size_t total)>;
 
 // Throws std::runtime_error with the reason if the project can't be written.

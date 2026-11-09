@@ -1,6 +1,7 @@
 #include "playback.h"
 
 #include "application.h"
+#include "gui_text.h"
 #include "qt_text.h"
 #include "session.h"
 
@@ -107,7 +108,7 @@ void Playback::toggle(const Sound& sound) {
     try {
         player_.set_paused(!player_.paused());
     } catch (const std::exception& e) {
-        session_.log(wwiser::LogLevel::Error, tr("Звук: %1").arg(qs(e.what())));
+        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(e.what())));
         stop();
         return;
     }
@@ -128,7 +129,7 @@ void Playback::play(const Sound& sound, double seconds) {
         }
         player_.play(std::move(decoder));
     } catch (const std::exception& e) {
-        session_.log(wwiser::LogLevel::Error, tr("Не удалось проиграть %1: %2").arg(sound.name, qs(e.what())));
+        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(sound.name, qs(e.what())));
         return;
     }
     key_ = sound.key;

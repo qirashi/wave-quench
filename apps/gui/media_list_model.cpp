@@ -1,5 +1,6 @@
 #include "media_list_model.h"
 
+#include "gui_text.h"
 #include "object_kinds.h"
 #include "object_tree_model.h"
 #include "qt_text.h"
@@ -52,7 +53,7 @@ QString MediaListModel::used_by(std::int64_t id) const {
     }
     QString text = object_title(*owners.front());
     if (owners.size() > 1) {
-        text += tr(" и ещё %1").arg(owners.size() - 1);
+        text += tx(Text::CommonAndMore).arg(owners.size() - 1);
     }
     return text;
 }
@@ -69,11 +70,11 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
                 case Id: return QStringLiteral("%1.wem").arg(item->id);
                 case Size: {
                     const auto size = qs(wwtools::size_text(item->size));
-                    return item->prefetch ? tr("%1 (начало)").arg(size) : size;
+                    return item->prefetch ? tx(Text::CommonSizeStart).arg(size) : size;
                 }
                 case Location: return qs(session_.workspace().location_name(*item));
                 case UsedBy: return used_by(item->id);
-                case Status: return changed ? tr("заменён") : QString();
+                case Status: return changed ? tx(Text::CommonReplaced) : QString();
                 default: return {};
             }
         case Qt::DecorationRole: return index.column() == Id ? media_icon() : QVariant();
@@ -94,11 +95,11 @@ QVariant MediaListModel::headerData(int section, Qt::Orientation orientation, in
         return {};
     }
     switch (section) {
-        case Id: return tr(".wem");
-        case Size: return tr("Размер");
-        case Location: return tr("Где");
-        case UsedBy: return tr("Используется в");
-        case Status: return tr("Статус");
+        case Id: return tx(Text::CommonWemColumn);
+        case Size: return tx(Text::CommonSize);
+        case Location: return tx(Text::MediaListWhere);
+        case UsedBy: return tx(Text::CommonUsedIn);
+        case Status: return tx(Text::CommonStatus);
         default: return {};
     }
 }

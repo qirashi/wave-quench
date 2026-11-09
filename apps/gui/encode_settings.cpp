@@ -1,9 +1,9 @@
 #include "encode_settings.h"
 
 #include "application.h"
+#include "gui_text.h"
 
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QSettings>
@@ -14,10 +14,6 @@ namespace {
 using wwtools::audio::SoundFormat;
 
 constexpr int kWem = -1;  // the format combo's data for the .wem as it is
-
-QString tr(const char* text) {
-    return QCoreApplication::translate("EncodeSettings", text);
-}
 
 int format_code(SoundFormat format) {
     return static_cast<int>(format);
@@ -36,11 +32,11 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     : QWidget(parent), key_(key) {
     format_ = new QComboBox(this);
     if (allow_wem) {
-        format_->addItem(tr("WEM — как есть, без перекодирования"), kWem);
+        format_->addItem(tx(Text::EncodeWEMAsItIsNotRe), kWem);
     }
-    format_->addItem(tr("WAV"), format_code(SoundFormat::Wav));
-    format_->addItem(tr("FLAC — без потерь, вдвое меньше WAV"), format_code(SoundFormat::Flac));
-    format_->addItem(tr("Ogg Vorbis — с потерями"), format_code(SoundFormat::Ogg));
+    format_->addItem(tx(Text::EncodeWAV), format_code(SoundFormat::Wav));
+    format_->addItem(tx(Text::EncodeFLACLosslessHalfTheSizeOf), format_code(SoundFormat::Flac));
+    format_->addItem(tx(Text::EncodeOggVorbisLossy), format_code(SoundFormat::Ogg));
 
     bits_ = new QComboBox(this);
 
@@ -49,27 +45,26 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     quality_->setSingleStep(0.5);
     quality_->setDecimals(1);
     quality_->setValue(6.0);
-    quality_->setToolTip(tr("Как у oggenc: от −1 (меньше всего) до 10 (лучше всего). "
-                            "6 — около 190 кбит/с для стерео 44,1 кГц."));
+    quality_->setToolTip(tx(Text::EncodeAsInOggencFrom1Smallest));
 
     rate_ = new QComboBox(this);
-    rate_->addItem(tr("Как у источника"), 0);
+    rate_->addItem(tx(Text::EncodeAsTheSource), 0);
     for (const int rate : {22050, 24000, 32000, 44100, 48000, 96000}) {
-        rate_->addItem(tr("%1 Гц").arg(rate), rate);
+        rate_->addItem(tx(Text::CommonHz).arg(rate), rate);
     }
 
     channels_ = new QComboBox(this);
-    channels_->addItem(tr("Как у источника"), 0);
-    channels_->addItem(tr("Моно"), 1);
-    channels_->addItem(tr("Стерео"), 2);
+    channels_->addItem(tx(Text::EncodeAsTheSource), 0);
+    channels_->addItem(tx(Text::EncodeMono), 1);
+    channels_->addItem(tx(Text::EncodeStereo), 2);
 
     layout_ = new QFormLayout(this);
     layout_->setContentsMargins(0, 0, 0, 0);
-    layout_->addRow(tr("Формат:"), format_);
-    layout_->addRow(tr("Разрядность:"), bits_);
-    layout_->addRow(tr("Качество:"), quality_);
-    layout_->addRow(tr("Частота:"), rate_);
-    layout_->addRow(tr("Каналы:"), channels_);
+    layout_->addRow(tx(Text::EncodeFormat), format_);
+    layout_->addRow(tx(Text::EncodeBitDepth), bits_);
+    layout_->addRow(tx(Text::EncodeQuality), quality_);
+    layout_->addRow(tx(Text::EncodeSampleRate), rate_);
+    layout_->addRow(tx(Text::EncodeChannels), channels_);
 
     restore();
     connect(format_, &QComboBox::currentIndexChanged, this, [this] { format_changed(); });
@@ -124,10 +119,10 @@ void EncodeSettingsWidget::fill_bits(int keep) {
     const bool wav = format_->currentData().toInt() == format_code(SoundFormat::Wav);
     const QSignalBlocker blocker(bits_);
     bits_->clear();
-    bits_->addItem(tr("16 бит"), 16);
-    bits_->addItem(tr("24 бита"), 24);
+    bits_->addItem(tx(Text::Encode16Bit), 16);
+    bits_->addItem(tx(Text::Encode24Bit), 24);
     if (wav) {
-        bits_->addItem(tr("32 бита, с плавающей точкой"), 32);
+        bits_->addItem(tx(Text::Encode32BitFloatingPoint), 32);
     }
     select_data(bits_, keep);
 }

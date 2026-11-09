@@ -1,5 +1,6 @@
 #include "object_kinds.h"
 
+#include "gui_text.h"
 #include "icons.h"
 #include "qt_text.h"
 #include "style.h"
@@ -65,12 +66,12 @@ Category object_category(const wwiser::Object& object) {
 
 QString category_title(Category category) {
     switch (category) {
-        case Category::Events: return QObject::tr("События");
-        case Category::Sounds: return QObject::tr("Иерархия звуков");
-        case Category::Music: return QObject::tr("Интерактивная музыка");
-        case Category::Buses: return QObject::tr("Шины");
-        case Category::Other: return QObject::tr("Прочее");
-        case Category::Actions: return QObject::tr("Действия");
+        case Category::Events: return tx(Text::CommonEvents);
+        case Category::Sounds: return tx(Text::KindSoundHierarchy);
+        case Category::Music: return tx(Text::KindInteractiveMusic);
+        case Category::Buses: return tx(Text::KindBusses);
+        case Category::Other: return tx(Text::KindOther);
+        case Category::Actions: return tx(Text::CommonActions);
     }
     return {};
 }
@@ -145,53 +146,53 @@ QIcon object_icon(const wwiser::Object& object) {
 QString object_kind_text(const wwiser::Object& object) {
     const std::string_view name = object.name();
     if (name == "CAkEvent"sv) {
-        return QObject::tr("Событие");
+        return tx(Text::KindEvent);
     }
     if (name == "CAkDialogueEvent"sv) {
-        return QObject::tr("Диалоговое событие");
+        return tx(Text::KindDialogueEvent);
     }
     if (is_action(object)) {
         const auto type = wwtools::action_type(object);
-        return type.empty() ? QObject::tr("Действие") : QObject::tr("Действие %1").arg(qs(type));
+        return type.empty() ? tx(Text::CommonAction) : tx(Text::KindAction).arg(qs(type));
     }
     if (name == "CAkSound"sv) {
-        return QObject::tr("Звук");
+        return tx(Text::KindSound);
     }
     if (name == "CAkRanSeqCntr"sv) {
-        return is_sequence(object) ? QObject::tr("Sequence-контейнер") : QObject::tr("Random-контейнер");
+        return is_sequence(object) ? tx(Text::KindSequenceContainer) : tx(Text::KindRandomContainer);
     }
     if (name == "CAkSwitchCntr"sv) {
-        return QObject::tr("Switch-контейнер");
+        return tx(Text::KindSwitchContainer);
     }
     if (name == "CAkLayerCntr"sv) {
-        return QObject::tr("Blend-контейнер");
+        return tx(Text::KindBlendContainer);
     }
     if (name == "CAkActorMixer"sv) {
-        return QObject::tr("Actor-Mixer");
+        return tx(Text::KindActorMixer);
     }
     if (name == "CAkMusicSegment"sv) {
-        return QObject::tr("Музыкальный сегмент");
+        return tx(Text::KindMusicSegment);
     }
     if (name == "CAkMusicTrack"sv) {
-        return QObject::tr("Музыкальная дорожка");
+        return tx(Text::KindMusicTrack);
     }
     if (name == "CAkMusicRanSeqCntr"sv) {
-        return QObject::tr("Музыкальный плейлист");
+        return tx(Text::KindMusicPlaylist);
     }
     if (name == "CAkMusicSwitchCntr"sv) {
-        return QObject::tr("Музыкальный switch");
+        return tx(Text::KindMusicSwitch);
     }
     if (name == "CAkBus"sv) {
-        return QObject::tr("Шина");
+        return tx(Text::CommonBus);
     }
     if (name == "CAkAuxBus"sv) {
-        return QObject::tr("Aux-шина");
+        return tx(Text::KindAuxBus);
     }
     if (name == "CAkAttenuation"sv) {
-        return QObject::tr("Затухание");
+        return tx(Text::CommonAttenuation);
     }
     if (name == "CAkState"sv) {
-        return QObject::tr("State");
+        return tx(Text::KindState);
     }
     return qs(wwtools::object_kind(object));
 }

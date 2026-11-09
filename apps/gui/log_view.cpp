@@ -1,6 +1,7 @@
 #include "log_view.h"
 
 #include "blocks.h"
+#include "gui_text.h"
 #include "style.h"
 
 #include <QCheckBox>
@@ -32,8 +33,8 @@ LogView::LogView(QWidget* parent) : QWidget(parent) {
     auto* header = new QWidget(this);
     counter_ = new QLabel(header);
     counter_->setObjectName(QStringLiteral("warning"));
-    only_problems_ = new QCheckBox(tr("Только предупреждения и ошибки"), header);
-    auto* clear_button = new QPushButton(tr("Очистить"), header);
+    only_problems_ = new QCheckBox(tx(Text::LogWarningsAndErrorsOnly), header);
+    auto* clear_button = new QPushButton(tx(Text::LogClear), header);
 
     auto* header_layout = new QHBoxLayout(header);
     header_layout->setContentsMargins(4, 0, 0, 0);
@@ -79,7 +80,7 @@ void LogView::add(wwiser::LogLevel level, const QString& text) {
     }
     if (level >= wwiser::LogLevel::Warning) {
         ++problems_;
-        counter_->setText(tr("⚠ %1").arg(problems_));
+        counter_->setText(QStringLiteral("⚠ %1").arg(problems_));
         emit problems_changed(problems_);
     }
 }

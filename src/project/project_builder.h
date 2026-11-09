@@ -10,6 +10,7 @@
 #include "core/plugin_layouts.h"
 #include "core/rtpc.h"
 #include "core/states.h"
+#include "i18n/texts.h"
 #include "project/hash_name.h"
 #include "project/project_export.h"
 #include "project/project_model.h"
@@ -36,6 +37,8 @@
 // references between them.
 
 namespace wwtools::project {
+
+using i18n::Text;
 
 // CAkMusicTrack, CAkMusicSegment, CAkMusicRanSeqCntr, CAkMusicSwitchCntr.
 bool is_music_type(std::string_view type);
@@ -206,7 +209,7 @@ private:
     void apply_music_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
     // <ArgumentList> and <EntryList> of a music switch container or a dialogue
     // event from its decision tree; `owner` names it in the notes.
-    void apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of, std::string_view owner,
+    void apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of, Text owner,
                              WwiseObject& out);
     void collect_decision_tree(const DecisionTree& tree);
     void apply_stingers(const NodeView& initial, WwiseObject& out);
@@ -240,7 +243,7 @@ private:
     void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
     void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out, const PropertyResolver& resolve);
     // The game parameter or modulator of an RTPC; notes why when there is none.
-    std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, std::string_view what);
+    std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, Text what);
     void apply_states(const NodeView& chunk, WwiseObject& out);
     void apply_states(const StateChunk& states, WwiseObject& out, const PropertyResolver& resolve);
     WwiseObject custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
@@ -286,7 +289,14 @@ private:
     std::optional<ObjectRef> trigger_ref(std::int64_t id) const;
     std::optional<ObjectRef> conversion_ref(std::int64_t codec) const;
 
+    // A note of the report in the language of the export.
+    template <class... Args>
+    void note(Text key, const Args&... args) {
+        note(i18n::format(options_.language, key, args...));
+    }
     void note(const std::string& text);
+    // A text in the language of the export, for an argument of a note.
+    std::string_view localized(Text key) const { return i18n::text(options_.language, key); }
     WorkUnit& work_unit(const Category& category, const std::string& name);
 
     const Workspace& workspace_;

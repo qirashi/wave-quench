@@ -3,6 +3,7 @@
 #include "blocks.h"
 #include "buttons.h"
 #include "explorer_model.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "session.h"
 
@@ -18,7 +19,7 @@
 namespace wwgui {
 ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     filter_ = new QLineEdit(this);
-    filter_->setPlaceholderText(tr("Фильтр по имени или ID"));
+    filter_->setPlaceholderText(tx(Text::CommonFilterByNameOrID));
     filter_->setClearButtonEnabled(true);
     filter_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
     make_tree();

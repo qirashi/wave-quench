@@ -168,7 +168,7 @@ void ProjectBuilder::assign_mixing_identities() {
             conversion_ids_[codec] = {std::string(name), Guid::from_key(std::format("conversion:{}", codec)),
                                       conversions_unit};
         } else {
-            note(std::format("Кодек {} не известен: звуки получат конвертацию по умолчанию (Vorbis)", codec));
+            note(Text::ExportUnknownCodec, codec);
         }
     }
     model_.default_conversion = conversion_ids_.at(4).id;
@@ -177,7 +177,7 @@ void ProjectBuilder::assign_mixing_identities() {
     for (const wwiser::Object* device : devices_) {
         const std::int64_t id = std_id(*device);
         if (device_plugin(device_fx(*device) >> 16).empty()) {
-            note(std::format("Устройство вывода с плагином 0x{:X} не перенесено", device_fx(*device) >> 16));
+            note(Text::ExportOutputDeviceNotCarried, std::format("{:X}", device_fx(*device) >> 16));
             continue;
         }
         device_ids_[id] = {device_scope.take(hashed_name(id), id), Guid::from_key(std::format("device:{}", id)),
@@ -287,12 +287,12 @@ std::optional<ObjectRef> ProjectBuilder::conversion_ref(std::int64_t codec) cons
 void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, WwiseObject& out) {
     const SwitchOnParameter& on_parameter = *group.on_parameter;
     if (on_parameter.source != RtpcSource::GameParameter) {
-        note("Связь групп Switch с модулятором не перенесена (групп)");
+        note(Text::ExportSwitchModulator);
         return;
     }
     const std::optional<ObjectRef> control = game_param_ref(on_parameter.control_id);
     if (!control) {
-        note("Связь групп Switch с неизвестным игровым параметром не перенесена (групп)");
+        note(Text::ExportSwitchUnknownParameter);
         return;
     }
     Curve curve;
@@ -328,14 +328,14 @@ void ProjectBuilder::build_busses() {
             master.add_child(WwiseObject("Bus", identity.name, identity.id));
         }
         unit.objects.push_back(std::move(master));
-        note("Init.bnk не открыт: шины без настроек, параметры и группы State взяты из использования в банках");
+        note(Text::ExportInitNotOpen);
     } else if (!missing_busses_.empty()) {
         WwiseObject& master = unit.objects.front();
         for (const std::int64_t id : missing_busses_) {
             const Identity& identity = busses_ids_.at(id);
             master.add_child(WwiseObject("Bus", identity.name, identity.id));
         }
-        note("Шины, которых нет в открытых банках, созданы пустыми (шин)");
+        note(Text::ExportMissingBusses);
     }
 }
 

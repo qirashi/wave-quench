@@ -1,5 +1,6 @@
 #pragma once
 
+#include "i18n/language.h"
 #include "project/project_model.h"
 
 #include <filesystem>
@@ -9,8 +10,8 @@
 
 namespace wwtools::project {
 
-// Throws std::runtime_error if a file can't be written.
-void write_project_files(ProjectModel& model, const std::filesystem::path& folder);
+// Throws std::runtime_error, in that language, if a file can't be written.
+void write_project_files(ProjectModel& model, const std::filesystem::path& folder, i18n::Language language);
 
 // The text of a .wproj for Wwise 2019.2.
 std::string project_document(const ProjectModel& model);

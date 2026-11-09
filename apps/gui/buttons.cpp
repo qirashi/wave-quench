@@ -1,5 +1,6 @@
 #include "buttons.h"
 
+#include "gui_text.h"
 #include "icons.h"
 
 #include <QButtonGroup>
@@ -71,7 +72,7 @@ QToolButton* fold_button(QTreeView* tree, QWidget* parent) {
     const auto update = [button, tree] {
         const bool open = any_section_open(tree);
         button->setIcon(icons::get(open ? QStringLiteral("collapse-all") : QStringLiteral("expand-all")));
-        button->setToolTip(open ? QObject::tr("Свернуть все разделы") : QObject::tr("Раскрыть все разделы"));
+        button->setToolTip(open ? tx(Text::ButtonsCollapseAllSections) : tx(Text::ButtonsExpandAllSections));
     };
     QObject::connect(button, &QToolButton::clicked, tree, [tree, update] {
         if (any_section_open(tree)) {

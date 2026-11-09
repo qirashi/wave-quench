@@ -1,5 +1,6 @@
 #include "field_edit.h"
 
+#include "gui_text.h"
 #include "qt_text.h"
 #include "session.h"
 
@@ -50,12 +51,12 @@ bool apply_text(Session& session, wwiser::Field& field, const QString& text) {
     }
     const auto value = parse_value(field.value(), text);
     if (!value) {
-        session.log(wwiser::LogLevel::Warning, Session::tr("%1: «%2» не подходит для типа %3")
+        session.log(wwiser::LogLevel::Warning, tx(Text::FieldEditDoesntFitType)
                                                    .arg(qs(field.name()), text, qs(field.type_name())));
         return false;
     }
     if (const auto error = session.set_field(field, *value)) {
-        session.log(wwiser::LogLevel::Warning, Session::tr("%1: %2").arg(qs(field.name()), *error));
+        session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(qs(field.name()), *error));
         return false;
     }
     return true;

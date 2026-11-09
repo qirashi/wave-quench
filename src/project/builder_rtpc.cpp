@@ -21,10 +21,10 @@ void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& ou
     for (const Rtpc& rtpc : rtpcs) {
         const std::optional<ParameterProperty> target = resolve(rtpc.param_id, rtpc.param);
         if (!target) {
-            note(std::format("Кривые RTPC свойства {} не перенесены (кривых)", rtpc.param));
+            note(Text::ExportRtpcCurvesNotCarried, rtpc.param);
             continue;
         }
-        const std::optional<ObjectRef> control = rtpc_control(rtpc, "Кривые RTPC");
+        const std::optional<ObjectRef> control = rtpc_control(rtpc, Text::ExportRtpcCurves);
         if (!control) {
             continue;
         }
@@ -37,24 +37,24 @@ void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& ou
     }
 }
 
-std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, std::string_view what) {
+std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, Text what) {
     switch (rtpc.source) {
         case RtpcSource::GameParameter:
             if (auto control = game_param_ref(rtpc.control_id)) {
                 return control;
             }
-            note(std::format("{} неизвестного игрового параметра не перенесены", what));
+            note(Text::ExportUnknownParameter, localized(what));
             return std::nullopt;
         case RtpcSource::Modulator:
             if (auto control = modulator_ref(rtpc.control_id)) {
                 return control;
             }
-            note(std::format("{} от модулятора, которого нет в открытых банках, не перенесены", what));
+            note(Text::ExportMissingModulator, localized(what));
             return std::nullopt;
         case RtpcSource::MidiParameter:
             break;
     }
-    note(std::format("{} от параметров MIDI не перенесены", what));
+    note(Text::ExportMidiParameters, localized(what));
     return std::nullopt;
 }
 
@@ -88,12 +88,12 @@ WwiseObject ProjectBuilder::blend_track(std::int64_t container, const BlendTrack
     apply_rtpcs(track.rtpcs, out, object_parameter);
     if (track.control_id != 0) {
         if (track.source != RtpcSource::GameParameter) {
-            note("Кроссфейд дорожек Blend от модуляторов не перенесён (дорожек)");
+            note(Text::ExportBlendModulators);
         } else if (const std::optional<ObjectRef> control = game_param_ref(track.control_id)) {
             out.set("EnableCrossFading", PropType::Bool, true);
             out.reference("LayerCrossFadeControlInput", *control);
         } else {
-            note("Кроссфейд дорожек Blend от неизвестного игрового параметра не перенесён (дорожек)");
+            note(Text::ExportBlendUnknownParameter);
         }
     }
     XmlElement assocs("BlendTrackAssocList");

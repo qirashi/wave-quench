@@ -25,7 +25,7 @@ void ProjectBuilder::apply_states(const StateChunk& states, WwiseObject& out, co
         if (const std::optional<ParameterProperty> target = resolve(property.param_id, property.param)) {
             properties.add("Property").attr("Name", target->name);
         } else {
-            note(std::format("Свойство {} по состояниям не перенесено (объектов)", property.param));
+            note(Text::ExportStatePropertyNotCarried, property.param);
         }
     }
     XmlElement& groups = info.add("StateGroupList");
@@ -66,13 +66,13 @@ WwiseObject ProjectBuilder::custom_state(std::int64_t values_id, const std::vect
                     static_cast<std::uint32_t>(values_id));
     const wwiser::Object* state = workspace_.hierarchy().object(values_id);
     if (!state) {
-        note("Значения состояний не найдены в банках (состояний)");
+        note(Text::ExportStateValuesNotFound);
         return out;
     }
     for (const StateValue& value : read_state_values(NodeView(state))) {
         const std::optional<ParameterProperty> target = resolve(value.param_id, value.param);
         if (!target) {
-            note(std::format("Значение свойства {} по состояниям не перенесено (значений)", value.param));
+            note(Text::ExportStateValueNotCarried, value.param);
             continue;
         }
         out.set(target->name, target->type, typed_value(target->type, value.value));

@@ -1,5 +1,6 @@
 #include "inspector.h"
 
+#include "gui_text.h"
 #include "style.h"
 
 #include "core/node_text.h"
@@ -165,18 +166,18 @@ void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_onl
     const auto info = wwtools::read_wem_info(bytes);
     const QString size = QString::fromStdString(wwtools::size_text(bytes.size()));
     if (!info) {
-        add_row(tr("Формат"), tr("не RIFF .wem"));
-        add_row(tr("Размер"), size);
+        add_row(tx(Text::CommonFormat), tx(Text::InspectorNotARIFFWem));
+        add_row(tx(Text::CommonSize), size);
         return;
     }
-    add_row(tr("Кодек"), QString::fromUtf8(info->codec().data(), static_cast<qsizetype>(info->codec().size())));
-    add_row(tr("Каналы"), QString::number(info->channels));
-    add_row(tr("Частота"), tr("%1 Гц").arg(info->sample_rate));
+    add_row(tx(Text::CommonCodec), QString::fromUtf8(info->codec().data(), static_cast<qsizetype>(info->codec().size())));
+    add_row(tx(Text::InspectorChannels), QString::number(info->channels));
+    add_row(tx(Text::InspectorSampleRate), tx(Text::CommonHz).arg(info->sample_rate));
     if (const auto seconds = info->seconds()) {
-        add_row(tr("Длительность"),
-                tr("%1%2 с").arg(info->exact_length() ? QString() : QStringLiteral("≈ ")).arg(*seconds, 0, 'f', 2));
+        add_row(tx(Text::InspectorDuration),
+                tx(Text::InspectorSeconds).arg(info->exact_length() ? QString() : QStringLiteral("≈ ")).arg(*seconds, 0, 'f', 2));
     }
-    add_row(tr("Размер"), start_only ? tr("%1 (только начало)").arg(size) : size);
+    add_row(tx(Text::CommonSize), start_only ? tx(Text::InspectorStartOnly).arg(size) : size);
 }
 
 void Inspector::finish() {

@@ -1,5 +1,6 @@
 #include "application.h"
 
+#include "gui_text.h"
 #include "style.h"
 #include "version.h"
 
@@ -9,11 +10,15 @@
 #include <QSettings>
 #include <QStyleHints>
 #include <QTimer>
+#include <QTranslator>
+
+#include <memory>
 
 namespace wwgui {
 namespace {
 
 const QString kThemeKey = QStringLiteral("ui/theme");
+const QString kLanguageKey = QStringLiteral("ui/language");
 const QString kAppName = QStringLiteral("Wwiser Tools");
 
 // Unknown leaves the scheme to Windows.
@@ -21,6 +26,23 @@ void request_color_scheme(const QString& chosen) {
     QGuiApplication::styleHints()->setColorScheme(chosen == QLatin1StringView("dark")    ? Qt::ColorScheme::Dark
                                                   : chosen == QLatin1StringView("light") ? Qt::ColorScheme::Light
                                                                                          : Qt::ColorScheme::Unknown);
+}
+
+// Ours are in src/i18n; Qt's own texts (standard buttons, menus of text
+// fields) are English, its Russian ones come with the program. The
+// translator lives as long as the application, its parent.
+void install_qt_texts(QApplication& app) {
+    if (ui_language() != Language::Russian) {
+        return;
+    }
+    const QString file = QStringLiteral(":/i18n/qtbase_ru.qm");
+    auto translator = std::make_unique<QTranslator>();
+    if (!translator->load(file)) {
+        qWarning("No translation %s", qPrintable(file));
+        return;
+    }
+    translator->setParent(&app);
+    QCoreApplication::installTranslator(translator.release());
 }
 
 }  // namespace
@@ -33,6 +55,7 @@ void initialize_application(QApplication& app) {
     // A winId() before a window is shown would make its siblings native, the
     // title bar among them (see TitleBar.cpp of Texture Core).
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
+    install_qt_texts(app);
 
     installStyle(app);
     // Qt may tell of the request only later, so it isn't asked what's chosen. It
@@ -66,19 +89,23 @@ void set_theme(const QString& theme) {
     request_color_scheme(theme);
 }
 
+QString language() {
+    return settings().value(kLanguageKey).toString();
+}
+
+void set_language(const QString& language) {
+    settings().setValue(kLanguageKey, language);
+    settings().sync();
+}
+
 void show_about(QWidget* parent) {
     QMessageBox box(parent);
-    box.setWindowTitle(QCoreApplication::translate("Application", "О программе"));
+    box.setWindowTitle(tx(Text::AppAbout));
     box.setIconPixmap(QApplication::windowIcon().pixmap(64, 64));
     box.setTextFormat(Qt::RichText);
     box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WWTOOLS_VERSION)));
     box.setInformativeText(
-        QCoreApplication::translate("Application",
-                                    "Модификация звуковых банков Wwise (.bnk, .pck).<br><br>"
-                                    "Основана на <a href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>"
-                                    "Звук: <a href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, "
-                                    "<a href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>"
-                                    "Qt %1 (GNU LGPL v3). Лицензии — в папке licenses.")
+        tx(Text::AppModdingWwiseSoundBanksBnkPck)
             .arg(QString::fromLatin1(qVersion())));
     box.exec();
 }

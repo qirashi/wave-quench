@@ -1,5 +1,6 @@
 #include "name_bases_dialog.h"
 
+#include "gui_text.h"
 #include "name_base_store.h"
 #include "qt_text.h"
 #include "session.h"
@@ -45,8 +46,8 @@ bool copy_base(QWidget* parent, const QString& source, const QString& folder) {
     }
     if (QFile::exists(target)) {
         const auto answer = QMessageBox::question(
-            parent, QObject::tr("Базы имён"),
-            QObject::tr("База %1 уже есть. Заменить?").arg(QFileInfo(target).fileName()));
+            parent, tx(Text::NameBasesNameBases),
+            tx(Text::NameBasesBaseAlreadyExistsReplaceIt).arg(QFileInfo(target).fileName()));
         if (answer != QMessageBox::Yes || !QFile::remove(target)) {
             return false;
         }
@@ -57,13 +58,13 @@ bool copy_base(QWidget* parent, const QString& source, const QString& folder) {
 }  // namespace
 
 NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(parent), session_(session) {
-    setWindowTitle(tr("Базы имён"));
+    setWindowTitle(tx(Text::NameBasesNameBases));
     setAttribute(Qt::WA_DeleteOnClose);
     resize(720, 420);
 
     list_ = new QTreeWidget(this);
     list_->setColumnCount(Columns);
-    list_->setHeaderLabels({tr("База"), tr("Что внутри"), tr("Файл"), tr("Имён"), tr("Найдено")});
+    list_->setHeaderLabels({tx(Text::NameBasesBase), tx(Text::NameBasesContents), tx(Text::CommonFile), tx(Text::NameBasesNames), tx(Text::NameBasesFound)});
     list_->setRootIsDecorated(false);
     list_->setUniformRowHeights(true);
     list_->header()->setStretchLastSection(false);
@@ -72,13 +73,13 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
         list_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
 
-    auto* add = new QPushButton(tr("Добавить…"), this);
-    add->setToolTip(tr("Скопировать файлы .wwnames в папку своих баз"));
-    auto* open = new QPushButton(tr("Открыть папку"), this);
+    auto* add = new QPushButton(tx(Text::NameBasesAdd), this);
+    add->setToolTip(tx(Text::NameBasesCopyWwnamesFilesToTheFolder));
+    auto* open = new QPushButton(tx(Text::CommonOpenFolder), this);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
-    auto* reload = new QPushButton(tr("Перечитать"), this);
-    reload->setToolTip(tr("Список и содержимое баз ещё раз, если файлы правились"));
-    auto* close = new QPushButton(tr("Закрыть"), this);
+    auto* reload = new QPushButton(tx(Text::NameBasesReload), this);
+    reload->setToolTip(tx(Text::NameBasesReadTheListAndContentsOf));
+    auto* close = new QPushButton(tx(Text::CommonClose), this);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(add);
     buttons->addWidget(open);
@@ -89,9 +90,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     auto* content = new QVBoxLayout;
     content->setContentsMargins(12, 10, 12, 12);
     content->setSpacing(10);
-    content->addWidget(note_label(tr("Имена для ID, которые Wwise считает из имени: события, переключатели, "
-                                     "состояния, параметры, триггеры, шины. Имя из базы берётся, только если "
-                                     "у ID нет своего. «Найдено» — сколько имён есть в открытых банках."),
+    content->addWidget(note_label(tx(Text::NameBasesNamesForTheIDsThatWwise),
                                   this));
     content->addWidget(list_, 1);
     content->addLayout(buttons);
@@ -127,7 +126,7 @@ void NameBasesDialog::fill() {
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(Title, base_enabled(entry.key) ? Qt::Checked : Qt::Unchecked);
         item->setText(File, qs(wwiser::path_to_utf8(entry.file.filename())) +
-                                (entry.bundled ? tr(" (с программой)") : QString()));
+                                (entry.bundled ? tx(Text::NameBasesWithTheProgram) : QString()));
         item->setToolTip(File, QDir::toNativeSeparators(qs(wwiser::path_to_utf8(entry.file))));
         item->setTextAlignment(Names, Qt::AlignRight | Qt::AlignVCenter);
         item->setTextAlignment(Found, Qt::AlignRight | Qt::AlignVCenter);
@@ -135,25 +134,25 @@ void NameBasesDialog::fill() {
             const auto base = wwtools::read_name_base(entry.file);
             item->setText(Title, qs(base.title));
             if (!base.game.empty()) {
-                item->setToolTip(Title, tr("Игра: %1").arg(qs(base.game)));
+                item->setToolTip(Title, tx(Text::NameBasesGame).arg(qs(base.game)));
             }
             item->setText(Kind, qs(base.kind));
             item->setText(Names, QString::number(base.names.size()));
-            item->setText(Found, ids.empty() ? tr("—") : QString::number(wwtools::count_found(base, ids)));
+            item->setText(Found, ids.empty() ? QStringLiteral("—") : QString::number(wwtools::count_found(base, ids)));
             if (!base.rejected_lines.empty()) {
-                item->setToolTip(Names, tr("Не имена Wwise: %1 строк, первая — %2")
+                item->setToolTip(Names, tx(Text::NameBasesNotWwiseNamesLinesTheFirst)
                                             .arg(base.rejected_lines.size())
                                             .arg(base.rejected_lines.front()));
             }
         } catch (const std::exception& e) {
             item->setText(Title, qs(wwiser::path_to_utf8(entry.file.stem())));
-            item->setText(Names, tr("ошибка"));
+            item->setText(Names, tx(Text::NameBasesError));
             item->setToolTip(Names, qs(e.what()));
         }
     }
     if (list_->topLevelItemCount() == 0) {
         auto* item = new QTreeWidgetItem(list_);
-        item->setText(Title, tr("Баз нет: добавьте файлы .wwnames"));
+        item->setText(Title, tx(Text::NameBasesNoBasesAddWwnamesFiles));
         item->setFlags(Qt::NoItemFlags);
     }
 }
@@ -168,15 +167,15 @@ void NameBasesDialog::toggled(QTreeWidgetItem* item, int column) {
 }
 
 void NameBasesDialog::add_files() {
-    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Добавить базы имён"), last_folder(QStringLiteral("names")),
-                                                            tr("Базы имён (*.wwnames)"));
+    const QStringList files = QFileDialog::getOpenFileNames(this, tx(Text::NameBasesAddNameBases), last_folder(QStringLiteral("names")),
+                                                            tx(Text::NameBasesNameBasesWwnames));
     if (files.isEmpty()) {
         return;
     }
     remember_folder(QStringLiteral("names"), files.front());
     const QString folder = user_bases_folder();
     if (!QDir().mkpath(folder)) {
-        QMessageBox::warning(this, tr("Базы имён"), tr("Не удалось создать папку %1").arg(QDir::toNativeSeparators(folder)));
+        QMessageBox::warning(this, tx(Text::NameBasesNameBases), tx(Text::NameBasesCouldntCreateFolder).arg(QDir::toNativeSeparators(folder)));
         return;
     }
     QStringList failed;
@@ -186,7 +185,7 @@ void NameBasesDialog::add_files() {
         }
     }
     if (!failed.isEmpty()) {
-        session_.log(wwiser::LogLevel::Error, tr("Не скопированы базы имён: %1").arg(failed.join(QStringLiteral(", "))));
+        session_.log(wwiser::LogLevel::Error, tx(Text::NameBasesNameBasesNotCopied).arg(failed.join(QStringLiteral(", "))));
     }
     fill();
 }

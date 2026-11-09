@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "card.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "media_actions.h"
 #include "media_list_model.h"
@@ -88,12 +89,12 @@ QWidget* ContentsView::make_header() {
     up_ = new QToolButton(this);
     up_->setIcon(icons::get(QStringLiteral("up")));
     up_->setAutoRaise(true);
-    up_->setToolTip(tr("К родителю"));
+    up_->setToolTip(tx(Text::ContentsToParent));
     title_ = card_title(QString(), this);
     count_ = new QLabel(this);
     count_->setObjectName(QStringLiteral("muted"));
     auto* hint = new QLabel(
-        tr("Пробел — слушать · двойной щелчок — открыть · звук можно перетащить на строку или на контейнер"), this);
+        tx(Text::ContentsSpaceToListenDoubleClickTo), this);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
 
@@ -225,7 +226,7 @@ void ContentsView::show_target(const Target& target) {
             break;
         }
         case Target::Kind::Category: {
-            title = tr("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
+            title = QStringLiteral("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
             std::vector<wwtools::EventNode> roots;
             for (const auto* object : top_objects(workspace.hierarchy(), *target.bank, target.category)) {
                 roots.push_back({object, std::nullopt});
@@ -236,7 +237,7 @@ void ContentsView::show_target(const Target& target) {
         }
         case Target::Kind::Bank:
         case Target::Kind::BankMedia: {
-            title = tr("Медиа .wem · %1").arg(qs(target.bank->filename()));
+            title = tx(Text::ContentsMediaWem).arg(qs(target.bank->filename()));
             const auto index = workspace.bank_index(*target.bank);
             media_model_->set_media(index ? workspace.file_media({wwtools::FileKind::Bank, *index})
                                           : std::vector<wwtools::MediaLocation>{});
@@ -259,7 +260,7 @@ void ContentsView::show_target(const Target& target) {
                 }
                 found += any ? 1 : 0;
             }
-            title = tr("Потоковые .wem · %1 · открыто %2 из %3")
+            title = tx(Text::ContentsStreamedWemOfOpen)
                         .arg(qs(target.bank->filename()))
                         .arg(found)
                         .arg(ids.size());
@@ -268,7 +269,7 @@ void ContentsView::show_target(const Target& target) {
             break;
         }
         case Target::Kind::LooseMedia: {
-            title = tr("Отдельные .wem");
+            title = tx(Text::CommonLooseWem);
             std::vector<wwtools::MediaLocation> media;
             for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
                 const auto& file = workspace.media_files()[i];
@@ -293,8 +294,8 @@ void ContentsView::show_target(const Target& target) {
             return;  // a row of the contents: they stay
         case Target::Kind::None:
         case Target::Kind::Folder:
-            empty_->setText(workspace.empty() ? tr("Откройте банки, пакеты или папку игры — или перетащите их в окно")
-                                              : tr("Выберите банк, категорию или объект в проводнике"));
+            empty_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
+                                              : tx(Text::ContentsSelectABankCategoryOrObject));
             title = target.kind == Target::Kind::Folder ? target.title : QString();
             break;
     }
@@ -302,12 +303,12 @@ void ContentsView::show_target(const Target& target) {
         tree_->expandToDepth(3);  // down to the .wem of a sound under an action
     }
     pages_->setCurrentIndex(page);
-    title_->setText(title.isEmpty() ? tr("Содержимое") : tr("Содержимое — %1").arg(title));
+    title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
     const int rows = page == TreePage ? tree_model_->rowCount()
                      : page == MediaPage ? media_model_->rowCount()
                      : page == PackagePage ? package_model_->rowCount()
                                            : 0;
-    count_->setText(page == EmptyPage ? QString() : tr("%1 строк").arg(rows));
+    count_->setText(page == EmptyPage ? QString() : tx(Text::ContentsRows).arg(rows));
     up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
                     target.kind == Target::Kind::BankMedia || target.kind == Target::Kind::BankStreamed);
 }
@@ -355,13 +356,13 @@ void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& obje
                        [this, &object] { structure_actions::add_sounds(this, session_, object); },
                        Qt::QueuedConnection);
         if (!structure_actions::container_media(object).empty()) {
-            menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить звуки по порядку…"), this,
+            menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::ContentsReplaceSoundsInOrder), this,
                            [this, &object] { structure_actions::replace_in_order(this, session_, object); });
         }
     }
     if (structure_actions::sound_container(session_, object)) {
         menu.addSeparator();
-        menu.addAction(icons::get(QStringLiteral("delete")), tr("Удалить из контейнера…"), this,
+        menu.addAction(icons::get(QStringLiteral("delete")), tx(Text::CommonRemoveFromContainer), this,
                        [this, &object] { structure_actions::remove_sound(this, session_, object); },
                        Qt::QueuedConnection);
     }
@@ -382,25 +383,25 @@ void ContentsView::context_menu(const QPoint& position) {
         media = tree_model_->media_id(index);
     }
     if (target->kind == Target::Kind::Object) {
-        menu.addAction(object_icon(*target->object), tr("Открыть"), this, [this, t = *target] { emit opened(t); });
+        menu.addAction(object_icon(*target->object), tx(Text::CommonOpen), this, [this, t = *target] { emit opened(t); });
     }
     if (media || target->kind == Target::Kind::PackageEntry) {
-        menu.addAction(icons::get(QStringLiteral("play")), tr("Слушать\tПробел"), this,
+        menu.addAction(icons::get(QStringLiteral("play")), tx(Text::ContentsListenSpace), this,
                        [this, t = *target] { emit play_requested(t); });
     }
     if (target->kind == Target::Kind::PackageEntry && target->table == wwiser::PackageTable::Sounds) {
         const auto id = static_cast<std::int64_t>(target->entry->id);
         const auto language = target->entry->language_id;
-        menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить .wem этого языка…"), this,
+        menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::ContentsReplaceTheWemOfThisLanguage), this,
                        [this, id, language] { media_actions::replace(this, session_, id, language); });
     } else if (media) {
         const auto id = *media;
-        menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить .wem…"), this,
+        menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWem), this,
                        [this, id] { media_actions::replace(this, session_, id); });
-        menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь .wem…"), this,
+        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractWem), this,
                        [this, id] { media_actions::extract(this, session_, id); });
         if (session_.workspace().media_changed(id)) {
-            menu.addAction(icons::get(QStringLiteral("undo")), tr("Вернуть оригинал"), this,
+            menu.addAction(icons::get(QStringLiteral("undo")), tx(Text::CommonRestoreOriginal), this,
                            [this, id] { media_actions::revert(session_, id); });
         }
     }
@@ -409,7 +410,7 @@ void ContentsView::context_menu(const QPoint& position) {
         const auto ids = tree_model_->media_below(index);
         if (!ids.empty()) {
             const QString name = object_title(*target->object);
-            menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь звуки (%1)…").arg(ids.size()), this,
+            menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::CommonExtractSounds).arg(ids.size()), this,
                            [this, ids, name] { media_actions::extract_all(this, session_, ids, name); });
         }
     }
@@ -421,7 +422,7 @@ void ContentsView::context_menu(const QPoint& position) {
             }
         }
         const auto package = target->package;
-        menu.addAction(icons::get(QStringLiteral("extract")), tr("Извлечь выбранные (%1)…").arg(entries.size()), this,
+        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSelected).arg(entries.size()), this,
                        [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
     }
     if (!menu.isEmpty()) {

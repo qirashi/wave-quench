@@ -1,6 +1,7 @@
 #include "structure_actions.h"
 
 #include "add_sounds_dialog.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "media_actions.h"
 #include "object_kinds.h"
@@ -13,7 +14,6 @@
 
 #include <QAbstractButton>
 #include <QCheckBox>
-#include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QMenu>
 #include <QMessageBox>
@@ -26,10 +26,6 @@ namespace wwgui::structure_actions {
 namespace {
 
 constexpr int kListedReferences = 8;
-
-QString tr(const char* text) {
-    return QCoreApplication::translate("StructureActions", text);
-}
 
 // The object of that id in that bank: the hierarchy keeps one per id, of the
 // bank loaded first.
@@ -57,7 +53,7 @@ QString references_text(const std::vector<wwtools::Reference>& references) {
     QStringList lines;
     for (const auto& reference : references) {
         if (lines.size() == kListedReferences) {
-            lines << tr("…и ещё %1").arg(references.size() - kListedReferences);
+            lines << tx(Text::StructureAndMore).arg(references.size() - kListedReferences);
             break;
         }
         lines << reference_line(reference);
@@ -90,12 +86,12 @@ QString dropped_summary(const std::vector<wwtools::DroppedReference>& dropped) {
     };
     const auto kept = count(wwtools::ReferenceFix::Kept);
     const auto removed = static_cast<std::ptrdiff_t>(dropped.size()) - kept;
-    QString text = tr("убрано ссылок: %1 (действий: %2, записей в событиях: %3)")
+    QString text = tx(Text::StructureReferencesRemovedActionsEventEntries)
                        .arg(removed)
                        .arg(count(wwtools::ReferenceFix::Action))
                        .arg(count(wwtools::ReferenceFix::EventAction));
     if (kept > 0) {
-        text += tr(", осталось: %1").arg(kept);
+        text += tx(Text::StructureReferencesLeft).arg(kept);
     }
     return text;
 }
@@ -112,20 +108,19 @@ const wwiser::Object* sound_container(const Session& session, const wwiser::Obje
 
 QString add_text(const wwiser::Object& container) {
     switch (wwtools::container_kind(container).value_or(wwtools::ContainerKind::Random)) {
-        case wwtools::ContainerKind::Random: return tr("Добавить варианты…");
-        case wwtools::ContainerKind::Switch: return tr("Добавить звуки…");
-        case wwtools::ContainerKind::Blend: return tr("Добавить слои…");
+        case wwtools::ContainerKind::Random: return tx(Text::StructureAddVariants);
+        case wwtools::ContainerKind::Switch: return tx(Text::StructureAddSounds);
+        case wwtools::ContainerKind::Blend: return tx(Text::StructureAddLayers);
     }
     return {};
 }
 
 void add_sounds(QWidget* parent, Session& session, const wwiser::Object& container, const QStringList& files) {
-    const QString title = tr("Добавить звуки");
+    const QString title = tx(Text::CommonAddSounds);
     const auto* like = wwtools::variant_template(container);
     if (!like) {
         QMessageBox::information(parent, title,
-                                 tr("В контейнере и вложенных в него нет звука с .wem: новому звуку не с чего взять "
-                                    "настройки."));
+                                 tx(Text::StructureTheContainerAndTheOnesInside));
         return;
     }
     const auto choice = choose_new_sounds(parent, session.workspace(), container, *like, files);
@@ -155,7 +150,7 @@ void add_sounds(QWidget* parent, Session& session, const wwiser::Object& contain
         ++added;
     }
     if (added > 0) {
-        session.log(wwiser::LogLevel::Info, tr("В контейнер %1 добавлено звуков: %2, закодированы как %3.wem (%4 с)")
+        session.log(wwiser::LogLevel::Info, tx(Text::StructureSoundsAddedToContainerEncodedLike)
                                                 .arg(container_id)
                                                 .arg(added)
                                                 .arg(media)
@@ -164,13 +159,13 @@ void add_sounds(QWidget* parent, Session& session, const wwiser::Object& contain
 }
 
 void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child) {
-    const QString title = tr("Удалить из контейнера");
+    const QString title = tx(Text::StructureRemoveFromContainer);
     const auto* container = sound_container(session, child);
     if (!container) {
         return;
     }
     if (wwtools::bank_children(*container).size() < 2) {
-        QMessageBox::information(parent, title, tr("Это единственный звук контейнера: его нельзя удалить."));
+        QMessageBox::information(parent, title, tx(Text::StructureThisIsTheContainersOnlySound));
         return;
     }
     const auto id = wwiser::Hierarchy::id(child).value_or(0);
@@ -179,21 +174,20 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
     const bool in_bank = std::ranges::any_of(
         others, [&child](const wwtools::Reference& reference) { return &reference.object->root() == &child.root(); });
 
-    QString text = tr("Удалить %1 из %2?").arg(object_title(child), object_title(*container));
+    QString text = tx(Text::StructureRemoveQuestion).arg(object_title(child), object_title(*container));
     if (removed.size() > 1) {
-        text += tr("\nВместе с ним уйдут вложенные объекты: %1.").arg(removed.size() - 1);
+        text += tx(Text::StructureTheObjectsInsideItGoToo).arg(removed.size() - 1);
     }
-    text += tr("\nИх .wem уйдут из банка, если их больше никто не играет; в .pck они остаются.");
+    text += tx(Text::StructureTheirWemLeaveTheBankIf);
     if (!others.empty()) {
-        text += tr("\n\nНа удаляемое ссылаются и другие объекты:\n%1").arg(references_text(others));
+        text += tx(Text::StructureOtherObjectsReferToWhatIs).arg(references_text(others));
     }
     QMessageBox box(QMessageBox::Question, title, text, QMessageBox::Yes | QMessageBox::No, parent);
-    box.button(QMessageBox::Yes)->setText(tr("Удалить"));
-    box.button(QMessageBox::No)->setText(tr("Отмена"));
+    box.button(QMessageBox::Yes)->setText(tx(Text::StructureRemove));
+    box.button(QMessageBox::No)->setText(tx(Text::CommonCancel));
     box.setDefaultButton(QMessageBox::No);
-    QCheckBox drop(tr("Убрать эти ссылки в %1").arg(qs(child.root().filename())));
-    drop.setToolTip(tr("Действия на него удаляются вместе с записями в событиях; списки детей, плейлисты, "
-                       "переключатели и слои теряют запись. Ссылки из других банков остаются."));
+    QCheckBox drop(tx(Text::StructureRemoveTheseReferencesIn).arg(qs(child.root().filename())));
+    drop.setToolTip(tx(Text::StructureActionsOnItAreRemovedTogether));
     drop.setChecked(true);
     if (in_bank) {
         box.setCheckBox(&drop);
@@ -207,7 +201,7 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
         QMessageBox::warning(parent, title, *error);
         return;
     }
-    QString report = tr("%1 удалён из контейнера %2").arg(id).arg(container_id);
+    QString report = tx(Text::CommonRemovedFromContainer).arg(id).arg(container_id);
     if (!dropped.empty()) {
         report += QStringLiteral(": ") + dropped_summary(dropped);
     }
@@ -226,15 +220,15 @@ std::vector<std::int64_t> container_media(const wwiser::Object& container) {
 }
 
 void replace_in_order(QWidget* parent, Session& session, const wwiser::Object& container, const QStringList& files) {
-    const QString title = tr("Заменить звуки по порядку");
+    const QString title = tx(Text::StructureReplaceSoundsInOrder);
     const auto media = container_media(container);
     if (media.empty()) {
-        QMessageBox::information(parent, title, tr("У контейнера нет звуков со своим .wem."));
+        QMessageBox::information(parent, title, tx(Text::StructureTheContainerHasNoSoundsWith));
         return;
     }
     const QStringList chosen =
         files.isEmpty()
-            ? media_actions::choose_sounds(parent, tr("Звуки для %1 (по порядку, до %2)").arg(object_title(container)).arg(media.size()))
+            ? media_actions::choose_sounds(parent, tx(Text::StructureSoundsForInOrderUpTo).arg(object_title(container)).arg(media.size()))
             : files;
     std::vector<media_actions::FileForWem> replacements;
     for (std::size_t i = 0; i < media.size() && i < static_cast<std::size_t>(chosen.size()); ++i) {
@@ -248,7 +242,7 @@ void replace_all(QWidget* parent, Session& session, const wwiser::Object& contai
     for (const auto id : container_media(container)) {
         replacements.push_back({id, file});
     }
-    media_actions::replace_each(parent, session, replacements, tr("Заменить все звуки контейнера"));
+    media_actions::replace_each(parent, session, replacements, tx(Text::StructureReplaceAllSoundsOfTheContainer));
 }
 
 void dropped(QWidget* parent, Session& session, const wwiser::Object* object, std::optional<std::int64_t> media,
@@ -267,23 +261,23 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     QString add = add_text(*object);
     add.chop(1);  // "…": the dialog follows anyway
     const QAction* add_action =
-        menu.addAction(icons::get(QStringLiteral("add")), tr("%1 (%2)…").arg(add).arg(files.size()));
+        menu.addAction(icons::get(QStringLiteral("add")), QStringLiteral("%1 (%2)…").arg(add).arg(files.size()));
     const QAction* replace_one = nullptr;
     const QAction* in_order = nullptr;
     const QAction* all = nullptr;
     if (ids.size() == 1 && files.size() == 1) {
-        replace_one = menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить %1.wem").arg(ids.front()));
+        replace_one = menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWemId).arg(ids.front()));
     } else if (!ids.empty()) {
         const auto count = std::min<std::size_t>(ids.size(), static_cast<std::size_t>(files.size()));
         in_order = menu.addAction(icons::get(QStringLiteral("replace")),
-                                  tr("Заменить звуки по порядку (%1 из %2)").arg(count).arg(ids.size()));
+                                  tx(Text::StructureReplaceSoundsInOrderOf).arg(count).arg(ids.size()));
         if (files.size() == 1) {
             all = menu.addAction(icons::get(QStringLiteral("replace")),
-                                 tr("Заменить все %1 звуков этим файлом").arg(ids.size()));
+                                 tx(Text::StructureReplaceAllSoundsWithThisFile).arg(ids.size()));
         }
     }
     menu.addSeparator();
-    menu.addAction(tr("Отмена"));
+    menu.addAction(tx(Text::CommonCancel));
     // Run after the menu is closed: an edit rebuilds the views.
     const QAction* chosen = menu.exec(at);
     if (!chosen) {

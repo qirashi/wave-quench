@@ -443,7 +443,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
         }
         const PropertyRule* rule = property_rule(range.name);
         if (!rule) {
-            note(std::format("Случайное отклонение (Randomizer) свойства {} не перенесено", range.name));
+            note(Text::ExportRandomizerNotCarried, range.name);
             continue;
         }
         const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), rule->wwise)),
@@ -475,7 +475,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
                 set_flag(out, "OverrideOutput", true);
             }
         } else {
-            note("Шина вывода не найдена в открытых банках (объектов)");
+            note(Text::ExportOutputBusNotFound);
         }
     }
 
@@ -510,7 +510,7 @@ void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropO
                 out.reference("Attenuation", *ref);
             }
         } else {
-            note(std::format("Свойство {} не перенесено (объектов)", prop.name));
+            note(Text::ExportPropertyNotCarried, prop.name);
         }
     }
 }
@@ -537,7 +537,7 @@ void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeVi
             set_int(out, "SpeakerPanning", PropType::Int16, 1);
         }
         if (panner > 1) {
-            note("Тип панорамы, которого нет в Wwise 2019.2, заменён на Balance-Fade (объектов)");
+            note(Text::ExportPannerReplaced);
         }
         WwiseObject pan("Panner", "", Guid::from_key(std::format("panner:{}", out.id().text())));
         apply_rtpcs(pan_rtpcs, pan, panner_parameter);
@@ -681,7 +681,7 @@ void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& init
                 add_source(out, {sound_id, voice.media_id, voice.language, bank, voice.volume_offset});
             }
             if (voices->second.size() < model_.languages.size()) {
-                note("Голоса есть не во всех языках: для остальных Wwise сообщит NoActiveSource (звуков)");
+                note(Text::ExportVoicesMissingLanguages);
             }
         }
     } else {
@@ -728,7 +728,7 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
     const std::int64_t plugin_id = data.integer_or("ulPluginID", 0);
     const PluginLayout* plugin = plugin_layout(plugin_id);
     if (plugin == nullptr || plugin->id.type != kPluginSource) {
-        note(std::format("Источник-плагин {:#010x} не перенесён, звук без источника (звуков)", plugin_id));
+        note(Text::ExportPluginSourceNotCarried, std::format("{:#010x}", plugin_id));
         return;
     }
     const std::int64_t fx_id = data.object("AkMediaInformation").integer_or("sourceID", 0);
@@ -739,14 +739,13 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
     source.attr("PluginID", std::to_string(plugin->id.number));
     const auto effect = effects_.find(fx_id);
     if (plugin->source == LayoutSource::Unknown) {
-        note(std::format("У источника {} параметры по умолчанию: их раскладка в банке неизвестна (звуков)",
-                         plugin->name));
+        note(Text::ExportSourceLayoutUnknown, plugin->name);
     } else if (effect == effects_.end()) {
-        note(std::format("Параметры источника {} не найдены в банках, они по умолчанию (звуков)", plugin->name));
+        note(Text::ExportSourceParamsNotFound, plugin->name);
     } else if (const auto values = decode_params(*plugin, effect->second.params)) {
         apply_plugin_values(effect->second, *plugin, *values, source);
     } else {
-        note(std::format("Параметры источника {} другого размера, они по умолчанию (звуков)", plugin->name));
+        note(Text::ExportSourceParamsSize, plugin->name);
     }
     source.inner("Language").text("SFX");
     sound.add_child(std::move(source));

@@ -1,6 +1,7 @@
 #include "add_sounds_dialog.h"
 
 #include "blocks.h"
+#include "gui_text.h"
 #include "media_actions.h"
 #include "object_kinds.h"
 #include "qt_text.h"
@@ -13,7 +14,6 @@
 #include <wwiser/hierarchy.h>
 
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -28,20 +28,14 @@
 namespace wwgui {
 namespace {
 
-QString tr(const char* text) {
-    return QCoreApplication::translate("AddSoundsDialog", text);
-}
-
 QString kind_hint(wwtools::ContainerKind kind) {
     switch (kind) {
         case wwtools::ContainerKind::Random:
-            return tr("Каждый файл станет вариантом: контейнер играет один из них — случайно или по очереди, "
-                      "как настроен.");
+            return tx(Text::AddSoundsEachFileBecomesAVariantThe);
         case wwtools::ContainerKind::Switch:
-            return tr("Звуки одного переключателя играют вместе. Чтобы переключатель играл случайный из "
-                      "нескольких, добавьте их в его Random-контейнер.");
+            return tx(Text::AddSoundsTheSoundsOfOneSwitchPlay);
         case wwtools::ContainerKind::Blend:
-            return tr("Все звуки Blend-контейнера играют одновременно, слоем к остальным.");
+            return tx(Text::AddSoundsAllSoundsOfABlendContainer);
     }
     return {};
 }
@@ -49,12 +43,11 @@ QString kind_hint(wwtools::ContainerKind kind) {
 QString storage_hint(wwtools::VariantStorage storage) {
     switch (storage) {
         case wwtools::VariantStorage::Bank:
-            return tr("Звук загружается с банком и занимает память всё время, пока банк загружен.");
+            return tx(Text::AddSoundsTheSoundIsLoadedWithThe);
         case wwtools::VariantStorage::Prefetch:
-            return tr("Так хранит большинство звуков игра: начало играет сразу из банка, остальное читается из "
-                      "пакета.");
+            return tx(Text::AddSoundsHowTheGameStoresMostSounds);
         case wwtools::VariantStorage::Streamed:
-            return tr("Звук читается из пакета при каждом запуске; первый раз может начаться с задержкой.");
+            return tx(Text::AddSoundsTheSoundIsReadFromThe);
     }
     return {};
 }
@@ -64,13 +57,12 @@ public:
     AddSoundsDialog(QWidget* parent, const wwtools::Workspace& workspace, const wwiser::Object& container,
                     const wwiser::Object& like, const QStringList& files)
         : QDialog(parent), kind_(*wwtools::container_kind(container)) {
-        setWindowTitle(tr("Добавить звуки"));
+        setWindowTitle(tx(Text::CommonAddSounds));
 
-        auto* title = new QLabel(tr("%1 · %2").arg(object_title(container), object_kind_text(container)), this);
+        auto* title = new QLabel(QStringLiteral("%1 · %2").arg(object_title(container), object_kind_text(container)), this);
         title->setObjectName(QStringLiteral("sectionTitle"));
         auto* hint = muted(kind_hint(kind_));
-        auto* copy = muted(tr("Новый звук — копия «%1» с её громкостью, шиной и прочими настройками; файл кодируется "
-                              "так же, как её .wem.")
+        auto* copy = muted(tx(Text::AddSoundsANewSoundIsACopy)
                                .arg(object_title(like)));
 
         list_ = new QListWidget(this);
@@ -78,10 +70,10 @@ public:
         for (const QString& file : files) {
             add_file(file);
         }
-        auto* add = new QPushButton(tr("Добавить файлы…"), this);
-        auto* remove = new QPushButton(tr("Убрать"), this);
+        auto* add = new QPushButton(tx(Text::AddSoundsAddFiles), this);
+        auto* remove = new QPushButton(tx(Text::AddSoundsRemove), this);
         connect(add, &QPushButton::clicked, this, [this] {
-            for (const QString& file : media_actions::choose_sounds(this, tr("Звуки для контейнера"))) {
+            for (const QString& file : media_actions::choose_sounds(this, tx(Text::AddSoundsSoundsForTheContainer))) {
                 add_file(file);
             }
             update_ok();
@@ -97,15 +89,15 @@ public:
 
         auto* form = new QFormLayout;
         if (kind_ == wwtools::ContainerKind::Switch) {
-            form->addRow(tr("Переключатель"), make_switches(container));
+            form->addRow(tx(Text::AddSoundsSwitch), make_switches(container));
         }
-        form->addRow(tr("Где хранить .wem"), make_storage(workspace, like));
+        form->addRow(tx(Text::AddSoundsWhereToStoreTheWem), make_storage(workspace, like));
         storage_hint_ = muted({});
         update_storage_hint();
 
         buttons_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
         buttons_->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("primaryButton"));
-        buttons_->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+        buttons_->button(QDialogButtonBox::Cancel)->setText(tx(Text::CommonCancel));
         connect(buttons_, &QDialogButtonBox::accepted, this, &QDialog::accept);
         connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
         update_ok();
@@ -169,13 +161,13 @@ private:
         const auto* fallback = wwiser::find_field(container, "ulDefaultSwitch");
         const auto default_switch = fallback ? fallback->int_value() : 0;
         for (const auto& group : wwtools::switch_groups(container)) {
-            switches_->addItem(tr("%1 · звуков: %2").arg(switch_name(group)).arg(group.nodes.size()),
+            switches_->addItem(tx(Text::AddSoundsSounds).arg(switch_name(group)).arg(group.nodes.size()),
                                QVariant::fromValue<qlonglong>(group.id));
             if (group.id == default_switch) {
                 switches_->setCurrentIndex(switches_->count() - 1);
             }
         }
-        switches_->addItem(tr("Ни один (звук не прозвучит, пока его не назначат)"));
+        switches_->addItem(tx(Text::AddSoundsNoneTheSoundWontPlayUntil));
         return switches_;
     }
 
@@ -184,11 +176,11 @@ private:
         storage_ = new QComboBox(this);
         package_ = workspace.stream_package(like);
         const QString package =
-            package_ ? qs(workspace.packages()[*package_].input.file.filename()) : tr("пакет не открыт");
-        storage_->addItem(tr("В банке целиком"), static_cast<int>(wwtools::VariantStorage::Bank));
-        storage_->addItem(tr("Начало в банке, весь файл — в %1").arg(package),
+            package_ ? qs(workspace.packages()[*package_].input.file.filename()) : tx(Text::AddSoundsThePackageIsNotOpen);
+        storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wwtools::VariantStorage::Bank));
+        storage_->addItem(tx(Text::AddSoundsStartInTheBankTheWhole).arg(package),
                           static_cast<int>(wwtools::VariantStorage::Prefetch));
-        storage_->addItem(tr("Только в %1 (потоком)").arg(package), static_cast<int>(wwtools::VariantStorage::Streamed));
+        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wwtools::VariantStorage::Streamed));
         const auto like_storage = wwtools::storage_of(like);
         if (package_ && like_storage != wwtools::VariantStorage::Bank) {
             storage_->setCurrentIndex(storage_->findData(static_cast<int>(like_storage)));
@@ -197,7 +189,7 @@ private:
             for (const int row : {1, 2}) {
                 storage_->setItemData(row, false, Qt::UserRole - 1);  // disabled
             }
-            storage_->setToolTip(tr("Откройте .pck банка, чтобы класть звуки в него"));
+            storage_->setToolTip(tx(Text::AddSoundsOpenTheBanksPckToPut));
         }
         connect(storage_, &QComboBox::currentIndexChanged, this, [this] { update_storage_hint(); });
         return storage_;
@@ -212,7 +204,7 @@ private:
     void update_ok() {
         auto* ok = buttons_ ? buttons_->button(QDialogButtonBox::Ok) : nullptr;
         if (ok) {
-            ok->setText(tr("Добавить (%1)").arg(list_->count()));
+            ok->setText(tx(Text::AddSoundsAdd).arg(list_->count()));
             ok->setEnabled(list_->count() > 0);
         }
     }

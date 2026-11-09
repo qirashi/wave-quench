@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "encode_settings.h"
+#include "gui_text.h"
 #include "qt_text.h"
 #include "title_bar.h"
 
@@ -48,7 +49,7 @@ QLabel* section_title(const QString& text, QWidget* parent) {
 }  // namespace
 
 SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
-    setWindowTitle(tr("Конвертер звука"));
+    setWindowTitle(tx(Text::ConverterSoundConverter));
     setAttribute(Qt::WA_DeleteOnClose);
     resize(640, 600);
 
@@ -58,9 +59,9 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     output_->setText(settings().value(kOutputKey).toString());
 
     auto* folders = new QFormLayout;
-    folders->addRow(tr("Откуда:"), folder_row(input_, QStringLiteral("converter-input"), tr("Папка со звуками")));
-    folders->addRow(tr("Куда:"), folder_row(output_, QStringLiteral("converter-output"), tr("Папка для результата")));
-    auto* readable = new QLabel(tr("Читаются: %1.").arg(extensions_text()), this);
+    folders->addRow(tx(Text::ConverterFrom), folder_row(input_, QStringLiteral("converter-input"), tx(Text::ConverterFolderWithSounds)));
+    folders->addRow(tx(Text::ConverterTo), folder_row(output_, QStringLiteral("converter-output"), tx(Text::ConverterFolderForTheResult)));
+    auto* readable = new QLabel(tx(Text::ConverterRead).arg(extensions_text()), this);
     readable->setObjectName(QStringLiteral("muted"));
     readable->setWordWrap(true);
 
@@ -72,14 +73,14 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     progress_->setValue(0);
     log_ = new QPlainTextEdit(this);
     log_->setReadOnly(true);
-    log_->setPlaceholderText(tr("Здесь будет отчёт: сколько файлов переведено и что не получилось."));
+    log_->setPlaceholderText(tx(Text::ConverterTheReportGoesHereHowMany));
 
-    start_ = new QPushButton(tr("Конвертировать"), this);
+    start_ = new QPushButton(tx(Text::ConverterConvert), this);
     start_->setObjectName(QStringLiteral("primaryButton"));
     start_->setDefault(true);
-    stop_ = new QPushButton(tr("Остановить"), this);
-    open_ = new QPushButton(tr("Открыть папку результата"), this);
-    auto* close = new QPushButton(tr("Закрыть"), this);
+    stop_ = new QPushButton(tx(Text::CommonStop), this);
+    open_ = new QPushButton(tx(Text::ConverterOpenTheResultFolder), this);
+    auto* close = new QPushButton(tx(Text::CommonClose), this);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(open_);
     buttons->addStretch();
@@ -90,10 +91,10 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     auto* content = new QVBoxLayout;
     content->setContentsMargins(12, 10, 12, 12);
     content->setSpacing(10);
-    content->addWidget(section_title(tr("Папки"), this));
+    content->addWidget(section_title(tx(Text::ConverterFolders), this));
     content->addLayout(folders);
     content->addWidget(readable);
-    content->addWidget(section_title(tr("Формат"), this));
+    content->addWidget(section_title(tx(Text::CommonFormat), this));
     content->addWidget(encoding_);
     content->addWidget(progress_);
     content->addWidget(text_block(log_, this), 1);
@@ -126,7 +127,7 @@ QWidget* SoundConverter::folder_row(QLineEdit* edit, const QString& kind, const 
     auto* row = new QWidget(this);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* browse = new QPushButton(tr("Обзор…"), row);
+    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
     layout->addWidget(edit, 1);
     layout->addWidget(browse);
     connect(browse, &QPushButton::clicked, this, [this, edit, kind, title] {
@@ -144,11 +145,11 @@ void SoundConverter::start() {
     const QString input = input_->text().trimmed();
     const QString output = output_->text().trimmed();
     if (input.isEmpty() || !QDir(input).exists()) {
-        log(tr("Выберите папку со звуками."));
+        log(tx(Text::ConverterSelectTheFolderWithSounds));
         return;
     }
     if (output.isEmpty()) {
-        log(tr("Выберите папку для результата."));
+        log(tx(Text::ConverterSelectTheFolderForTheResult));
         return;
     }
     const auto settings = encoding_->settings();
@@ -160,7 +161,7 @@ void SoundConverter::start() {
     encoding_->save();
 
     log_->clear();
-    log(tr("%1 → %2, %3…")
+    log(QStringLiteral("%1 → %2, %3…")
             .arg(QDir::toNativeSeparators(input), QDir::toNativeSeparators(output),
                  qs(wwtools::audio::extension(settings->format)).toUpper()));
     progress_->setRange(0, 0);
@@ -194,7 +195,7 @@ void SoundConverter::start() {
 void SoundConverter::stop() {
     stop_source_.request_stop();
     stop_->setEnabled(false);
-    log(tr("Останавливается: файлы, что уже в работе, допишутся…"));
+    log(tx(Text::CommonStoppingTheFilesAlreadyInWork));
 }
 
 void SoundConverter::finished() {
@@ -207,25 +208,25 @@ void SoundConverter::finished() {
     if (const auto* error = std::get_if<std::string>(&result)) {
         progress_->setRange(0, 1);
         progress_->setValue(0);
-        log(tr("Ошибка: %1").arg(qs(*error)));
+        log(tx(Text::ConverterError).arg(qs(*error)));
         return;
     }
     const auto& report = std::get<wwtools::audio::ConvertReport>(result);
     int shown = 0;
     for (const auto& failure : report.failures) {
         if (++shown > kMaxFailuresShown) {
-            log(tr("…и ещё %1 с ошибками").arg(report.failures.size() - kMaxFailuresShown));
+            log(tx(Text::ConverterAndMoreWithErrors).arg(report.failures.size() - kMaxFailuresShown));
             break;
         }
-        log(tr("Не переведён %1: %2").arg(QDir::toNativeSeparators(qs(failure.source)), qs(failure.error)));
+        log(tx(Text::ConverterNotConverted).arg(QDir::toNativeSeparators(qs(failure.source)), qs(failure.error)));
     }
     if (report.converted + report.skipped + report.failures.size() == 0 && !report.cancelled) {
         progress_->setRange(0, 1);
-        log(tr("В папке нет звуков."));
+        log(tx(Text::ConverterNoSoundsInTheFolder));
         return;
     }
-    log(tr("%1Переведено %2, пропущено (уже были) %3, с ошибками %4.")
-            .arg(report.cancelled ? tr("Остановлено. ") : QString())
+    log(tx(Text::ConverterConvertedSkippedAlreadyThereWithErrors)
+            .arg(report.cancelled ? tx(Text::CommonStopped) : QString())
             .arg(report.converted)
             .arg(report.skipped)
             .arg(report.failures.size()));

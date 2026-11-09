@@ -116,6 +116,22 @@ target_include_directories(wwtools_core PUBLIC src)
 target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
 
 # ---------------------------------------------------------------------------
+# wwtools_i18n: every text the program shows, as keys, and their tables for
+# each language (docs/localization.md). No Qt: the export uses it too.
+# ---------------------------------------------------------------------------
+add_library(wwtools_i18n STATIC
+    src/i18n/language.cpp
+    src/i18n/language.h
+    src/i18n/text_table.h
+    src/i18n/texts.cpp
+    src/i18n/texts.h
+    src/i18n/texts_en.cpp
+    src/i18n/texts_ru.cpp
+)
+target_include_directories(wwtools_i18n PUBLIC src)
+target_link_libraries(wwtools_i18n PRIVATE wwtools_warnings)
+
+# ---------------------------------------------------------------------------
 # wwtools_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
 # Wwise Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
 # ---------------------------------------------------------------------------
@@ -194,7 +210,7 @@ add_library(wwtools_project STATIC
     src/project/xml.h
 )
 target_include_directories(wwtools_project PUBLIC src)
-target_link_libraries(wwtools_project PUBLIC wwtools_core PRIVATE wwtools_audio wwtools_warnings)
+target_link_libraries(wwtools_project PUBLIC wwtools_core wwtools_i18n PRIVATE wwtools_audio wwtools_warnings)
 
 add_executable(wwtool apps/cli/main.cpp)
 target_link_libraries(wwtool PRIVATE wwtools_core wwtools_audio wwtools_project wwtools_warnings)
@@ -257,6 +273,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/fields_model.h
     apps/gui/fields_view.cpp
     apps/gui/fields_view.h
+    apps/gui/gui_text.cpp
+    apps/gui/gui_text.h
     apps/gui/icons.cpp
     apps/gui/icons.h
     apps/gui/inspector.cpp
@@ -309,7 +327,7 @@ qt_add_executable(wwiser_tools WIN32
 )
 target_include_directories(wwiser_tools PRIVATE apps/gui)
 target_link_libraries(wwiser_tools PRIVATE
-    wwtools_core wwtools_audio wwtools_project wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
+    wwtools_core wwtools_audio wwtools_project wwtools_i18n wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
     Qt6::GuiPrivate)
 target_compile_definitions(wwiser_tools PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
@@ -326,6 +344,14 @@ qt_add_resources(wwiser_tools "app_assets"
     FILES resources/icon/wwiser_tools.ico
           resources/checkbox/checked.png resources/checkbox/checked@2x.png
           resources/checkbox/unchecked.png resources/checkbox/unchecked@2x.png)
+
+# Qt's own texts in Russian (standard buttons, menus of text fields); ours
+# are in src/i18n.
+set(WWTOOLS_QT_RUSSIAN "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_ru.qm")
+set_source_files_properties("${WWTOOLS_QT_RUSSIAN}" PROPERTIES QT_RESOURCE_ALIAS qtbase_ru.qm)
+qt_add_resources(wwiser_tools "qt_translations"
+    PREFIX "/i18n"
+    FILES "${WWTOOLS_QT_RUSSIAN}")
 
 install(TARGETS wwiser_tools RUNTIME DESTINATION ".")
 qt_generate_deploy_app_script(

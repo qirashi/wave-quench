@@ -1,11 +1,11 @@
 #include "extract_dialog.h"
 
 #include "encode_settings.h"
+#include "gui_text.h"
 #include "qt_text.h"
 #include "title_bar.h"
 
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -23,19 +23,15 @@ namespace {
 const QString kFolderKind = QStringLiteral("extract");
 const QString kNamingKey = QStringLiteral("extract/names");
 
-QString tr(const char* text) {
-    return QCoreApplication::translate("ExtractDialog", text);
-}
-
 QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
     auto* row = new QWidget(dialog);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* browse = new QPushButton(tr("Обзор…"), row);
+    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
     layout->addWidget(edit, 1);
     layout->addWidget(browse);
     QObject::connect(browse, &QPushButton::clicked, dialog, [dialog, edit] {
-        const QString folder = QFileDialog::getExistingDirectory(dialog, tr("Папка для звуков"), edit->text());
+        const QString folder = QFileDialog::getExistingDirectory(dialog, tx(Text::ExtractFolderForTheSounds), edit->text());
         if (!folder.isEmpty()) {
             edit->setText(QDir::toNativeSeparators(folder));
         }
@@ -45,11 +41,10 @@ QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
 
 QComboBox* naming_combo(QWidget* parent) {
     auto* combo = new QComboBox(parent);
-    combo->addItem(tr("По ID: 123456.wav"), static_cast<int>(wwtools::audio::MediaNaming::Id));
-    combo->addItem(tr("Понятные: имя звука или события [123456].wav"),
+    combo->addItem(tx(Text::ExtractByID123456Wav), static_cast<int>(wwtools::audio::MediaNaming::Id));
+    combo->addItem(tx(Text::ExtractReadableSoundOrEventName123456),
                    static_cast<int>(wwtools::audio::MediaNaming::Readable));
-    combo->setToolTip(tr("Имя — у звука или музыкального трека, иначе у первого события, которое его играет. "
-                         "ID в скобках остаётся, чтобы файл можно было вернуть на место."));
+    combo->setToolTip(tx(Text::ExtractTheNameOfTheSoundOr));
     const int saved = settings().value(kNamingKey, static_cast<int>(wwtools::audio::MediaNaming::Readable)).toInt();
     combo->setCurrentIndex(std::max(0, combo->findData(saved)));
     return combo;
@@ -66,21 +61,21 @@ std::optional<wwtools::audio::MediaExportOptions> ask_extract_options(QWidget* p
     auto* encoding = new EncodeSettingsWidget(true, QStringLiteral("extract"), &dialog);
     auto* naming = naming_combo(&dialog);
 
-    auto* where = new QLabel(tr("Куда (звуков: %1)").arg(count), &dialog);
+    auto* where = new QLabel(tx(Text::ExtractWhereToSounds).arg(count), &dialog);
     where->setObjectName(QStringLiteral("sectionTitle"));
-    auto* note = new QLabel(tr("Звуки банка — в папке с его именем; файлы с тем же именем заменяются."), &dialog);
+    auto* note = new QLabel(tx(Text::ExtractTheSoundsOfABankGo), &dialog);
     note->setObjectName(QStringLiteral("muted"));
     note->setWordWrap(true);
-    auto* how = new QLabel(tr("Формат и имена"), &dialog);
+    auto* how = new QLabel(tx(Text::ExtractFormatAndNames), &dialog);
     how->setObjectName(QStringLiteral("sectionTitle"));
     auto* names_form = new QFormLayout;
     names_form->setContentsMargins(0, 0, 0, 0);
-    names_form->addRow(tr("Имена файлов:"), naming);
+    names_form->addRow(tx(Text::ExtractFileNames), naming);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Извлечь"));
+    buttons->button(QDialogButtonBox::Ok)->setText(tx(Text::ExtractExtract));
     buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("primaryButton"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tx(Text::CommonCancel));
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&dialog, folder] {
         if (!folder->text().trimmed().isEmpty()) {
             dialog.accept();

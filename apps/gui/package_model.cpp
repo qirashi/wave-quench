@@ -1,5 +1,6 @@
 #include "package_model.h"
 
+#include "gui_text.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
@@ -55,7 +56,7 @@ QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
     if (table_ == wwiser::PackageTable::Banks) {
         // A copy of an open bank: its file name.
         if (const auto bank = session_.workspace().packed_bank(*package_, entry)) {
-            return tr("копия %1").arg(qs(session_.workspace().banks()[*bank].root->filename()));
+            return tx(Text::PackageCopyOf).arg(qs(session_.workspace().banks()[*bank].root->filename()));
         }
         const auto* names = session_.workspace().names();
         const auto* row = names ? names->row(static_cast<std::int64_t>(entry.id)) : nullptr;
@@ -71,7 +72,7 @@ QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
                                                                 qs(owner.root().filename()))
                                 : qs(name);
     if (owners.size() > 1) {
-        text += tr(" и ещё %1").arg(owners.size() - 1);
+        text += tx(Text::CommonAndMore).arg(owners.size() - 1);
     }
     return text;
 }
@@ -107,7 +108,7 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
                 if (!changed(*item)) {
                     return QString();
                 }
-                return table_ == wwiser::PackageTable::Banks ? tr("обновится") : tr("заменён");
+                return table_ == wwiser::PackageTable::Banks ? tx(Text::PackageToBeUpdated) : tx(Text::CommonReplaced);
             default: return {};
         }
     }
@@ -141,12 +142,12 @@ QVariant PackageModel::headerData(int section, Qt::Orientation orientation, int 
         return {};
     }
     switch (section) {
-        case Id: return tr("ID");
-        case UsedBy: return table_ == wwiser::PackageTable::Banks ? tr("Имя") : tr("Используется в");
-        case Language: return tr("Язык");
-        case Size: return tr("Размер");
-        case Offset: return tr("Смещение");
-        case Status: return tr("Статус");
+        case Id: return tx(Text::CommonID);
+        case UsedBy: return table_ == wwiser::PackageTable::Banks ? tx(Text::CommonName) : tx(Text::CommonUsedIn);
+        case Language: return tx(Text::CommonLanguage);
+        case Size: return tx(Text::CommonSize);
+        case Offset: return tx(Text::CommonOffset);
+        case Status: return tx(Text::CommonStatus);
         default: return {};
     }
 }

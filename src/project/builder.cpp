@@ -187,7 +187,7 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         modulators_.push_back(std::move(*modulator));
         return;
     }
-    note(std::format("Не перенесены объекты {}", type));
+    note(Text::ExportObjectsNotCarried, type);
 }
 
 void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {

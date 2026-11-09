@@ -1,5 +1,6 @@
 #include "explorer_model.h"
 
+#include "gui_text.h"
 #include "input_place.h"
 #include "qt_text.h"
 #include "session.h"
@@ -27,9 +28,9 @@ constexpr std::array kTables{wwiser::PackageTable::Sounds, wwiser::PackageTable:
 
 QString table_title(wwiser::PackageTable table) {
     switch (table) {
-        case wwiser::PackageTable::Sounds: return ExplorerModel::tr("Звуки .wem");
-        case wwiser::PackageTable::Banks: return ExplorerModel::tr("Банки");
-        case wwiser::PackageTable::Externals: return ExplorerModel::tr("Внешние источники");
+        case wwiser::PackageTable::Sounds: return tx(Text::ExplorerWemSounds);
+        case wwiser::PackageTable::Banks: return tx(Text::ExplorerBanks);
+        case wwiser::PackageTable::Externals: return tx(Text::ExplorerExternalSources);
     }
     return {};
 }
@@ -124,7 +125,7 @@ void ExplorerModel::add_files(Item& root) {
     if (!workspace.media_files().empty()) {
         Target target;
         target.kind = Target::Kind::LooseMedia;
-        add(root, target, tr("Отдельные .wem"), media_icon(), QString::number(workspace.media_files().size()));
+        add(root, target, tx(Text::CommonLooseWem), media_icon(), QString::number(workspace.media_files().size()));
     }
 }
 
@@ -165,7 +166,7 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
     item.tooltip = QDir::toNativeSeparators(qs(workspace.banks()[index].input.file));
     for (const auto package : workspace.bank_packages(index)) {
-        item.tooltip += tr("\nКопия — в %1, сохраняется вместе с банком").arg(qs(workspace.file_name(package)));
+        item.tooltip += tx(Text::ExplorerACopyIsInSavedTogether).arg(qs(workspace.file_name(package)));
     }
 
     std::map<Category, std::size_t> counts;
@@ -187,14 +188,14 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     if (media > 0) {
         Target part = target;
         part.kind = Target::Kind::BankMedia;
-        add(item, part, tr("Медиа .wem"), media_icon(), QString::number(media));
+        add(item, part, tx(Text::CommonMediaWem), media_icon(), QString::number(media));
     }
     // The link to the packages: what the bank plays from them.
     const auto streamed = wwtools::streamed_media(bank).size();
     if (streamed > 0) {
         Target part = target;
         part.kind = Target::Kind::BankStreamed;
-        add(item, part, tr("Потоковые .wem"), package_icon(), QString::number(streamed));
+        add(item, part, tx(Text::CommonStreamedWem), package_icon(), QString::number(streamed));
     }
 }
 
@@ -232,7 +233,7 @@ QString ExplorerModel::packed_banks_text(std::size_t package) const {
         }
     }
     return banks.isEmpty() ? QString()
-                           : tr("Копии открытых банков: %1. Сохраняются вместе с ними.").arg(banks.join(QStringLiteral(", ")));
+                           : tx(Text::ExplorerCopiesOfOpenBanksSavedTogether).arg(banks.join(QStringLiteral(", ")));
 }
 
 void ExplorerModel::populate(Item& item) const {

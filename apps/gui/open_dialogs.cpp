@@ -1,6 +1,7 @@
 #include "open_dialogs.h"
 
-#include <QCoreApplication>
+#include "gui_text.h"
+
 #include <QDir>
 #include <QFileDialog>
 #include <QWidget>
@@ -19,12 +20,8 @@
 namespace wwgui {
 namespace {
 
-QString tr(const char* text) {
-    return QCoreApplication::translate("OpenDialogs", text);
-}
-
 QString file_filter() {
-    return tr("Файлы Wwise (*.bnk *.pck *.wem);;Банки (*.bnk);;Пакеты (*.pck);;Все файлы (*)");
+    return tx(Text::OpenDialogWwiseFilesBnkPckWemBanks);
 }
 
 }  // namespace
@@ -177,7 +174,7 @@ QStringList native_files_or_folder(QWidget* parent, const QString& title, const 
     }
     const FileTypes types = file_types();
     dialog->SetFileTypes(static_cast<UINT>(types.specs.size()), types.specs.data());
-    customize->AddPushButton(kFolderButton, tr("Выбрать эту папку").toStdWString().c_str());
+    customize->AddPushButton(kFolderButton, tx(Text::OpenDialogSelectThisFolder).toStdWString().c_str());
 
     auto events = Microsoft::WRL::Make<FolderButtonEvents>();
     DWORD cookie = 0;

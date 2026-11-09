@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "buttons.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "input_place.h"
 #include "qt_text.h"
@@ -116,7 +117,7 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     tree_->header()->setStretchLastSection(false);
 
     search_ = new QLineEdit(this);
-    search_->setPlaceholderText(tr("Фильтр по имени или ID"));
+    search_->setPlaceholderText(tx(Text::CommonFilterByNameOrID));
     search_->setClearButtonEnabled(true);
     search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
 
@@ -148,9 +149,9 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
 
 QWidget* EventsList::make_choices() {
     auto* bar = new QWidget(this);
-    all_ = chip(tr("Все"), bar);
-    with_media_ = chip(tr("С .wem"), bar);
-    changed_ = chip(tr("С заменами"), bar);
+    all_ = chip(tx(Text::EventsListAll), bar);
+    with_media_ = chip(tx(Text::EventsListWithWem), bar);
+    changed_ = chip(tx(Text::EventsListWithReplacements), bar);
     all_->setChecked(true);
     auto* group = new QButtonGroup(bar);
     for (auto* button : {all_, with_media_, changed_}) {
@@ -205,7 +206,7 @@ void EventsList::rebuild() {
         item->setData(QVariant::fromValue(reinterpret_cast<quintptr>(event)), kEventRole);
         const auto id = object_id(*event);
         item->setData(object_title(*event) + QLatin1Char(' ') + (id ? id_text(*id) : QString()), kSearchRole);
-        auto* count = new QStandardItem(ids.empty() ? QString() : tr("%1 .wem").arg(ids.size()));
+        auto* count = new QStandardItem(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size()));
         count->setForeground(colors::muted());
         count->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         bank->appendRow({item, count});
@@ -257,7 +258,7 @@ void EventsList::update_count() {
     for (int b = 0; b < filter_->rowCount(); ++b) {
         shown += filter_->rowCount(filter_->index(b, 0));
     }
-    count_->setText(tr("%1 из %2").arg(shown).arg(media_.size()));
+    count_->setText(tx(Text::EventsListShownOf).arg(shown).arg(media_.size()));
 }
 
 }  // namespace wwgui

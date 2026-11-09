@@ -1,5 +1,6 @@
 #include "fields_model.h"
 
+#include "gui_text.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
@@ -166,7 +167,7 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
                 return qs(field->type_name());
             }
             if (node.kind() == NodeKind::List) {
-                return tr("list · %1").arg(node.children().size());
+                return tx(Text::FieldsList).arg(node.children().size());
             }
             return qs(node.tag());
         case Offset: {
@@ -184,7 +185,7 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
                 }
             }
             if (node.kind() == NodeKind::Skip) {
-                return tr("%1 байт не разобрано").arg(static_cast<const wwiser::SkipNode&>(node).size());
+                return tx(Text::FieldsBytesNotParsed).arg(static_cast<const wwiser::SkipNode&>(node).size());
             }
             if (node.kind() == NodeKind::Error) {
                 return qs(static_cast<const wwiser::ErrorNode&>(node).message());
@@ -233,10 +234,10 @@ QVariant FieldsModel::headerData(int section, Qt::Orientation orientation, int r
         return {};
     }
     switch (section) {
-        case Name: return tr("Узел");
-        case Type: return tr("Тип");
-        case Offset: return tr("Смещение");
-        case Value: return tr("Значение");
+        case Name: return tx(Text::FieldsNode);
+        case Type: return tx(Text::CommonType);
+        case Offset: return tx(Text::CommonOffset);
+        case Value: return tx(Text::FieldsValue);
         default: return {};
     }
 }

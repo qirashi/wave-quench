@@ -1,5 +1,6 @@
 #include "project/project_files.h"
 
+#include "i18n/texts.h"
 #include "project/curves.h"
 
 #include <algorithm>
@@ -16,12 +17,12 @@ namespace {
 
 constexpr std::string_view kSchemaVersion = "97";
 
-void write_text(const std::filesystem::path& file, const std::string& text) {
+void write_text(const std::filesystem::path& file, const std::string& text, i18n::Language language) {
     std::filesystem::create_directories(file.parent_path());
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     if (!out) {
-        throw std::runtime_error(std::format("Не удалось записать {}", file.string()));
+        throw std::runtime_error(i18n::format(language, i18n::Text::ExportCouldntWrite, file.string()));
     }
 }
 
@@ -162,7 +163,7 @@ std::string work_unit_document(const WorkUnit& unit) {
     return xml_document(document);
 }
 
-void write_project_files(ProjectModel& model, const std::filesystem::path& folder) {
+void write_project_files(ProjectModel& model, const std::filesystem::path& folder, i18n::Language language) {
     for (const Category& category : kAllCategories) {
         const bool has_default = std::ranges::any_of(model.work_units, [&](const WorkUnit& unit) {
             return unit.category.folder == category.folder && unit.name == kDefaultWorkUnit;
@@ -172,9 +173,10 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
             model.work_units.push_back({category, name, work_unit_id(category, name), {}});
         }
     }
-    write_text(folder / (model.name + ".wproj"), project_document(model));
+    write_text(folder / (model.name + ".wproj"), project_document(model), language);
     for (const WorkUnit& unit : model.work_units) {
-        write_text(folder / std::string(unit.category.folder) / (unit.name + ".wwu"), work_unit_document(unit));
+        write_text(folder / std::string(unit.category.folder) / (unit.name + ".wwu"), work_unit_document(unit),
+                   language);
     }
 }
 

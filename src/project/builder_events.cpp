@@ -166,12 +166,12 @@ void ProjectBuilder::build_dialogue_events() {
         }
         if (!tree.arguments.empty()) {
             const auto audio = [this](std::int64_t node) { return audio_ref(node); };
-            apply_decision_tree(tree, audio, "диалогового события", out);
+            apply_decision_tree(tree, audio, Text::ExportOwnerDialogueEvent, out);
         } else if (tree.root.audio_node_id != 0) {
-            note("Диалоговое событие без групп с объектом в корне дерева: объект не перенесён");
+            note(Text::ExportDialogueEventRootObject);
         }
         if (initial.object("AkPropBundle<AkPropValue,unsigned char>").integer_or("cProps", 0) != 0) {
-            note("Свойства диалогового события не перенесены");
+            note(Text::ExportDialogueEventProperties);
         }
         ++report_.dialogue_events;
         work_unit(kDynamicDialogue, event->root().bank_name()).objects.push_back(std::move(out));
@@ -185,7 +185,7 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
     const std::int64_t scope = type & 0xFF;
     const std::int64_t project_type = project_action_type(kind, scope);
     if (project_type == 0) {
-        note(std::format("Действия {} не перенесены", action.name()));
+        note(Text::ExportActionsNotCarried, action.name());
         return std::nullopt;
     }
 
@@ -214,7 +214,7 @@ void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64
             const bool is_bus = item.integer_or("bIsBus", 0) != 0;
             const std::optional<ObjectRef> ref = is_bus ? bus_ref(id) : audio_ref(id);
             if (!ref) {
-                note("Исключение действия не найдено среди перенесённых объектов (действий)");
+                note(Text::ExportActionExceptionNotFound);
                 continue;
             }
             WwiseObject exception("EventActionException", "",
@@ -251,7 +251,7 @@ void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int6
     if (ref) {
         out.reference("Target", *ref);
     } else if (target != 0 || kind == kSetState || kind == kSetSwitch) {
-        note("Цель действия не найдена среди перенесённых объектов (действий)");
+        note(Text::ExportActionTargetNotFound);
     }
 }
 
@@ -266,7 +266,7 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
                 out.set("Probability", PropType::Real64, prop.value);
             }
         } else {
-            note(std::format("Свойство действия {} не перенесено", prop.name));
+            note(Text::ExportActionPropertyNotCarried, prop.name);
         }
     }
     if (const std::int64_t curve = fade_curve(initial); curve != 4) {
@@ -332,7 +332,7 @@ void ProjectBuilder::build_soundbanks() {
             continue;  // Init is made by Wwise; language versions share one SoundBank
         }
         if (bank->id() && wwiser::fnv::hash(name) != static_cast<std::uint32_t>(*bank->id())) {
-            note("Имя файла банка не даёт его ID: у собранного банка ID будет другим (банков)");
+            note(Text::ExportBankNameIdMismatch);
         }
 
         std::vector<std::int64_t> events;

@@ -2,6 +2,7 @@
 
 #include "application.h"
 #include "buttons.h"
+#include "gui_text.h"
 #include "icons.h"
 #include "qt_text.h"
 #include "session.h"
@@ -86,7 +87,7 @@ public:
     explicit Waveform(QWidget* parent) : QWidget(parent) {
         setMinimumHeight(64);
         setCursor(Qt::PointingHandCursor);
-        setToolTip(tr("Щелчок — перейти к месту"));
+        setToolTip(tx(Text::TransportClickToGoToThePlace));
     }
 
     void set_peaks(std::vector<float> peaks) {
@@ -153,7 +154,7 @@ class LevelMeter final : public QWidget {
 public:
     explicit LevelMeter(QWidget* parent) : QWidget(parent) {
         setFixedWidth(44);
-        setToolTip(tr("Уровень левого и правого канала, дБ"));
+        setToolTip(tx(Text::TransportLeftAndRightChannelLevelDB));
     }
 
     void push(float left, float right) {
@@ -210,10 +211,10 @@ private:
 
 Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     : QWidget(parent), session_(session), playback_(playback) {
-    title_ = new QLabel(tr("Ничего не выбрано"), this);
+    title_ = new QLabel(tx(Text::CommonNothingSelected), this);
     title_->setFont(monoFont());
     title_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    subtitle_ = new QLabel(tr("Выберите звук или .wem — пробел в списке играет его"), this);
+    subtitle_ = new QLabel(tx(Text::TransportSelectASoundOrWemSpace), this);
     subtitle_->setObjectName(QStringLiteral("muted"));
     subtitle_->setWordWrap(true);
 
@@ -231,9 +232,9 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         button->setFixedSize(size + 18, size + 18);
         return button;
     };
-    stop_ = tool(QStringLiteral("stop"), tr("Стоп"), 14);
-    play_ = tool(QStringLiteral("play"), tr("Играть / пауза (пробел в списке)"), 20);
-    loop_ = tool(QStringLiteral("loop"), tr("Повторять"), 15);
+    stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 14);
+    play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayPauseSpaceInAList), 20);
+    loop_ = tool(QStringLiteral("loop"), tx(Text::TransportLoop), 15);
     loop_->setCheckable(true);
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
@@ -247,13 +248,13 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     buttons->addWidget(loop_);
     buttons->addStretch();
 
-    replacement_ = segment(tr("Замена"), this);
-    original_ = segment(tr("Оригинал"), this);
+    replacement_ = segment(tx(Text::CommonReplacement), this);
+    original_ = segment(tx(Text::CommonOriginal), this);
     replacement_->setChecked(true);
-    replacement_->setToolTip(tr("Заменённый звук слушается с той же позиции"));
+    replacement_->setToolTip(tx(Text::TransportTheReplacedSoundPlaysFromThe));
     QFrame* versions = segmented({replacement_, original_}, this);
 
-    follow_ = new QCheckBox(tr("Играть при выборе"), this);
+    follow_ = new QCheckBox(tx(Text::TransportPlayOnSelect), this);
     follow_->setChecked(settings().value(kFollowKey, true).toBool());
 
     auto* controls = new QVBoxLayout;
@@ -311,13 +312,13 @@ QWidget* Transport::make_volume() {
     volume->setObjectName(QStringLiteral("volume"));
     volume->setRange(0, 100);
     volume->setPageStep(10);
-    volume->setToolTip(tr("Громкость"));
+    volume->setToolTip(tx(Text::TransportVolume));
     auto* percent = new QLabel(column);
     percent->setObjectName(QStringLiteral("muted"));
     percent->setAlignment(Qt::AlignCenter);
     auto* mute = new QToolButton(column);
     mute->setAutoRaise(true);
-    mute->setToolTip(tr("Без звука"));
+    mute->setToolTip(tx(Text::TransportMute));
 
     auto* bars = new QHBoxLayout;
     bars->setSpacing(4);
@@ -361,7 +362,7 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) con
             choice.subtitle = qs(e.what());
         }
         if (copy->prefetch && !choice.original) {
-            choice.subtitle += tr(" · в банке только начало");
+            choice.subtitle += tx(Text::TransportOnlyTheStartIsInThe);
         }
         return choice;
     };
@@ -373,14 +374,14 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) con
             }
             const auto owners = workspace.media_owners(target.media);
             return media_choice(target.media, owners.empty() ? qs(workspace.location_name(*copy))
-                                                             : tr("%1 · %2").arg(object_kind_text(*owners.front()),
+                                                             : QStringLiteral("%1 · %2").arg(object_kind_text(*owners.front()),
                                                                                  object_title(*owners.front())));
         }
         case Target::Kind::Object: {
             // The first .wem it plays that is loaded.
             for (const auto& ref : workspace.hierarchy().media(*target.object)) {
                 if (workspace.preferred_copy(ref.source_id)) {
-                    return media_choice(ref.source_id, tr("%1 · %2").arg(object_kind_text(*ref.owner),
+                    return media_choice(ref.source_id, QStringLiteral("%1 · %2").arg(object_kind_text(*ref.owner),
                                                                          object_title(*ref.owner)));
                 }
             }
@@ -400,7 +401,7 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) con
                                 return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
                             }};
             choice.title = QStringLiteral("%1.wem").arg(entry.id);
-            choice.subtitle = tr("%1 · %2").arg(qs(file.input.file.filename()),
+            choice.subtitle = QStringLiteral("%1 · %2").arg(qs(file.input.file.filename()),
                                                 qs(workspace.language_name({wwtools::FileKind::Package, package},
                                                                            entry.language_id)));
             try {
@@ -449,8 +450,8 @@ void Transport::play(const Target& target) {
 
 void Transport::rebuild() {
     choice_.reset();
-    title_->setText(tr("Ничего не выбрано"));
-    subtitle_->setText(tr("Выберите звук или .wem — пробел в списке играет его"));
+    title_->setText(tx(Text::CommonNothingSelected));
+    subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
     wave_->set_peaks({});
     update_state();
 }
@@ -526,7 +527,7 @@ void Transport::update_position(double seconds) {
     }
     const double duration = current() ? playback_.duration() : choice_ ? choice_->length.value_or(0.0) : 0.0;
     wave_->set_progress(duration > 0.0 ? seconds / duration : 0.0);
-    time_->setText(choice_ ? tr("%1 / %2").arg(time_text(seconds), time_text(duration)) : QString());
+    time_->setText(choice_ ? QStringLiteral("%1 / %2").arg(time_text(seconds), time_text(duration)) : QString());
 }
 
 void Transport::update_levels() {
