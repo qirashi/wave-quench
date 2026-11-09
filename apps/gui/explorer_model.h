@@ -68,6 +68,7 @@ private:
     void add_file(Item& parent, wwtools::FileRef file);
     void add_bank(Item& parent, std::size_t index);
     void add_package(Item& parent, std::size_t index);
+    QString packed_banks_text(std::size_t package) const;
     void populate(Item& item) const;
     Item* item(const QModelIndex& index) const;
     QModelIndex index_of(const Item& item) const;

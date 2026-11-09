@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/loader.h"
+#include "core/references.h"
 #include "core/wem_info.h"
 
 #include <wwiser/node.h>
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -37,7 +39,13 @@ struct MediaLocation {
     friend bool operator==(const MediaLocation&, const MediaLocation&) = default;
 };
 
-enum class ChangeKind : std::uint8_t { Media, Field };
+enum class ChangeKind : std::uint8_t { Media, Field, Structure };
+
+// What a structure change did (core/variants.h).
+enum class StructureEdit : std::uint8_t {
+    VariantAdded,    // `object` added to `container`, playing `media`
+    VariantRemoved,  // `object` removed from `container`
+};
 
 struct Change {
     ChangeKind kind = ChangeKind::Media;
@@ -49,11 +57,24 @@ struct Change {
     std::vector<std::uint8_t> original;
     std::vector<std::uint8_t> replacement;  // the whole new .wem (a bank may keep only its start)
 
-    // Field: the edited value. Fields stay valid: the trees aren't rebuilt.
+    // Field: the edited value. The field stays valid: a structure change
+    // keeps the tree it was in (see below).
     wwiser::Field* field = nullptr;
     wwiser::FieldValue original_value;
     wwiser::FieldValue value;
     std::int64_t media_id = 0;  // changed with that .wem (music lengths) and reverted with it; 0 if by hand
+
+    // Structure: the bank is parsed again with the edit. The tree before it
+    // is kept, with the fields of the earlier changes, and comes back on
+    // revert; so the changes of a bank are reverted from the last one.
+    StructureEdit structure = StructureEdit::VariantAdded;
+    std::shared_ptr<wwiser::Root> bank_before;
+    std::int64_t container = 0;
+    std::int64_t object = 0;
+    std::int64_t media = 0;
+    std::optional<std::int64_t> switch_id;      // added: the switch that plays it
+    std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
+    std::vector<DroppedReference> dropped;     // removed: references of other objects removed with it
 };
 
 // Something to look at before saving a change.

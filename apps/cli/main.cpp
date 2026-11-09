@@ -4,6 +4,8 @@
 //   wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
 //   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
 //   wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
+//   wwtool variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]... -o <folder>
+//                  [--switch <id>] [--stream] [--drop-references]
 //   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   wwtool dump    <files...> -o <file.xml>
 //   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
@@ -22,6 +24,7 @@
 #include "core/loader.h"
 #include "core/node_text.h"
 #include "core/replace_matching.h"
+#include "core/variants.h"
 #include "core/wem_info.h"
 #include "core/workspace.h"
 
@@ -34,6 +37,7 @@
 
 #include "project/project_export.h"
 
+#include <wwiser/errors.h>
 #include <wwiser/parser.h>
 #include <wwiser/xml_dumper.h>
 
@@ -65,6 +69,13 @@ struct Options {
     std::filesystem::path folder;  // replace: sounds matched by their names
     bool every_wem = false;        // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;
+    // variant: the container, sounds to add and ids of sounds to remove
+    std::optional<std::int64_t> container;
+    std::vector<std::filesystem::path> add;
+    std::vector<std::int64_t> remove;
+    std::optional<std::int64_t> switch_id;
+    bool stream = false;
+    bool drop_references = false;
     std::filesystem::path program_folder;
     std::vector<std::filesystem::path> name_bases;  // --wwnames
     // extract and convert
@@ -85,6 +96,9 @@ int usage() {
                  "  wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
                  "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
                  "  wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
+                 "  wwtool variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
+                 "                 -o <folder> [--switch <id>] [--stream] [--drop-references]\n"
+                 "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
                  "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  wwtool dump    <files...> -o <file.xml>\n"
                  "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
@@ -98,6 +112,10 @@ int usage() {
                  "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\" or \"<sound>\" find their .wem;\n"
                  "          --every-wem: a name of several .wem (variations) replaces all of them\n"
+                 "variant --switch: the switch that plays the added sounds (Switch containers);\n"
+                 "          --stream: their .wem in the package of the copied sound (its start\n"
+                 "          also in the bank if the copied sound keeps one there);\n"
+                 "          --drop-references: removed sounds leave actions, events and other lists\n"
                  "--wwnames <file.wwnames>: a name base (may repeat), e.g. WWNames/wotb.wwnames\n";
     return 2;
 }
@@ -159,6 +177,28 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             if (!options.id) {
                 return std::nullopt;
             }
+        } else if (arg == "--container" && has_value) {
+            options.container = parse_id(path_to_utf8(args[++i]));
+            if (!options.container) {
+                return std::nullopt;
+            }
+        } else if (arg == "--switch" && has_value) {
+            options.switch_id = parse_id(path_to_utf8(args[++i]));
+            if (!options.switch_id) {
+                return std::nullopt;
+            }
+        } else if (arg == "--stream") {
+            options.stream = true;
+        } else if (arg == "--drop-references") {
+            options.drop_references = true;
+        } else if (arg == "--add" && has_value) {
+            options.add.push_back(args[++i]);
+        } else if (arg == "--remove" && has_value) {
+            const auto id = parse_id(path_to_utf8(args[++i]));
+            if (!id) {
+                return std::nullopt;
+            }
+            options.remove.push_back(*id);
         } else if (arg == "--folder" && has_value) {
             options.folder = args[++i];
         } else if (arg == "--every-wem") {
@@ -489,6 +529,80 @@ int replace(wwtools::Workspace& workspace, const Options& options) {
     return save_changes(workspace, options);
 }
 
+// Where added sounds go: the switch, the bank or the package.
+wwtools::Workspace::VariantOptions variant_options(const wwtools::Workspace& workspace, const Options& options,
+                                                   const wwiser::Object& like) {
+    wwtools::Workspace::VariantOptions result;
+    result.switch_id = options.switch_id;
+    if (options.stream) {
+        // as the copied sound streams, or only from the package if it is kept in the bank
+        result.storage = wwtools::storage_of(like) == wwtools::VariantStorage::Prefetch
+                             ? wwtools::VariantStorage::Prefetch
+                             : wwtools::VariantStorage::Streamed;
+        result.package = workspace.stream_package(like);
+        if (!result.package) {
+            throw wwiser::Error(std::format("no package is loaded to stream {} from", *wwiser::Hierarchy::id(like)));
+        }
+    }
+    return result;
+}
+
+void print_dropped(std::span<const wwtools::DroppedReference> dropped) {
+    for (const auto& reference : dropped) {
+        const bool kept = reference.fix == wwtools::ReferenceFix::Kept;
+        std::cout << std::format("  {} {} ({})\n", kept ? "kept in" : "removed from", reference.object,
+                                 reference.field);
+    }
+}
+
+// Sounds added to a Random/Sequence, Switch or Blend container, and sounds
+// removed from it.
+int variant(wwtools::Workspace& workspace, const Options& options) {
+    if (options.output.empty() || !options.container || (options.add.empty() && options.remove.empty())) {
+        return usage();
+    }
+    const auto container = [&]() -> const wwiser::Object& {
+        const auto* object = workspace.hierarchy().object(*options.container);
+        if (!object || !wwtools::takes_sounds(*object)) {
+            throw wwiser::Error(
+                std::format("{} isn't a loaded Random/Sequence, Switch or Blend container", *options.container));
+        }
+        return *object;
+    };
+    for (const auto& sound : options.add) {
+        const auto* like = wwtools::variant_template(container());
+        if (!like) {
+            throw wwiser::Error(std::format("{} has no sound to copy", *options.container));
+        }
+        const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
+        auto data = wwtools::audio::replacement_wem(workspace, media, read_file(sound), sound);
+        std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
+        const auto id =
+            workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
+        std::cout << std::format("added sound {} (like {})\n", id, *wwiser::Hierarchy::id(*like));
+    }
+    for (const auto id : options.remove) {
+        const auto* sound = workspace.hierarchy().object(id);
+        if (!sound) {
+            throw wwiser::Error(std::format("{} isn't loaded", id));
+        }
+        if (!options.drop_references) {
+            for (const auto& reference : workspace.references(id)) {
+                const auto owner = wwiser::Hierarchy::id(*reference.object).value_or(0);
+                if (owner != *options.container) {
+                    std::cerr << std::format("warning: {} {} refers to {} ({})\n",
+                                             wwtools::object_kind(*reference.object), owner, id,
+                                             reference.field->name());
+                }
+            }
+        }
+        const auto dropped = workspace.remove_variant(container(), *sound, options.drop_references);
+        std::cout << std::format("removed sound {}\n", id);
+        print_dropped(dropped);
+    }
+    return save_changes(workspace, options);
+}
+
 // The .wem a sound would become, to listen to it or compare it.
 int encode(const wwtools::Workspace& workspace, const Options& options) {
     if (!options.id || options.wem.empty()) {
@@ -589,7 +703,8 @@ int run(Options& options) {
         return convert(options);
     }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
-        options.command != "replace" && options.command != "encode" && options.command != "dump" &&
+        options.command != "replace" && options.command != "variant" && options.command != "encode" &&
+        options.command != "dump" &&
         options.command != "wav" && options.command != "project") {
         return usage();
     }
@@ -609,6 +724,9 @@ int run(Options& options) {
     }
     if (options.command == "replace") {
         return replace(workspace, options);
+    }
+    if (options.command == "variant") {
+        return variant(workspace, options);
     }
     if (options.command == "encode") {
         return encode(workspace, options);

@@ -7,6 +7,7 @@
 
 #include "audio/replacement.h"
 #include "core/node_text.h"
+#include "core/variants.h"
 
 #include <QFileInfo>
 #include <QFont>
@@ -344,9 +345,15 @@ QVariant ObjectTreeModel::headerData(int section, Qt::Orientation orientation, i
     }
 }
 
+const wwiser::Object* ObjectTreeModel::container(const QModelIndex& index) const {
+    const auto* entry = node(index);
+    const bool is_container = entry && entry->object && !entry->media && wwtools::takes_sounds(*entry->object);
+    return is_container ? entry->object : nullptr;
+}
+
 Qt::ItemFlags ObjectTreeModel::flags(const QModelIndex& index) const {
     Qt::ItemFlags result = QAbstractItemModel::flags(index);
-    if (media_id(index)) {
+    if (media_id(index) || container(index)) {
         result |= Qt::ItemIsDropEnabled;
     }
     return result;
@@ -371,17 +378,43 @@ std::optional<QString> ObjectTreeModel::dropped_wem(const QMimeData* data) {
     return file;
 }
 
+QStringList ObjectTreeModel::dropped_sounds(const QMimeData* data) {
+    QStringList files;
+    if (!data || !data->hasUrls()) {
+        return files;
+    }
+    for (const QUrl& url : data->urls()) {
+        const QString file = url.toLocalFile();
+        if (wwtools::audio::is_replacement_file(to_path(file)) && QFileInfo(file).isFile()) {
+            files << file;
+        }
+    }
+    return files;
+}
+
 bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
+    if (container(parent)) {
+        return !dropped_sounds(data).isEmpty();
+    }
     return media_id(parent) && dropped_wem(data);
 }
 
 bool ObjectTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) {
+    const auto* entry = node(parent);
     const auto id = media_id(parent);
+    if (const auto* target = container(parent)) {
+        const auto files = dropped_sounds(data);
+        if (files.isEmpty()) {
+            return false;
+        }
+        emit sounds_dropped(target, id.value_or(0), files);
+        return true;
+    }
     const auto file = dropped_wem(data);
-    if (!id || !file) {
+    if (!entry || !id || !file) {
         return false;
     }
-    emit media_dropped(*id, *file);
+    emit sounds_dropped(entry->media ? nullptr : entry->object, *id, {*file});
     return true;
 }
 

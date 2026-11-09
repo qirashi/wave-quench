@@ -53,6 +53,10 @@ int PackageModel::columnCount(const QModelIndex& parent) const {
 
 QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
     if (table_ == wwiser::PackageTable::Banks) {
+        // A copy of an open bank: its file name.
+        if (const auto bank = session_.workspace().packed_bank(*package_, entry)) {
+            return tr("копия %1").arg(qs(session_.workspace().banks()[*bank].root->filename()));
+        }
         const auto* names = session_.workspace().names();
         const auto* row = names ? names->row(static_cast<std::int64_t>(entry.id)) : nullptr;
         return row && row->hashname ? qs(*row->hashname) : QString();
@@ -73,6 +77,9 @@ QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
 }
 
 bool PackageModel::changed(const wwiser::PackageEntry& entry) const {
+    if (table_ == wwiser::PackageTable::Banks) {
+        return session_.workspace().packed_copy_changed(*package_, entry);
+    }
     const auto& changes = session_.workspace().changes();
     return std::ranges::any_of(changes, [&](const wwtools::Change& change) {
         return change.kind == wwtools::ChangeKind::Media && change.file.kind == wwtools::FileKind::Package &&
@@ -96,7 +103,11 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
             case Size: return qs(wwtools::size_text(item->size));
             case Offset: return item->offset != 0 ? QStringLiteral("0x") + QString::number(item->offset, 16).toUpper()
                                                   : QString();
-            case Status: return changed(*item) ? tr("заменён") : QString();
+            case Status:
+                if (!changed(*item)) {
+                    return QString();
+                }
+                return table_ == wwiser::PackageTable::Banks ? tr("обновится") : tr("заменён");
             default: return {};
         }
     }

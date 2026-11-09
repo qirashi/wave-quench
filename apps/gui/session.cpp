@@ -221,14 +221,60 @@ std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldVal
     return std::nullopt;
 }
 
+template <class Edit>
+std::optional<QString> Session::edit_structure(Edit edit) {
+    if (refuse_while_busy()) {
+        return tr("Файлы ещё загружаются");
+    }
+    std::int64_t focus_id = 0;
+    try {
+        focus_id = edit();
+    } catch (const std::exception& e) {
+        const QString error = qs(e.what());
+        log(wwiser::LogLevel::Error, error);
+        return error;
+    }
+    emit files_changed();
+    emit focus(focus_id);
+    return std::nullopt;
+}
+
+std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
+                                            wwtools::MediaReplacement wem,
+                                            const wwtools::Workspace::VariantOptions& options) {
+    return edit_structure(
+        [&] { return workspace_.add_variant(container, like, std::move(wem.data), wem.source, options); });
+}
+
+std::optional<QString> Session::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+                                               bool drop_references,
+                                               std::vector<wwtools::DroppedReference>* dropped) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        auto removed = workspace_.remove_variant(container, sound, drop_references);
+        if (dropped) {
+            *dropped = std::move(removed);
+        }
+        return id;
+    });
+}
+
 void Session::revert(std::size_t change) {
     if (refuse_while_busy()) {
         return;
     }
+    const auto& reverted = workspace_.changes().at(change);
+    const bool structure = reverted.kind == wwtools::ChangeKind::Structure;
+    const auto container = reverted.container;
     try {
         workspace_.revert(change);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
+    }
+    if (structure) {
+        emit files_changed();  // the bank as it was: its old tree
+        emit focus(container);
+        return;
     }
     emit content_changed();
 }

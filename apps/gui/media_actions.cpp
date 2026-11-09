@@ -307,6 +307,71 @@ void replace_with(QWidget* parent, Session& session, std::int64_t id, const QStr
     }
 }
 
+void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title) {
+    if (session.busy()) {
+        session.log(wwiser::LogLevel::Warning, tr("Подождите, файлы ещё загружаются"));
+        return;
+    }
+    if (replacements.empty()) {
+        return;
+    }
+    ReplaceJobs jobs;
+    for (const auto& replacement : replacements) {
+        jobs.push_back({to_path(replacement.file), replacement.id, std::nullopt});
+    }
+    QElapsedTimer timer;
+    timer.start();
+    const ReplaceOutcome outcome = replace_jobs(parent, session, jobs, title);
+    if (outcome.cancelled) {
+        return;
+    }
+    session.log(wwiser::LogLevel::Info,
+                tr("%1: заменено .wem: %2 (%3 с)").arg(title).arg(outcome.replaced).arg(seconds_text(timer)));
+    if (outcome.error) {
+        QMessageBox::warning(parent, title, *outcome.error);
+    }
+}
+
+QStringList choose_sounds(QWidget* parent, const QString& title) {
+    const QStringList files = QFileDialog::getOpenFileNames(parent, title, last_folder(kWemFolder), replacement_filter());
+    if (!files.isEmpty()) {
+        remember_folder(kWemFolder, files.front());
+    }
+    return files;
+}
+
+std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
+                                                   const QStringList& files, const QString& title) {
+    if (session.busy()) {
+        session.log(wwiser::LogLevel::Warning, tr("Подождите, файлы ещё загружаются"));
+        return {};
+    }
+    ReplaceJobs jobs;
+    for (const QString& file : files) {
+        jobs.push_back({to_path(file), like, std::nullopt});
+    }
+    PrepareResult result = prepare(parent, session.workspace(), jobs, title);
+    if (const auto* error = std::get_if<std::string>(&result)) {
+        session.log(wwiser::LogLevel::Error, qs(*error));
+        QMessageBox::warning(parent, title, qs(*error));
+        return {};
+    }
+    auto& prepared = std::get<wwtools::audio::PreparedReplacements>(result);
+    if (prepared.cancelled) {
+        session.log(wwiser::LogLevel::Warning, tr("%1: остановлено").arg(title));
+        return {};
+    }
+    QStringList errors;
+    for (const auto& failure : prepared.failures) {
+        errors << tr("%1: %2").arg(qs(failure.file.filename()), qs(failure.error));
+        session.log(wwiser::LogLevel::Error, errors.back());
+    }
+    if (!errors.isEmpty()) {
+        QMessageBox::warning(parent, title, errors.join(QLatin1Char('\n')));
+    }
+    return std::move(prepared.ready);
+}
+
 void replace_from_folder(QWidget* parent, Session& session) {
     const QString title = tr("Заменить звуки из папки");
     if (session.busy()) {

@@ -66,6 +66,7 @@ private:
     void select(const Target& target, Origin origin);
     void files_changed();
     void content_changed();
+    void focus(std::int64_t id);
     void busy_changed(bool busy);
     void update_title();
     void update_status();

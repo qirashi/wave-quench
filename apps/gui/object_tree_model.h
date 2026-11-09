@@ -14,7 +14,9 @@
 // played object -> its children -> .wem. The roots are given (the children of
 // the selected object, or the objects of a category). Children are made when
 // a row is first expanded; an object that would repeat one of its parents
-// isn't shown again. A .wem dropped on a row with one .wem replaces it.
+// isn't shown again. Sounds can be dropped on a row with one .wem (one file)
+// and on a Random/Sequence, Switch or Blend container (any number): the view
+// decides what they do (structure_actions::dropped).
 
 namespace wwgui {
 
@@ -62,9 +64,13 @@ public:
 
     // A single .wem or other sound file among dropped data.
     static std::optional<QString> dropped_wem(const QMimeData* data);
+    // Every .wem or other sound file among dropped data.
+    static QStringList dropped_sounds(const QMimeData* data);
 
 signals:
-    void media_dropped(std::int64_t id, const QString& file);
+    // `object` is the row's object (nullptr for a .wem row), `media` its only
+    // .wem (0 if it has several or none).
+    void sounds_dropped(const wwiser::Object* object, qint64 media, const QStringList& files);
 
 private:
     struct Item {
@@ -77,6 +83,8 @@ private:
     };
 
     Item* item(const QModelIndex& index) const;
+    // The Random/Sequence, Switch or Blend container of a row (not of a source row).
+    const wwiser::Object* container(const QModelIndex& index) const;
     void populate(Item& item) const;
     const std::vector<std::int64_t>& media_of(Item& item) const;
     bool repeats_parent(const Item& item, const wwiser::Object* object) const;

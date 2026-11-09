@@ -2,6 +2,7 @@
 
 #include "core/changes.h"
 #include "core/loader.h"
+#include "core/variants.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/log.h>
@@ -26,7 +27,7 @@ namespace wwtools {
 
 struct BankFile {
     InputFile input;
-    std::unique_ptr<wwiser::Root> root;
+    std::shared_ptr<wwiser::Root> root;  // a structure change replaces it and keeps the old one
 };
 
 struct PackageFile {
@@ -99,6 +100,17 @@ public:
     std::vector<MediaLocation> file_media(FileRef file) const;
     std::string language_name(FileRef package, std::uint32_t language) const;
 
+    // ------------------------------------------------------------ banks in packages
+
+    // The game's packages hold a copy of their loose bank. A package with a
+    // copy of a loaded bank (byte for byte as loaded) gets the bank as it is
+    // on save, and counts as changed with it.
+    std::vector<FileRef> bank_packages(std::size_t bank) const;
+    // The loaded bank an entry of the banks table is a copy of.
+    std::optional<std::size_t> packed_bank(std::size_t package, const wwiser::PackageEntry& entry) const;
+    // A changed bank whose copy in the package is saved with it.
+    bool packed_copy_changed(std::size_t package, const wwiser::PackageEntry& entry) const;
+
     // ------------------------------------------------------------ editing
 
     // Replaces every copy of the .wem (only `language` in packages, if set);
@@ -116,13 +128,45 @@ public:
     // Throws wwiser::Error if the value doesn't fit the field.
     void set_field(wwiser::Field& field, wwiser::FieldValue value);
 
+    // Structure edits (core/variants.h). The bank is parsed again: pointers
+    // into it from before are stale, the views are built anew.
+    // A new sound in a Random/Sequence, Switch or Blend container, a copy of
+    // the sound `like` playing `wem` (encoded like that sound's .wem), kept
+    // in the bank, streamed from a package or both (prefetch: the bank keeps
+    // as much of the start as it keeps of `like`, and at least the header).
+    // Returns the id of the new sound.
+    struct VariantOptions {
+        std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
+        VariantStorage storage = VariantStorage::Bank;
+        std::optional<std::size_t> package;  // Prefetch, Streamed: index in packages()
+    };
+    std::int64_t add_variant(const wwiser::Object& container, const wwiser::Object& like,
+                             std::vector<std::uint8_t> wem, const std::filesystem::path& source,
+                             const VariantOptions& options);
+    // The package a copy of `like` streams its .wem from: the one with the
+    // .wem of `like`, else the one with a copy of the bank, else the one
+    // named like the bank.
+    std::optional<std::size_t> stream_package(const wwiser::Object& like) const;
+    // With `drop_references` the other objects of the bank lose their
+    // references to it (wwtools::drop_references): returned. A streamed .wem
+    // stays in its package: other banks may play it.
+    std::vector<DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+                                                 bool drop_references);
+    // Objects of the open banks that refer to `id`.
+    std::vector<Reference> references(std::int64_t id) const;
+
     const std::vector<Change>& changes() const noexcept { return changes_; }
+    // The later change to revert first, if there is one: a structure change
+    // of the same bank, or any later change of the bank of a structure change.
+    std::optional<std::size_t> revert_blocker(std::size_t change) const;
+    // Throw wwiser::Error if a change to revert is blocked; nothing is reverted then.
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
     bool media_changed(std::int64_t id) const;
     bool file_changed(FileRef file) const;
     const Change* field_change(const wwiser::Field& field) const;
-    // Files with changes, in the order of the changes.
+    // Files with changes, in the order of the changes, then the packages
+    // with a copy of a changed bank.
     std::vector<FileRef> changed_files() const;
     bool unsaved() const noexcept { return unsaved_; }
 
@@ -145,6 +189,16 @@ private:
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
     void record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id);
     void revert_change(std::size_t index);
+    std::vector<std::size_t> blockers(std::size_t index) const;
+    std::uint32_t stream_language(std::size_t package, const wwiser::Object& like) const;
+    std::size_t prefetch_size(const wwiser::Object& like, std::span<const std::uint8_t> wem) const;
+    void add_streamed_media(std::size_t package, Change& change, const wwiser::Object& like,
+                            std::span<const std::uint8_t> wem);
+    void check_revert(std::span<const std::size_t> indices) const;
+    std::vector<std::size_t> linked_changes(std::int64_t media) const;
+    void replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change);
+    std::size_t bank_of(const wwiser::Object& object) const;
+    bool bank_changed(std::size_t bank) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
                       std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,

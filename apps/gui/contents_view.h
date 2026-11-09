@@ -8,6 +8,7 @@
 
 class QAbstractItemModel;
 class QLabel;
+class QMenu;
 class QModelIndex;
 class QSortFilterProxyModel;
 class QStackedWidget;
@@ -51,6 +52,7 @@ private:
     QModelIndex current_index() const;
     void row_clicked(const QModelIndex& index);
     void context_menu(const QPoint& position);
+    void add_structure_actions(QMenu& menu, const wwiser::Object& object);
     void go_up();
 
     Session& session_;

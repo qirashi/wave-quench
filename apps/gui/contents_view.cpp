@@ -9,9 +9,12 @@
 #include "package_model.h"
 #include "qt_text.h"
 #include "session.h"
+#include "structure_actions.h"
 
 #include "core/media.h"
+#include "core/variants.h"
 
+#include <QCursor>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -20,6 +23,7 @@
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -64,11 +68,19 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     layout->addWidget(make_header());
     layout->addWidget(card_body(pages_, this), 1);
 
-    const auto replace = [this](std::int64_t id, const QString& file) {
-        media_actions::replace_with(this, session_, id, file);
-    };
-    connect(tree_model_, &ObjectTreeModel::media_dropped, this, replace);
-    connect(media_model_, &MediaListModel::media_dropped, this, replace);
+    connect(media_model_, &MediaListModel::media_dropped, this,
+            [this](std::int64_t id, const QString& file) { media_actions::replace_with(this, session_, id, file); });
+    // After the drop is over: the menu waits for a choice and an edit may
+    // parse the bank again, rebuilding this view.
+    connect(tree_model_, &ObjectTreeModel::sounds_dropped, this,
+            [this](const wwiser::Object* object, qint64 media, const QStringList& files) {
+                const QPoint at = QCursor::pos();
+                QTimer::singleShot(0, this, [this, object, media, files, at] {
+                    structure_actions::dropped(this, session_, object,
+                                               media != 0 ? std::optional<std::int64_t>(media) : std::nullopt, files,
+                                               at);
+                });
+            });
     show_target(Target{});
 }
 
@@ -80,7 +92,8 @@ QWidget* ContentsView::make_header() {
     title_ = card_title(QString(), this);
     count_ = new QLabel(this);
     count_->setObjectName(QStringLiteral("muted"));
-    auto* hint = new QLabel(tr("Пробел — слушать · двойной щелчок — открыть · .wem можно перетащить на строку"), this);
+    auto* hint = new QLabel(
+        tr("Пробел — слушать · двойной щелчок — открыть · звук можно перетащить на строку или на контейнер"), this);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
 
@@ -333,6 +346,27 @@ void ContentsView::go_up() {
     }
 }
 
+// Sounds of a Random/Sequence, Switch or Blend container: queued, as an
+// edit parses the bank again and rebuilds this view.
+void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& object) {
+    if (wwtools::takes_sounds(object)) {
+        menu.addSeparator();
+        menu.addAction(icons::get(QStringLiteral("add")), structure_actions::add_text(object), this,
+                       [this, &object] { structure_actions::add_sounds(this, session_, object); },
+                       Qt::QueuedConnection);
+        if (!structure_actions::container_media(object).empty()) {
+            menu.addAction(icons::get(QStringLiteral("replace")), tr("Заменить звуки по порядку…"), this,
+                           [this, &object] { structure_actions::replace_in_order(this, session_, object); });
+        }
+    }
+    if (structure_actions::sound_container(session_, object)) {
+        menu.addSeparator();
+        menu.addAction(icons::get(QStringLiteral("delete")), tr("Удалить из контейнера…"), this,
+                       [this, &object] { structure_actions::remove_sound(this, session_, object); },
+                       Qt::QueuedConnection);
+    }
+}
+
 void ContentsView::context_menu(const QPoint& position) {
     auto* view = qobject_cast<QAbstractItemView*>(sender());
     const auto target = view ? row_target(view->indexAt(position)) : std::nullopt;
@@ -371,6 +405,7 @@ void ContentsView::context_menu(const QPoint& position) {
         }
     }
     if (target->kind == Target::Kind::Object) {
+        add_structure_actions(menu, *target->object);
         const auto ids = tree_model_->media_below(index);
         if (!ids.empty()) {
             const QString name = object_title(*target->object);

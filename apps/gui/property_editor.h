@@ -63,11 +63,17 @@ private:
     void add_object_rows(Inspector& page, const wwiser::Object& object);
     void add_props(Inspector& page, const wwiser::Object& object);
     void add_kind_rows(Inspector& page, const wwiser::Object& object);
+    void add_structure_buttons(const wwiser::Object& object);
+    void add_replace_buttons(std::int64_t media);
+    QString child_label(const wwiser::Object& child) const;
+    void add_switch_rows(Inspector& page, const wwiser::Object& container);
     void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media);
     void add_field_row(Inspector& page, const QString& label, const wwiser::Object& object, std::string_view name);
     QWidget* field_editor(wwiser::Field& field);
     QWidget* link(const wwiser::Object& object);
     QWidget* media_link(std::int64_t id);
+    QWidget* bank_link(const wwiser::Root& bank);
+    QWidget* package_link(std::size_t package);
     QWidget* actions_page(const wwiser::Object& event);
     QWidget* used_in_page(const std::vector<const wwiser::Object*>& objects);
     // The list in its block; a double click opens the object of a row.

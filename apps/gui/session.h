@@ -48,6 +48,16 @@ public:
     std::optional<QString> replace_media(std::vector<wwtools::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
+    // Structure edits (core/variants.h). The bank is parsed again: the views
+    // are built anew (files_changed), then `focus` names the object to show.
+    // The objects passed are stale after the call.
+    std::optional<QString> add_variant(const wwiser::Object& container, const wwiser::Object& like,
+                                       wwtools::MediaReplacement wem,
+                                       const wwtools::Workspace::VariantOptions& options);
+    // `dropped` gets the references of other objects removed with it.
+    std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+                                          bool drop_references,
+                                          std::vector<wwtools::DroppedReference>* dropped = nullptr);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
     wwtools::SaveReport save(const wwtools::SaveOptions& options);
@@ -56,7 +66,8 @@ public:
 
 signals:
     void busy_changed(bool busy);
-    void files_changed();    // files were added or closed: rebuild the views
+    void files_changed();    // files were added, closed or parsed again: rebuild the views
+    void focus(std::int64_t object);  // after a structure edit: the object to show
     void content_changed();  // an edit, a revert or a save: refresh them
     void message(wwiser::LogLevel level, const QString& text);
 
@@ -67,6 +78,9 @@ private:
     void start_queued();
     wwiser::Logger thread_logger();
     bool refuse_while_busy();
+    // `edit` returns the id of the object to show after it.
+    template <class Edit>
+    std::optional<QString> edit_structure(Edit edit);
 
     wwtools::Workspace workspace_;
     std::shared_ptr<const wwiser::NameDb> name_db_;

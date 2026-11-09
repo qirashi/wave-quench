@@ -1,5 +1,6 @@
 #include "property_editor.h"
 
+#include "add_sounds_dialog.h"
 #include "blocks.h"
 #include "field_edit.h"
 #include "fields_view.h"
@@ -8,10 +9,12 @@
 #include "media_actions.h"
 #include "qt_text.h"
 #include "session.h"
+#include "structure_actions.h"
 #include "style.h"
 
 #include "core/media.h"
 #include "core/node_text.h"
+#include "core/variants.h"
 #include "core/wem_info.h"
 
 #include <QHBoxLayout>
@@ -327,11 +330,17 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     if (!media.empty()) {
         connect(add_button(QStringLiteral("play"), tr("Слушать")), &QPushButton::clicked, this,
                 [this, &object] { emit play_requested(Target::of_object(object)); });
+    }
+    if (media.size() == 1 && !wwiser::Hierarchy::sources(object).empty()) {
+        add_replace_buttons(media.front());
+    }
+    if (!media.empty()) {
         const QString name = object_title(object);
         connect(add_button(QStringLiteral("extract"), tr("Извлечь звуки (%1)…").arg(media.size())),
                 &QPushButton::clicked, this,
                 [this, media, name] { media_actions::extract_all(this, session_, media, name); });
     }
+    add_structure_buttons(object);
 
     auto* page = add_general_page();
     add_object_rows(*page, object);
@@ -345,6 +354,85 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     }
     add_fields_page(object);
     add_page(tr("Используется в"), used_in_page({&object}));
+}
+
+// A sound with its own .wem: replaced from here as from the .wem page.
+void PropertyEditor::add_replace_buttons(std::int64_t media) {
+    auto* replace = add_button(QStringLiteral("replace"), tr("Заменить .wem…"));
+    replace->setToolTip(tr("%1.wem — все его копии в открытых банках и пакетах").arg(media));
+    connect(replace, &QPushButton::clicked, this, [this, media] { media_actions::replace(this, session_, media); });
+    if (session_.workspace().media_changed(media)) {
+        connect(add_button(QStringLiteral("undo"), tr("Вернуть оригинал")), &QPushButton::clicked, this,
+                [this, media] { media_actions::revert(session_, media); });
+    }
+}
+
+// Queued: the edit parses the bank again and rebuilds this editor.
+void PropertyEditor::add_structure_buttons(const wwiser::Object& object) {
+    if (wwtools::takes_sounds(object)) {
+        connect(
+            add_button(QStringLiteral("add"), structure_actions::add_text(object)), &QPushButton::clicked, this,
+            [this, &object] { structure_actions::add_sounds(this, session_, object); }, Qt::QueuedConnection);
+        if (!structure_actions::container_media(object).empty()) {
+            auto* in_order = add_button(QStringLiteral("replace"), tr("Заменить по порядку…"));
+            in_order->setToolTip(tr("Несколько файлов — вместо .wem звуков контейнера, первый вместо первого"));
+            connect(in_order, &QPushButton::clicked, this,
+                    [this, &object] { structure_actions::replace_in_order(this, session_, object); });
+        }
+    }
+    if (structure_actions::sound_container(session_, object)) {
+        connect(
+            add_button(QStringLiteral("delete"), tr("Удалить из контейнера…")), &QPushButton::clicked, this,
+            [this, &object] { structure_actions::remove_sound(this, session_, object); }, Qt::QueuedConnection);
+    }
+}
+
+// "Звук", "Звук · новый", "Звук · .wem заменён".
+QString PropertyEditor::child_label(const wwiser::Object& child) const {
+    const auto& workspace = session_.workspace();
+    const auto id = object_id(child).value_or(0);
+    const bool added = std::ranges::any_of(workspace.changes(), [id](const wwtools::Change& change) {
+        return change.kind == wwtools::ChangeKind::Structure &&
+               change.structure == wwtools::StructureEdit::VariantAdded && change.object == id;
+    });
+    const auto media = media_ids(workspace.hierarchy(), child);
+    const bool replaced = std::ranges::any_of(media, [&](std::int64_t wem) { return workspace.media_changed(wem); });
+    QString label = object_kind_text(child);
+    if (added) {
+        label += tr(" · новый");
+    } else if (replaced) {
+        label += tr(" · .wem заменён");
+    }
+    return label;
+}
+
+// The children of a Switch container under the switches that play them.
+void PropertyEditor::add_switch_rows(Inspector& page, const wwiser::Object& container) {
+    const auto children = wwtools::bank_children(container);
+    const auto child_of = [&children](std::int64_t id) -> const wwiser::Object* {
+        const auto it = std::ranges::find_if(children, [id](const auto* child) { return object_id(*child) == id; });
+        return it != children.end() ? *it : nullptr;
+    };
+    std::vector<std::int64_t> assigned;
+    page.add_section(tr("Переключатели"));
+    for (const auto& group : wwtools::switch_groups(container)) {
+        if (group.nodes.empty()) {
+            page.add_row(switch_name(group), tr("— тишина"));
+        }
+        for (const auto node : group.nodes) {
+            const auto* child = child_of(node);
+            page.add_row(switch_name(group), child ? link(*child) : new QLabel(id_text(node)));
+            assigned.push_back(node);
+        }
+    }
+    for (const auto* child : children) {
+        if (std::ranges::find(assigned, object_id(*child).value_or(0)) == assigned.end()) {
+            page.add_row(tr("Ни одного"), link(*child));
+        }
+    }
+    page.add_text(tr("Звуки одного переключателя играют вместе. Свои звуки — кнопкой «Добавить звуки», там же "
+                     "выбирается переключатель."),
+                  QStringLiteral("hint"));
 }
 
 void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& object) {
@@ -407,12 +495,28 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         add_field_row(page, tr("Повторов (0 — всегда)"), object, "sLoopCount");
         add_field_row(page, tr("Переход"), object, "eTransitionMode");
         add_field_row(page, tr("Длительность перехода, мс"), object, "fTransitionTime");
+        page.add_section(tr("Варианты"));
+        for (const auto* variant : wwtools::bank_children(object)) {
+            page.add_row(child_label(*variant), link(*variant));
+        }
+        page.add_text(tr("Свои звуки — кнопкой «Добавить варианты» или перетаскиванием на контейнер в «Содержимом»; "
+                         "там же можно заменить звуки по порядку."),
+                      QStringLiteral("hint"));
     } else if (kind == "CAkSwitchCntr") {
         page.add_section(tr("Switch"));
         add_field_row(page, tr("Тип группы"), object, "eGroupType");
         add_field_row(page, tr("Группа"), object, "ulGroupID");
         add_field_row(page, tr("По умолчанию"), object, "ulDefaultSwitch");
         add_field_row(page, tr("Непрерывно"), object, "bIsContinuousValidation");
+        add_switch_rows(page, object);
+    } else if (kind == "CAkLayerCntr") {
+        page.add_section(tr("Звуки"));
+        for (const auto* child : wwtools::bank_children(object)) {
+            page.add_row(child_label(*child), link(*child));
+        }
+        add_field_row(page, tr("Слоёв с кроссфейдом"), object, "ulNumLayers");
+        page.add_text(tr("Все звуки Blend-контейнера играют одновременно. Свои — кнопкой «Добавить слои»."),
+                      QStringLiteral("hint"));
     } else if (kind == "CAkSound") {
         page.add_section(tr("Источник"));
         add_field_row(page, tr("Кодек"), object, "ulPluginID");
@@ -507,6 +611,25 @@ QWidget* PropertyEditor::link(const wwiser::Object& object) {
 QWidget* PropertyEditor::media_link(std::int64_t id) {
     auto* button = flat_link(media_icon(), QStringLiteral("%1.wem").arg(id));
     connect(button, &QPushButton::clicked, this, [this, id] { emit navigate(Target::of_media(id)); });
+    return button;
+}
+
+QWidget* PropertyEditor::bank_link(const wwiser::Root& bank) {
+    auto* button = flat_link(bank_icon(), qs(bank.filename()));
+    Target target;
+    target.kind = Target::Kind::Bank;
+    target.bank = &bank;
+    connect(button, &QPushButton::clicked, this, [this, target] { emit navigate(target); });
+    return button;
+}
+
+QWidget* PropertyEditor::package_link(std::size_t package) {
+    const auto& file = session_.workspace().packages().at(package);
+    auto* button = flat_link(package_icon(), qs(file.input.file.filename()));
+    Target target;
+    target.kind = Target::Kind::Package;
+    target.package = package;
+    connect(button, &QPushButton::clicked, this, [this, target] { emit navigate(target); });
     return button;
 }
 
@@ -701,6 +824,14 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     if (workspace.file_changed({wwtools::FileKind::Bank, index})) {
         page->add_text(tr("Есть несохранённые изменения"), QStringLiteral("warning"));
     }
+    if (const auto packages = workspace.bank_packages(index); !packages.empty()) {
+        page->add_section(tr("Копия в пакете"));
+        for (const auto package : packages) {
+            page->add_row(tr("Пакет"), package_link(package.index));
+        }
+        page->add_text(tr("Игра может загрузить банк и из пакета: копия в нём сохраняется вместе с банком."),
+                       QStringLiteral("hint"));
+    }
 
     std::map<Category, std::size_t> counts;
     for (const auto* object : wwtools::hirc_items(bank)) {
@@ -788,6 +919,16 @@ void PropertyEditor::show_entry(const Target& target) {
     page->add_row(tr("Язык"), language);
     page->add_row(tr("Блок"), QString::number(entry.block_size));
     page->add_row(tr("Размер"), qs(wwtools::size_text(entry.size)));
+    if (!sound) {
+        if (const auto bank = workspace.packed_bank(target.package, entry)) {
+            page->add_section(tr("Копия банка"));
+            page->add_row(tr("Банк"), bank_link(*workspace.banks()[*bank].root));
+            page->add_text(workspace.packed_copy_changed(target.package, entry)
+                               ? tr("Банк изменён: копия обновится при сохранении, пакет запишется вместе с ним.")
+                               : tr("Совпадает с открытым банком; правки банка попадут и сюда."),
+                           QStringLiteral("hint"));
+        }
+    }
     if (sound) {
         try {
             page->add_section(tr("Файл"));

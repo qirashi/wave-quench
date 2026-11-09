@@ -1,0 +1,103 @@
+#pragma once
+
+#include "core/references.h"
+
+#include <wwiser/node.h>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+// Sounds of a container: a new one is a copy of a sound of the container
+// (its settings) playing a new .wem, kept in the bank or streamed from a
+// package; a removed one takes its .wem with it if nothing else of the bank
+// plays it.
+//
+// - Random/Sequence: the sounds are variants, one plays each time.
+// - Switch: the sounds of the current switch play together.
+// - Blend: all sounds play together, layers crossfade them.
+//
+// An edit takes the bank and gives a new one, parsed again with the edit
+// (wwiser::rebuild): the new objects are in its tree and can be edited, the
+// pointers into the old one stay valid. The new bank must parse as cleanly
+// as the old one, or the edit throws wwiser::Error.
+
+namespace wwtools {
+
+enum class ContainerKind : std::uint8_t { Random, Switch, Blend };
+
+// Random/Sequence, Switch or Blend container.
+std::optional<ContainerKind> container_kind(const wwiser::Object& object);
+bool takes_sounds(const wwiser::Object& object);
+// Objects of the container in its bank, in the order of its children.
+std::vector<const wwiser::Object*> bank_children(const wwiser::Object& container);
+// The sound new ones copy: the first child that is a sound playing a .wem,
+// else the first such sound deeper (children of child containers).
+const wwiser::Object* variant_template(const wwiser::Object& container);
+
+// A switch of a Switch container and the children it plays (CAkSwitchPackage).
+struct SwitchGroup {
+    const wwiser::Field* field = nullptr;  // ulSwitchID: its name
+    std::int64_t id = 0;
+    std::vector<std::int64_t> nodes;
+};
+std::vector<SwitchGroup> switch_groups(const wwiser::Object& container);
+
+// Ids of objects and .wem of the banks: a new id must not be among them,
+// nor among the .wem of the packages (add them to the set).
+std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> banks);
+// A free id from the hash of `seed` (as Wwise makes ids from names): the
+// same seed gives the same id while it's free. 30 bits, like the ids Wwise
+// gives objects and .wem.
+std::int64_t free_id(const std::unordered_set<std::int64_t>& used, std::string_view seed);
+
+// Where the .wem of a new sound is.
+enum class VariantStorage : std::uint8_t {
+    Bank,      // whole in the bank
+    Prefetch,  // its start in the bank, the whole file in a package (as most streamed sounds of the games)
+    Streamed,  // only in a package
+};
+
+// How the sound plays its .wem now.
+VariantStorage storage_of(const wwiser::Object& sound);
+
+struct NewVariant {
+    std::int64_t container = 0;
+    std::int64_t like = 0;   // a sound of the bank: the copy has its settings
+    std::int64_t sound = 0;  // id of the copy
+    std::int64_t media = 0;  // id of its .wem
+    std::span<const std::uint8_t> wem;  // whole; a package gets it elsewhere
+    VariantStorage storage = VariantStorage::Bank;
+    std::size_t prefetch = 0;               // Prefetch: bytes of the start the bank keeps
+    std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
+};
+
+// The bank with the copy as one more child of the container: one more
+// playlist item (with the weight of `like`) or playback settings for a
+// switch (those of `like`), and a sound of the switch if one is set.
+// Throws wwiser::Error if the bank has no such container, sound or switch,
+// or the sound plays no .wem.
+std::unique_ptr<wwiser::Root> with_variant(const wwiser::Root& bank, const NewVariant& variant);
+
+struct RemovedVariant {
+    std::unique_ptr<wwiser::Root> bank;
+    std::vector<DroppedReference> references;  // of other objects, if they were dropped
+};
+
+// The object and its descendants of the bank (children of children...).
+std::vector<std::int64_t> subtree(const wwiser::Root& bank, std::int64_t id);
+
+// The bank without the child, and without its descendants if it is a
+// container: out of the container (children, playlist, switches, layers),
+// their .wem removed from the bank unless another source of the bank plays
+// them. With `drop_references` the other objects of the bank lose their
+// references to them too (drop_references). Throws wwiser::Error if it
+// isn't a child of the container, or the last one.
+RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container, std::int64_t sound,
+                               bool drop_references);
+
+}  // namespace wwtools

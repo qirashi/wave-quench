@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/changes.h"
+
 #include <QWidget>
 
 class QCheckBox;
@@ -11,6 +13,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 class QVBoxLayout;
 
 namespace wwtools {
@@ -39,6 +42,8 @@ private:
     QWidget* make_options();
     void fill_changes();
     void fill_issues();
+    void add_packed_copies(QTreeWidgetItem* group, wwtools::FileRef package);
+    int add_new_media(QTreeWidgetItem* group, wwtools::FileRef package);
     void fill_outputs();
     void load_settings();
     void store_settings() const;

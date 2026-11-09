@@ -60,7 +60,41 @@ QString field_owner(const wwiser::Field& field) {
     return {};
 }
 
+QString structure_text(const wwtools::Workspace& workspace, const wwtools::Change& change) {
+    switch (change.structure) {
+        case wwtools::StructureEdit::VariantAdded: {
+            QString text = ChangesView::tr("Новый звук %1 в контейнере %2: %3.wem ← %4 (%5)")
+                               .arg(change.object)
+                               .arg(change.container)
+                               .arg(change.media)
+                               .arg(qs(change.source.filename()), qs(wwtools::size_text(change.replacement.size())));
+            if (change.added_media) {
+                text += ChangesView::tr(" · в %1").arg(qs(workspace.location_name(*change.added_media)));
+            }
+            if (change.switch_id) {
+                text += ChangesView::tr(" · переключатель %1").arg(*change.switch_id);
+            }
+            return text;
+        }
+        case wwtools::StructureEdit::VariantRemoved: {
+            QString text =
+                ChangesView::tr("%1 удалён из контейнера %2").arg(change.object).arg(change.container);
+            const auto dropped = std::ranges::count_if(change.dropped, [](const wwtools::DroppedReference& reference) {
+                return reference.fix != wwtools::ReferenceFix::Kept;
+            });
+            if (dropped > 0) {
+                text += ChangesView::tr(" · убрано ссылок на него: %1").arg(dropped);
+            }
+            return text;
+        }
+    }
+    return {};
+}
+
 QString change_text(const wwtools::Workspace& workspace, const wwtools::Change& change) {
+    if (change.kind == wwtools::ChangeKind::Structure) {
+        return structure_text(workspace, change);
+    }
     if (change.kind == wwtools::ChangeKind::Field) {
         return ChangesView::tr("%1 · %2: %3 → %4")
             .arg(field_owner(*change.field), qs(change.field->name()), qs(wwiser::python_str(change.original_value)),
@@ -291,15 +325,58 @@ void ChangesView::fill_changes() {
             item->setText(0, change_text(workspace, changes[i]));
             item->setToolTip(0, qs(changes[i].source));
             auto* revert = new QPushButton(icons::get(QStringLiteral("undo")), tr("Откатить"));
+            if (const auto blocker = workspace.revert_blocker(i)) {
+                // A structure change keeps the tree of the edits before it.
+                revert->setEnabled(false);
+                revert->setToolTip(tr("Сначала откатите более позднее изменение этого банка:\n%1")
+                                       .arg(change_text(workspace, changes[*blocker])));
+            }
             // queued: the refresh after the revert deletes this button
             connect(revert, &QPushButton::clicked, this, [this, i] { session_.revert(i); }, Qt::QueuedConnection);
             changes_->setItemWidget(item, 1, revert);
         }
-        group->setText(0, tr("%1  ·  %2 изм.").arg(qs(workspace.file_name(file))).arg(count));
+        if (file.kind == wwtools::FileKind::Package) {
+            count += add_new_media(group, file);
+            add_packed_copies(group, file);
+        }
+        group->setText(0, count == 0 ? tr("%1  ·  копия банка").arg(qs(workspace.file_name(file)))
+                                     : tr("%1  ·  %2 изм.").arg(qs(workspace.file_name(file))).arg(count));
         group->setForeground(0, colors::modified());
         group->setIcon(0, icons::get(icons::file_icon(file.kind)));
         group->setToolTip(0, qs(workspace.input(file).file));
         group->setExpanded(true);
+    }
+}
+
+// .wem that new sounds of a bank stream from the package; reverted with them.
+int ChangesView::add_new_media(QTreeWidgetItem* group, wwtools::FileRef package) {
+    const auto& workspace = session_.workspace();
+    int count = 0;
+    for (const auto& change : workspace.changes()) {
+        if (!change.added_media || !(change.added_media->file == package)) {
+            continue;
+        }
+        auto* item = new QTreeWidgetItem(group);
+        item->setText(0, tr("Новый %1.wem звука %2 (%3)")
+                             .arg(change.added_media->id)
+                             .arg(change.object)
+                             .arg(qs(wwtools::size_text(change.added_media->size))));
+        item->setToolTip(0, tr("Откат — у правки банка %1").arg(qs(workspace.file_name(change.file))));
+        ++count;
+    }
+    return count;
+}
+
+// A package saved for the copies of changed banks it holds.
+void ChangesView::add_packed_copies(QTreeWidgetItem* group, wwtools::FileRef package) {
+    const auto& workspace = session_.workspace();
+    for (const auto& entry : workspace.packages()[package.index].package->entries(wwiser::PackageTable::Banks)) {
+        if (workspace.packed_copy_changed(package.index, entry)) {
+            const auto bank = *workspace.packed_bank(package.index, entry);
+            auto* item = new QTreeWidgetItem(group);
+            item->setText(0, tr("Копия %1 обновится при сохранении").arg(qs(workspace.banks()[bank].root->filename())));
+            item->setToolTip(0, tr("Пакет хранит копию банка: игра может загрузить и её. Откат — у правок банка."));
+        }
     }
 }
 

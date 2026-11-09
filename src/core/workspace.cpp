@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <tuple>
+#include <utility>
 
 namespace wwtools {
 namespace {
@@ -516,7 +517,13 @@ void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
 
 void Workspace::revert_change(std::size_t index) {
     const Change change = changes_.at(index);
-    if (change.kind == ChangeKind::Field) {
+    if (change.kind == ChangeKind::Structure) {
+        banks_.at(change.file.index).root = change.bank_before;
+        if (const auto& added = change.added_media) {
+            packages_.at(added->file.index)
+                .package->remove(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(added->id), added->language);
+        }
+    } else if (change.kind == ChangeKind::Field) {
         change.field->set_value(change.original_value);
     } else if (change.file.kind == FileKind::Media) {
         media_.at(change.file.index).replacement.reset();
@@ -527,9 +534,69 @@ void Workspace::revert_change(std::size_t index) {
     unsaved_ = true;
 }
 
+// Changes of a bank made before one of its structure changes are in the
+// tree that change keeps: they wait for it. A structure change waits for
+// every later change of its bank, whose fields are in its tree, and for the
+// replacements of the .wem it added to a package.
+std::vector<std::size_t> Workspace::blockers(std::size_t index) const {
+    std::vector<std::size_t> found;
+    const Change& change = changes_.at(index);
+    if (change.file.kind != FileKind::Bank) {
+        return found;
+    }
+    for (std::size_t later = index + 1; later < changes_.size(); ++later) {
+        const Change& other = changes_[later];
+        const bool same_bank = other.file == change.file &&
+                               (other.kind == ChangeKind::Structure || change.kind == ChangeKind::Structure);
+        const bool added_media =
+            change.added_media && other.kind == ChangeKind::Media && other.location.id == change.added_media->id;
+        if (same_bank || added_media) {
+            found.push_back(later);
+        }
+    }
+    return found;
+}
+
+std::optional<std::size_t> Workspace::revert_blocker(std::size_t change) const {
+    const auto found = blockers(change);
+    return found.empty() ? std::nullopt : std::optional(found.back());
+}
+
+void Workspace::check_revert(std::span<const std::size_t> indices) const {
+    for (const auto index : indices) {
+        for (const auto blocker : blockers(index)) {
+            if (std::ranges::find(indices, blocker) == indices.end()) {
+                throw wwiser::Error(
+                    std::format("{}: revert the later structure change first", file_name(changes_[index].file)));
+            }
+        }
+    }
+}
+
+// The changes of a .wem: its copies and the music lengths set with it.
+std::vector<std::size_t> Workspace::linked_changes(std::int64_t media) const {
+    std::vector<std::size_t> indices;
+    for (std::size_t i = 0; i < changes_.size(); ++i) {
+        const Change& change = changes_[i];
+        if ((change.kind == ChangeKind::Media && change.location.id == media) ||
+            (change.kind == ChangeKind::Field && change.media_id == media)) {
+            indices.push_back(i);
+        }
+    }
+    return indices;
+}
+
 void Workspace::revert(std::size_t index) {
     const Change& change = changes_.at(index);
     const std::int64_t media = change.kind == ChangeKind::Media ? change.location.id : 0;
+    const auto copies = std::ranges::count_if(changes_, [media](const Change& other) {
+        return other.kind == ChangeKind::Media && other.location.id == media;
+    });
+    std::vector<std::size_t> reverted{index};
+    if (media != 0 && copies == 1) {
+        reverted = linked_changes(media);  // the music lengths go with the last copy
+    }
+    check_revert(reverted);
     revert_change(index);
     if (media != 0 && !media_changed(media)) {
         revert_media(media);  // the music lengths set with it
@@ -539,6 +606,7 @@ void Workspace::revert(std::size_t index) {
 }
 
 void Workspace::revert_media(std::int64_t id) {
+    check_revert(linked_changes(id));
     for (std::size_t i = changes_.size(); i-- > 0;) {
         const Change& change = changes_[i];
         const bool media = change.kind == ChangeKind::Media && change.location.id == id;
@@ -556,8 +624,21 @@ bool Workspace::media_changed(std::int64_t id) const {
     });
 }
 
-bool Workspace::file_changed(FileRef file) const {
+bool Workspace::bank_changed(std::size_t bank) const {
+    const FileRef file{FileKind::Bank, bank};
     return std::ranges::any_of(changes_, [file](const Change& change) { return change.file == file; });
+}
+
+bool Workspace::file_changed(FileRef file) const {
+    const auto touches = [file](const Change& change) {
+        return change.file == file || (change.added_media && change.added_media->file == file);
+    };
+    if (std::ranges::any_of(changes_, touches)) {
+        return true;
+    }
+    return file.kind == FileKind::Package && std::ranges::any_of(packed_banks_, [&](const PackedBank& packed) {
+               return packed.package == file.index && bank_changed(packed.bank);
+           });
 }
 
 const Change* Workspace::field_change(const wwiser::Field& field) const {
@@ -569,9 +650,20 @@ const Change* Workspace::field_change(const wwiser::Field& field) const {
 
 std::vector<FileRef> Workspace::changed_files() const {
     std::vector<FileRef> files;
+    const auto add = [&files](FileRef file) {
+        if (std::ranges::find(files, file) == files.end()) {
+            files.push_back(file);
+        }
+    };
     for (const auto& change : changes_) {
-        if (std::ranges::find(files, change.file) == files.end()) {
-            files.push_back(change.file);
+        add(change.file);
+        if (change.added_media) {
+            add(change.added_media->file);
+        }
+    }
+    for (const auto& packed : packed_banks_) {
+        if (bank_changed(packed.bank)) {
+            add({FileKind::Package, packed.package});
         }
     }
     return files;
@@ -592,6 +684,201 @@ std::vector<Issue> Workspace::check() const {
         }
     }
     return issues;
+}
+
+// ---------------------------------------------------------------- structure
+
+std::size_t Workspace::bank_of(const wwiser::Object& object) const {
+    const auto bank = bank_index(object.root());
+    if (!bank) {
+        throw wwiser::Error("the object isn't in a loaded bank");
+    }
+    return *bank;
+}
+
+void Workspace::replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change) {
+    root->set_names(names_);
+    change.kind = ChangeKind::Structure;
+    change.file = {FileKind::Bank, bank};
+    change.bank_before = std::exchange(banks_.at(bank).root, std::shared_ptr<wwiser::Root>(std::move(root)));
+    changes_.push_back(std::move(change));
+    unsaved_ = true;
+    reindex();
+}
+
+std::optional<std::size_t> Workspace::stream_package(const wwiser::Object& like) const {
+    for (const auto& source : wwiser::Hierarchy::sources(like)) {
+        for (const auto& copy : locate_media(source.source_id)) {
+            if (copy.file.kind == FileKind::Package) {
+                return copy.file.index;
+            }
+        }
+    }
+    const auto bank = bank_index(like.root());
+    if (!bank) {
+        return std::nullopt;
+    }
+    if (const auto packages = bank_packages(*bank); !packages.empty()) {
+        return packages.front().index;
+    }
+    const auto stem = banks_[*bank].input.file.stem();
+    for (std::size_t i = 0; i < packages_.size(); ++i) {
+        if (packages_[i].input.file.stem() == stem) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+// The language of the .wem of `like` in the package; "sfx" (0) without one.
+std::uint32_t Workspace::stream_language(std::size_t package, const wwiser::Object& like) const {
+    for (const auto& source : wwiser::Hierarchy::sources(like)) {
+        for (const auto& copy : locate_media(source.source_id)) {
+            if (copy.file == FileRef{FileKind::Package, package}) {
+                return copy.language;
+            }
+        }
+    }
+    return 0;
+}
+
+// As much of the start as the bank keeps of the .wem of `like`, and at least
+// the header (with the seek table) of the new one.
+std::size_t Workspace::prefetch_size(const wwiser::Object& like, std::span<const std::uint8_t> wem) const {
+    std::size_t size = 0;
+    for (const auto& source : wwiser::Hierarchy::sources(like)) {
+        for (const auto& copy : locate_media(source.source_id)) {
+            if (copy.file.kind == FileKind::Bank && copy.prefetch) {
+                size = std::max(size, copy.size);
+            }
+        }
+    }
+    if (const auto info = read_wem_info(wem)) {
+        size = std::max(size, info->data_offset);
+    }
+    return std::min(size, wem.size());
+}
+
+void Workspace::add_streamed_media(std::size_t package, Change& change, const wwiser::Object& like,
+                                   std::span<const std::uint8_t> wem) {
+    const auto language = stream_language(package, like);
+    if (!packages_.at(package).package->add(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(change.media),
+                                            {wem.begin(), wem.end()}, language)) {
+        throw wwiser::Error(std::format("{} already has {}.wem", file_name({FileKind::Package, package}), change.media));
+    }
+    change.added_media = MediaLocation{{FileKind::Package, package}, change.media, language, wem.size(), false};
+}
+
+std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwiser::Object& like,
+                                    std::vector<std::uint8_t> wem, const std::filesystem::path& source,
+                                    const VariantOptions& options) {
+    const auto bank = bank_of(container);
+    if (bank_of(like) != bank) {
+        throw wwiser::Error("the sound isn't in the bank of the container");
+    }
+    // Free among every open file: the game loads them together.
+    auto used = used_ids(roots());
+    for (const auto& package : packages_) {
+        for (const auto& entry : package.package->entries()) {
+            used.insert(static_cast<std::int64_t>(entry.id));
+        }
+    }
+    for (const auto& media : media_) {
+        used.insert(media.id);
+    }
+    const auto container_id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto seed = std::format("{}/{}/{}", banks_[bank].root->bank_name(), container_id,
+                                  path_to_utf8(source.filename()));
+    NewVariant variant{container_id, wwiser::Hierarchy::id(like).value_or(0), 0, 0, wem};
+    variant.sound = free_id(used, seed + "/sound");
+    used.insert(variant.sound);
+    variant.media = free_id(used, seed + "/media");
+    variant.storage = options.storage;
+    variant.switch_id = options.switch_id;
+    const bool in_package = options.storage != VariantStorage::Bank;
+    if (in_package && !options.package) {
+        throw wwiser::Error("a streamed sound needs a package to stream from");
+    }
+    if (options.storage == VariantStorage::Prefetch) {
+        variant.prefetch = prefetch_size(like, wem);
+    }
+
+    auto root = with_variant(*banks_[bank].root, variant);
+    Change change;
+    change.structure = StructureEdit::VariantAdded;
+    change.container = container_id;
+    change.object = variant.sound;
+    change.media = variant.media;
+    change.switch_id = options.switch_id;
+    change.source = source;
+    if (in_package) {
+        add_streamed_media(*options.package, change, like, wem);
+    }
+    const std::string place =
+        in_package ? file_name({FileKind::Package, *options.package}) : file_name({FileKind::Bank, bank});
+    change.replacement = std::move(wem);
+    replace_bank(bank, std::move(root), std::move(change));
+    log(LogLevel::Info, std::format("{}: sound {} with {}.wem in {} ({}) added to {}", file_name({FileKind::Bank, bank}),
+                                    variant.sound, variant.media, place, path_to_utf8(source.filename()),
+                                    container_id));
+    return variant.sound;
+}
+
+std::vector<DroppedReference> Workspace::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+                                                       bool drop_references) {
+    const auto bank = bank_of(container);
+    if (bank_of(sound) != bank) {
+        throw wwiser::Error("the sound isn't in the bank of the container");
+    }
+    const auto container_id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto sound_id = wwiser::Hierarchy::id(sound).value_or(0);
+    const auto sources = wwiser::Hierarchy::sources(sound);
+
+    auto removed = without_variant(*banks_[bank].root, container_id, sound_id, drop_references);
+    Change change;
+    change.structure = StructureEdit::VariantRemoved;
+    change.container = container_id;
+    change.object = sound_id;
+    change.media = sources.empty() ? 0 : sources.front().source_id;
+    change.dropped = removed.references;
+    replace_bank(bank, std::move(removed.bank), std::move(change));
+    const auto changed = std::ranges::count_if(
+        removed.references, [](const DroppedReference& reference) { return reference.fix != ReferenceFix::Kept; });
+    log(LogLevel::Info, std::format("{}: sound {} removed from {}, other references removed: {}",
+                                    file_name({FileKind::Bank, bank}), sound_id, container_id, changed));
+    return removed.references;
+}
+
+std::vector<Reference> Workspace::references(std::int64_t id) const {
+    return wwtools::references(roots(), id);
+}
+
+// ---------------------------------------------------------------- banks in packages
+
+std::vector<FileRef> Workspace::bank_packages(std::size_t bank) const {
+    std::vector<FileRef> files;
+    for (const auto& packed : packed_banks_) {
+        const FileRef file{FileKind::Package, packed.package};
+        if (packed.bank == bank && std::ranges::find(files, file) == files.end()) {
+            files.push_back(file);
+        }
+    }
+    return files;
+}
+
+std::optional<std::size_t> Workspace::packed_bank(std::size_t package, const wwiser::PackageEntry& entry) const {
+    for (const auto& packed : packed_banks_) {
+        if (packed.package == package && packed.language == entry.language_id &&
+            banks_.at(packed.bank).root->id() == static_cast<std::int64_t>(entry.id)) {
+            return packed.bank;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Workspace::packed_copy_changed(std::size_t package, const wwiser::PackageEntry& entry) const {
+    const auto bank = packed_bank(package, entry);
+    return bank && bank_changed(*bank);
 }
 
 // ---------------------------------------------------------------- saving

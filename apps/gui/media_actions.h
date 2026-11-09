@@ -1,9 +1,12 @@
 #pragma once
 
+#include "core/workspace.h"
+
 #include <wwiser/node.h>
 #include <wwiser/package.h>
 
 #include <QString>
+#include <QStringList>
 
 #include <cstddef>
 #include <cstdint>
@@ -26,10 +29,26 @@ namespace media_actions {
 void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<std::uint32_t> language = {});
 void replace_with(QWidget* parent, Session& session, std::int64_t id, const QString& file,
                   std::optional<std::uint32_t> language = {});
+// A sound for each .wem (several .wem may take the same file), encoded in
+// the background; failures go to the log, the first one is shown.
+struct FileForWem {
+    std::int64_t id = 0;
+    QString file;
+};
+void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title);
 // Sounds of a folder in place of the .wem they name (core/replace_matching.h),
 // after a report of what replaces what; encoded in the background.
 void replace_from_folder(QWidget* parent, Session& session);
 void revert(Session& session, std::int64_t id);
+
+// Sounds chosen in a file dialog (several at once), or nothing.
+QStringList choose_sounds(QWidget* parent, const QString& title);
+// The sounds encoded like `like` (a .wem is taken as it is), in the
+// background under the progress window: one MediaReplacement per file, with
+// the id of `like`. Nothing if stopped or none could be encoded; failures
+// are logged and the first one shown.
+std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
+                                                   const QStringList& files, const QString& title);
 
 // The whole copy if one is loaded, else the start a bank keeps.
 void extract(QWidget* parent, Session& session, std::int64_t id);

@@ -117,6 +117,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(session_, &Session::message, log_, &LogView::add);
     connect(session_, &Session::files_changed, this, &MainWindow::files_changed);
     connect(session_, &Session::content_changed, this, &MainWindow::content_changed);
+    connect(session_, &Session::focus, this, &MainWindow::focus);
     connect(session_, &Session::busy_changed, this, &MainWindow::busy_changed);
 
     connect(explorer_, &ExplorerView::selected, this, [this](const Target& t) { select(t, Origin::Explorer); });
@@ -463,6 +464,13 @@ void MainWindow::files_changed() {
     changes_->refresh();
     update_title();
     update_status();
+}
+
+// After a structure edit: the object (in its new tree) shown everywhere.
+void MainWindow::focus(std::int64_t id) {
+    if (const auto* object = session_->workspace().hierarchy().object(id)) {
+        select(Target::of_object(*object), Origin::Link);
+    }
 }
 
 void MainWindow::content_changed() {

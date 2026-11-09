@@ -164,6 +164,9 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     target.bank = &bank;
     Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
     item.tooltip = QDir::toNativeSeparators(qs(workspace.banks()[index].input.file));
+    for (const auto package : workspace.bank_packages(index)) {
+        item.tooltip += tr("\nКопия — в %1, сохраняется вместе с банком").arg(qs(workspace.file_name(package)));
+    }
 
     std::map<Category, std::size_t> counts;
     for (const auto* object : wwtools::hirc_items(bank)) {
@@ -211,9 +214,25 @@ void ExplorerModel::add_package(Item& parent, std::size_t index) {
         Target part = target;
         part.kind = Target::Kind::PackageTable;
         part.table = table;
-        add(item, part, table_title(table), table == wwiser::PackageTable::Banks ? bank_icon() : media_icon(),
-            QString::number(count));
+        Item& row = add(item, part, table_title(table),
+                        table == wwiser::PackageTable::Banks ? bank_icon() : media_icon(), QString::number(count));
+        if (table == wwiser::PackageTable::Banks) {
+            row.tooltip = packed_banks_text(index);
+        }
     }
+}
+
+// "Копия ambient.bnk": the open banks the package holds a copy of.
+QString ExplorerModel::packed_banks_text(std::size_t package) const {
+    const auto& workspace = session_.workspace();
+    QStringList banks;
+    for (const auto& entry : workspace.packages()[package].package->entries(wwiser::PackageTable::Banks)) {
+        if (const auto bank = workspace.packed_bank(package, entry)) {
+            banks << qs(workspace.banks()[*bank].root->filename());
+        }
+    }
+    return banks.isEmpty() ? QString()
+                           : tr("Копии открытых банков: %1. Сохраняются вместе с ними.").arg(banks.join(QStringLiteral(", ")));
 }
 
 void ExplorerModel::populate(Item& item) const {

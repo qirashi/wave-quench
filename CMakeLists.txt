@@ -90,6 +90,10 @@ add_library(wwtools_core STATIC
     src/core/music.cpp
     src/core/music_length.cpp
     src/core/music_length.h
+    src/core/references.cpp
+    src/core/references.h
+    src/core/variants.cpp
+    src/core/variants.h
     src/core/decision_tree.cpp
     src/core/paths.cpp
     src/core/modulators.h
@@ -223,6 +227,8 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Svg Concur
 qt_standard_project_setup(REQUIRES 6.10)
 
 qt_add_executable(wwiser_tools WIN32
+    apps/gui/add_sounds_dialog.cpp
+    apps/gui/add_sounds_dialog.h
     apps/gui/application.cpp
     apps/gui/application.h
     apps/gui/blocks.h
@@ -262,6 +268,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/main_window.h
     apps/gui/media_actions.cpp
     apps/gui/media_actions.h
+    apps/gui/structure_actions.cpp
+    apps/gui/structure_actions.h
     apps/gui/replace_folder_dialog.cpp
     apps/gui/replace_folder_dialog.h
     apps/gui/name_base_store.cpp
