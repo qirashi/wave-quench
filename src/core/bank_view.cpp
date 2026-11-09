@@ -3,6 +3,7 @@
 #include <wwiser/format.h>
 #include <wwiser/value.h>
 
+#include <bit>
 #include <format>
 #include <variant>
 
@@ -131,9 +132,26 @@ std::vector<BankProp> bank_props(const NodeView& params) {
         if (!id || !value) {
             continue;
         }
-        props.push_back({prop_name(item, *id), *value});
+        props.push_back({prop_name(item, *id), *value, union_bits(item.field("pValue"))});
     }
     return props;
+}
+
+std::uint32_t union_bits(const wwiser::Field* field) {
+    if (!field) {
+        return 0;
+    }
+    const wwiser::FieldValue& value = field->value();
+    if (const auto* real = std::get_if<double>(&value)) {
+        return std::bit_cast<std::uint32_t>(static_cast<float>(*real));
+    }
+    if (const auto* signed_value = std::get_if<std::int64_t>(&value)) {
+        return static_cast<std::uint32_t>(*signed_value);
+    }
+    if (const auto* unsigned_value = std::get_if<std::uint64_t>(&value)) {
+        return static_cast<std::uint32_t>(*unsigned_value);
+    }
+    return 0;
 }
 
 std::vector<BankRange> bank_ranges(const NodeView& params) {
@@ -147,7 +165,8 @@ std::vector<BankRange> bank_ranges(const NodeView& params) {
         if (!id) {
             continue;
         }
-        ranges.push_back({prop_name(item, *id), item.number_or("min", 0), item.number_or("max", 0)});
+        ranges.push_back({prop_name(item, *id), item.number_or("min", 0), item.number_or("max", 0),
+                          union_bits(item.field("min")), union_bits(item.field("max"))});
     }
     return ranges;
 }

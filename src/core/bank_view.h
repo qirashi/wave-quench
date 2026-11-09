@@ -51,6 +51,7 @@ private:
 struct BankProp {
     std::string name;
     double value = 0;
+    std::uint32_t bits = 0;  // the union as stored: an id or an int of a prop the parser read as a float
 };
 
 // Values of "AkPropBundle<AkPropValue,unsigned char>" below `params`.
@@ -61,7 +62,17 @@ struct BankRange {
     std::string name;
     double min = 0;
     double max = 0;
+    std::uint32_t min_bits = 0;  // as BankProp::bits
+    std::uint32_t max_bits = 0;
 };
+
+// The 32 bits of an AkPropValue union as the bank stores them. The parser
+// reads the union as an int or a float by its value, so an int prop with a
+// negative or big value (an id) comes as a float.
+std::uint32_t union_bits(const wwiser::Field* field);
+
+// An int prop (DelayTime, TransitionTime in ms...) whatever way it was read.
+inline std::int32_t union_int(std::uint32_t bits) noexcept { return static_cast<std::int32_t>(bits); }
 
 std::vector<BankRange> bank_ranges(const NodeView& params);
 

@@ -12,6 +12,7 @@
 #include <exception>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -52,6 +53,32 @@ void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inp
     inputs.insert(inputs.end(), found.begin(), found.end());
 }
 
+std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error(std::format("can't open {}", wwiser::path_to_utf8(file)));
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// The game keeps one xorpad.bin for all its banks, while the banks of a
+// voice lie in subfolders (Aria/Aria_crew). The library looks only next to
+// the bank, so the nearest key in the bank's folder or above is passed.
+wwiser::ParseOptions bank_options(const std::filesystem::path& bank) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(bank, error);
+    for (auto folder = (error ? bank : absolute).parent_path(); !folder.empty(); folder = folder.parent_path()) {
+        const auto key = folder / "xorpad.bin";
+        if (std::filesystem::is_regular_file(key, error)) {
+            return {read_bytes(key)};
+        }
+        if (folder == folder.parent_path()) {
+            break;  // the root of the drive
+        }
+    }
+    return {};
+}
+
 void log(const wwiser::Logger& logger, wwiser::LogLevel level, std::string_view message) {
     if (logger) {
         logger(level, message);
@@ -61,7 +88,7 @@ void log(const wwiser::Logger& logger, wwiser::LogLevel level, std::string_view 
 void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& logger) {
     switch (input.kind) {
         case FileKind::Bank:
-            batch.banks.push_back({input, wwiser::parse_bank_file(input.file, {}, logger)});
+            batch.banks.push_back({input, wwiser::parse_bank_file(input.file, bank_options(input.file), logger)});
             break;
         case FileKind::Package:
             batch.packages.push_back(

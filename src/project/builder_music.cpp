@@ -349,7 +349,9 @@ void ProjectBuilder::apply_music_track(const wwiser::Object& obj, const NodeView
     };
 
     // Sub-tracks in order; random and sequence tracks may keep empty ones.
-    std::size_t sub_tracks = track.sub_tracks;
+    // A track has at least one: Wwise refuses an empty SequenceList (a track
+    // without clips has none in the bank).
+    std::size_t sub_tracks = std::max<std::size_t>(track.sub_tracks, 1);
     for (const MusicClip& clip : track.clips) {
         sub_tracks = std::max(sub_tracks, clip.sub_track + 1);
     }
@@ -534,8 +536,10 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
     }
     XmlElement& entries = out.section("EntryList");
     for (const DecisionPath& path : decision_paths(tree)) {
-        const std::optional<ObjectRef> target = target_of(path.audio_node_id);
-        if (!target) {
+        // A path to nothing (id 0) is an entry without an object.
+        const std::optional<ObjectRef> target =
+            path.audio_node_id != 0 ? target_of(path.audio_node_id) : std::nullopt;
+        if (!target && path.audio_node_id != 0) {
             note(Text::ExportDecisionObjectNotFound, localized(owner));
             continue;
         }
@@ -564,9 +568,11 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
                 entry.add(child);
             }
         }
-        entry.add("AudioNodeInfo")
-            .add(object_ref({target->name, target->id, std::nullopt}, "AudioNodeRef"))
-            .attr("Platform", "Linked");
+        if (target) {
+            entry.add("AudioNodeInfo")
+                .add(object_ref({target->name, target->id, std::nullopt}, "AudioNodeRef"))
+                .attr("Platform", "Linked");
+        }
     }
 }
 

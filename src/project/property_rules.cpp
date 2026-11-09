@@ -87,6 +87,8 @@ constexpr ExtraParameter kExtraParameters[] = {
     {"BypassFX2", "BypassEffect2", PropType::Bool},
     {"BypassFX3", "BypassEffect3", PropType::Bool},
     {"BypassAllFX", "BypassEffect", PropType::Bool},
+    {"MaxNumInstances", "MaxSoundPerInstance", PropType::Int16},
+    {"PlaybackSpeed", "PlaybackSpeed", PropType::Real64},  // music objects
     // RTPCs on modulators (their own parameter table).
     {"ModulatorLfoDepth", "LfoDepth", PropType::Real64},
     {"ModulatorLfoAttack", "LfoAttack", PropType::Real64},

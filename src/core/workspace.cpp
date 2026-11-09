@@ -7,6 +7,7 @@
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
 #include <wwiser/parser.h>
+#include <wwiser/reader.h>
 #include <wwiser/writer.h>
 
 #include <algorithm>
@@ -1014,7 +1015,12 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
     switch (file.kind) {
         case FileKind::Bank: {
             const auto& root = *banks_.at(file.index).root;
-            const auto again = wwiser::parse_bank_file(out);
+            // The copy lies elsewhere: an encrypted bank is read with its own key.
+            wwiser::ParseOptions options;
+            if (const auto key = root.reader().xorpad(); !key.empty()) {
+                options.xorpad.emplace(key.begin(), key.end());
+            }
+            const auto again = wwiser::parse_bank_file(out, options);
             if (again->error_count() > root.error_count()) {
                 return std::format("{} errors after reading it again", again->error_count());
             }

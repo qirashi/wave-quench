@@ -179,7 +179,166 @@ constexpr PluginParam kTremolo[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 11},
 };
 
+// Wwise Delay: 18 bytes.
+constexpr PluginParam kDelay[] = {
+    {"DelayTime", ParamKind::Real, ParamEncoding::F32, 0.5f, 0},
+    {"Feedback", ParamKind::Real, ParamEncoding::F32, 15.0f, 1},
+    {"WetDryMix", ParamKind::Real, ParamEncoding::F32, 25.0f, 2},
+    {"OutputLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 3},
+    {"FeedbackEnabled", ParamKind::Bool, ParamEncoding::U8, 1.0f, 4},
+    {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 5},
+};
+
+// Wwise Expander: 22 bytes.
+constexpr PluginParam kExpander[] = {
+    {"Threshold", ParamKind::Real, ParamEncoding::F32, -40.0f, 0},
+    {"Ratio", ParamKind::Real, ParamEncoding::F32, 3.0f, 1},
+    {"AttackTime", ParamKind::Real, ParamEncoding::F32, 0.1f, 2},
+    {"ReleaseTime", ParamKind::Real, ParamEncoding::F32, 0.01f, 3},
+    {"OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 5},
+    {"ChannelLink", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
+};
+
+// Wwise Matrix Reverb: 29 bytes with the default delay lengths. Custom
+// lengths add NumberOfDelays floats (DelayTime1…) after the mode; the game
+// has none, such a block isn't decoded.
+constexpr PluginParam kMatrixReverb[] = {
+    {"ReverbTime", ParamKind::Real, ParamEncoding::F32, 4.0f, 0},
+    {"HFRatio", ParamKind::Real, ParamEncoding::F32, 2.0f, 1},
+    {"NumberOfDelays", ParamKind::Int, ParamEncoding::U32, 8.0f, 2},
+    {"DryLevel", ParamKind::Real, ParamEncoding::F32, -96.3f, 3},
+    {"WetLevel", ParamKind::Real, ParamEncoding::F32, -35.0f, 4},
+    {"PreDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 5},
+    {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
+    {"DelayLengthsMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 7},
+};
+
+// Wwise Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
+constexpr PluginParam kGuitarDistortion[] = {
+    {"PreEQBand1FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 0},
+    {"PreEQBand1Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
+    {"PreEQBand1Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 2},
+    {"PreEQBand1QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 3},
+    {"PreEQBand1Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 4},
+    {"PreEQBand2FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 10},
+    {"PreEQBand2Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 11},
+    {"PreEQBand2Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 12},
+    {"PreEQBand2QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 13},
+    {"PreEQBand2Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 14},
+    {"PreEQBand3FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 20},
+    {"PreEQBand3Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 21},
+    {"PreEQBand3Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 22},
+    {"PreEQBand3QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 23},
+    {"PreEQBand3Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 24},
+    {"PostEQBand1FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 30},
+    {"PostEQBand1Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 31},
+    {"PostEQBand1Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 32},
+    {"PostEQBand1QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 33},
+    {"PostEQBand1Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 34},
+    {"PostEQBand2FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 40},
+    {"PostEQBand2Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 41},
+    {"PostEQBand2Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 42},
+    {"PostEQBand2QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 43},
+    {"PostEQBand2Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 44},
+    {"PostEQBand3FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 50},
+    {"PostEQBand3Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 51},
+    {"PostEQBand3Frequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 52},
+    {"PostEQBand3QFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 53},
+    {"PostEQBand3Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 54},
+    {"DistortionType", ParamKind::Int, ParamEncoding::U32, 0.0f, 60},
+    {"DistortionDrive", ParamKind::Real, ParamEncoding::F32, 50.0f, 61},
+    {"DistortionTone", ParamKind::Real, ParamEncoding::F32, 50.0f, 62},
+    {"Rectification", ParamKind::Real, ParamEncoding::F32, 0.0f, 63},
+    {"OutputLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 64},
+    {"WetDryMix", ParamKind::Real, ParamEncoding::F32, 100.0f, 65},
+};
+
+// Wwise Pitch Shifter: 38 bytes.
+constexpr PluginParam kPitchShifter[] = {
+    {"Input", ParamKind::Int, ParamEncoding::U32, 0.0f, 0},
+    {"DryLevel", ParamKind::Real, ParamEncoding::F32, -96.0f, 3},
+    {"WetLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"DelayTime", ParamKind::Real, ParamEncoding::F32, 50.0f, 5},
+    {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 0.0f, 1},
+    {"SyncDry", ParamKind::Bool, ParamEncoding::U8, 0.0f, 2},
+    {"Pitch", ParamKind::Real, ParamEncoding::F32, 0.0f, 6},
+    {"FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 7},
+    {"FilterGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 8},
+    {"FilterFrequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 9},
+    {"FilterQFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 10},
+};
+
+// Wwise Harmonizer: 68 bytes; two voices, then the common properties.
+constexpr PluginParam kHarmonizer[] = {
+    {"Voice1Enable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
+    {"Voice1Pitch", ParamKind::Real, ParamEncoding::F32, 0.0f, 7},
+    {"Voice1Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 8},
+    {"Voice1FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 9},
+    {"Voice1FilterGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 10},
+    {"Voice1FilterFrequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 11},
+    {"Voice1FilterQFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 12},
+    {"Voice2Enable", ParamKind::Bool, ParamEncoding::U8, 0.0f, 13},
+    {"Voice2Pitch", ParamKind::Real, ParamEncoding::F32, 0.0f, 14},
+    {"Voice2Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 15},
+    {"Voice2FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 16},
+    {"Voice2FilterGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 17},
+    {"Voice2FilterFrequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 18},
+    {"Voice2FilterQFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 19},
+    {"Input", ParamKind::Int, ParamEncoding::U32, 0.0f, 0},
+    {"DryLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 3},
+    {"WetLevel", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"WindowSize", ParamKind::Int, ParamEncoding::U32, 1024.0f, 5},
+    {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 0.0f, 1},
+    {"SyncDry", ParamKind::Bool, ParamEncoding::U8, 1.0f, 2},
+};
+
 // ---- Effects whose layout is derived (Wwise without a license won't build them)
+
+// McDSP FutzBox: 139 bytes, the 40 properties in the order of the plugin's
+// description (not of their ids): the game's blocks read right only so.
+constexpr PluginParam kMcDspFutzBox[] = {
+    {"FiltersEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 50},
+    {"FiltersLPFSlope", ParamKind::Int, ParamEncoding::U32, 0.0f, 51},
+    {"FiltersLPFFreq", ParamKind::Real, ParamEncoding::F32, 18000.0f, 52},
+    {"FiltersLPFQ", ParamKind::Real, ParamEncoding::F32, 0.0f, 53},
+    {"FiltersHPFSlope", ParamKind::Int, ParamEncoding::U32, 0.0f, 54},
+    {"FiltersHPFFreq", ParamKind::Real, ParamEncoding::F32, 40.0f, 55},
+    {"FiltersHPFQ", ParamKind::Real, ParamEncoding::F32, 0.0f, 56},
+    {"DistortionEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 0},
+    {"DistortionMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 1},
+    {"DistortionAmount", ParamKind::Real, ParamEncoding::F32, 0.0f, 2},
+    {"DistortionIntensity", ParamKind::Real, ParamEncoding::F32, 0.0f, 3},
+    {"DistortionRectify", ParamKind::Real, ParamEncoding::F32, 0.0f, 4},
+    {"EQEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 60},
+    {"EQFilterType", ParamKind::Int, ParamEncoding::U32, 1.0f, 61},
+    {"EQFreq", ParamKind::Real, ParamEncoding::F32, 1000.0f, 62},
+    {"EQQ", ParamKind::Real, ParamEncoding::F32, 0.0f, 63},
+    {"EQGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 64},
+    {"NoiseEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 70},
+    {"NoiseLevel", ParamKind::Real, ParamEncoding::F32, -96.0f, 71},
+    {"NoiseLPFFreq", ParamKind::Real, ParamEncoding::F32, 18000.0f, 72},
+    {"NoiseHPFFreq", ParamKind::Real, ParamEncoding::F32, 40.0f, 73},
+    {"NoiseThresh", ParamKind::Real, ParamEncoding::F32, 0.0f, 74},
+    {"NoiseRange", ParamKind::Real, ParamEncoding::F32, -20.0f, 75},
+    {"NoiseRecovery", ParamKind::Real, ParamEncoding::F32, 20.0f, 76},
+    {"SIMEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 20},
+    {"SIMType", ParamKind::Int, ParamEncoding::U32, 0.0f, 21},
+    {"SIMTuning", ParamKind::Real, ParamEncoding::F32, 100.0f, 22},
+    {"GateEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 10},
+    {"GateThreshold", ParamKind::Real, ParamEncoding::F32, -40.0f, 11},
+    {"GateRange", ParamKind::Real, ParamEncoding::F32, 0.0f, 12},
+    {"GateAttackTime", ParamKind::Real, ParamEncoding::F32, 1.0f, 13},
+    {"GateHoldTime", ParamKind::Real, ParamEncoding::F32, 10.0f, 14},
+    {"GateReleaseTime", ParamKind::Real, ParamEncoding::F32, 100.0f, 15},
+    {"LoFiEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 30},
+    {"LoFiBitDepthType", ParamKind::Int, ParamEncoding::U32, 0.0f, 31},
+    {"LoFiDownSampleIndex", ParamKind::Int, ParamEncoding::U32, 0.0f, 32},
+    {"LoFiFilter", ParamKind::Real, ParamEncoding::F32, 0.0f, 33},
+    {"InputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 40},
+    {"OutputGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 41},
+    {"Balance", ParamKind::Real, ParamEncoding::F32, 100.0f, 42},
+};
 
 // Wwise Convolution Reverb: 56 bytes. Field names of the SDK block match the
 // properties; the last value (-60 in the game) is InputThreshold. The impulse
@@ -324,16 +483,23 @@ constexpr std::int64_t kIZotope = 259;
 
 constexpr PluginLayout kPlugins[] = {
     {{105, 0, kPluginEffect}, "Wwise Parametric EQ", kParametricEQ},
+    {{106, 0, kPluginEffect}, "Wwise Delay", kDelay},
     {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor},
+    {{109, 0, kPluginEffect}, "Wwise Expander", kExpander},
     {{110, 0, kPluginEffect}, "Wwise Peak Limiter", kPeakLimiter},
+    {{115, 0, kPluginEffect}, "Wwise Matrix Reverb", kMatrixReverb},
     {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
     {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
+    {{126, 0, kPluginEffect}, "Wwise Guitar Distortion", kGuitarDistortion},
     {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb, LayoutSource::Derived},
     {{129, 0, kPluginEffect}, "Wwise Meter", kMeter},
     {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
     {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
+    {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
+    {{138, 0, kPluginEffect}, "Wwise Harmonizer", kHarmonizer},
     {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
     {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1, LayoutSource::Derived},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox, LayoutSource::Derived},
     {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion,
      LayoutSource::Derived},
     {{100, 0, kPluginSource}, "Wwise Sine", kSine},

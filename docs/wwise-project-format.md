@@ -97,7 +97,10 @@
 - **Свой эффект** (CAkFxCustom) пишется внутри слота: `<Reference Name="EffectN"><Custom><Effect … ShortID=id>`; ShortID Wwise сохраняет.
 - Слоты: BypassEffect0..3 — биты 0..3 `bitsFXBypass`, BypassEffect (все) — бит 4, RenderEffectN — `bIsRendered`; все Bool со связью (ValueList). Бит обхода пустого слота Wwise в банку не пишет.
 - **Параметры плагина** в банке — блок значений как есть (float32, uint32 или байт) в постоянном порядке, без пересчёта. Порядок, кодировка, умолчания и номера свойств найдены сборкой эффектов с одним изменённым свойством (таблица — `src/core/plugin_layouts.cpp`): Gain, Meter, Parametric EQ, Stereo Delay, RoomVerb, Flanger, Compressor, Peak Limiter, Tremolo. Свойства, равные умолчанию, не пишутся. Порядок в блоке не всегда совпадает с номерами свойств (AudioEnginePropertyID): у Stereo Delay, RoomVerb и Meter он свой.
+  - Банки «Мира танков» добавили ещё шесть, снятых так же: Delay (18 байт), Expander (22), Matrix Reverb (29), Guitar Distortion (126), Pitch Shifter (38), Harmonizer (68). У Matrix Reverb в конце uint32 DelayLengthsMode; при режиме «свои длины» (1) за ним идут NumberOfDelays float — DelayTime1…, и блок длиннее (в игре такого нет).
 - **Сторонние плагины** — те же атрибуты с CompanyID компании (McDSP 256, iZotope 259).
+  - McDSP FutzBox (139 байт) Wwise без лицензии не собирает. Размер ровно по 40 свойствам (bool — байт, остальные — 4 байта), а порядок — как в описании плагина McDSPFutzBox.xml, не по номерам свойств: только так значения игры осмысленны (включатели 0/1, частоты, умолчания Gate на местах).
+- Источники-плагины 0xC90002 и 0xCA0012 в банках «Мира танков» — не из Wwise и не из таблиц wwiser (блок параметров пустой или 4 нулевых байта). Это собственные плагины игры; в проект они не переносятся.
 - **Meter**: игровой параметр вывода — `<PluginData><GameParameter Name ID/></PluginData>` после StateInfo; в банке это uint32 в конце блока.
 - Список propertyValues эффекта (свойства с RTPC и состояниями) Wwise пишет сам.
 - **Convolution Reverb, McDSP ML1, iZotope Trash Multiband Distortion** Wwise без лицензии не собирает (2019.2.9 и 2019.2.14: «No license for … plug-in»), так что раскладка выведена, а не снята сборкой:
@@ -105,6 +108,17 @@
   - ML1 (20 байт) и Trash MBD (152 байта): размер блока ровно по числу свойств, порядок — по номерам свойств; значения игры ложатся в диапазоны (Trash 0..1, Overdrive 0..10, Type — целые), Type и Mode — uint32.
   - Импульсная характеристика Convolution — медиа эффекта (в игре лежит в engine.bnk), уже обработанное Wwise: блоки по 1024, FFT 2048, свой заголовок. WAV из неё не восстановить, а в проекте она — `<PluginMediaSource>` с WAV в Originals/Plugins. Эффект пишется без неё, в отчёте заметка.
   - Wwise 2019.2.9 без плагина Convolution открывает такой проект с предупреждением `EffectPluginNotInstalled`; неизвестные имена свойств Wwise пропускает молча, так что загрузка без предупреждений имён не подтверждает.
+
+## Действия
+
+- Кривая затухания действия — `FadeInCurve` или `FadeOutCurve` по типу: у Stop, Pause, Mute и всех Reset (громкость, шина, высота, LPF, HPF, игровой параметр) — `FadeOutCurve`, у остальных — `FadeInCurve`. Не то свойство Wwise пропускает молча (eFadeCurve 4).
+- `AbsoluteOrRelative`=1 Wwise учитывает и у Reset-действий: eValueMeaning 2 (Offset). В WObjects это свойство показано только для Set-действий.
+- `BypassGameParameterInternalTransition` есть и у Reset Game Parameter (39).
+- Bypass FX: bIsBypass 0 — тип 25 (UnBypassFX), 1 — тип 24. uTargetMask: биты 0..3 — `BypassEffect0..3`, бит 4 (0x10) — все эффекты (`BypassEffect`, по умолчанию True). Для отдельных слотов `BypassEffect`=False и нужные `BypassEffectN`=True. У Reset Bypass Effect маска всегда 0xFF.
+- Исключения «все кроме» бывают и у Bypass FX (ExceptParams внутри BypassFXActionParams).
+- Рандомизатор Delay и FadeTime — Modifier на свойстве (секунды), в банке — RANGED_MODIFIERS DelayTime/TransitionTime в мс, **целые** (int32): отрицательный минимум парсер читает как float NaN. Значение самого свойства остаётся отдельным pValue.
+- Рандомизатор Seek — Modifier на `SeekPercent` (fSeekValueMin/Max — доля, ×100) или `SeekTime` (мс, ÷1000).
+- ShortID действия больше 2^31 Wwise усекает до 31 бита.
 
 ## Приглушение шин
 
@@ -134,8 +148,9 @@
 - Иерархия `Interactive Music Hierarchy`: `MusicPlaylistContainer` (CAkMusicRanSeqCntr), `MusicSwitchContainer`, `MusicSegment`, `MusicTrack`; у всех ShortID = ID банка. Общие свойства (шина, громкость, позиционирование, RTPC, состояния) — как у звуков; NodeBaseParams лежит в `MusicNodeParams` (у контейнеров ещё глубже, в `MusicTransNodeParams`).
 - Темп и сетка (AkMeterInfo) пишутся, только если bMeterInfoFlag = 1: `Tempo`, `TimeSignatureUpper/Lower`, `GridFrequencyPreset` (50 = 4 такта, 51 = 2, 52 = 1 такт, 53 = доля, 54–67 — ноты; длина доли 60000/темп мс), `GridOffsetPreset`=1 + `GridOffsetCustom`. У объектов верхнего уровня флаг стоит всегда, у вложенных — это `OverrideClockSettings`. Флаги MIDI у верхнего уровня (uFlags 0x06) Wwise ставит сам.
 - Сегмент: `EndPosition` = fDuration (по умолчанию 4000). `<CueList>`: `MusicCue` "Entry Cue" (CueType 0), "Exit Cue" (1), свои (2) с `TimeMs`. ID маркера в банке — FNV имени (у сигнала без имени 0). Wwise укорачивает EndPosition до конца самого длинного клипа.
-- Трек: `MusicTrackType` = eTrackType (1 — случайный, 2 — последовательный), `LookAheadTime` (по умолчанию 100). Источники — `AudioFileSource` в ChildrenList; один .wem может числиться дважды (два источника с одним MediaID). Потоковость — как у звука.
+- Трек: `MusicTrackType` = eTrackType (1 — случайный, 2 — последовательный), `LookAheadTime` (по умолчанию 100; у непотокового трека Wwise пишет 0). Источники — `AudioFileSource` в ChildrenList; один .wem может числиться дважды (два источника с одним MediaID). Потоковость — как у звука.
 - `<TransitionList>` у трека — только корень (`MusicTransition` "Root", IsFolder) с пустым `<TransitionInfo/>`. Затем `<SequenceList>`: по `MusicTrackSequence` на каждую поддорожку (numSubTrack, бывают пустые) с `<ClipList><MusicClip>`.
+  - Трек без клипов (в банке 0 источников и 0 элементов, numSubTrack нет) — всё равно одна пустая `MusicTrackSequence`. Пустой `<SequenceList/>` Wwise не открывает: «The format of the file is invalid» на строке сегмента (в консоли «Project contains errors»). Нашлось в music_interactive «Мира танков».
 - `MusicClip`: имя = имя источника, `<AudioSourceRef>` на него.
   - `PlayAt` = fPlayAt.
   - `BeginTrimOffset` = fBeginTrimOffset.
@@ -163,6 +178,7 @@
 - Клип-событие: `MusicEventCue` в ClipList с `PlayAt` и ссылкой `PostEventTarget` на событие; в банке это AkTrackSrcInfo с eventID и sourceID 0.
 - Switch-контейнер: `ContinuePlay` = bIsContinuePlayback, `Mode` = uMode (1 — по весам).
   - Дерево решений: `<ArgumentList><ArgumentRef>` — группы по уровням, затем `<EntryList><Entry>` на каждый лист: `<Path>` из `PathElementRef` (значение на каждом уровне; «*» — ссылка на саму группу), свойства `Weight`/`Probability` (MultiSwitchEntry, по умолчанию 50/100) и `<AudioNodeInfo><AudioNodeRef Platform="Linked">`.
+  - Путь к «ничему» (audioNodeId 0) — `Entry` с `<Path>` без `<AudioNodeInfo>`.
   - Короткий путь Wwise не дополняет «*», а ставит значения на верхние уровни; нулевой GUID — «Switch/State больше не существует», записи удаляются.
   - Проверено на собственном проекте (в игре этого нет): стингеры, Switch-трек, дерево с «*», фейды, сегмент-вставка, переход к элементу плейлиста, клип-событие, Trigger — все 25 объектов банки совпали.
 - Наши WAV из .wem бывают короче оригинала на долю мс: конвертация игры передискретизировала звук. Поэтому fSrcDuration, длина сегмента и точки фейдов отличаются меньше чем на 0,03 мс.
@@ -195,6 +211,13 @@
 - У «Master Audio Bus» в каждом проекте один и тот же GUID {1514A4D8-1DA6-412A-A17E-75CA0C2149F3} (на него ссылаются Factory Assets). Если шины с этим именем и GUID нет, Wwise создаёт свою — с тем же ID, что и мастер-шина банки, и в Init.bnk оказываются обе (`NameConflict`).
 
 ## Известные отличия банок игры
+
+- «Мир танков» (2019.2, банк версии 135):
+  - HDR шины: игровой параметр вывода — AkPropID HDRBusGameParam, id в объединении (парсер, как wwiser, читает его float’ом). В проекте — ссылка `HdrPeakOutputGameParameter`.
+  - `IsNonCachable` (Bool со связью) у звуков и треков — бит bNonCachable в uSourceBits.
+  - RTPC на MaxNumInstances — свойство `MaxSoundPerInstance`, на PlaybackSpeed (музыка) — `PlaybackSpeed`.
+  - В плейлисте Random-контейнера встречается элемент, которого нет среди детей (висячая ссылка). Wwise такой не построит, он теряется.
+  - Вырожденные фейды клипа длиной ~0,007 мс в самом конце Wwise не воспроизводит.
 
 - В банках есть затухания, на которые не ссылается ни один объект банки. Wwise их не упаковывает, даже если включить в SoundBank.
 - Часть голосов есть только в одной языковой банке — `NoActiveSource` для остальных языков.

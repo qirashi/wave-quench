@@ -234,6 +234,7 @@ private:
     std::optional<WwiseObject> action_object(const wwiser::Object& action);
     void apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out);
     void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
+    void apply_action_ranges(const NodeView& initial, WwiseObject& out);
     void apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out);
     void build_soundbanks();
     std::vector<std::int64_t> bank_inclusions(const wwiser::Root& bank, std::vector<std::int64_t>& events) const;

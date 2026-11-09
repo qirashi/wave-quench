@@ -7,7 +7,9 @@
 #include <wwiser/hierarchy.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <iterator>
@@ -509,6 +511,14 @@ void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropO
             if (const auto ref = attenuation_ref(std::llround(prop.value))) {
                 out.reference("Attenuation", *ref);
             }
+        } else if (prop.name == "HDRBusGameParam") {
+            // An id, but the parser (as wwiser) reads this union as a float.
+            const auto id = std::bit_cast<std::uint32_t>(static_cast<float>(prop.value));
+            if (const auto ref = game_param_ref(id)) {
+                out.reference("HdrPeakOutputGameParameter", *ref);
+            } else {
+                note(Text::ExportPropertyNotCarried, prop.name);
+            }
         } else {
             note(Text::ExportPropertyNotCarried, prop.name);
         }
@@ -700,6 +710,10 @@ void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, WwiseO
     }
     if (source.storage != wwiser::MediaStorage::Bank) {
         set_flag(out, "IsStreamingEnabled", true, true);
+    }
+    const NodeView bits(NodeView(source.source).object("AkMediaInformation").field("uSourceBits"));
+    if (bits.integer_or("bNonCachable", 0) != 0) {
+        set_flag(out, "IsNonCachable", true, true);
     }
     if (source.storage == wwiser::MediaStorage::Prefetch) {
         set_flag(out, "IsZeroLantency", true, true);

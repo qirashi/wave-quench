@@ -95,6 +95,32 @@ std::optional<ValueProperty> value_property(std::int64_t kind) {
     }
 }
 
+// Actions whose fade is a fade-out: their curve is FadeOutCurve (WObjects
+// "Action" shows FadeInCurve for the others).
+bool fades_out(std::int64_t kind) {
+    switch (kind) {
+        case kStop:
+        case kPause:
+        case kMute:
+        case kResetVolume:
+        case kResetBusVolume:
+        case kResetPitch:
+        case kResetLpf:
+        case kResetHpf:
+        case kResetGameParameter: return true;
+        default: return false;
+    }
+}
+
+bool resets_value(std::int64_t kind) {
+    return kind == kResetVolume || kind == kResetBusVolume || kind == kResetPitch || kind == kResetLpf ||
+           kind == kResetHpf;
+}
+
+// The effect slots of a bypass action: bit n is slot n, bit 4 all of them.
+constexpr std::int64_t kAllEffectsMask = 0x10;
+constexpr int kEffectSlots = 4;
+
 std::int64_t fade_curve(const NodeView& initial) {
     for (const std::string_view name : {"PlayActionParams", "ActiveActionParams", "ValueActionParams"}) {
         if (const NodeView params = initial.object(name)) {
@@ -102,6 +128,19 @@ std::int64_t fade_curve(const NodeView& initial) {
         }
     }
     return 4;
+}
+
+// Bypass FX actions: all effects (BypassEffect, the default) or some slots.
+void apply_bypass_slots(std::int64_t mask, WwiseObject& out) {
+    if ((mask & kAllEffectsMask) != 0) {
+        return;
+    }
+    out.set("BypassEffect", PropType::Bool, false);
+    for (int slot = 0; slot < kEffectSlots; ++slot) {
+        if ((mask & (std::int64_t{1} << slot)) != 0) {
+            out.set(std::format("BypassEffect{}", slot), PropType::Bool, true);
+        }
+    }
 }
 
 std::string lowercase(std::string text) {
@@ -189,15 +228,19 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
         return std::nullopt;
     }
 
+    const NodeView initial = initial_values(action);
     WwiseObject out("Action", "", Guid::from_key(std::format("action:{}", id)), static_cast<std::uint32_t>(id));
-    if (project_type != 1) {
+    const bool unbypass =
+        kind == kBypassFx && initial.object("BypassFXActionParams").integer_or("bIsBypass", 1) == 0;
+    if (unbypass) {
+        out.set("ActionType", PropType::Int16, std::int64_t{25});  // UnBypassFX
+    } else if (project_type != 1) {
         out.set("ActionType", PropType::Int16, project_type);
     }
     if (has_scope(kind) && (scope == 2 || scope == 4 || scope == 8)) {
         out.set("Scope", PropType::Int16, std::int64_t{1});  // global, not per game object
     }
 
-    const NodeView initial = initial_values(action);
     apply_action_target(action, kind, out);
     apply_action_params(initial, kind, out);
     apply_action_exceptions(initial, id, out);
@@ -207,7 +250,7 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
 // Objects an "all except" action leaves alone: one EventActionException child
 // per object (ExceptParams of the bank), referencing it as its Target.
 void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out) {
-    for (const std::string_view name : {"ActiveActionParams", "ValueActionParams"}) {
+    for (const std::string_view name : {"ActiveActionParams", "ValueActionParams", "BypassFXActionParams"}) {
         const NodeView list = initial.object(name).object("ExceptParams").list("listElementException");
         for (const NodeView& item : list.items()) {
             const std::int64_t id = item.integer_or("ulID", 0);
@@ -257,10 +300,10 @@ void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int6
 
 void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out) {
     for (const BankProp& prop : bank_props(initial)) {
-        if (prop.name == "DelayTime") {
-            out.set("Delay", PropType::Real64, prop.value / 1000.0);
+        if (prop.name == "DelayTime") {  // ms, an int
+            out.set("Delay", PropType::Real64, union_int(prop.bits) / 1000.0);
         } else if (prop.name == "TransitionTime") {
-            out.set("FadeTime", PropType::Real64, prop.value / 1000.0);
+            out.set("FadeTime", PropType::Real64, union_int(prop.bits) / 1000.0);
         } else if (prop.name == "Probability") {
             if (prop.value != 100) {
                 out.set("Probability", PropType::Real64, prop.value);
@@ -269,9 +312,9 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
             note(Text::ExportActionPropertyNotCarried, prop.name);
         }
     }
+    apply_action_ranges(initial, out);
     if (const std::int64_t curve = fade_curve(initial); curve != 4) {
-        const bool fades_out = kind == kStop || kind == kPause;
-        out.set(fades_out ? "FadeOutCurve" : "FadeInCurve", PropType::Int16, curve);
+        out.set(fades_out(kind) ? "FadeOutCurve" : "FadeInCurve", PropType::Int16, curve);
     }
 
     if (kind == kPause) {
@@ -285,6 +328,12 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
         if (bits.integer_or("bIsMasterResume", 0) != 0) {
             out.set("MasterResume", PropType::Bool, true);
         }
+    } else if (resets_value(kind)) {
+        // Wwise keeps "relative" on a reset too (eValueMeaning Offset).
+        const NodeView params = initial.object("ValueActionParams").object("AkPropActionSpecificParams");
+        if (params.integer_or("eValueMeaning", 1) == 2) {
+            out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
+        }
     } else if (const auto value = value_property(kind)) {
         const NodeView params = initial.object("ValueActionParams").object("AkPropActionSpecificParams");
         const double base = params.object("RandomizerModifier").number_or("base", 0);
@@ -296,27 +345,57 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
         if (params.integer_or("eValueMeaning", 1) == 2) {
             out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
         }
-    } else if (kind == kSetGameParameter) {
+    } else if (kind == kSetGameParameter || kind == kResetGameParameter) {
         const NodeView params = initial.object("ValueActionParams").object("GameParameterActionSpecificParams");
-        out.set("GameParameterValue", PropType::Real64, params.object("RANGED_PARAMETER<float>").number_or("base", 0));
-        if (params.integer_or("eValueMeaning", 1) == 2) {
-            out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
+        if (kind == kSetGameParameter) {
+            out.set("GameParameterValue", PropType::Real64,
+                    params.object("RANGED_PARAMETER<float>").number_or("base", 0));
+            if (params.integer_or("eValueMeaning", 1) == 2) {
+                out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
+            }
         }
         if (params.integer_or("bBypassTransition", 0) != 0) {
             out.set("BypassGameParameterInternalTransition", PropType::Bool, true);
         }
+    } else if (kind == kBypassFx || kind == kResetBypassFx) {
+        apply_bypass_slots(initial.object("BypassFXActionParams").integer_or("uTargetMask", kAllEffectsMask), out);
     } else if (kind == kSeek) {
         const NodeView params = initial.object("SeekActionParams");
-        const double seek = params.object("RandomizerModifier").number_or("fSeekValue", 0);
-        if (params.integer_or("bIsSeekRelativeToDuration", 0) != 0) {
-            out.set("SeekPercent", PropType::Real64, seek * 100.0);
-        } else {
+        const NodeView seek = params.object("RandomizerModifier");
+        const bool percent = params.integer_or("bIsSeekRelativeToDuration", 0) != 0;
+        const double scale = percent ? 100.0 : 1.0 / 1000.0;  // a fraction / ms in the bank
+        const std::string name = percent ? "SeekPercent" : "SeekTime";
+        if (!percent) {
             out.set("SeekType", PropType::Int16, std::int64_t{1});
-            out.set("SeekTime", PropType::Real64, seek / 1000.0);
+        }
+        out.set(name, PropType::Real64, seek.number_or("fSeekValue", 0) * scale);
+        const double min = seek.number_or("fSeekValueMin", 0);
+        const double max = seek.number_or("fSeekValueMax", 0);
+        if (min != 0 || max != 0) {
+            const Guid modifier = Guid::from_key(std::format("modifier:{}:{}", out.id().text(), name));
+            out.set_modifier(name, PropType::Real64, PropValue(seek.number_or("fSeekValue", 0) * scale), false,
+                             {modifier, min * scale, max * scale});
         }
         if (params.integer_or("bSnapToNearestMarker", 0) != 0) {
             out.set("SeekToMarker", PropType::Bool, true);
         }
+    }
+}
+
+// Randomizers of the delay and the fade time (ms ints in the bank, the
+// project in seconds; the value itself stays, only the range is added).
+void ProjectBuilder::apply_action_ranges(const NodeView& initial, WwiseObject& out) {
+    for (const BankRange& range : bank_ranges(initial)) {
+        const std::string_view name = range.name == "DelayTime"        ? "Delay"
+                                      : range.name == "TransitionTime" ? "FadeTime"
+                                                                       : "";
+        if (name.empty()) {
+            note(Text::ExportRandomizerNotCarried, range.name);
+            continue;
+        }
+        const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), name)),
+                                union_int(range.min_bits) / 1000.0, union_int(range.max_bits) / 1000.0};
+        out.set_modifier(std::string(name), PropType::Real64, PropValue(0.0), false, modifier);
     }
 }
 
