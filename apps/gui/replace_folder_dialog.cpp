@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "gui_text.h"
+#include "layout_memory.h"
 #include "qt_text.h"
 #include "title_bar.h"
 
@@ -97,7 +98,7 @@ public:
     ReplaceFolderDialog(QWidget* parent, const wwtools::Workspace& workspace, const QString& folder,
                         std::span<const std::filesystem::path> files)
         : QDialog(parent), workspace_(workspace), folder_(to_path(folder)), files_(files.begin(), files.end()) {
-        setWindowTitle(tx(Text::CommonReplaceSoundsFromAFolder));
+        setWindowTitle(tx(Text::CommonBatchReplace));
 
         auto* where = new QLabel(QDir::toNativeSeparators(folder), this);
         where->setObjectName(QStringLiteral("sectionTitle"));
@@ -147,6 +148,7 @@ public:
         outer->addWidget(installTitleBar(this));
         outer->addLayout(content, 1);
         resize(900, 620);
+        remember_geometry(this, QStringLiteral("batch-replace"));
 
         rebuild();
     }

@@ -7,6 +7,7 @@
 #include "gui_text.h"
 #include "icons.h"
 #include "inspector.h"
+#include "layout_memory.h"
 #include "media_actions.h"
 #include "qt_text.h"
 #include "session.h"
@@ -122,6 +123,7 @@ QTreeWidget* object_list(const QStringList& headers) {
     list->header()->setStretchLastSection(true);
     list->setColumnWidth(0, 300);
     list->setColumnWidth(1, 200);
+    remember_columns(list->header(), QStringLiteral("object-list"));
     return list;
 }
 

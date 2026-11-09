@@ -10,8 +10,10 @@ class QDockWidget;
 class QLabel;
 class QMenu;
 class QMenuBar;
+class QSplitter;
 class QStackedWidget;
 class QTabBar;
+class QTimer;
 class QToolBar;
 class QToolButton;
 
@@ -49,6 +51,8 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     // Where a selection comes from: the contents keep their rows when one of
@@ -57,6 +61,10 @@ private:
 
     void create_actions();
     void create_menus(QMenuBar* menu_bar);
+    void create_file_menu(QMenuBar* menu_bar);
+    void create_edit_menu(QMenuBar* menu_bar);
+    void create_view_menu(QMenuBar* menu_bar);
+    void create_settings_menu(QMenuBar* menu_bar);
     void create_toolbar();
     void create_status_bar();
     void create_docks();
@@ -64,6 +72,9 @@ private:
     QDockWidget* add_notes_dock();
     void show_notes(int page);
     void default_layout();
+    void reset_layout();
+    void watch_layout();
+    void save_layout();
     void select(const Target& target, Origin origin);
     void files_changed();
     void content_changed();
@@ -71,9 +82,13 @@ private:
     void busy_changed(bool busy);
     void update_title();
     void update_status();
-    void open_files();
-    void open_folder();
-    void close_all();
+    void update_actions();
+    void open_wwise_folder();
+    void add_banks();
+    void add_folders();
+    bool close_all();
+    void undo_last_change();
+    void find_in_explorer();
     void save();
     void show_converter();
     void create_language_menu(QMenu* settings_menu);
@@ -96,6 +111,7 @@ private:
     QDockWidget* notes_dock_ = nullptr;  // the changes and the log
     QTabBar* notes_tabs_ = nullptr;
     QStackedWidget* notes_pages_ = nullptr;
+    QSplitter* center_ = nullptr;  // the property editor over the contents
     QDockWidget* transport_dock_ = nullptr;
 
     QLabel* status_ = nullptr;
@@ -104,13 +120,18 @@ private:
     BusyBar* busy_bar_ = nullptr;
     QToolButton* problems_ = nullptr;
     QToolBar* toolbar_ = nullptr;
+    QTimer* layout_timer_ = nullptr;  // the layout is kept a moment after it changes
 
-    QAction* open_action_ = nullptr;
-    QAction* open_folder_action_ = nullptr;
+    QAction* open_wwise_action_ = nullptr;
+    QAction* add_banks_action_ = nullptr;
+    QAction* add_folders_action_ = nullptr;
     QAction* save_action_ = nullptr;
+    QAction* close_selected_action_ = nullptr;
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;
-    QAction* replace_folder_action_ = nullptr;
+    QAction* batch_replace_action_ = nullptr;
+    QAction* undo_action_ = nullptr;
+    QAction* find_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* project_action_ = nullptr;
     QAction* converter_action_ = nullptr;

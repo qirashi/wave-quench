@@ -3,6 +3,7 @@
 #include "blocks.h"
 #include "encode_settings.h"
 #include "gui_text.h"
+#include "layout_memory.h"
 #include "qt_text.h"
 #include "title_bar.h"
 
@@ -105,6 +106,7 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     outer->setSpacing(0);
     outer->addWidget(installTitleBar(this));
     outer->addLayout(content, 1);
+    remember_geometry(this, QStringLiteral("converter"));
 
     connect(start_, &QPushButton::clicked, this, &SoundConverter::start);
     connect(stop_, &QPushButton::clicked, this, &SoundConverter::stop);

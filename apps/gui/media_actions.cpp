@@ -369,7 +369,7 @@ std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& ses
 }
 
 void replace_from_folder(QWidget* parent, Session& session) {
-    const QString title = tx(Text::CommonReplaceSoundsFromAFolder);
+    const QString title = tx(Text::CommonBatchReplace);
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
@@ -378,7 +378,7 @@ void replace_from_folder(QWidget* parent, Session& session) {
         QMessageBox::information(parent, title, tx(Text::MediaFirstOpenTheBanksAndPackages));
         return;
     }
-    const QString folder = choose_folder(parent, title, QStringLiteral("replace-folder"));
+    const QString folder = choose_folder(parent, tx(Text::MediaBatchReplaceFolder), QStringLiteral("replace-folder"));
     if (folder.isEmpty()) {
         return;
     }

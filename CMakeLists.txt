@@ -279,6 +279,8 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/icons.h
     apps/gui/inspector.cpp
     apps/gui/inspector.h
+    apps/gui/layout_memory.cpp
+    apps/gui/layout_memory.h
     apps/gui/log_view.cpp
     apps/gui/log_view.h
     apps/gui/main.cpp

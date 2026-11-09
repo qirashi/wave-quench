@@ -65,6 +65,12 @@ public:
     // Adds loaded files. Files that are already open are skipped and logged.
     void add(LoadBatch batch);
     void clear();
+    // Some of the files; the others keep their changes. The saved changes
+    // of the closed files go with them; unsaved ones keep a file open: a
+    // change of its own, or a new sound of another bank streamed from it.
+    bool can_close(std::span<const FileRef> files) const;
+    // Throws wwiser::Error if !can_close(files).
+    void close(std::span<const FileRef> files);
     bool empty() const noexcept;
 
     // Names for every bank; usually loaded with load_names() for roots().

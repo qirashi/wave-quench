@@ -10,13 +10,18 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace wwgui {
+
 ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     filter_ = new QLineEdit(this);
     filter_->setPlaceholderText(tx(Text::CommonFilterByNameOrID));
@@ -51,6 +56,8 @@ void ExplorerView::make_tree() {
     tree_->setUniformRowHeights(true);
     tree_->setIndentation(14);
     tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     tree_->header()->setStretchLastSection(false);
     tree_->header()->setSectionResizeMode(ExplorerModel::Name, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(ExplorerModel::Count, QHeaderView::ResizeToContents);
@@ -66,10 +73,55 @@ void ExplorerView::make_tree() {
             emit play_requested(*target);
         }
     });
+    auto* close = new QShortcut(QKeySequence::Delete, tree_, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(close, &QShortcut::activated, this, &ExplorerView::close_selected);
+    connect(tree_, &QWidget::customContextMenuRequested, this, &ExplorerView::show_menu);
 }
 
 const Target* ExplorerView::target_at(const QModelIndex& index) const {
     return model_->target(proxy_->mapToSource(index));
+}
+
+// Each file once: a folder and a file in it may both be selected.
+std::vector<wwtools::FileRef> ExplorerView::selected_files() const {
+    std::vector<wwtools::FileRef> files;
+    for (const QModelIndex& row : tree_->selectionModel()->selectedRows()) {
+        for (const auto file : model_->files(proxy_->mapToSource(row))) {
+            if (std::ranges::find(files, file) == files.end()) {
+                files.push_back(file);
+            }
+        }
+    }
+    return files;
+}
+
+void ExplorerView::show_menu(const QPoint& at) {
+    const auto files = selected_files();
+    if (files.empty()) {
+        return;
+    }
+    QMenu menu(this);
+    QAction* close = menu.addAction(
+        icons::get(QStringLiteral("close")),
+        files.size() == 1 ? tx(Text::ExplorerCloseFile) : tx(Text::ExplorerCloseFiles).arg(files.size()), this,
+        &ExplorerView::close_selected);
+    close->setShortcut(QKeySequence::Delete);
+    menu.exec(tree_->viewport()->mapToGlobal(at));
+}
+
+void ExplorerView::close_selected() {
+    const auto files = selected_files();
+    if (files.empty()) {
+        return;
+    }
+    if (const auto error = session_.close(files)) {
+        QMessageBox::information(this, tx(Text::ExplorerCloseTitle), *error);
+    }
+}
+
+void ExplorerView::focus_filter() {
+    filter_->setFocus(Qt::ShortcutFocusReason);
+    filter_->selectAll();
 }
 
 void ExplorerView::rebuild() {

@@ -190,6 +190,24 @@ void Session::close_all() {
     emit files_changed();
 }
 
+std::optional<QString> Session::close(std::span<const wwtools::FileRef> files) {
+    if (refuse_while_busy()) {
+        return tx(Text::SessionTheFilesAreStillLoading);
+    }
+    if (!workspace_.can_close(files)) {
+        return tx(Text::SessionUnsavedChangesKeepFileOpen);
+    }
+    try {
+        workspace_.close(files);
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, qs(e.what()));
+        return qs(e.what());
+    }
+    hashed_ids_ = wwtools::hashed_ids(workspace_.roots());
+    emit files_changed();
+    return std::nullopt;
+}
+
 std::optional<QString> Session::replace_media(std::vector<wwtools::MediaReplacement> replacements,
                                              std::vector<std::size_t>* copies) {
     if (refuse_while_busy()) {

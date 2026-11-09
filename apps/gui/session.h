@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -36,6 +37,8 @@ public:
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
     void close_all();
+    // Some of the files (wwtools::Workspace::close); an error as text.
+    std::optional<QString> close(std::span<const wwtools::FileRef> files);
     // The names of the open banks again, with the name bases that are on now.
     void reload_names();
     // What a name base can name in the open banks (wwtools::hashed_ids).

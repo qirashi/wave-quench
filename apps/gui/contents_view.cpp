@@ -4,6 +4,7 @@
 #include "card.h"
 #include "gui_text.h"
 #include "icons.h"
+#include "layout_memory.h"
 #include "media_actions.h"
 #include "media_list_model.h"
 #include "object_tree_model.h"
@@ -59,8 +60,10 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     media_table_->setColumnWidth(MediaListModel::Size, 100);
     media_table_->setColumnWidth(MediaListModel::Location, 200);
     media_table_->setColumnWidth(MediaListModel::UsedBy, 200);
+    remember_columns(media_table_->horizontalHeader(), QStringLiteral("contents-media"));
     pages_->addWidget(list_block(media_table_, pages_));
     package_table_ = make_table(package_proxy_);
+    remember_columns(package_table_->horizontalHeader(), QStringLiteral("contents-package"));
     pages_->addWidget(list_block(package_table_, pages_));
 
     auto* layout = new QVBoxLayout(this);
@@ -119,6 +122,7 @@ QTreeView* ContentsView::make_tree() {
     tree_->setColumnWidth(ObjectTreeModel::Id, 95);
     tree_->setColumnWidth(ObjectTreeModel::Media, 170);
     tree_->setColumnWidth(ObjectTreeModel::Size, 90);
+    remember_columns(tree_->header(), QStringLiteral("contents-objects"));
 
     connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
     connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {

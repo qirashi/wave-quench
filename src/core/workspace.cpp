@@ -66,6 +66,58 @@ std::optional<std::filesystem::path> relative_below(const std::filesystem::path&
     return relative;
 }
 
+bool listed(std::span<const FileRef> files, FileRef file) {
+    return std::ranges::find(files, file) != files.end();
+}
+
+// A change that is in one of `files` or puts a .wem there.
+bool touches(const Change& change, std::span<const FileRef> files) {
+    return listed(files, change.file) || (change.kind == ChangeKind::Media && listed(files, change.location.file)) ||
+           (change.added_media && listed(files, change.added_media->file));
+}
+
+// The index of every file once `files` are closed; nothing for those.
+struct FileIndices {
+    std::vector<std::optional<std::size_t>> banks;
+    std::vector<std::optional<std::size_t>> packages;
+    std::vector<std::optional<std::size_t>> media;
+
+    const std::vector<std::optional<std::size_t>>& of(FileKind kind) const {
+        switch (kind) {
+            case FileKind::Bank: return banks;
+            case FileKind::Package: return packages;
+            case FileKind::Media: return media;
+        }
+        throw wwiser::Error("unknown file kind");
+    }
+
+    // Throws if the file is closed.
+    FileRef moved(FileRef file) const { return {file.kind, of(file.kind).at(file.index).value()}; }
+};
+
+std::vector<std::optional<std::size_t>> kept_indices(FileKind kind, std::size_t count,
+                                                     std::span<const FileRef> closed) {
+    std::vector<std::optional<std::size_t>> indices(count);
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!listed(closed, {kind, i})) {
+            indices[i] = next++;
+        }
+    }
+    return indices;
+}
+
+template <typename T>
+std::vector<T> kept_items(std::vector<T> items, const std::vector<std::optional<std::size_t>>& indices) {
+    std::vector<T> kept;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (indices[i]) {
+            kept.push_back(std::move(items[i]));
+        }
+    }
+    return kept;
+}
+
 }  // namespace
 
 NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::Names& names) {
@@ -146,6 +198,50 @@ void Workspace::clear() {
     names_.reset();
     coverage_ = {};
     unsaved_ = false;
+    reindex();
+}
+
+bool Workspace::can_close(std::span<const FileRef> files) const {
+    return !unsaved_ || std::ranges::none_of(changes_, [files](const Change& change) { return touches(change, files); });
+}
+
+void Workspace::close(std::span<const FileRef> files) {
+    if (!can_close(files)) {
+        throw wwiser::Error("a file to close has unsaved changes");
+    }
+    std::erase_if(changes_, [files](const Change& change) { return touches(change, files); });
+    const FileIndices indices{kept_indices(FileKind::Bank, banks_.size(), files),
+                              kept_indices(FileKind::Package, packages_.size(), files),
+                              kept_indices(FileKind::Media, media_.size(), files)};
+    for (auto& change : changes_) {
+        change.file = indices.moved(change.file);
+        if (change.kind == ChangeKind::Media) {
+            change.location.file = indices.moved(change.location.file);
+        }
+        if (change.added_media) {
+            change.added_media->file = indices.moved(change.added_media->file);
+        }
+    }
+    std::erase_if(packed_banks_, [&indices](const PackedBank& packed) {
+        return !indices.banks.at(packed.bank) || !indices.packages.at(packed.package);
+    });
+    for (auto& packed : packed_banks_) {
+        packed.bank = *indices.banks[packed.bank];
+        packed.package = *indices.packages[packed.package];
+    }
+
+    hierarchy_.reset();  // points into the banks
+    banks_ = kept_items(std::move(banks_), indices.banks);
+    packages_ = kept_items(std::move(packages_), indices.packages);
+    media_ = kept_items(std::move(media_), indices.media);
+    log(LogLevel::Info, std::format("closed {} files", files.size()));
+    if (empty()) {
+        clear();
+        return;
+    }
+    if (names_) {
+        coverage_ = name_coverage(roots(), *names_);
+    }
     reindex();
 }
 

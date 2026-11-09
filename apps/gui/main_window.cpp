@@ -9,6 +9,7 @@
 #include "explorer_view.h"
 #include "gui_text.h"
 #include "icons.h"
+#include "layout_memory.h"
 #include "log_view.h"
 #include "media_actions.h"
 #include "name_bases_dialog.h"
@@ -44,6 +45,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
@@ -56,8 +58,11 @@ namespace wwgui {
 namespace {
 
 const QString kOpenFolder = QStringLiteral("open");
+const QString kWwiseFolder = QStringLiteral("wwise");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
+const QString kCenterSplitter = QStringLiteral("properties-contents");
+const QList<int> kCenterSizes = {430, 400};
 // The layout of the widgets; a state saved by another version is dropped.
 constexpr int kLayoutVersion = 3;
 enum NotesPage { ChangesPage, LogPage };
@@ -105,15 +110,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     properties_ = new PropertyEditor(*session_, this);
     contents_ = new ContentsView(*session_, this);
-    auto* center = new QSplitter(Qt::Vertical, this);
-    center->setHandleWidth(6);
-    center->setChildrenCollapsible(false);
-    center->addWidget(card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this), card_body(properties_, this),
-                           center));
-    center->addWidget(contents_);
-    center->setStretchFactor(1, 1);
-    center->setSizes({430, 400});
-    setCentralWidget(center);
+    center_ = new QSplitter(Qt::Vertical, this);
+    center_->setHandleWidth(6);
+    center_->setChildrenCollapsible(false);
+    center_->addWidget(card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this),
+                            card_body(properties_, this), center_));
+    center_->addWidget(contents_);
+    center_->setStretchFactor(1, 1);
+    center_->setSizes(kCenterSizes);
+    remember_splitter(center_, kCenterSplitter);
+    setCentralWidget(center_);
 
     create_docks();
     create_menus(menu_bar);
@@ -142,6 +148,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         resize(1440, 900);
     }
     restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
+    watch_layout();
     files_changed();
 }
 
@@ -150,22 +157,32 @@ MainWindow::~MainWindow() = default;
 // ---------------------------------------------------------------- menus and bars
 
 void MainWindow::create_actions() {
-    open_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenFiles), this);
-    open_action_->setShortcut(QKeySequence::Open);
-    open_action_->setToolTip(tx(Text::MainBnkBanksPckPackagesAndWem));
-    connect(open_action_, &QAction::triggered, this, &MainWindow::open_files);
+    open_wwise_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenWwiseFolder), this);
+    open_wwise_action_->setShortcut(QKeySequence::Open);
+    open_wwise_action_->setToolTip(tx(Text::MainOpenWwiseFolderTip));
+    connect(open_wwise_action_, &QAction::triggered, this, &MainWindow::open_wwise_folder);
 
-    open_folder_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tx(Text::MainOpenFolder), this);
-    open_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    open_folder_action_->setToolTip(tx(Text::MainAllBanksPackagesAndWemIn));
-    connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_folder);
+    add_banks_action_ = new QAction(icons::get(QStringLiteral("add")), tx(Text::MainAddBanks), this);
+    add_banks_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+    add_banks_action_->setToolTip(tx(Text::MainAddBanksTip));
+    connect(add_banks_action_, &QAction::triggered, this, &MainWindow::add_banks);
+
+    add_folders_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tx(Text::MainAddFolders), this);
+    add_folders_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_O));
+    add_folders_action_->setToolTip(tx(Text::MainAddFoldersTip));
+    connect(add_folders_action_, &QAction::triggered, this, &MainWindow::add_folders);
 
     save_action_ = new QAction(icons::get(QStringLiteral("save")), tx(Text::MainSave), this);
     save_action_->setShortcut(QKeySequence::Save);
     save_action_->setToolTip(tx(Text::MainWritesTheChangedFilesAsChosen));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
-    close_all_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseAll), this);
+    close_selected_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseSelected), this);
+    close_selected_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    close_selected_action_->setToolTip(tx(Text::MainCloseSelectedTip));
+    connect(close_selected_action_, &QAction::triggered, this, [this] { explorer_->close_selected(); });
+
+    close_all_action_ = new QAction(tx(Text::MainCloseAll), this);
     connect(close_all_action_, &QAction::triggered, this, &MainWindow::close_all);
 
     extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainExtractSounds), this);
@@ -174,11 +191,29 @@ void MainWindow::create_actions() {
     connect(extract_action_, &QAction::triggered, this,
             [this] { media_actions::extract_everything(this, *session_); });
 
-    replace_folder_action_ = new QAction(icons::get(QStringLiteral("replace")), tx(Text::MainReplaceSoundsFromAFolder), this);
-    replace_folder_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
-    replace_folder_action_->setToolTip(tx(Text::MainFiles123456WavName123456Wav));
-    connect(replace_folder_action_, &QAction::triggered, this,
+    project_action_ = new QAction(icons::get(QStringLiteral("package")), tx(Text::MainWwiseProject), this);
+    project_action_->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
+    connect(project_action_, &QAction::triggered, this,
+            [this] { project_actions::export_wwise_project(this, *session_); });
+
+    dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
+    dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
+    connect(dump_action_, &QAction::triggered, this,
+            [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
+
+    undo_action_ = new QAction(icons::get(QStringLiteral("undo")), tx(Text::MainUndoLastChange), this);
+    undo_action_->setShortcut(QKeySequence::Undo);
+    connect(undo_action_, &QAction::triggered, this, &MainWindow::undo_last_change);
+
+    batch_replace_action_ = new QAction(icons::get(QStringLiteral("replace")), tx(Text::MainBatchReplace), this);
+    batch_replace_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
+    batch_replace_action_->setToolTip(tx(Text::MainBatchReplaceTip));
+    connect(batch_replace_action_, &QAction::triggered, this,
             [this] { media_actions::replace_from_folder(this, *session_); });
+
+    find_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::MainFindInExplorer), this);
+    find_action_->setShortcut(QKeySequence::Find);
+    connect(find_action_, &QAction::triggered, this, &MainWindow::find_in_explorer);
 
     converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tx(Text::MainSoundConverter), this);
     converter_action_->setToolTip(tx(Text::MainTheSoundsOfAFolderTo));
@@ -188,61 +223,77 @@ void MainWindow::create_actions() {
     name_bases_action_->setToolTip(tx(Text::MainWwnamesFilesNamesOfEventsSwitches));
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
-    dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
-    dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
-    connect(dump_action_, &QAction::triggered, this,
-            [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
-
-    project_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainWwiseProject), this);
-    project_action_->setToolTip(
-        tx(Text::MainTheOpenBanksAndPackagesAs));
-    connect(project_action_, &QAction::triggered, this,
-            [this] { project_actions::export_wwise_project(this, *session_); });
-
     // They work from anywhere in the window, menus closed or not.
-    addActions({open_action_, open_folder_action_, save_action_, extract_action_, replace_folder_action_});
+    addActions({open_wwise_action_, add_banks_action_, add_folders_action_, save_action_, close_selected_action_,
+                extract_action_, undo_action_, batch_replace_action_, find_action_});
 }
 
+// File, Edit, View, Tools, Settings, Help.
 void MainWindow::create_menus(QMenuBar* menu_bar) {
-    QMenu* file_menu = menu_bar->addMenu(tx(Text::MainFile));
-    file_menu->addAction(open_action_);
-    file_menu->addAction(open_folder_action_);
-    file_menu->addSeparator();
-    file_menu->addAction(replace_folder_action_);
-    file_menu->addSeparator();
-    file_menu->addAction(save_action_);
-    file_menu->addSeparator();
-    file_menu->addAction(close_all_action_);
-    file_menu->addSeparator();
-    file_menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
-
-    // What is taken out of the open files, apart from the editing.
-    QMenu* export_menu = menu_bar->addMenu(tx(Text::MainExport));
-    export_menu->addAction(extract_action_);
-    export_menu->addAction(dump_action_);
-    export_menu->addSeparator();
-    export_menu->addAction(project_action_);
+    create_file_menu(menu_bar);
+    create_edit_menu(menu_bar);
+    create_view_menu(menu_bar);
 
     // Tools that work without the open files.
     QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
     tools_menu->addAction(converter_action_);
     tools_menu->addAction(name_bases_action_);
 
-    QMenu* view_menu = menu_bar->addMenu(tx(Text::MainView));
+    create_settings_menu(menu_bar);
+
+    QMenu* help_menu = menu_bar->addMenu(tx(Text::MainHelp));
+    help_menu->addAction(icons::get(QStringLiteral("info")), tx(Text::MainAbout), this, [this] { show_about(this); });
+    help_menu->addAction(icons::get(QStringLiteral("library")), tx(Text::MainAboutQt), qApp, &QApplication::aboutQt);
+}
+
+// Opening: a whole Wwise folder in place of what is open, or banks and
+// folders added to it. Then saving, what is taken out, closing.
+void MainWindow::create_file_menu(QMenuBar* menu_bar) {
+    QMenu* menu = menu_bar->addMenu(tx(Text::MainFile));
+    menu->addAction(open_wwise_action_);
+    menu->addAction(add_banks_action_);
+    menu->addAction(add_folders_action_);
+    menu->addSeparator();
+    menu->addAction(save_action_);
+    QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
+    export_menu->addAction(extract_action_);
+    export_menu->addAction(project_action_);
+    export_menu->addSeparator();
+    export_menu->addAction(dump_action_);
+    menu->addSeparator();
+    menu->addAction(close_selected_action_);
+    menu->addAction(close_all_action_);
+    menu->addSeparator();
+    menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
+}
+
+// Changes to the open files.
+void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
+    QMenu* menu = menu_bar->addMenu(tx(Text::MainEdit));
+    menu->addAction(undo_action_);
+    menu->addSeparator();
+    menu->addAction(batch_replace_action_);
+    menu->addSeparator();
+    menu->addAction(find_action_);
+}
+
+void MainWindow::create_view_menu(QMenuBar* menu_bar) {
+    QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
     int number = 1;
     for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
         // A check box instead of the icon: it shows whether the widget is open.
         QAction* action = dock->toggleViewAction();
         action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
-        view_menu->addAction(action);
+        menu->addAction(action);
         addAction(action);
     }
-    view_menu->addSeparator();
-    view_menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this,
-                         &MainWindow::default_layout);
+    menu->addSeparator();
+    menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::reset_layout);
+}
 
-    QMenu* settings_menu = menu_bar->addMenu(tx(Text::MainSettings));
-    QMenu* theme_menu = settings_menu->addMenu(icons::get(QStringLiteral("theme")), tx(Text::MainTheme));
+void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
+    QMenu* menu = menu_bar->addMenu(tx(Text::MainSettings));
+    QMenu* theme_menu = menu->addMenu(icons::get(QStringLiteral("theme")), tx(Text::MainTheme));
     auto* themes = new QActionGroup(this);
     const std::pair<QString, QString> kThemes[] = {{QString(), tx(Text::MainSystem)},
                                                    {QStringLiteral("dark"), tx(Text::MainDark)},
@@ -254,11 +305,7 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
         themes->addAction(action);
         connect(action, &QAction::triggered, this, [code] { set_theme(code); });
     }
-    create_language_menu(settings_menu);
-
-    QMenu* help_menu = menu_bar->addMenu(tx(Text::MainHelp));
-    help_menu->addAction(icons::get(QStringLiteral("info")), tx(Text::MainAbout), this, [this] { show_about(this); });
-    help_menu->addAction(icons::get(QStringLiteral("library")), tx(Text::MainAboutQt), qApp, &QApplication::aboutQt);
+    create_language_menu(menu);
 }
 
 // The languages by their own names, so that one is found whatever is shown.
@@ -336,8 +383,9 @@ void MainWindow::create_toolbar() {
     toolbar_->setIconSize(QSize(18, 18));
     toolbar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toolbar_->toggleViewAction()->setEnabled(false);
-    toolbar_->addAction(open_action_);
-    toolbar_->addAction(open_folder_action_);
+    toolbar_->addAction(open_wwise_action_);
+    toolbar_->addAction(add_banks_action_);
+    toolbar_->addAction(add_folders_action_);
     toolbar_->addAction(save_action_);
     toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
     addToolBar(Qt::TopToolBarArea, toolbar_);
@@ -440,6 +488,37 @@ void MainWindow::create_docks() {
     default_layout();
 }
 
+// The size of the window and the widgets' places and sizes are kept as they
+// change, not only on exit: a crash or a killed process keeps them too.
+void MainWindow::watch_layout() {
+    layout_timer_ = new QTimer(this);
+    layout_timer_->setSingleShot(true);
+    layout_timer_->setInterval(500);
+    connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
+    const auto changed = [this] { layout_timer_->start(); };
+    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+        dock->installEventFilter(this);  // floating: moved and resized on its own
+        connect(dock, &QDockWidget::dockLocationChanged, this, changed);
+        connect(dock, &QDockWidget::topLevelChanged, this, changed);
+        connect(dock, &QDockWidget::visibilityChanged, this, changed);
+    }
+}
+
+void MainWindow::save_layout() {
+    if (!isVisible()) {
+        return;  // closing: kept by closeEvent while still shown
+    }
+    settings().setValue(kGeometryKey, saveGeometry());
+    settings().setValue(kStateKey, saveState(kLayoutVersion));
+}
+
+// The menu's "default layout": the widgets and the middle as at first start.
+void MainWindow::reset_layout() {
+    default_layout();
+    center_->setSizes(kCenterSizes);
+    keep_splitter(*center_, kCenterSplitter);
+}
+
 void MainWindow::default_layout() {
     for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
         dock->setFloating(false);
@@ -476,16 +555,26 @@ void MainWindow::open(const QStringList& paths) {
     }
 }
 
-void MainWindow::open_files() {
-    const QStringList paths = choose_files_or_folder(this, tx(Text::CommonOpen), last_folder(kOpenFolder));
+// The game's or a mod's sound folder in place of what is open.
+void MainWindow::open_wwise_folder() {
+    const QString folder = choose_folder(this, tx(Text::MainOpenWwiseFolderTitle), last_folder(kWwiseFolder));
+    if (folder.isEmpty() || !close_all()) {
+        return;
+    }
+    remember_folder(kWwiseFolder, folder);
+    open({folder});
+}
+
+void MainWindow::add_banks() {
+    const QStringList paths = choose_files(this, tx(Text::MainAddBanksTitle), last_folder(kOpenFolder));
     if (!paths.isEmpty()) {
         remember_folder(kOpenFolder, paths.front());
         open(paths);
     }
 }
 
-void MainWindow::open_folder() {
-    const QStringList folders = choose_folders(this, tx(Text::MainOpenFolders), last_folder(kOpenFolder));
+void MainWindow::add_folders() {
+    const QStringList folders = choose_folders(this, tx(Text::MainAddFoldersTitle), last_folder(kOpenFolder));
     if (!folders.isEmpty()) {
         // The next window starts beside them, not inside the first one.
         remember_folder(kOpenFolder, QFileInfo(folders.front()).absolutePath());
@@ -493,12 +582,27 @@ void MainWindow::open_folder() {
     }
 }
 
-void MainWindow::close_all() {
-    if (!session_->workspace().unsaved() ||
-        QMessageBox::question(this, tx(Text::MainCloseAllTool), tx(Text::MainThereAreUnsavedChangesCloseWithout)) ==
+// False if the files stay open: the unsaved changes are kept, or a load runs.
+bool MainWindow::close_all() {
+    if (session_->workspace().unsaved() &&
+        QMessageBox::question(this, tx(Text::MainCloseAllTool), tx(Text::MainThereAreUnsavedChangesCloseWithout)) !=
             QMessageBox::Yes) {
-        session_->close_all();
+        return false;
     }
+    session_->close_all();
+    return !session_->busy();
+}
+
+void MainWindow::undo_last_change() {
+    if (const auto count = session_->workspace().changes().size(); count > 0) {
+        session_->revert(count - 1);
+    }
+}
+
+void MainWindow::find_in_explorer() {
+    explorer_dock_->show();
+    explorer_dock_->raise();
+    explorer_->focus_filter();
 }
 
 void MainWindow::save() {
@@ -515,6 +619,7 @@ void MainWindow::files_changed() {
     changes_->refresh();
     update_title();
     update_status();
+    update_actions();
 }
 
 // After a structure edit: the object (in its new tree) shown everywhere.
@@ -532,15 +637,24 @@ void MainWindow::content_changed() {
     changes_->refresh();
     update_title();
     update_status();
+    update_actions();
 }
 
 void MainWindow::busy_changed(bool busy) {
     busy_label_->setVisible(busy);
     busy_bar_->setVisible(busy);
-    save_action_->setEnabled(!busy);
-    close_all_action_->setEnabled(!busy);
-    replace_folder_action_->setEnabled(!busy);
     update_status();
+    update_actions();
+}
+
+// What can't run while files load, or has nothing to work on.
+void MainWindow::update_actions() {
+    const bool busy = session_->busy();
+    for (auto* action : {open_wwise_action_, save_action_, close_selected_action_, close_all_action_,
+                         batch_replace_action_}) {
+        action->setEnabled(!busy);
+    }
+    undo_action_->setEnabled(!busy && !session_->workspace().changes().empty());
 }
 
 void MainWindow::update_title() {
@@ -596,6 +710,29 @@ void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
 }
 
+// A resize, a move, the end of dragging a separator between the widgets.
+bool MainWindow::event(QEvent* event) {
+    switch (event->type()) {
+        case QEvent::Resize:
+        case QEvent::Move:
+        case QEvent::WindowStateChange:
+        case QEvent::MouseButtonRelease:
+            if (layout_timer_) {
+                layout_timer_->start();
+            }
+            break;
+        default: break;
+    }
+    return QMainWindow::event(event);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (layout_timer_ && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
+        layout_timer_->start();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (session_->workspace().unsaved() &&
         QMessageBox::question(this, tx(Text::MainExitTitle), tx(Text::MainThereAreUnsavedChangesExitWithout)) !=
@@ -603,8 +740,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         event->ignore();
         return;
     }
-    settings().setValue(kGeometryKey, saveGeometry());
-    settings().setValue(kStateKey, saveState(kLayoutVersion));
+    save_layout();
+    layout_timer_->stop();
     event->accept();
 }
 

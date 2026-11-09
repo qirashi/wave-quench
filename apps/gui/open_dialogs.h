@@ -5,17 +5,18 @@
 
 class QWidget;
 
-// The system windows for opening files. On Windows the file window has a
-// "Выбрать эту папку" button besides (a game folder or a language folder
-// from the same window), and the folder window takes several folders at
-// once; elsewhere they are QFileDialog's. Empty lists: cancelled.
+// The system windows for opening. On Windows the folder window takes several
+// folders at once; elsewhere it is QFileDialog's. Empty: cancelled.
 
 namespace wwgui {
 
-// Files, or the folder the window shows when its button is pressed.
-QStringList choose_files_or_folder(QWidget* parent, const QString& title, const QString& start);
+// Banks, packages and .wem.
+QStringList choose_files(QWidget* parent, const QString& title, const QString& start);
 
 // One or more folders.
 QStringList choose_folders(QWidget* parent, const QString& title, const QString& start);
+
+// One folder.
+QString choose_folder(QWidget* parent, const QString& title, const QString& start);
 
 }  // namespace wwgui

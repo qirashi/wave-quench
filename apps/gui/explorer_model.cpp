@@ -312,6 +312,38 @@ QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
     return index_of(*current);
 }
 
+std::vector<wwtools::FileRef> ExplorerModel::files(const QModelIndex& index) const {
+    std::vector<wwtools::FileRef> found;
+    if (index.isValid()) {
+        collect_files(*item(index), found);
+    }
+    return found;
+}
+
+void ExplorerModel::collect_files(const Item& entry, std::vector<wwtools::FileRef>& files) const {
+    const auto& workspace = session_.workspace();
+    const auto& target = entry.target;
+    switch (target.kind) {
+        case Target::Kind::Bank:
+            if (const auto index = workspace.bank_index(*target.bank)) {
+                files.push_back({wwtools::FileKind::Bank, *index});
+            }
+            break;
+        case Target::Kind::Package: files.push_back({wwtools::FileKind::Package, target.package}); break;
+        case Target::Kind::LooseMedia:
+            for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
+                files.push_back({wwtools::FileKind::Media, i});
+            }
+            break;
+        case Target::Kind::Folder:
+            for (const auto& child : entry.children) {
+                collect_files(*child, files);
+            }
+            break;
+        default: break;
+    }
+}
+
 bool ExplorerModel::changed(const Item& entry) const {
     const auto& workspace = session_.workspace();
     const auto& target = entry.target;

@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "gui_text.h"
+#include "layout_memory.h"
 #include "media_actions.h"
 #include "object_kinds.h"
 #include "qt_text.h"
@@ -119,6 +120,7 @@ public:
         outer->addWidget(installTitleBar(this));
         outer->addLayout(content, 1);
         resize(640, 520);
+        remember_geometry(this, QStringLiteral("add-sounds"));
     }
 
     NewSounds choice() const {

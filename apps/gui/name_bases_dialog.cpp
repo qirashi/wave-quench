@@ -1,6 +1,7 @@
 #include "name_bases_dialog.h"
 
 #include "gui_text.h"
+#include "layout_memory.h"
 #include "name_base_store.h"
 #include "qt_text.h"
 #include "session.h"
@@ -100,6 +101,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     outer->setSpacing(0);
     outer->addWidget(installTitleBar(this));
     outer->addLayout(content, 1);
+    remember_geometry(this, QStringLiteral("name-bases"));
 
     connect(list_, &QTreeWidget::itemChanged, this, &NameBasesDialog::toggled);
     connect(add, &QPushButton::clicked, this, &NameBasesDialog::add_files);

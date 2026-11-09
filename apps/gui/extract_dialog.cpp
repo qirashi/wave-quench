@@ -2,6 +2,7 @@
 
 #include "encode_settings.h"
 #include "gui_text.h"
+#include "layout_memory.h"
 #include "qt_text.h"
 #include "title_bar.h"
 
@@ -100,6 +101,7 @@ std::optional<wwtools::audio::MediaExportOptions> ask_extract_options(QWidget* p
     outer->addWidget(installTitleBar(&dialog));
     outer->addLayout(content);
     dialog.resize(560, dialog.sizeHint().height());
+    remember_geometry(&dialog, QStringLiteral("extract"));
 
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;

@@ -6,6 +6,7 @@
 #include "gui_text.h"
 #include "icons.h"
 #include "inspector.h"
+#include "layout_memory.h"
 #include "object_kinds.h"
 #include "qt_text.h"
 #include "session.h"
@@ -77,6 +78,7 @@ FieldsView::FieldsView(Session& session, QWidget* parent) : QWidget(parent), ses
     tree_->setColumnWidth(FieldsModel::Name, 280);
     tree_->setColumnWidth(FieldsModel::Type, 80);
     tree_->setColumnWidth(FieldsModel::Offset, 80);
+    remember_columns(tree_->header(), QStringLiteral("fields"));
 
     inspector_ = new Inspector(this);
 
@@ -91,6 +93,7 @@ FieldsView::FieldsView(Session& session, QWidget* parent) : QWidget(parent), ses
     layout->setContentsMargins(0, 0, 0, 0);
     auto* splitter = with_inspector(center, inspector_, this);
     splitter->setSizes({700, 320});
+    remember_splitter(splitter, QStringLiteral("fields-inspector"));
     layout->addWidget(splitter);
 
     connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, &FieldsView::show_details);
