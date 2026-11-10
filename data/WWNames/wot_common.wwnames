@@ -1,0 +1,1389 @@
+# Общее у World of Tanks и «Мира танков» без событий: переключатели,
+# состояния, игровые параметры, триггеры, шины, эффекты ShareSet,
+# устройства вывода, акустические текстуры, языки озвучки и банки.
+# Из шаблонов проекта Wwise для модов WoT 1.26.0 и 2.4.1 (wot.wwise) и из
+# файлов игр WoT 2.4.1 и «Мира танков» 1.44: слово из файла игры взято,
+# только если его хеш стоит в банке в поле для этого вида имён.
+# Отступ — значения группы или вложенные шины.
+@title World of Tanks + Мир танков
+@game  WoT, MT
+@kind  Переключатели, состояния, параметры, шины, эффекты, банки
+
+[Switches]
+SWITCH_int_reflectTail
+  SWITCH_int_reflectTail_village
+  SWITCH_int_reflectTail_forest
+  SWITCH_int_reflectTail_field
+SWITCH_viewPlayMode
+  SWITCH_viewPlayMode_arcade
+  SWITCH_viewPlayMode_sniper
+  SWITCH_viewPlayMode_strategic
+SWITCH_int_eng_damage
+  SWITCH_int_eng_damage_on
+  SWITCH_int_eng_damage_off
+SWITCH_ext_rld_automat_caliber
+  SWITCH_ext_rld_automat_caliber_85_107mm
+  SWITCH_ext_rld_automat_caliber_155_170mm
+  SWITCH_ext_rld_automat_caliber_115_152mm
+  SWITCH_ext_rld_automat_caliber_12_25mm
+  SWITCH_ext_rld_automat_caliber_20_45mm
+  SWITCH_ext_rld_automat_caliber_50_75mm
+SWITCH_ext_rld_autoloader_caliber
+  SWITCH_ext_rld_autoloader_caliber_85_107mm
+  SWITCH_ext_rld_autoloader_caliber_155_170mm
+  SWITCH_ext_rld_autoloader_caliber_115_152mm
+  SWITCH_ext_rld_autoloader_caliber_12_25mm
+  SWITCH_ext_rld_autoloader_caliber_20_45mm
+  SWITCH_ext_rld_autoloader_caliber_50_75mm
+SWITCH_ext_damage_size
+  SWITCH_ext_damage_size_large
+  SWITCH_ext_damage_size_medium
+  SWITCH_ext_damage_size_small
+SWITCH_ext_shell_type
+  SWITCH_ext_shell_type_AP
+  SWITCH_ext_shell_type_HE
+SWITCH_ext_impact_surface
+  SWITCH_ext_impact_surface_sand
+  SWITCH_ext_impact_surface_water
+  SWITCH_ext_impact_surface_wood
+  SWITCH_ext_impact_surface_metal
+  SWITCH_ext_impact_surface_stone
+  SWITCH_ext_impact_surface_snow
+  SWITCH_ext_impact_surface_ground
+  SWITCH_ext_impact_surface_oil
+  SWITCH_ext_impact_surface_dirt
+SWITCH_int_distr_obj_weight
+  SWITCH_int_distr_obj_weight_light
+  SWITCH_int_distr_obj_weight_medium
+  SWITCH_int_distr_obj_weight_large
+  SWITCH_int_distr_obj_weight_heavy
+SWITCH_int_passBy_close
+  SWITCH_int_passBy_close_on
+  SWITCH_int_passBy_close_off
+SWITCH_int_passBy_med
+  SWITCH_int_passBy_med_on
+  SWITCH_int_passBy_med_off
+SWITCH_passby_tank_type
+  SWITCH_passby_tank_type_artillery
+  SWITCH_passby_tank_type_tank
+SWITCH_int_passBy_far
+  SWITCH_int_passBy_far_on
+  SWITCH_int_passBy_far_off
+SWITCH_int_passBy_automatic
+  SWITCH_int_passBy_auto_on
+  SWITCH_int_passBy_auto_off
+SWITCH_int_flayout
+  SWITCH_int_flayout_AP
+  SWITCH_int_flayout_HE
+  SWITCH_int_flayout_HC
+  SWITCH_int_flayout_APCR
+roughnes_oneshots_stop_engine
+  roughnes_oneshots_stop_engine_on
+  roughnes_oneshots_stop_engine_off
+roughnes_oneshots_average
+  roughnes_oneshots_averagel_on
+  roughnes_oneshots_average_off
+SWITCH_int_roughness_global_play_stop
+  SWITCH_int_roughness_global_play
+  SWITCH_int_roughness_global_stop
+SWITCH_int_roughness_vehicle_weight
+  SWITCH_int_roughness_lite
+  SWITCH_int_roughness_medium
+  SWITCH_int_roughness_heavy
+  SWITCH_int_roughness_super_heavy
+SWITCH_ext_battle_pass_video_language
+  SWITCH_ext_battle_pass_video_language_RU
+  SWITCH_ext_battle_pass_video_language_EN
+  SWITCH_ext_battle_pass_video_language_CN
+SWITCH_int_turret_start
+  SWITCH_int_turret_start_on
+  SWITCH_int_turret_start_off
+SWITCH_int_turret_stop
+  SWITCH_int_turret_stop_on_slow
+  SWITCH_int_turret_stop_off_slow
+SWITCH_int_turret_rotation
+  SWITCH_int_turret_rotation_off
+  SWITCH_int_turret_rotation_manual
+  SWITCH_int_turret_rotation_traverse
+SWITCH_int_turret_start_slow
+  SWITCH_int_turret_start_on_slow
+  SWITCH_int_turret_start_off_slow
+SWITCH_int_turret_stop_slow
+SWITCH_int_turret_rotation_slow
+  SWITCH_int_turret_rotation_off_slow
+  SWITCH_int_turret_rotation_manual_slow
+  SWITCH_int_turret_rotation_traverse_slow
+SWITCH_int_turret_weight
+  SWITCH_int_turret_light
+  SWITCH_int_turret_medium
+  SWITCH_int_turret_heavy
+  SWITCH_int_turret_superheavy
+SWITCH_int_turret_move_trigger
+  SWITCH_int_turret_move_trigger_on
+  SWITCH_int_turret_move_trigger_off
+SWITCH_int_turret_move_damaged
+  SWITCH_int_turret_move_damaged_on
+  SWITCH_int_turret_move_damaged_off
+SWITCH_int_trds_tension
+  SWITCH_int_trds_tension_on
+  SWITCH_int_trds_tension_off
+SWITCH_int_roughness
+  SWITCH_int_roughness_on
+  SWITCH_int_roughness_off
+SWITCH_int_trds_creak
+  SWITCH_int_trds_creak_on
+  SWITCH_int_trds_creak_off
+SWITCH_int_trds_gear_02
+  SWITCH_int_trds_gear_on
+  SWITCH_int_trds_gear_off
+SWITCH_int_trds_gear_03
+SWITCH_ext_surfaceType
+  SWITCH_ext_surfaceType_ground
+  SWITCH_ext_surfaceType_sand
+  SWITCH_ext_surfaceType_snow
+  SWITCH_ext_surfaceType_stone
+  SWITCH_ext_surfaceType_water
+  SWITCH_ext_surfaceType_wood
+  SWITCH_ext_surfaceType_dirt
+  SWITCH_ext_surfaceType_oil
+  SWITCH_ext_surfaceType_blacksand
+  SWITCH_ext_surfaceType_metal
+SWITCH_int_trds_phys_gear_02
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
+SWITCH_int_trds_phys_gear_03
+SWITCH_int_trds_phys_gear_08
+SWITCH_int_trds_phys_gear_04
+SWITCH_int_trds_phys_gear_05
+SWITCH_int_trds_phys_gear_06
+SWITCH_int_trds_phys_gear_07
+SWITCH_int_trds_start
+  SWITCH_int_trds_start_on
+  SWITCH_int_trds_start_off
+SWITCH_int_trds_stop
+  SWITCH_int_trds_stop_on
+  SWITCH_int_trds_stop_off
+SWITCH_int_eng_accel
+  SWITCH_int_eng_accel_on
+  SWITCH_int_eng_accel_off
+SWITCH_int_eng_decel
+  SWITCH_int_eng_decel_on
+  SWITCH_int_eng_decel_off
+SWITCH_int_eng_decel_small
+  SWITCH_int_eng_decel_small_on
+  SWITCH_int_eng_decel_small_off
+SWITCH_int_eng_gearShift
+  SWITCH_int_eng_gearShift_on
+  SWITCH_int_eng_gearShift_off
+SWITCH_int_trds_fast
+  SWITCH_int_trds_fast_on
+  SWITCH_int_trds_fast_off
+SWITCH_int_trds_rotation
+  SWITCH_int_trds_rotation_on
+  SWITCH_int_trds_rotation_off
+SWITCH_int_trds_slow
+  SWITCH_int_trds_slow_on
+  SWITCH_int_trds_slow_off
+SWITCH_int_trds_creak_stop
+SWITCH_int_friction
+  SWITCH_int_friction_off
+  SWITCH_int_friction_on
+SWITCH_int_trds_startstop_control
+  SWITCH_int_trds_startstop_control_moving
+  SWITCH_int_trds_startstop_control_stopping
+SWITCH_int_eng_gearShift_neutral
+  SWITCH_int_eng_gearShift_neutral_on
+  SWITCH_int_eng_gearShift_neutral_off
+SWITCH_int_trds_npc_start
+  SWITCH_int_trds_npc_start_on
+  SWITCH_int_trds_npc_start_off
+SWITCH_int_trds_npc_stop
+  SWITCH_int_trds_npc_stop_on
+  SWITCH_int_trds_npc_stop_off
+SWITCH_int_eng_accel_old_phys
+SWITCH_int_eng_decel_old_phys
+SWITCH_int_eng_decel_small_old_phys
+SWITCH_int_distance_engine_treads_trigger
+  SWITCH_int_distance_engine_treads_trigger_on
+  SWITCH_int_distance_engine_treads_trigger_off
+SWITCH_int_eng_gearShift_old_physic
+SWITCH_int_trds_fast_old_phys
+SWITCH_int_trds_rotation_old_phys
+SWITCH_int_trds_slow_old_phys
+SWITCH_int_trds_creak_stop_old_phys
+SWITCH_int_friction_old_phys
+SWITCH_int_decel_silence_or_sample
+  SWITCH_int_decel_silence
+  SWITCH_int_decel_sample
+SWITCH_ext_postMortem
+  SWITCH_ext_postMortem_pc
+  SWITCH_ext_postMortem_npc
+SWITCH_int_accel_silence_or_sample
+SWITCH_int_eng_start_stop_pc
+  SWITCH_int_eng_stop
+  SWITCH_int_eng_start
+SWITCH_int_eng_start_stop_npc
+SWITCH_int_trds_type
+  SWITCH_int_trds_type_light_01
+  SWITCH_int_trds_type_light_02
+  SWITCH_int_trds_type_medium_01
+  SWITCH_int_trds_type_medium_02
+  SWITCH_int_trds_type_medium_03
+  SWITCH_int_trds_type_heavy_01
+  SWITCH_int_trds_type_heavy_02
+  SWITCH_int_trds_type_trds_hetzer
+  SWITCH_int_trds_type_trds_t44
+  SWITCH_int_trds_type_trds_chaffee
+  SWITCH_int_trds_type_trds_hellcat
+  SWITCH_int_trds_type_trds_med
+  SWITCH_int_trds_type_trds_heavy
+  SWITCH_int_trds_type_trds_modern
+SWITCH_int_eng_gearShift_neutral_old_physic
+SWITCH_int_key_left
+  SWITCH_int_key_left_pressed
+  SWITCH_int_key_left_released
+SWITCH_int_key_right
+  SWITCH_int_key_right_pressed
+  SWITCH_int_key_right_released
+SWITCH_int_wheels_slide_friction
+SWITCH_int_wheels_friction
+SWITCH_int_wheels_turn
+  SWITCH_int_wheels_turn_left
+  SWITCH_int_wheels_right
+  SWITCH_int_wheels_stright
+SWITCH_ext_eng_start_control
+  SWITCH_ext_eng_start_control_starting
+  SWITCH_ext_eng_start_control_idle
+SWITCH_ext_vo_gender
+  SWITCH_ext_vo_gender_male
+  SWITCH_ext_vo_gender_female
+wpn_auto_duck_30ms
+  wpn_auto_duck_0ms
+wpn_auto_duck_50ms
+SWITCH_ext_wpn_reflection
+  SWITCH_ext_wpn_reflection_delay_short
+  SWITCH_ext_wpn_reflection_open
+  SWITCH_ext_wpn_reflection_delay_long
+  SWITCH_ext_wpn_reflection_indoor_medium
+  SWITCH_ext_wpn_reflection_indoor_big
+# Из файлов игры
+SWITCH_ext_shell_ejection_autoshoot
+  SWITCH_ext_AY_drone_02
+  SWITCH_ext_fort_rush_vo_language_EN
+  SWITCH_ext_pm3_reward_honor
+
+[States]
+STATE_viewPlayMode
+  STATE_viewPlayMode_arcade
+  STATE_viewPlayMode_sniper
+  STATE_viewPlayMode_strategic
+  STATE_viewPlayMode_arcade_ceilless
+  STATE_viewPlayMode_sniper_ceilless
+STATE_underwater
+  STATE_underwater_off
+  STATE_underwater_on
+STATE_int_camoNet_stereoTrumpet
+  STATE_int_camoNet_stereoTrumpet_on
+  STATE_int_camoNet_stereoTrumpet_off
+STATE_arenastate
+  STATE_arenastate_waiting
+  STATE_arenastate_counter
+  STATE_arenastate_battle
+STATE_gameplace
+  STATE_gameplace_hangar
+  STATE_gameplace_arena
+  STATE_gamplace_lobby
+  STATE_gamplace_loading
+  STATE_gameplace_result
+STATE_hangar_place
+  STATE_hangar_place_garage
+  STATE_hangar_place_personalMissions
+  STATE_hangar_place_customization
+  STATE_hangar_place_shop
+  STATE_hangar_place_research
+  STATE_hangar_place_tasks
+  STATE_hangar_place_barracks
+  STATE_hangar_place_achievements
+  STATE_hangar_place_clans
+  STATE_hangar_place_browser
+  STATE_hangar_place_noobieCenter
+  STATE_hangar_place_warehouse
+  STATE_hangar_place_researches_preview
+  STATE_hangar_place_shop_preview
+  STATE_hangar_place_consumables
+  STATE_hangar_place_dog_tags
+  STATE_hangar_place_lootboxes
+  STATE_hangar_place_acc_dashboard
+  STATE_hangar_place_menu_guide
+  STATE_hangar_place_post_progression
+STATE_hangar_camera_rotating
+  STATE_hangar_camera_rotating_on
+  STATE_hangar_camera_rotating_off
+STATE_hangar_camera_state_rotate_or_onproposal
+  STATE_hangar_camera_state_rotate_or_onproposal_true
+  STATE_hangar_camera_state_rotate_or_onproposal_false
+STATE_gamemode
+  STATE_gamemode_default
+  STATE_gamemode_frontline
+  STATE_gamemode_ranked
+  STATE_gamemode_bootcamp
+  STATE_gamemode_story_mode
+  STATE_gamemode_battle_of_bloggers
+  STATE_gamemode_weekend_brawl
+  STATE_gamemode_r4
+  STATE_gamemode_maps_training
+STATE_gamemode_progress_page
+  STATE_gamemode_progress_page_on
+  STATE_gamemode_progress_page_off
+STATE_hangar_view
+  STATE_hangar_view_01
+  STATE_hangar_view_02
+  STATE_hangar_view_03
+  STATE_hangar_view_04
+  STATE_hangar_view_05
+STATE_infopage_show
+  STATE_infopage_show_on
+  STATE_infopage_show_off
+STATE_postmortem_mode
+  STATE_postmortem_mode_on
+  STATE_postmortem_mode_off
+STATE_cust_progress
+  STATE_cust_progress_on
+  STATE_cust_progress_off
+STATE_hangar_place_battle_pass
+  STATE_hangar_place_battle_pass_on
+  STATE_hangar_place_battle_pass_off
+STATE_in_bunker
+  STATE_in_bunker_on
+  STATE_in_bunker_off
+STATE_music_inBattle_phase
+  STATE_music_inBattle_phase_muted
+  STATE_music_inBattle_phase_final
+  STATE_music_inBattle_phase_start
+  STATE_music_inBattle_phase_middle
+STATE_music_inBattle_status
+  STATE_music_inBattle_battle
+  STATE_music_inBattle_exploring
+STATE_obseerver_camera
+  STATE_obseerver_camera_fpv
+  STATE_obseerver_camera_free
+  STATE_obseerver_camera_commander
+  STATE_obseerver_camera_off
+STATE_acc_dashboard
+  STATE_acc_dashboard_main
+  STATE_acc_dashboard_dog_tags
+STATE_mode_selector
+  STATE_mode_selector_on
+  STATE_mode_selector_off
+  STATE_hangar_place_tasks_daily
+  STATE_hangar_place_tasks_battle_pass
+  STATE_hangar_place_tasks_missions
+  STATE_hangar_place_tasks_events
+STATE_hangar_filtered
+  STATE_hangar_filtered_on
+  STATE_hangar_filtered_off
+STATE_video_overlay
+  STATE_video_overlay_on
+  STATE_video_overlay_off
+STATE_overlay_hangar_general
+  STATE_overlay_hangar_general_on
+  STATE_overlay_hangar_general_off
+STATE_blueprint_view
+  STATE_blueprint_view_on
+  STATE_blueprint_view_off
+STATE_music_corellator
+  STATE_music_corellator_neutral
+  STATE_music_corellator_negative_1
+  STATE_music_corellator_positive_2
+  STATE_music_corellator_negative_2
+  STATE_music_corellator_negative_3
+  STATE_music_corellator_positive_1
+  STATE_music_corellator_positive_3
+  STATE_music_rusult_win
+  STATE_music_rusult_drawn
+  STATE_music_rusult_defeat
+  STATE_music_loadscreen
+STATE_battle_phaze
+  STATE_exploring
+  STATE_combat
+STATE_epicnormandy_battle_music
+  STATE_epicnormandy_battle_music_01
+  STATE_epicnormandy_battle_music_02
+  STATE_epicnormandy_battle_music_03
+  STATE_epicnormandy_battle_music_00
+  STATE_epicnormandy_battle_silence
+STATE_cons_grousers
+  STATE_cons_grousers_on
+  STATE_cons_grousers_off
+STATE_cons_spall_liner
+  STATE_cons_spall_liner_on
+  STATE_cons_spall_liner_off
+# Из файлов игры
+STATE_ext_abl_accel
+STATE_ext_abl_concentration
+STATE_ext_abl_pillbox_engine_damage
+  STATE_ev_gp_deathzone_aoe_exit
+  STATE_ext_abl_accel_both
+  STATE_ext_abl_accel_none
+  STATE_ext_abl_accel_one
+  STATE_ext_abl_concentration_off
+  STATE_ext_abl_concentration_on
+  STATE_ext_abl_pillbox_engine_damage_off
+  STATE_ext_abl_pillbox_engine_damage_on
+  STATE_hangar_personalMissions_03
+  STATE_hangar_place_tasks_battle_matters
+  STATE_hangar_place_tasks_preview
+  STATE_rank_level_05
+
+[Game Parameters]
+RTPC_ext_wind_intensity
+RTPC_int_wind_intensity_sc_transfer
+RTPC_ext_camera_height
+RTPC_ext_camera_speed
+RTPC_ext_camera_height_rel
+RTPC_int_wind_ducking_amount
+RTPC_int_waterfall_distance
+RTPC_int_enigne_exhaust_expl_volume
+RTPC_ext_viewPlayMode
+RTPC_int_azimuth
+RTPC_int_object_to_listener_angle
+RTPC_ext_reflectTail
+RTPC_int_distance
+RTPC_int_blend_1000m
+RTPC_int_HDR
+RTPC_int_blend_600m
+RTPC_int_initial_delay_distance
+RTPC_int_impact_sidechain
+RTPC_int_vo_ducking
+RTPC_int_explosion_sidechain
+RTPC_int_distance_1000m
+RTPC_int_distance_2000m
+RTPC_int_distance_1100m
+RTPC_int_distance_1200m
+RTPC_int_HDR_threshold
+RTPC_ext_slowmo_factor
+RTPC_ext_doppler_factor
+RTPC_ext_distance_friendly_attacker
+RTPC_ext_infopage_show
+RTPC_int_engine_PC_sidechain
+RTPC_ext_drop_energy
+RTPC_int_eng_backache_sc
+RTPC_int_eng_damage
+RTPC_int_expl_LP_filter
+RTPC_int_expl_ram_gain
+RTPC_int_timer_endbattle
+RTPC_ext_base_capturing_score
+RTPC_ext_battle_countdown_timer
+RTPC_int_reloading_oneshell_sc
+RTPC_ext_gun_rld_dual_charge_progress
+RTPC_int_buzzer_ducker_dual_gun
+RTPC_int_imp_metal_base_lp_sidechain
+RTPC_int_imp_wise_gain
+RTPC_int_artillery_stuns_priority
+RTPC_ext_music_corellator
+RTPC_int_music_dron_outro_velocity
+RTPC_ext_base_capturing_score_enemy
+RTPC_ext_base_capturing_score_ally
+RTPC_ext_base_capturing_invaders_ally
+RTPC_ext_base_capturing_invaders_enemy
+RTPC_int_music_drone_enable_eq_lowshelf
+RTPC_int_hangar_resultmusic_go_3D
+RTPC_int_cons_metal_debree_spall_liner
+RTPC_int_cons_turbine_volume
+RTPC_int_multichanel
+RTPC_music_hangar_23feb_35m
+RTPC_music_hangar_1_may_50m
+RTPC_music_hangar_cn_1_oct
+RTPC_ext_objects_metal_1
+RTPC_ext_objects_metal_2
+RTPC_ext_objects_wood_1
+RTPC_ext_objects_wood_2
+RTPC_ext_objects_stone_1
+RTPC_ext_objects_stone_2
+RTPC_ext_objects_glass
+RTPC_ext_objects_snow
+RTPC_ext_objects_cloth
+RTPC_ext_objects_debrisAmount
+RTPC_ext_objects_weight
+psb_distance
+psb_shell_type
+RTPC_ext_artillery_doppler_factor
+RTPC_ext_collision_impulse_object
+RTPC_ext_collision_impulse_tank
+RTPC_int_friction_release
+RTPC_int_friction_sideChain
+RTPC_ext_friction_weight
+RTPC_int_phColl_sideChain
+RTPC_ext_plane_bombing
+RTPC_ext_plane_crashes_sc
+RTPC_ext_menu_volume_effects
+RTPC_ext_menu_volume_vehicles
+RTPC_ext_menu_volume_music
+RTPC_ext_menu_volume_master
+RTPC_ext_menu_volume_ambient
+RTPC_ext_menu_volume_voice_gui
+RTPC_ext_low_threshold_edge
+RTPC_int_device_laptop_lowcut_trigger
+RTPC_int_bass_boost_trigger
+RTPC_int_bass_boost_band_frequency_device_id
+RTPC_int_bass_boost_band_gain_device_id
+RTPC_int_bass_boost_gain_compensation
+RTPC_int_dynamic_range
+RTPC_int_Meter_buss_HDR
+RTPC_ext_menu_volume_voice
+RTPC_ext_menu_volume_gui
+RTPC_ext_menu_volume_music_hangar
+RTPC_ext_menu_volume_ev_ambient
+RTPC_ext_menu_volume_ev_effects
+RTPC_ext_menu_volume_ev_gui
+RTPC_ext_menu_volume_ev_music
+RTPC_ext_menu_volume_ev_vehicles
+RTPC_ext_menu_volume_ev_voice
+RTPC_ext_turret_speed
+RTPC_ext_turret_weight
+RTPC_ext_turret_damaged
+RTPC_int_start_stop
+RTPC_ext_rpm
+RTPC_ext_gear_num
+RTPC_ext_speed_abs
+RTPC_ext_speed_rel
+RTPC_ext_rot_speed_abs
+RTPC_ext_rot_speed_rel
+RTPC_ext_acc_abs
+RTPC_ext_engine_load
+RTPC_ext_physic_load
+RTPC_int_velocity
+RTPC_ext_roughness_abs
+RTPC_ext_hardness
+RTPC_int_sc_decel_V55_PC
+RTPC_int_sc_decel_FordGAA_PC
+RTPC_int_sc_decel_FordGAA_NPC
+RTPC_int_sc_decel_V55_NPC
+RTPC_int_sc_decel_Continental_R975_PC
+RTPC_int_sc_decel_Continental_R975_NPC
+RTPC_int_sc_decel_ContinentalR_PC
+RTPC_int_sc_decel_ContinentalR_NPC
+RTPC_int_sc_decel_Gaz_aa_PC
+RTPC_int_sc_decel_Gaz_aa_NPC
+RTPC_int_sc_decel_V2K_PC
+RTPC_int_sc_decel_V2K_NPC
+RTPC_int_sc_decel_Hetzer_PC
+RTPC_int_sc_decel_Hetzer_NPC
+RTPC_int_sc_gearShift_eng_PC
+RTPC_int_sc_gearShift_eng_NPC
+RTPC_int_sc_decel_Cadilac42_PC
+RTPC_int_sc_decel_Cadilac42_NPC
+RTPC_ext_speed_rel2
+RTPC_ext_move
+RTPC_ext_treads_sum_affect
+RTPC_ext_gear_2
+RTPC_ext_gear_3
+RTPC_ext_engine_load_global
+RTPC_ext_physic_load_global
+RTPC_ext_roughness_global
+RTPC_ext_speed_rel_global
+RTPC_ext_speed_abs_global
+RTPC_ext_friction
+RTPC_ext_ground
+RTPC_ext_sand
+RTPC_ext_snow
+RTPC_ext_stone
+RTPC_ext_wood
+RTPC_ext_water
+RTPC_ext_flying
+RTPC_int_meter_surface_balance
+RTPC_ext_physic_rpm_rel
+RTPC_ext_slide_friction
+RTPC_ext_physic_gear
+RTPC_ext_speed_scroll
+RTPC_ext_physic_gear_2
+RTPC_ext_physic_gear_3
+RTPC_ext_physic_gear_4
+RTPC_ext_physic_gear_5
+RTPC_ext_physic_gear_6
+RTPC_ext_physic_gear_7
+RTPC_ext_physic_gear_8
+RTPC_ext_physic_rpm_abs
+RTPC_ext_engine_state
+RTPC_ext_turbine
+RTPC_ext_client_rpm_abs
+RTPC_ext_client_rpm_rel
+RTPC_ext_vehicle_weight
+RTPC_ext_roughness2
+RTPC_ext_roughness_abs_
+RTPC_int_treads_type
+RTPC_ext_engine_power
+RTPC_int_key_forward
+RTPC_int_key_backward
+RTPC_int_key_left
+RTPC_int_key_right
+RTPC_int_key_left_and_right
+RTPC_int_key_stop
+RTPC_ext_key_engine_state
+RTPC_int_start_mute
+RTPC_ext_turbine_npc
+RTPC_ext_wheels_turning
+RTPC_ext_wheel_vehicle_mode
+RTPC_ext_engine_damage_risk
+RTPC_ext_heeling_rel
+RTPC_ext_doppler
+RTPC_int_sc_accel_Cadilac42_PC
+RTPC_int_sc_accel_Cadilac42_NPC
+RTPC_int_shot_int_sidechain
+RTPC_ext_control_reflections_priority
+RTPC_ext_weapon_energy
+RTPC_int_wpn_LFE_vibrato_control
+RTPC_ext_artillery_sight
+RTPC_ext_acann_overheat
+RTPC_ext_qfg_burst_rate
+RTPC_ext_qfg_overheat
+RTPC_ext_qfg_shell_remain
+# Из файлов игры
+  RTPC_ext_abl_charge_progress
+  RTPC_ext_abl_nitro_fuel
+  RTPC_ext_abl_power_volume
+  RTPC_ext_abl_stab_stack_progress
+  RTPC_ext_auto_shoot_burst_shot_duration
+  RTPC_ext_auto_shoot_shell_remain
+  RTPC_ext_comp_7_progressbar
+  RTPC_ext_fep_wheel_rotation
+  RTPC_ext_gun_temperature
+  RTPC_ext_gun_temperature_global
+  RTPC_ext_gun_temperature_slew
+  RTPC_ext_gun_temperature_slew_global
+  RTPC_ext_hw_gp_boss_hp
+
+[Triggers]
+overlord_stinger
+himmelsdorf_stinger
+steppes_stinger
+malinovka_stinger
+mines_stinger
+paris_stinger
+abbey_stinger
+ensk_stinger
+serene_coast_stinger
+cliff_stinger
+murovanka_stinger
+prokhorovka_stinger
+sand_river_stinger
+el_halluf_stinger
+caucasus_stinger
+ruinberg_stinger
+airfield_stinger
+lakeville_stinger
+liveoaks_stinger
+karelia_stinger
+siegfried_stinger
+mannerheim_stinger
+redshire_stinger
+fjords_stinger
+westfield_stinger
+erlenberg_stinger
+fishingbay_stinger
+tundra_stinger
+sweden_stinger
+province_stinger
+klondike_stinger
+pilsen_stinger
+poland_stinger
+minsk_stinger
+munchen_stinger
+great_wall_stinger
+highway_stinger
+kursk_stinger
+lost_city_stinger
+kharkiv
+berlin_stinger
+perl_river
+
+[Buses]
+Master Audio Bus
+  HDR_dbc
+    Additional_post_effects
+      secondary
+        045_impact_filter_ducking_group
+          SFX_control_3
+            050_psb
+            075_imp_surface
+            090_wpn_NPC
+              092_wpn_NPC_tails
+            095_imp_NPC_NPC
+            100_env_expl
+            120_obj
+            180_comb_atm
+            055_flaming_engine_pc
+            060_reload
+            075_imp_surface_sub_multichanel
+            050_psb_artillery
+            051_psb_qfg
+          AMBIENT_control_1
+            170_amb_ext
+              172_amb_burn
+              174_amb_obj
+              176_amb_trees
+                176_amb_trees_close
+                176_amb_trees_far
+                176_amb_trees_far_con
+              178_amb_wind
+              179_tank_burning
+              175_amb_weather
+              178_amb_wind_replace
+              171_amb_2D
+              178_amb_halloween2018_city
+          VEHICLE_control
+            110_col_PC
+              110_phys_col_PC
+              110_phys_col_sub_multichanel_PC
+              AUX_PhCol_friction
+              110_PhysColl_friction
+            130_eng_trds_PC
+              133_eng_ext_PC
+              133_eng_int_PC
+              136_trds_ext_PC
+              135_roughness_int
+              138_transmission_int
+              139_transmission_ext
+              137_surface_ext
+              135_roughness_ext
+              133_eng_sub
+              AUX_eng_broken
+              135_tangage_PC
+              AUX_eng_load_distortion
+              133_eng_sub_wheel_vehicle
+            140_turret
+            150_coll_npc
+              150_phys_col_npc
+            160_eng_trds_npc
+              163_eng_ext_NPC
+              166_trds_ext_NPC
+              165_tangage_NPC
+              163_eng_ext_NPC_leviathan
+            111_col_PC_custom
+            151_col_NPC_custom
+            AUX_ev_football_engine
+            AUX_ev_halloween_leviathan_eng
+            135_mod_equip_PC
+            136_mod_equip_NPC
+          MUSIC
+          MUSIC_BATTLE
+            MUSIC_BATTLE_DRON
+            MUSIC_BATTLE_STINGER
+            MUSIC_LOADING_SCREEN
+            MUSIC_BATTLE_SPECIAL
+        SFX_control_2
+          032_wpn_PC
+            085_wpn_ext_int_PC
+            085_wpn_sub_multichanel_PC
+            AUX_ev_halloween_wpn_PC
+          034_imp_NPC_PC
+            043_imp_ext_PC
+            043_imp_int_PC
+            044_imp_damage_signal_NPC_PC
+            043_imp_sub_multichanel_PC
+          036_imp_PC_NPC
+          AUX_NY_comp
+          038_artillery_stuns_PC
+        AUX_vehicle_control
+          AUX_wpn_50_75mm_reverb
+          AUX_wpn_85_107mm_reverb
+          AUX_collision_reverb
+        AUX_ambient_control
+          AUX_eng_PC_flanger
+          AUX_flange_plane
+        AUX_sfx_control
+          AUX_wpn_50_75mm_reverb_01
+          AUX_wpn_85_107mm_reverb_01
+      SFX_control_1
+        030_expl_PC
+        035_expl_NPC
+        030_expl_sub_multichanel_PC
+        AUX_env_City
+        AUX_env_Mountain
+        AUX_env_Village
+        AUX_env_Forest
+        AUX_env_Mountain_close
+        AUX_env_Closed_space
+        AUX_env_comb_atm_delay
+        AUX_env_comb_atm_reverb
+  VOICE_GUI
+    020_gui_simple
+      021_gui_rewards
+        021_gui_rewards_musicOff
+      022_gui_lootboxes
+      Menu_guide
+    010_vo_com
+      010_vo_com_female
+      010_vo_frontline
+      010_vo_events
+        010_vo_events_hangar
+        010_vo_events_loading
+        010_vo_events_gameplay_char_01
+        010_vo_events_gameplay_char_02
+        010_vo_events_halloween_gameplay
+        010_vo_events_sh_char_01
+        010_vo_events_sh_char_02
+        010_vo_events_sh_char_03
+        010_vo_events_sh_char_04
+        010_vo_events_r4_lt
+        010_vo_events_r4_tt
+        010_vo_events_r4_st
+        010_vo_events_r4_pt
+        010_vo_events_r4_sau
+        010_vo_events_r4_arcade
+        010_vo_events_conditions
+        010_vo_events_r4_supplies
+        010_vo_events_wt_char_02
+        010_vo_events_wt_char_04
+        010_vo_events_wt_char_01
+        010_vo_events_wt_char_03
+        010_vo_events_wt_char_05
+    025_gui_battle
+      027_gui_duck
+    AUX_reverb_hangar_dark_gui
+    AUX_ev_football_arena
+    AUX_reverb_expl_ally_NPC
+    015_vo_bootcamp
+    015_vo_bootcamp_hangar
+    AUX_reverb_hangar_Forest_gui
+    010_vo_com_noducking
+      vo_halloween_2018
+      vo_halloween_2018_radiotones
+    024_gui_hangar
+      024_gui_hangar_dry
+      024_gui_hangar_wet
+    011_vo_ibc
+    012_vo_ob
+    016_vo_ob_hangar
+    012_vo_story_mode
+    AUX_reverb_abilities_gui
+  LOBBY_AMBIENTS
+    Hangar
+      AUX_reverb_hangar_dark_env
+      AUX_stereo_delay_hangar_h07_newyear_2018
+      AUX_reverb_hangar_Forest_env
+      AUX_reverb_hangar_v4
+      Hangar_binaural
+    Personal_missions
+      AUX_reverb_hangar_dark_sfx_pm
+      AUX_reverb_personal_missions
+      Personal_missions_binaural
+    Customization
+      AUX_reverb_custom_dark_env
+    Researches
+      AUX_reverb_researches
+    Shop
+    Warehouse
+    Frontline
+    Tasks
+    Clans
+    Consumables
+    Lootboxes
+    Crew
+    Black_market
+    Account_Dashboard
+      Account_dashboard_main
+      Account_dashboard_dog_tags
+    Mode_Selector
+    Marathon
+    Tanks_post_progression
+    CN_events
+    Personal_reserves
+    Tournaments
+    Achievements
+    Fep
+    About_vehicle
+    White_tiger
+  AMBIENT_control_2
+    05_wind_blown
+  MUSIC_interactive_out_HDR
+    STINGERS
+    MUSIC_with_VO_ducking
+  AUTO_DUCK
+    auto_duck_imp
+    auto_duck_wpn_50ms
+    auto_duck_wpn_30ms
+  LOBBY_MUSIC
+    AUX_multiband_dist_01
+    Lobby_music_personal_missions
+    Lobby_music_customization
+    Lobby_music_shop
+    Lobby_music_researches
+    Lobby_music_garage
+      Lobby_music_garage_default
+        AUX_multiband_dist_football
+      Lobby_music_garage_frontline
+      Lobby_music_garage_ranked
+      Lobby_music_garage_bootcamp
+      Lobby_music_garage_weekend_brawl
+      Lobby_music_garage_r4
+      Lobby_music_garage_maps_training
+      Lobby_music_comp_7
+    Lobby_music_tasks
+    lobby_music_clans
+    Lobby_music_garage_achievements_system
+    Lobby_music_dog_tags
+    Lobby_music_crew
+    Lobby_music_black_market
+    Lobby_music_account_dashboard
+      Lobby_music_account_dashboard_main
+      Lobby_music_account_dashboard_dog_tags
+    Lobby_music_mode_selector
+    Lobby_music_marathon
+    Lobby_music_menu_guide
+    Lobby_music_tanks_post_progression
+    Lobby_music_cn_events
+    Lobby_music_personal_reserves
+    Lobby_music_tournaments
+    Lobby_music_lootboxes
+    Lobby_music_fep
+  MUSIC_Fortified_area
+  LOBBY_MUSIC_RESULT
+  LOBBY_VIDEO
+  DEATH_CAMERA
+    210_dc_gui
+    200_dc_effects
+    220_dc_ambient
+  Audio_Objects
+Master Secondary Bus
+# Из файлов игры
+  armory_yard
+  open_bundle
+  paragons
+
+[Effects]
+New_Wwise_Flanger
+ev_football_distortion_eng
+ev_halloween_music_result
+ev_halloween_distortion_expl_lev
+ev_halloween_flanger_wpn_npc
+ev_halloween_reverb_reversed
+ev_halloween_eq_vo
+ev_halloween_futz_wpn_pc
+ev_halloween_vo_harmonizer_01
+ev_halloween_vo_harmonizer_02
+ev_steel_hunter_char
+fuel_small
+fuel_mid
+fuel_huge
+unique_barrels
+Echoes_Linear
+Dual_Filters_Reset
+Room_Medium
+Metal_Hangar
+reverbRoom_hangar_long
+reverbRoom_hangar_long_dark
+Lets_Do_Lunch
+eq_scenario_01
+eq_scenario_02
+eq_scenario_03
+delay_01
+delay_02
+delay_03
+delay_04
+delay_05
+delay_06
+delay_07
+delay_08
+delay_09
+hangar_h07_newyear_2018_album_radio_FX
+hangar_h07_newyear_2018_Stereo_Delay
+imp_cumulative
+imp_wise_gain
+imp_EQ_NY_comp
+imp_NY_comp
+imp_NY_Dist
+imp_gain_crit_signal_for_large_huge_impacts
+eng_V55_ext_eq
+eng_V55_ext_comp
+eng_Ford_GAA_ext_eq_01
+eng_Ford_GAA_ext_comp
+eng_Ford_GAA_ext_eq_02
+eng_Ford_GAA_int_comp
+eng_Ford_GAA_int_eq_02
+eng_Ford_GAA_int_eq_01
+trds_chf_creak_eq
+trds_chf_creak_comp
+master_limiter
+eng_ext_PC_flanger
+eng_ext_NPC_flanger
+wpn_85_107mm_impulse_eq
+wpn_85_107mm_reflectTail_field_eq
+wpn_85_107mm_reflectTail_village_eq
+wpn_common_reflectTail_forest_eq
+wpn_50_75mm_impulse_eq
+wpn_50_75mm_reflectTail_filed_eq
+wpn_50_75mm_body_eq
+imp_int_common_metal_parts_eq
+trds_chaffee_eq_01
+eng_ext_flanger
+vo_ducking
+eng_Continental_R975_ext_eq_01
+eng_Continental_R975_ext_eq_02
+Menu_sound_settings
+eng_ContinentalR_ext_eq_01
+eng_ContinentalR_ext_eq_02
+eng_Gaz_AA_int_eq_01
+eng_Gaz_AA_int_eq_02
+eng_Gaz_AA_ext_eq_01
+eng_Gaz_AA_ext_eq_02
+eng_V2K_ext_eq_01
+eng_V2K_ext_eq_02
+eng_object_to_listener_angle_eq
+eng_tremolo_new_phys_01
+eng_tremolo_old_phys_01
+eng_Hetzer_ext_eq_01
+eng_Hetzer_ext_eq_02
+eng_tremolo_new_phys_02
+eng_tremolo_old_phys_02
+eng_tremolo_new_phys_03
+eng_tremolo_old_phys_03
+eng_Hetzer_int_eq_01
+eng_Hetzer_int_eq_02
+eng_breaking_distortion_01
+eng_breaking_distortion_02
+eng_breaking_distortion_03
+Meter_buss_HDR
+eng_broken_distortion_01
+eng_trds_gain_NPC
+eng_Cadilac42_ext_comp
+eng_Cadilac42_ext_eq
+eng_tremolo_new_client_phys_01
+eng_tremolo_new_client_phys_02
+eng_tremolo_new_client_phys_03
+Map_Zone_Delay_City
+Map_Zone_Pitch_City
+Map_Zone_Reverb_Forest
+Map_Zone_Pitch_Village
+Map_Zone_Delay_Village
+Map_Zone_Reverb_Mountain
+Map_Zone_Delay_Mountain
+Map_Zone_Delay_Mountain_close
+Map_Zone_Reverb_Mountain_close
+Map_Zone_Delay_Mountain_close2
+Map_Zone_Delay_Mountain_close_2
+Map_Zone_Matrix_Reverb_Closed_space
+Map_Zone_Stereo_Delay_Closed_space
+Map_Zone_Parametric_EQ_Closed_space
+plane_crashe_flanger
+plate_crashe_delay
+plane_eq_bomber
+plane_bombardment
+plane_bombardment_stereo_delay
+plane_bombardment_parametric_eq
+plane_bombardment_parametric_eq_distant
+vehicles_transmission_guitar_distortion
+vehicles_transmission_tremolo
+vehicles_makeup_bus
+vehicles_surface_hf_sidechain
+wpn_reverb_85_107mm_tank_interior
+wpn_reverb_50_75mm_tank_interior
+ptototype_eq_01
+wpn_body_eq_brighter
+wpn_hishelf_6000hz_3db
+
+[Audio Devices]
+System
+No_Output
+
+[Acoustic Textures]
+# Из файлов игры
+Brick
+Carpet
+Cork_Tiles
+Drywall
+Fabric
+Tile
+Wood
+
+[Languages]
+# Из файлов игры
+BB25_Jove
+BB25_LeBwa
+BB25_NearYou
+BB25_Yusha
+bp13_en_us_tankmen_1
+bp13_en_us_tankmen_2
+bp13_en_us_tankmen_3
+bp13_en_us_tankmen_4
+bp13_en_us_tankmen_5
+bp13_en_us_tankmen_6
+bp13_en_us_tankmen_7
+bp13_en_us_tankmen_8
+bp13_en_us_tankmen_9
+bp14_en_us_tankmen_5
+bp14_en_us_tankmen_6
+bp15_en_us_tankmen_5
+bp15_en_us_tankmen_6
+bp15_en_us_tankmen_7
+bp15_en_us_tankmen_8
+bp15_en_us_tankmen_9
+bp16_en_us_tankmen_5
+bp16_en_us_tankmen_6
+bp16_en_us_tankmen_7
+bp16_en_us_tankmen_8
+bp16_en_us_tankmen_9
+bp17_en_us_tankmen_5
+bp17_en_us_tankmen_8
+bp18_en_us_tankmen_10
+bp18_en_us_tankmen_11
+bp18_en_us_tankmen_12
+bp18_en_us_tankmen_13
+bp18_en_us_tankmen_14
+bp18_en_us_tankmen_5
+bp18_en_us_tankmen_6
+bp18_en_us_tankmen_7
+bp18_en_us_tankmen_8
+bp18_en_us_tankmen_9
+bp19_en_us_tankmen_5
+bp19_en_us_tankmen_6
+bp19_en_us_tankmen_7
+bp19_en_us_tankmen_8
+bp19_en_us_tankmen_9
+bp20_en_us_tankmen_5
+bp20_en_us_tankmen_6
+bp20_en_us_tankmen_7
+bp20_en_us_tankmen_8
+bp20_en_us_tankmen_9
+bp21_en_us_tankmen_5
+bp21_en_us_tankmen_6
+bp21_en_us_tankmen_7
+bp21_en_us_tankmen_8
+bp21_en_us_tankmen_9
+bph2_en_us_tankmen_1
+bph2_en_us_tankmen_3
+bph4_en_us_tankmen_1
+bph4_en_us_tankmen_2
+bph4_en_us_tankmen_3
+bph4_en_us_tankmen_4
+bph4_en_us_tankmen_5
+bph5_en_us_tankmen_1
+bph5_en_us_tankmen_2
+bph6_en_us_tankmen_1
+bph6_en_us_tankmen_2
+bph6_en_us_tankmen_3
+bph6_en_us_tankmen_4
+bph6_en_us_tankmen_5
+bph6_en_us_tankmen_6
+bph_en_us_hero_01
+bph_en_us_hero_02
+bph_en_us_hero_03
+bph_en_us_hero_04
+bpm23_en_us_tankmen_5
+bpm23_en_us_tankmen_8
+bpm23_en_us_tankmen_9
+ctm24_en_us_kirk
+ctm24_en_us_spock
+ctm24_en_us_uhura
+custom_zh_cn_guan_yu
+DR26_ru_RU_Timurka
+fr_en_us_spark
+fr_zh_cn_spark
+HW22_en_US_cordelia
+HW22_en_US_crew
+HW22_ru_RU_cordelia
+HW22_ru_RU_crew
+HW22_zh_CN_cordelia
+HW22_zh_CN_crew
+hw25_de_de_mailand
+hw25_de_de_mouzakrobat
+hw25_en_gb_quickybaby
+hw25_en_us_fullcrew
+hw25_en_us_skill4ltu
+hw25_zh_cn_dakun
+hw25_zh_cn_fullcrewcn
+hw25_zh_cn_lujun
+hw25_zh_cn_panchezhang
+hw25_zh_cn_titi
+jager_de_de_mailand
+jager_de_de_mouzakrobat
+mtlb4_zh_cn_tankmen_1
+SFX
+WT21_en_US_armand
+WT21_en_US_elisa
+WT21_en_US_krieger
+WT21_en_US_letov
+WT21_ru_RU_armand
+WT21_ru_RU_elisa
+WT21_ru_RU_krieger
+WT21_ru_RU_letov
+WT21_zh_CN_armand
+WT21_zh_CN_elisa
+WT21_zh_CN_krieger
+WT21_zh_CN_letov
+WT22_en_US_ermelinda
+WT22_en_US_villanelle
+WT22_ru_RU_ermelinda
+WT22_ru_RU_villanelle
+WT22_zh_CN_ermelinda
+WT22_zh_CN_villanelle
+wt23_en_us_hannelore
+wt23_en_us_jana
+wt23_ru_ru_hannelore
+wt23_ru_ru_jana
+wt23_zh_cn_hannelore
+wt23_zh_cn_jana
+wt24_de_de_mouzakrobat
+wt24_en_gb_quickybaby
+wt24_en_us_dakillzor
+wt24_en_us_ermelinda
+wt24_en_us_skill4ltu
+wt24_en_us_vonkrieger
+
+[Banks]
+# Имена файлов банков обеих игр
+abilities
+ability
+ability_hangar
+about_vehicle
+account_dashboard
+achievements
+ambient
+ambient_2D
+armory_yard
+bootcamp_gui
+bootcamp_hangar
+bootcamp_hangar_voiceover
+bootcamp_result_screen
+bootcamp_video
+bootcamp_voiceover
+clans
+clans_gameplay
+cn_wot_plus
+collections
+combat_atmosphere
+comp_7
+cons_hangar
+consumables
+crew
+custom_elements
+custom_styles
+customization
+damage
+damaged_modules
+death_camera
+destructible_objects
+dog_tags_hangar
+double_eleven_day
+engines
+env_Forest
+env_Hangar
+env_Mountain
+epic_battle
+epic_battle_voiceover
+ev_battle_royale_2019_gameplay
+ev_battle_royale_2019_hangar
+ev_battle_royale_2019_music
+ev_cosmic
+ev_cosmic_hangar
+ev_cosmic_vo_gameplay
+ev_fep_hangar
+ev_fort_rush_gameplay
+ev_fort_rush_hangar
+ev_lootboxes
+expl
+explosive_objects
+fast_guns
+fep_hangar
+field_modernization
+flamethrower
+fort_area
+gui
+gui_blueprints
+gui_hangar
+gui_ranked_battles
+gun_reload
+hangar_event_mt_bday_2026
+hangar_h08_mt_hangar_inside
+hangar_h08_mt_hangar_music
+hangar_h08_mt_hangar_outside_sequences
+hangar_h08_mt_hangar_outside_summer
+hangar_h17_mt_bday_2026
+hangar_personal_missions
+hangar_v4
+impacts_full
+inbattle_communication_npc
+inbattle_communication_pc
+Init
+lesta_battle_pass
+loginscreen
+lootbox_system
+lootboxes
+map_box
+maps_training_gameplay
+maps_training_hangar
+maps_training_voiceover
+mechanisms
+menu_guide
+mode_selector
+music_interactive
+objects
+objects_generative
+onboarding_gameplay
+onboarding_music
+onboarding_voiceover
+paragons
+pbh
+Personal_missions
+personal_reserves
+pet_system
+phys_coll
+plane
+plugin_media
+psb
+researches
+resources_well
+rocket_accelerator
+shop
+silver_hunt
+story_mode_lobby
+story_mode_special
+style_3D_A143_M_V_Y_3DSt
+style_3D_A163_H_3_2
+style_3D_A175_OTAC_MT_58_02_3Dst_01
+style_3D_A38_T92_3Dst_01
+style_3D_Ch19_121_3Dst_Spirit
+style_3D_Ch22_113_3dst_02
+style_3D_Ch29_Type_62C
+style_3D_Ch38_WZ113G_FT_3Dst_Hyperion
+style_3D_Ch48_BZ_75_3dst
+style_3D_F108_Panhard_EBR_105_3Dst_Reef_Rush
+style_3D_F133_Projet_57_Ampere
+style_3D_F18_Bat_Chatillon25t
+style_3D_G125_Spz_57_Rh_3Dst_Veilflower
+style_3D_G134_PzKpfw_VII_3dst_Kinetic
+style_3D_G56_E_100_3Dst_02
+style_3D_G73_E50_Ausf_M_3DSt
+style_3D_GB120_Concept_No_5_3dst
+style_3D_GB134_FV242B_Condor_3Dst_01
+style_3D_GB143_Captain_3Dst_01
+style_3D_GB86_Centurion_Action_X_3Dst_Phantom
+style_3D_It15_Rinoceronte_3dst_Jungle
+style_3D_It23_CC_3_3DSt
+style_3D_J35_Ho_Ri_3_3dst
+style_3D_J40_Type_71_3dst_Magnus
+style_3D_Pl26_Czolg_P_Wz_46_Verbesserter
+style_3D_Pl29_NC_Wz_70T_3dst_Sand
+style_3D_R123_Kirovets_Svaroshich
+style_3D_R144_K_91
+style_3D_R148_Object_430_U_3dst_Bastion
+style_3D_R165_Object_703_II_2_3dst
+style_3D_R169_ST_II_3Dst_Oberon
+style_3D_R77_KV2_3dst_02
+style_3D_R87_T62A_3dst_02
+style_3D_Un14_T54D_3Dst_Stellar
+style_monster
+tabs_music
+task_special
+tasks
+tasks_holiday
+tournaments
+treads_npc
+treads_pc
+turret
+utility
+vo_context_hints
+voiceover
+wdr
+wheel_vehicle_GUI
+wpn
