@@ -162,7 +162,11 @@ QTableView* ContentsView::make_table(QAbstractItemModel* model) {
     connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
     connect(table, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
         if (const auto target = row_target(index)) {
-            emit play_requested(*target);
+            if (target->kind == Target::Kind::PackageEntry && target->table == wwiser::PackageTable::Banks) {
+                open_bank(*target);
+            } else {
+                emit play_requested(*target);
+            }
         }
     });
     connect(table, &QWidget::customContextMenuRequested, this, &ContentsView::context_menu);
@@ -209,6 +213,20 @@ std::optional<Target> ContentsView::row_target(const QModelIndex& index) const {
     target.table = package_model_->table();
     target.entry = *entry;
     return target;
+}
+
+// A bank of a package: the open bank, or the bank opened from the package.
+void ContentsView::open_bank(const Target& entry) {
+    const auto& workspace = session_.workspace();
+    if (const auto bank = workspace.packed_bank(entry.package, *entry.entry)) {
+        Target target;
+        target.kind = Target::Kind::Bank;
+        target.bank = workspace.banks()[*bank].root.get();
+        emit opened(target);
+        return;
+    }
+    const std::vector<wwiser::PackageEntry> entries{*entry.entry};
+    session_.open_packed_banks(entry.package, entries);
 }
 
 void ContentsView::row_clicked(const QModelIndex& index) {
@@ -426,6 +444,20 @@ void ContentsView::context_menu(const QPoint& position) {
             }
         }
         const auto package = target->package;
+        if (target->table == wwiser::PackageTable::Banks) {
+            std::vector<wwiser::PackageEntry> closed;
+            for (const auto& entry : entries) {
+                if (!session_.workspace().packed_bank(package, entry)) {
+                    closed.push_back(entry);
+                }
+            }
+            if (!closed.empty()) {
+                menu.addAction(icons::get(QStringLiteral("open")),
+                               closed.size() == 1 ? tx(Text::PackageOpenBank)
+                                                  : tx(Text::PackageOpenBanks).arg(closed.size()),
+                               this, [this, package, closed] { session_.open_packed_banks(package, closed); });
+            }
+        }
         menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSelected).arg(entries.size()), this,
                        [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
     }

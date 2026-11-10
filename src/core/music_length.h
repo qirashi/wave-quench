@@ -1,7 +1,8 @@
 #pragma once
 
+#include "core/bank_view.h"
+
 #include <wwiser/node.h>
-#include <wwiser/value.h>
 
 #include <cstdint>
 #include <span>
@@ -13,11 +14,6 @@
 // silence follows it.
 
 namespace wq {
-
-struct FieldEdit {
-    const wwiser::Field* field = nullptr;
-    wwiser::FieldValue value;
-};
 
 // The edits for the clips that play `id` with `duration_ms` as the new
 // length of the source:

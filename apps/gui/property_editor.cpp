@@ -14,6 +14,7 @@
 #include "structure_actions.h"
 #include "style.h"
 
+#include "core/bank_view.h"
 #include "core/media.h"
 #include "core/node_text.h"
 #include "core/variants.h"
@@ -22,6 +23,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -29,7 +31,10 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <exception>
 #include <map>
+#include <optional>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace wq::gui {
@@ -112,6 +117,32 @@ QPushButton* flat_link(const QIcon& icon, const QString& text) {
     button->setFlat(true);
     button->setStyleSheet(QStringLiteral("text-align: left; padding: 2px 4px;"));
     return button;
+}
+
+// A weight typed as Wwise shows it, in the user's or the C locale.
+void apply_weight(Session& session, const wwiser::Object& container, const wq::PlaylistWeight& item,
+                  const QString& text) {
+    bool ok = false;
+    double weight = QLocale().toDouble(text.trimmed(), &ok);
+    if (!ok) {
+        weight = text.trimmed().toDouble(&ok);
+    }
+    if (ok && weight == item.weight) {
+        return;
+    }
+    try {
+        if (!ok) {
+            throw std::invalid_argument("not a number");
+        }
+        (void)wq::weight_value(*item.field, weight);
+    } catch (const std::exception&) {
+        const QString minimum = item.field->name() == "weight" ? QLocale().toString(0.001) : QStringLiteral("1");
+        session.log(wwiser::LogLevel::Warning, tx(Text::PropsWeightOutOfRange).arg(minimum));
+        return;
+    }
+    if (const auto error = session.set_weight(container, item.sound, weight)) {
+        session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(qs(item.field->name()), *error));
+    }
 }
 
 QTreeWidget* object_list(const QStringList& headers) {
@@ -426,6 +457,53 @@ void PropertyEditor::add_switch_rows(Inspector& page, const wwiser::Object& cont
                   QStringLiteral("hint"));
 }
 
+// The variants of a Random/Sequence container; in Random mode with their weights.
+void PropertyEditor::add_variant_rows(Inspector& page, const wwiser::Object& container) {
+    const bool random = wq::initial_values(container).integer_or("eMode", 0) == 0;
+    const auto weights = random ? wq::playlist_weights(container) : std::vector<wq::PlaylistWeight>{};
+    double total = 0;
+    for (const auto& weight : weights) {
+        total += weight.weight;
+    }
+    page.add_section(tx(Text::PropsVariants));
+    for (const auto* variant : wq::bank_children(container)) {
+        const auto id = object_id(*variant).value_or(0);
+        const auto weight = std::ranges::find(weights, id, &wq::PlaylistWeight::sound);
+        page.add_row(child_label(*variant),
+                     weight != weights.end() ? weight_editor(container, *variant, *weight, total) : link(*variant));
+    }
+    if (!weights.empty()) {
+        page.add_text(tx(Text::PropsWeightsHint), QStringLiteral("hint"));
+    }
+    page.add_text(tx(Text::PropsAddYourOwnSoundsWithAdd), QStringLiteral("hint"));
+}
+
+// The variant's link, its weight to edit and its share of the plays.
+QWidget* PropertyEditor::weight_editor(const wwiser::Object& container, const wwiser::Object& variant,
+                                       const wq::PlaylistWeight& weight, double total) {
+    auto* box = new QWidget;
+    auto* layout = new QHBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    layout->addWidget(link(variant), 1);
+    auto* input = new QLineEdit(QLocale().toString(weight.weight, 'g', 6), box);
+    input->setFont(monoFont());
+    input->setMaximumWidth(80);
+    input->setToolTip(tx(Text::PropsEnterWrite).arg(qs(weight.field->name()), qs(weight.field->type_name())));
+    if (session_.workspace().field_change(*weight.field)) {
+        input->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+    }
+    layout->addWidget(input);
+    const double share = total > 0 ? weight.weight * 100 / total : 0;
+    auto* note = new QLabel(tx(Text::PropsWeightShare).arg(QLocale().toString(share, 'f', share < 10 ? 1 : 0)), box);
+    note->setObjectName(QStringLiteral("muted"));
+    layout->addWidget(note);
+
+    connect(input, &QLineEdit::returnPressed, this,
+            [this, &container, weight, input] { apply_weight(session_, container, weight, input->text()); });
+    return box;
+}
+
 void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& object) {
     const auto& hierarchy = session_.workspace().hierarchy();
     page.add_section(tx(Text::PropsObject));
@@ -490,12 +568,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         add_field_row(page, tx(Text::PropsLoops0Infinite), object, "sLoopCount");
         add_field_row(page, tx(Text::PropsTransition), object, "eTransitionMode");
         add_field_row(page, tx(Text::PropsTransitionDurationMs), object, "fTransitionTime");
-        page.add_section(tx(Text::PropsVariants));
-        for (const auto* variant : wq::bank_children(object)) {
-            page.add_row(child_label(*variant), link(*variant));
-        }
-        page.add_text(tx(Text::PropsAddYourOwnSoundsWithAdd),
-                      QStringLiteral("hint"));
+        add_variant_rows(page, object);
     } else if (kind == "CAkSwitchCntr") {
         page.add_section(tx(Text::PropsSwitch));
         add_field_row(page, tx(Text::PropsGroupType), object, "eGroupType");
@@ -809,7 +882,12 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
 
     auto* page = add_general_page();
     page->add_section(tx(Text::CommonBank));
-    page->add_row(tx(Text::CommonFile), qs(file.input.file));
+    const auto home = workspace.home_package(index);
+    if (home) {
+        page->add_row(tx(Text::PropsPackage), package_link(*home));
+    } else {
+        page->add_row(tx(Text::CommonFile), qs(file.input.file));
+    }
     page->add_row(tx(Text::PropsVersion), QString::number(bank.version()));
     page->add_row(tx(Text::CommonID), id_text(bank.id().value_or(0)), true);
     page->add_row(tx(Text::PropsParseErrors), QString::number(bank.error_count()));
@@ -817,7 +895,9 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     if (workspace.file_changed({wq::FileKind::Bank, index})) {
         page->add_text(tx(Text::PropsThereAreUnsavedChanges), QStringLiteral("warning"));
     }
-    if (const auto packages = workspace.bank_packages(index); !packages.empty()) {
+    if (home) {
+        page->add_text(tx(Text::PropsBankOnlyInPackage), QStringLiteral("hint"));
+    } else if (const auto packages = workspace.bank_packages(index); !packages.empty()) {
         page->add_section(tx(Text::PropsCopyInAPackage));
         for (const auto package : packages) {
             page->add_row(tx(Text::PropsPackage), package_link(package.index));
@@ -903,6 +983,12 @@ void PropertyEditor::show_entry(const Target& target) {
     }
     const auto package = target.package;
     const std::vector<wwiser::PackageEntry> entries{entry};
+    if (!sound && !workspace.packed_bank(package, entry)) {
+        auto* open = add_button(QStringLiteral("open"), tx(Text::PackageOpenBank));
+        open->setDefault(true);
+        connect(open, &QPushButton::clicked, this,
+                [this, package, entries] { session_.open_packed_banks(package, entries); });
+    }
     connect(add_button(QStringLiteral("extract"), tx(Text::PropsExtract)), &QPushButton::clicked, this,
             [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
 
@@ -914,12 +1000,20 @@ void PropertyEditor::show_entry(const Target& target) {
     page->add_row(tx(Text::CommonSize), qs(wq::size_text(entry.size)));
     if (!sound) {
         if (const auto bank = workspace.packed_bank(target.package, entry)) {
-            page->add_section(tx(Text::PropsBankCopy));
-            page->add_row(tx(Text::CommonBank), bank_link(*workspace.banks()[*bank].root));
-            page->add_text(workspace.packed_copy_changed(target.package, entry)
-                               ? tx(Text::PropsTheBankIsChangedTheCopy)
-                               : tx(Text::PropsSameAsTheOpenBankThe),
-                           QStringLiteral("hint"));
+            const auto& file = workspace.banks()[*bank];
+            page->add_section(file.in_package ? tx(Text::PropsBankInPackage) : tx(Text::PropsBankCopy));
+            page->add_row(tx(Text::CommonBank), bank_link(*file.root));
+            if (file.in_package) {
+                page->add_text(tx(Text::PropsBankOnlyInPackage), QStringLiteral("hint"));
+            } else {
+                page->add_text(workspace.packed_copy_changed(target.package, entry)
+                                   ? tx(Text::PropsTheBankIsChangedTheCopy)
+                                   : tx(Text::PropsSameAsTheOpenBankThe),
+                               QStringLiteral("hint"));
+            }
+        } else {
+            page->add_section(tx(Text::PropsBankInPackage));
+            page->add_text(tx(Text::PropsBankNotOpen), QStringLiteral("hint"));
         }
     }
     if (sound) {

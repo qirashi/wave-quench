@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bank_view.h"
 #include "core/references.h"
 
 #include <wwiser/node.h>
@@ -46,6 +47,25 @@ struct SwitchGroup {
     std::vector<std::int64_t> nodes;
 };
 std::vector<SwitchGroup> switch_groups(const wwiser::Object& container);
+
+// An item of the playlist of a Random/Sequence container: its sound and its
+// weight, the share of the plays it gets in Random mode.
+struct PlaylistWeight {
+    std::int64_t sound = 0;
+    const wwiser::Field* field = nullptr;  // "weight", "ucWeight" in v56 and earlier
+    double weight = 0;                     // as Wwise shows it
+};
+// Empty for other objects.
+std::vector<PlaylistWeight> playlist_weights(const wwiser::Object& container);
+// The value of a weight field for a weight as Wwise shows it: the bank keeps
+// it * 1000 (from 0.001 to 100), v56 and earlier as it is (from 1 to 100).
+// Throws wwiser::Error outside that range.
+wwiser::FieldValue weight_value(const wwiser::Field& field, double weight);
+
+// Random mode plays by the weights only with _bIsUsingWeight on (a bit of
+// byBitVector from v90). The authoring tool turns it on when the weights
+// differ: the edit that makes it so, or nothing if it is so already.
+std::optional<FieldEdit> weight_flag_edit(const wwiser::Object& container);
 
 // Ids of objects and .wem of the banks: a new id must not be among them,
 // nor among the .wem of the packages (add them to the set).

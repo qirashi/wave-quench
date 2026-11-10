@@ -42,7 +42,7 @@ private:
     QWidget* make_options();
     void fill_changes();
     void fill_issues();
-    void add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
+    bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
     int add_new_media(QTreeWidgetItem* group, wq::FileRef package);
     void fill_outputs();
     void load_settings();

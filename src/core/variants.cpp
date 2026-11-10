@@ -11,6 +11,7 @@
 #include <wwiser/writer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <format>
 #include <string>
@@ -22,6 +23,8 @@ namespace {
 constexpr std::int64_t kIdMask = 0x3FFFFFFF;
 constexpr std::int64_t kPrefetchBit = 0x02;     // uSourceBits/bPrefetch
 constexpr std::int64_t kDefaultWeight = 50000;  // a playlist item without a neighbour to copy
+constexpr double kWeightScale = 1000;           // "weight" keeps the weight Wwise shows * 1000
+constexpr double kMaxWeight = 100;
 
 std::vector<std::int64_t> child_ids(const wwiser::Object& container) {
     const wwiser::Object* children = wwiser::find_object(container, "Children");
@@ -320,6 +323,60 @@ std::vector<SwitchGroup> switch_groups(const wwiser::Object& container) {
         groups.push_back({field, field->int_value(), package.object("NodeList").integers("NodeID")});
     }
     return groups;
+}
+
+std::vector<PlaylistWeight> playlist_weights(const wwiser::Object& container) {
+    std::vector<PlaylistWeight> weights;
+    if (container.name() != "CAkRanSeqCntr") {
+        return weights;
+    }
+    for (const NodeView& item : initial_values(container).object("CAkPlayList").list("pItems").items()) {
+        const wwiser::Field* scaled = item.field("weight");
+        const wwiser::Field* field = scaled ? scaled : item.field("ucWeight");
+        if (!field) {
+            continue;
+        }
+        const double stored = field_number(*field).value_or(0);
+        weights.push_back({item.integer_or("ulPlayID", 0), field, scaled ? stored / kWeightScale : stored});
+    }
+    return weights;
+}
+
+wwiser::FieldValue weight_value(const wwiser::Field& field, double weight) {
+    const bool scaled = field.name() == "weight";
+    const double stored = std::round(scaled ? weight * kWeightScale : weight);
+    if (stored < 1 || weight > kMaxWeight) {
+        throw wwiser::Error(scaled ? "the weight goes from 0.001 to 100" : "the weight goes from 1 to 100");
+    }
+    if (std::holds_alternative<std::uint64_t>(field.value())) {
+        return static_cast<std::uint64_t>(stored);
+    }
+    return static_cast<std::int64_t>(stored);
+}
+
+std::optional<FieldEdit> weight_flag_edit(const wwiser::Object& container) {
+    const auto weights = playlist_weights(container);
+    if (weights.empty()) {
+        return std::nullopt;
+    }
+    const bool differ = std::ranges::any_of(weights, [&](const PlaylistWeight& item) {
+        return item.weight != weights.front().weight;
+    });
+    const NodeView initial = initial_values(container);
+    const wwiser::Field* own = initial.field("_bIsUsingWeight");  // a field of its own up to v89
+    const wwiser::Field* bits = own ? own : initial.field("byBitVector");
+    if (!bits) {
+        return std::nullopt;
+    }
+    const std::int64_t current = bits->int_value();
+    const std::int64_t wanted = own ? std::int64_t{differ} : (current & ~std::int64_t{1}) | std::int64_t{differ};
+    if (wanted == current) {
+        return std::nullopt;
+    }
+    if (std::holds_alternative<std::uint64_t>(bits->value())) {
+        return FieldEdit{bits, static_cast<std::uint64_t>(wanted)};
+    }
+    return FieldEdit{bits, wanted};
 }
 
 std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> banks) {

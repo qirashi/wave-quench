@@ -38,6 +38,7 @@ public:
 private:
     QString used_by(const wwiser::PackageEntry& entry) const;
     bool changed(const wwiser::PackageEntry& entry) const;
+    bool openable(const wwiser::PackageEntry& entry) const;
 
     Session& session_;
     std::optional<std::size_t> package_;

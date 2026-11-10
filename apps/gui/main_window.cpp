@@ -662,7 +662,7 @@ void MainWindow::update_title() {
     const auto changes = workspace.changes().size();
     notes_tabs_->setTabText(ChangesPage, changes == 0 ? tx(Text::MainChanges) : tx(Text::MainChangesCount).arg(changes));
 
-    const auto files = workspace.changed_files().size();
+    const auto files = workspace.saved_files().size();
     save_action_->setText(!workspace.unsaved() || files == 0 ? tx(Text::MainSave) : tx(Text::MainSaveCount).arg(files));
     const QString name = QGuiApplication::applicationDisplayName();
     setWindowTitle(workspace.unsaved() ? name + QStringLiteral("  •") : name);

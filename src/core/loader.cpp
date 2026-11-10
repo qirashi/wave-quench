@@ -89,9 +89,10 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
     }
 }
 
-// SoundbanksInfo.json/.xml in the folders of the banks and one level up (the
-// banks of a language lie in a subfolder), each existing file once.
-std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks) {
+// SoundbanksInfo.json/.xml in the folders of the banks and packages and one
+// level up (the banks of a language lie in a subfolder), each existing file once.
+std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks,
+                                                         std::span<const std::filesystem::path> package_folders) {
     std::vector<std::filesystem::path> files;
     const auto add = [&files](const std::filesystem::path& file) {
         std::error_code error;
@@ -104,8 +105,12 @@ std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser:
             files.push_back(key);
         }
     };
+    std::vector<std::filesystem::path> folders;
     for (const wwiser::Root* bank : banks) {
-        const auto folder = wwiser::utf8_to_path(bank->path());
+        folders.push_back(wwiser::utf8_to_path(bank->path()));
+    }
+    folders.insert(folders.end(), package_folders.begin(), package_folders.end());
+    for (const auto& folder : folders) {
         for (const auto& dir : {folder, folder.parent_path()}) {
             add(dir / "SoundbanksInfo.json");
             add(dir / "SoundbanksInfo.xml");
@@ -156,8 +161,9 @@ std::size_t add_names_without_ids(wwiser::Names& names, const std::filesystem::p
 }
 
 void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Root* const> banks,
+                               std::span<const std::filesystem::path> package_folders,
                                const wwiser::Logger& logger) {
-    for (const auto& file : soundbanks_info_files(banks)) {
+    for (const auto& file : soundbanks_info_files(banks, package_folders)) {
         try {
             const std::size_t added = add_names_without_ids(names, file);
             log(logger, wwiser::LogLevel::Info,
@@ -227,6 +233,22 @@ LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& l
     return batch;
 }
 
+LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger) {
+    LoadBatch batch;
+    for (const PackedBankInput& input : inputs) {
+        const auto& file = input.input.file;
+        try {
+            auto root = wwiser::parse_bank(input.bytes, wwiser::path_to_utf8(file.filename()),
+                                           wwiser::path_to_utf8(file.parent_path()), bank_options(file), logger);
+            batch.banks.push_back({input.input, std::move(root), input.slot});
+        } catch (const std::exception& e) {
+            ++batch.failed;
+            log(logger, wwiser::LogLevel::Error, std::format("{}: {}", wwiser::path_to_utf8(file.filename()), e.what()));
+        }
+    }
+    return batch;
+}
+
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger) {
     std::error_code error;
     if (!std::filesystem::is_regular_file(file, error)) {
@@ -249,7 +271,7 @@ std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> b
     auto names = std::make_shared<wwiser::Names>(logger);
     names->set_database(sources.database);
     names->load_for_banks(banks, sources.lists);
-    add_soundbanks_info_names(*names, banks, logger);
+    add_soundbanks_info_names(*names, banks, sources.package_folders, logger);
     for (const auto& base : sources.bases) {
         add_base_names(*names, base, logger);
     }

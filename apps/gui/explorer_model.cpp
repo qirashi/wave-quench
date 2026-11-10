@@ -164,9 +164,15 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     target.kind = Target::Kind::Bank;
     target.bank = &bank;
     Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
-    item.tooltip = QDir::toNativeSeparators(qs(workspace.banks()[index].input.file));
-    for (const auto package : workspace.bank_packages(index)) {
-        item.tooltip += tx(Text::ExplorerACopyIsInSavedTogether).arg(qs(workspace.file_name(package)));
+    if (const auto home = workspace.home_package(index)) {
+        const wq::FileRef package{wq::FileKind::Package, *home};
+        item.tooltip = QDir::toNativeSeparators(qs(workspace.input(package).file)) +
+                       tx(Text::ExplorerOnlyInPackageSavedIntoIt).arg(qs(workspace.file_name(package)));
+    } else {
+        item.tooltip = QDir::toNativeSeparators(qs(workspace.banks()[index].input.file));
+        for (const auto package : workspace.bank_packages(index)) {
+            item.tooltip += tx(Text::ExplorerACopyIsInSavedTogether).arg(qs(workspace.file_name(package)));
+        }
     }
 
     std::map<Category, std::size_t> counts;

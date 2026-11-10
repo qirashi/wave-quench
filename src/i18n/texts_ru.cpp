@@ -151,6 +151,7 @@ constexpr Entry kRussian[] = {
 
     // Explorer
     {Text::ExplorerACopyIsInSavedTogether, "\nКопия — в %1, сохраняется вместе с банком"},
+    {Text::ExplorerOnlyInPackageSavedIntoIt, "\nЛежит только в %1, сохраняется в него"},
     {Text::ExplorerBanks, "Банки"},
     {Text::ExplorerCloseFile, "Закрыть"},
     {Text::ExplorerCloseFiles, "Закрыть файлы: %1"},
@@ -224,6 +225,11 @@ constexpr Entry kRussian[] = {
      "Все звуки Blend-контейнера играют одновременно. Свои — кнопкой «Добавить слои»."},
     {Text::PropsAvoidRepeatingTheLast, "Не повторять последние"},
     {Text::PropsBankCopy, "Копия банка"},
+    {Text::PropsBankInPackage, "Банк в пакете"},
+    {Text::PropsBankOnlyInPackage,
+     "Банк лежит только в пакете: правки сохраняются в пакет, банк закрывается вместе с ним."},
+    {Text::PropsBankNotOpen,
+     "Банк не открыт. «Открыть банк» прочитает его прямо из пакета, правки сохранятся в пакет."},
     {Text::PropsBankFields, "Поля банка"},
     {Text::PropsBankVersion, "Банк · версия %1"},
     {Text::PropsBanks, "Банков"},
@@ -327,6 +333,10 @@ constexpr Entry kRussian[] = {
     {Text::PropsVersion, "Версия"},
     {Text::PropsVirtualVoiceQueue, "Очередь виртуальных"},
     {Text::PropsVolumeDB, "Громкость, дБ"},
+    {Text::PropsWeightShare, "вес · %1 % запусков"},
+    {Text::PropsWeightOutOfRange, "Вес — число от %1 до 100"},
+    {Text::PropsWeightsHint,
+     "Вес — доля запусков варианта в режиме Random; Enter записывает новый. Разные веса сами включают их учёт в банке (_bIsUsingWeight)."},
     {Text::PropsWemAllItsCopiesInThe, "%1.wem — все его копии в открытых банках и пакетах"},
     {Text::PropsWemReplaced, " · .wem заменён"},
     {Text::PropsXMLDump, "Дамп XML…"},
@@ -371,10 +381,15 @@ constexpr Entry kRussian[] = {
 
     // Package entries
     {Text::PackageCopyOf, "копия %1"},
+    {Text::PackageOpenBank, "Открыть банк"},
+    {Text::PackageOpenBanks, "Открыть банки (%1)"},
+    {Text::PackageOpenFromHere, "открыт: %1"},
+    {Text::PackageCanBeOpened, "можно открыть"},
     {Text::PackageToBeUpdated, "обновится"},
 
     // Changes and saving
     {Text::ChangesBankCopy, "%1  ·  копия банка"},
+    {Text::ChangesBankInPackage, "%1  ·  банк в пакете"},
     {Text::ChangesChanges, "%1  ·  %2 изм."},
     {Text::ChangesChangesInFileS, "Изменений: %1 в %2 файл(ах)"},
     {Text::ChangesChannelsInsteadOf, "%1: каналов %2 вместо %3"},
@@ -412,6 +427,7 @@ constexpr Entry kRussian[] = {
      "%1: банк хранит только начало звука, остальное — в потоковом файле. Откройте .pck или .wem с "
      "ним, иначе мод будет неполным"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "Копия %1 обновится при сохранении"},
+    {Text::ChangesBankIsWrittenIntoThePackage, "%1 записывается в пакет"},
     {Text::ChangesThePackageHoldsACopyOf,
      "Пакет хранит копию банка: игра может загрузить и её. Откат — у правок банка."},
     {Text::ChangesToAModFolder, "В папку мода"},
@@ -471,6 +487,8 @@ constexpr Entry kRussian[] = {
     // Loading
     {Text::SessionLoadedBanksPackagesWem, "Загружено: банков %1, пакетов %2, .wem %3"},
     {Text::SessionLoadingFiles, "Загрузка файлов: %1"},
+    {Text::SessionOpeningBanksFromPackage, "Открываю банки из пакета: %1…"},
+    {Text::SessionTheseBanksAreOpenAlready, "Эти банки уже открыты."},
     {Text::SessionNamesUpdatedOfObjectsHaveA, "Имена обновлены: с именем %1 из %2 объектов"},
     {Text::SessionNoBnkPckOrWemFiles, "Нет файлов .bnk, .pck или .wem"},
     {Text::SessionTheFilesAreStillLoading, "Файлы ещё загружаются"},
@@ -701,6 +719,7 @@ constexpr Entry kRussian[] = {
     {Text::ProjectExportWritten, "Проект Wwise записан: %1. %2"},
     {Text::ProjectExporting, "Экспорт в проект Wwise…"},
     {Text::ProjectFolderForTheProject, "Папка для проекта Wwise"},
+    {Text::ProjectWwiseVersion, "Версия Wwise, для которой пишется проект:"},
     {Text::ProjectFolderIsNotEmptyCreateThe, "Папка %1 не пуста. Создать проект во вложенной папке «Wwise Project»?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Откройте банки (и их пакеты .pck)."},
     {Text::ProjectSoundsContainersEventsDialogue6Busses,

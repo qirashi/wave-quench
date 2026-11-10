@@ -28,6 +28,9 @@ namespace wq {
 struct BankFile {
     InputFile input;
     std::shared_ptr<wwiser::Root> root;  // a structure change replaces it and keeps the old one
+    // Opened from a package entry (load_packed_banks): no file of its own,
+    // saved into the package, closed with it.
+    bool in_package = false;
 };
 
 struct PackageFile {
@@ -69,7 +72,8 @@ public:
     // of the closed files go with them; unsaved ones keep a file open: a
     // change of its own, or a new sound of another bank streamed from it.
     bool can_close(std::span<const FileRef> files) const;
-    // Throws wwiser::Error if !can_close(files).
+    // Throws wwiser::Error if !can_close(files). The banks opened from a
+    // closed package go with it.
     void close(std::span<const FileRef> files);
     bool empty() const noexcept;
 
@@ -116,6 +120,16 @@ public:
     std::optional<std::size_t> packed_bank(std::size_t package, const wwiser::PackageEntry& entry) const;
     // A changed bank whose copy in the package is saved with it.
     bool packed_copy_changed(std::size_t package, const wwiser::PackageEntry& entry) const;
+    // The package a bank opened from a package entry lives in.
+    std::optional<std::size_t> home_package(std::size_t bank) const;
+    // A bank entry of a package to open (load_packed_banks), named from the
+    // names of the open banks or after its id; nothing if a loaded bank is
+    // that entry already. The bytes are copied: it can be read elsewhere.
+    std::optional<PackedBankInput> packed_bank_input(std::size_t package, const wwiser::PackageEntry& entry) const;
+    // Every bank of the package that isn't loaded.
+    std::vector<PackedBankInput> packed_bank_inputs(std::size_t package) const;
+    // The folders of the open packages (NameSources::package_folders).
+    std::vector<std::filesystem::path> package_folders() const;
 
     // ------------------------------------------------------------ editing
 
@@ -130,6 +144,11 @@ public:
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
     // Throws wwiser::Error if the value doesn't fit the field.
     void set_field(wwiser::Field& field, wwiser::FieldValue value);
+    // The weight of a sound in the playlist of a Random/Sequence container,
+    // as Wwise shows it (weight_value); Random mode plays by the weights
+    // while they differ (weight_flag_edit). Throws wwiser::Error if the
+    // playlist has no weight for it or the weight is out of range.
+    void set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
 
     // Structure edits (core/variants.h). The bank is parsed again: pointers
     // into it from before are stale, the views are built anew.
@@ -171,6 +190,9 @@ public:
     // Files with changes, in the order of the changes, then the packages
     // with a copy of a changed bank.
     std::vector<FileRef> changed_files() const;
+    // The files save() writes: the changed ones, without the banks that live
+    // in a package (the package is written instead).
+    std::vector<FileRef> saved_files() const;
     bool unsaved() const noexcept { return unsaved_; }
 
     std::vector<Issue> check() const;
@@ -209,6 +231,8 @@ private:
     void write_file(FileRef file, const std::filesystem::path& out) const;
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
     void find_packed_banks();
+    std::vector<FileRef> with_home_banks(std::span<const FileRef> files) const;
+    void add_home_bank(LoadedBank bank);
     std::vector<FileRef> update_packed_banks();
     std::vector<FileRef> files_to_save();
 

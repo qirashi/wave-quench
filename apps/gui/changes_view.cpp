@@ -335,15 +335,21 @@ void ChangesView::fill_changes() {
             connect(revert, &QPushButton::clicked, this, [this, i] { session_.revert(i); }, Qt::QueuedConnection);
             changes_->setItemWidget(item, 1, revert);
         }
+        bool home_banks = false;  // banks opened from the package, not copies
         if (file.kind == wq::FileKind::Package) {
             count += add_new_media(group, file);
-            add_packed_copies(group, file);
+            home_banks = add_packed_copies(group, file);
         }
-        group->setText(0, count == 0 ? tx(Text::ChangesBankCopy).arg(qs(workspace.file_name(file)))
-                                     : tx(Text::ChangesChanges).arg(qs(workspace.file_name(file))).arg(count));
+        group->setText(0, count > 0     ? tx(Text::ChangesChanges).arg(qs(workspace.file_name(file))).arg(count)
+                          : home_banks ? tx(Text::ChangesBankInPackage).arg(qs(workspace.file_name(file)))
+                                       : tx(Text::ChangesBankCopy).arg(qs(workspace.file_name(file))));
         group->setForeground(0, colors::modified());
         group->setIcon(0, icons::get(icons::file_icon(file.kind)));
-        group->setToolTip(0, qs(workspace.input(file).file));
+        const auto home = file.kind == wq::FileKind::Bank ? workspace.home_package(file.index) : std::nullopt;
+        group->setToolTip(0, home ? tx(Text::ExplorerOnlyInPackageSavedIntoIt)
+                                        .arg(qs(workspace.file_name({wq::FileKind::Package, *home})))
+                                        .trimmed()
+                                  : qs(workspace.input(file).file));
         group->setExpanded(true);
     }
 }
@@ -367,17 +373,26 @@ int ChangesView::add_new_media(QTreeWidgetItem* group, wq::FileRef package) {
     return count;
 }
 
-// A package saved for the copies of changed banks it holds.
-void ChangesView::add_packed_copies(QTreeWidgetItem* group, wq::FileRef package) {
+// A package saved for the copies of changed banks it holds, or the changed
+// banks opened from it (then true).
+bool ChangesView::add_packed_copies(QTreeWidgetItem* group, wq::FileRef package) {
     const auto& workspace = session_.workspace();
+    bool home_banks = false;
     for (const auto& entry : workspace.packages()[package.index].package->entries(wwiser::PackageTable::Banks)) {
         if (workspace.packed_copy_changed(package.index, entry)) {
             const auto bank = *workspace.packed_bank(package.index, entry);
             auto* item = new QTreeWidgetItem(group);
-            item->setText(0, tx(Text::ChangesTheCopyOfIsUpdatedOn).arg(qs(workspace.banks()[bank].root->filename())));
-            item->setToolTip(0, tx(Text::ChangesThePackageHoldsACopyOf));
+            const auto& opened = workspace.banks()[bank];
+            home_banks = home_banks || opened.in_package;
+            item->setText(0, (opened.in_package ? tx(Text::ChangesBankIsWrittenIntoThePackage)
+                                                : tx(Text::ChangesTheCopyOfIsUpdatedOn))
+                                 .arg(qs(opened.root->filename())));
+            if (!opened.in_package) {
+                item->setToolTip(0, tx(Text::ChangesThePackageHoldsACopyOf));
+            }
         }
     }
+    return home_banks;
 }
 
 void ChangesView::fill_issues() {
@@ -404,7 +419,7 @@ void ChangesView::fill_issues() {
 
 void ChangesView::fill_outputs() {
     const auto& workspace = session_.workspace();
-    const auto files = workspace.changed_files();
+    const auto files = workspace.saved_files();
     const auto settings = options();
     QStringList lines;
     for (const auto& file : files) {

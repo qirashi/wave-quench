@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -39,6 +40,17 @@ std::optional<BankMediaEntry> find_entry(const wwiser::Root& bank, std::int64_t 
         }
     }
     return std::nullopt;
+}
+
+// A name usable as a file name: the characters Windows forbids become "_".
+std::string file_safe(std::string name) {
+    for (char& c : name) {
+        if (std::string_view(R"(<>:"/\|?*)").find(c) != std::string_view::npos ||
+            static_cast<unsigned char>(c) < 0x20) {
+            c = '_';
+        }
+    }
+    return name;
 }
 
 // A path below `base`, or nothing if it isn't there.
@@ -154,7 +166,9 @@ void Workspace::add(LoadBatch batch) {
         return true;
     };
     for (auto& bank : batch.banks) {
-        if (!skip(bank.input)) {
+        if (bank.packed) {
+            add_home_bank(std::move(bank));
+        } else if (!skip(bank.input)) {
             bank.root->set_names(names_);
             banks_.push_back({std::move(bank.input), std::move(bank.root)});
         }
@@ -173,6 +187,23 @@ void Workspace::add(LoadBatch batch) {
     reindex();
 }
 
+// A bank read from a package entry: the entry is its file.
+void Workspace::add_home_bank(LoadedBank bank) {
+    const PackedSlot slot = *bank.packed;
+    const auto id = bank.root->id();
+    const bool open = std::ranges::any_of(packed_banks_, [&](const PackedBank& packed) {
+        return packed.package == slot.package && packed.language == slot.language &&
+               banks_.at(packed.bank).root->id() == id;
+    });
+    if (open || slot.package >= packages_.size()) {
+        log(LogLevel::Info, std::format("{}: already open", path_to_utf8(bank.input.file.filename())));
+        return;
+    }
+    bank.root->set_names(names_);
+    packed_banks_.push_back({banks_.size(), slot.package, slot.language});
+    banks_.push_back({std::move(bank.input), std::move(bank.root), true});
+}
+
 void Workspace::clear() {
     changes_.clear();
     hierarchy_.reset();  // points into the banks
@@ -186,14 +217,32 @@ void Workspace::clear() {
     reindex();
 }
 
-bool Workspace::can_close(std::span<const FileRef> files) const {
-    return !unsaved_ || std::ranges::none_of(changes_, [files](const Change& change) { return touches(change, files); });
+// The files and the banks that live in the packages among them: those go
+// with their package.
+std::vector<FileRef> Workspace::with_home_banks(std::span<const FileRef> files) const {
+    std::vector<FileRef> all(files.begin(), files.end());
+    for (const auto& packed : packed_banks_) {
+        const FileRef bank{FileKind::Bank, packed.bank};
+        if (banks_.at(packed.bank).in_package && listed(files, {FileKind::Package, packed.package}) &&
+            !listed(all, bank)) {
+            all.push_back(bank);
+        }
+    }
+    return all;
 }
 
-void Workspace::close(std::span<const FileRef> files) {
-    if (!can_close(files)) {
+bool Workspace::can_close(std::span<const FileRef> files) const {
+    const auto closing = with_home_banks(files);
+    return !unsaved_ ||
+           std::ranges::none_of(changes_, [&closing](const Change& change) { return touches(change, closing); });
+}
+
+void Workspace::close(std::span<const FileRef> requested) {
+    if (!can_close(requested)) {
         throw wwiser::Error("a file to close has unsaved changes");
     }
+    const auto all = with_home_banks(requested);
+    const std::span<const FileRef> files = all;
     std::erase_if(changes_, [files](const Change& change) { return touches(change, files); });
     const FileIndices indices{kept_indices(FileKind::Bank, banks_.size(), files),
                               kept_indices(FileKind::Package, packages_.size(), files),
@@ -253,7 +302,9 @@ std::vector<const wwiser::Root*> Workspace::roots() const {
 std::vector<std::filesystem::path> Workspace::files() const {
     std::vector<std::filesystem::path> files;
     for (const auto& bank : banks_) {
-        files.push_back(bank.input.file);
+        if (!bank.in_package) {
+            files.push_back(bank.input.file);
+        }
     }
     for (const auto& package : packages_) {
         files.push_back(package.input.file);
@@ -590,6 +641,20 @@ void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
     reindex();
 }
 
+void Workspace::set_weight(const wwiser::Object& container, std::int64_t sound, double weight) {
+    const auto weights = playlist_weights(container);
+    const auto item = std::ranges::find(weights, sound, &PlaylistWeight::sound);
+    if (item == weights.end()) {
+        throw wwiser::Error(std::format("{} has no weight for {}", wwiser::Hierarchy::id(container).value_or(0), sound));
+    }
+    // The workspace owns the banks; the playlist only points into them.
+    record_field(const_cast<wwiser::Field&>(*item->field), weight_value(*item->field, weight), 0);
+    if (const auto flag = weight_flag_edit(container)) {
+        record_field(const_cast<wwiser::Field&>(*flag->field), flag->value, 0);
+    }
+    reindex();
+}
+
 void Workspace::revert_change(std::size_t index) {
     const Change change = changes_.at(index);
     if (change.kind == ChangeKind::Structure) {
@@ -741,6 +806,33 @@ std::vector<FileRef> Workspace::changed_files() const {
             add({FileKind::Package, packed.package});
         }
     }
+    return files;
+}
+
+std::vector<PackedBankInput> Workspace::packed_bank_inputs(std::size_t package) const {
+    std::vector<PackedBankInput> inputs;
+    for (const auto& entry : packages_.at(package).package->entries(wwiser::PackageTable::Banks)) {
+        if (auto input = packed_bank_input(package, entry)) {
+            inputs.push_back(std::move(*input));
+        }
+    }
+    return inputs;
+}
+
+std::vector<std::filesystem::path> Workspace::package_folders() const {
+    std::vector<std::filesystem::path> folders;
+    for (const auto& package : packages_) {
+        auto folder = package.input.file.parent_path();
+        if (std::ranges::find(folders, folder) == folders.end()) {
+            folders.push_back(std::move(folder));
+        }
+    }
+    return folders;
+}
+
+std::vector<FileRef> Workspace::saved_files() const {
+    auto files = changed_files();
+    std::erase_if(files, [this](FileRef file) { return file.kind == FileKind::Bank && banks_[file.index].in_package; });
     return files;
 }
 
@@ -956,6 +1048,41 @@ bool Workspace::packed_copy_changed(std::size_t package, const wwiser::PackageEn
     return bank && bank_changed(*bank);
 }
 
+std::optional<std::size_t> Workspace::home_package(std::size_t bank) const {
+    if (!banks_.at(bank).in_package) {
+        return std::nullopt;
+    }
+    const auto packed = std::ranges::find(packed_banks_, bank, &PackedBank::bank);
+    return packed != packed_banks_.end() ? std::optional(packed->package) : std::nullopt;
+}
+
+std::optional<PackedBankInput> Workspace::packed_bank_input(std::size_t package,
+                                                            const wwiser::PackageEntry& entry) const {
+    if (packed_bank(package, entry)) {
+        return std::nullopt;
+    }
+    const auto& file = packages_.at(package);
+    std::string name = std::to_string(entry.id);
+    if (names_) {
+        if (const auto* row = names_->row(static_cast<std::int64_t>(entry.id)); row && row->hashname) {
+            name = file_safe(*row->hashname);
+        }
+    }
+    // Language banks lie in the folder of their language.
+    auto folder = file.input.file.parent_path();
+    const auto language = language_name({FileKind::Package, package}, entry.language_id);
+    if (!language.empty() && language != "sfx" && path_to_utf8(folder.filename()) != language) {
+        folder /= wwiser::utf8_to_path(language);
+    }
+    PackedBankInput input;
+    input.input = {folder / wwiser::utf8_to_path(name + ".bnk"), file.input.base, FileKind::Bank,
+                   file.input.in_folder};
+    input.slot = {package, entry.language_id};
+    const auto bytes = file.package->bytes(entry);
+    input.bytes.assign(bytes.begin(), bytes.end());
+    return input;
+}
+
 // ---------------------------------------------------------------- saving
 
 std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& options) const {
@@ -1021,20 +1148,21 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
 }
 
 // The game's packages hold a copy of their loose bank; the bank file read
-// from disk tells it is the same bank.
+// from disk tells it is the same bank. The banks opened from a package keep
+// their entry.
 void Workspace::find_packed_banks() {
-    packed_banks_.clear();
+    std::erase_if(packed_banks_, [this](const PackedBank& packed) { return !banks_.at(packed.bank).in_package; });
     for (std::size_t b = 0; b < banks_.size(); ++b) {
         const auto id = banks_[b].root->id();
-        if (!id) {
+        if (!id || banks_[b].in_package) {
             continue;
         }
         std::optional<std::vector<std::uint8_t>> loose;  // read for the first package with that id
         for (std::size_t p = 0; p < packages_.size(); ++p) {
             const auto& package = *packages_[p].package;
             for (const auto& entry : package.entries(wwiser::PackageTable::Banks)) {
-                if (static_cast<std::int64_t>(entry.id) != *id) {
-                    continue;
+                if (static_cast<std::int64_t>(entry.id) != *id || packed_bank(p, entry)) {
+                    continue;  // another bank, or one opened from this entry
                 }
                 if (!loose) {
                     loose = read_bytes(banks_[b].input.file);
@@ -1070,7 +1198,7 @@ std::vector<FileRef> Workspace::update_packed_banks() {
 }
 
 std::vector<FileRef> Workspace::files_to_save() {
-    auto files = changed_files();
+    auto files = saved_files();
     for (const FileRef package : update_packed_banks()) {
         if (std::ranges::find(files, package) == files.end()) {
             files.push_back(package);

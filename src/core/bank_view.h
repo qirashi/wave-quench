@@ -2,6 +2,7 @@
 
 #include <wwiser/format.h>
 #include <wwiser/node.h>
+#include <wwiser/value.h>
 
 #include <cstdint>
 #include <optional>
@@ -15,6 +16,12 @@
 // nullopt values: older bank versions lack some fields.
 
 namespace wq {
+
+// A field and the value it should have.
+struct FieldEdit {
+    const wwiser::Field* field = nullptr;
+    wwiser::FieldValue value;
+};
 
 class NodeView {
 public:

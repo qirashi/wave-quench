@@ -7,6 +7,7 @@
 #include "project/project_builder.h"
 #include "project/project_files.h"
 
+#include <array>
 #include <cstring>
 #include <format>
 #include <stdexcept>
@@ -73,7 +74,29 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
     }
 }
 
+constexpr std::array kVersions{ProjectVersion::Wwise2019_2};
+
 }  // namespace
+
+std::span<const ProjectVersion> project_versions() {
+    return kVersions;
+}
+
+std::string_view version_name(ProjectVersion version) {
+    switch (version) {
+        case ProjectVersion::Wwise2019_2: return "2019.2";
+    }
+    return {};
+}
+
+std::optional<ProjectVersion> project_version(std::string_view name) {
+    for (const auto version : kVersions) {
+        if (version_name(version) == name) {
+            return version;
+        }
+    }
+    return std::nullopt;
+}
 
 ProjectExportReport export_project(const Workspace& workspace, const ProjectExportOptions& options,
                                          const ExportProgress& progress) {

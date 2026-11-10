@@ -152,6 +152,7 @@ constexpr Entry kEnglish[] = {
 
     // Explorer
     {Text::ExplorerACopyIsInSavedTogether, "\nA copy is in %1, saved together with the bank"},
+    {Text::ExplorerOnlyInPackageSavedIntoIt, "\nKept only in %1, saved into it"},
     {Text::ExplorerBanks, "Banks"},
     {Text::ExplorerCloseFile, "Close"},
     {Text::ExplorerCloseFiles, "Close %1 files"},
@@ -225,6 +226,11 @@ constexpr Entry kEnglish[] = {
      "All sounds of a Blend container play at once. Add your own with “Add layers”."},
     {Text::PropsAvoidRepeatingTheLast, "Avoid repeating the last"},
     {Text::PropsBankCopy, "Bank copy"},
+    {Text::PropsBankInPackage, "Bank in the package"},
+    {Text::PropsBankOnlyInPackage,
+     "The bank is kept only in the package: its changes are saved into the package, and it closes with it."},
+    {Text::PropsBankNotOpen,
+     "The bank isn’t open. “Open the bank” reads it right from the package; changes are saved into it."},
     {Text::PropsBankFields, "Bank fields"},
     {Text::PropsBankVersion, "Bank · version %1"},
     {Text::PropsBanks, "Banks"},
@@ -331,6 +337,10 @@ constexpr Entry kEnglish[] = {
     {Text::PropsVersion, "Version"},
     {Text::PropsVirtualVoiceQueue, "Virtual voice queue"},
     {Text::PropsVolumeDB, "Volume, dB"},
+    {Text::PropsWeightShare, "weight · %1 % of plays"},
+    {Text::PropsWeightOutOfRange, "The weight is a number from %1 to 100"},
+    {Text::PropsWeightsHint,
+     "The weight is the share of plays of a variant in Random mode; Enter writes a new one. Weights that differ turn on their use in the bank (_bIsUsingWeight)."},
     {Text::PropsWemAllItsCopiesInThe, "%1.wem — all its copies in the open banks and packages"},
     {Text::PropsWemReplaced, " · .wem replaced"},
     {Text::PropsXMLDump, "XML dump…"},
@@ -374,10 +384,15 @@ constexpr Entry kEnglish[] = {
 
     // Package entries
     {Text::PackageCopyOf, "copy of %1"},
+    {Text::PackageOpenBank, "Open the bank"},
+    {Text::PackageOpenBanks, "Open the banks (%1)"},
+    {Text::PackageOpenFromHere, "open: %1"},
+    {Text::PackageCanBeOpened, "can be opened"},
     {Text::PackageToBeUpdated, "to be updated"},
 
     // Changes and saving
     {Text::ChangesBankCopy, "%1  ·  bank copy"},
+    {Text::ChangesBankInPackage, "%1  ·  bank in the package"},
     {Text::ChangesChanges, "%1  ·  %2 changes"},
     {Text::ChangesChangesInFileS, "Changes: %1 in %2 file(s)"},
     {Text::ChangesChannelsInsteadOf, "%1: %2 channels instead of %3"},
@@ -415,6 +430,7 @@ constexpr Entry kEnglish[] = {
      "%1: the bank holds only the start of the sound, the rest is in a streamed file. Open the .pck "
      "or .wem with it, or the mod will be incomplete"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "The copy of %1 is updated on saving"},
+    {Text::ChangesBankIsWrittenIntoThePackage, "%1 is written into the package"},
     {Text::ChangesThePackageHoldsACopyOf,
      "The package holds a copy of the bank: the game may load it too. It is reverted with the bank’s "
      "edits."},
@@ -475,6 +491,8 @@ constexpr Entry kEnglish[] = {
     // Loading
     {Text::SessionLoadedBanksPackagesWem, "Loaded: banks %1, packages %2, .wem %3"},
     {Text::SessionLoadingFiles, "Loading files: %1"},
+    {Text::SessionOpeningBanksFromPackage, "Opening banks from the package: %1…"},
+    {Text::SessionTheseBanksAreOpenAlready, "These banks are open already."},
     {Text::SessionNamesUpdatedOfObjectsHaveA, "Names updated: %1 of %2 objects have a name"},
     {Text::SessionNoBnkPckOrWemFiles, "No .bnk, .pck or .wem files"},
     {Text::SessionTheFilesAreStillLoading, "The files are still loading"},
@@ -712,6 +730,7 @@ constexpr Entry kEnglish[] = {
     {Text::ProjectExportWritten, "Wwise project written: %1. %2"},
     {Text::ProjectExporting, "Exporting to a Wwise project…"},
     {Text::ProjectFolderForTheProject, "Folder for the Wwise project"},
+    {Text::ProjectWwiseVersion, "The Wwise version to write the project for:"},
     {Text::ProjectFolderIsNotEmptyCreateThe,
      "Folder %1 is not empty. Create the project in a “Wwise Project” subfolder?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Open banks (and their .pck packages)."},

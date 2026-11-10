@@ -12,12 +12,14 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFutureWatcher>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <exception>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -44,6 +46,23 @@ QString project_folder(QWidget* parent) {
         parent, tx(Text::ProjectExport),
         tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen)));
     return answer == QMessageBox::Yes ? inner : QString();
+}
+
+// The version of Wwise to write the project for; nothing if cancelled.
+std::optional<wq::project::ProjectVersion> project_version(QWidget* parent) {
+    const auto versions = wq::project::project_versions();
+    QStringList items;
+    for (const auto version : versions) {
+        items << QStringLiteral("Wwise %1").arg(qs(std::string(wq::project::version_name(version))));
+    }
+    bool ok = false;
+    const QString chosen = QInputDialog::getItem(parent, tx(Text::ProjectExport), tx(Text::ProjectWwiseVersion), items,
+                                                 0, false, &ok);
+    const auto index = items.indexOf(chosen);
+    if (!ok || index < 0) {
+        return std::nullopt;
+    }
+    return versions[static_cast<std::size_t>(index)];
 }
 
 QString summary(const wq::project::ProjectExportReport& report) {
@@ -92,6 +111,10 @@ void export_project(QWidget* parent, Session& session) {
         QMessageBox::information(parent, tx(Text::ProjectExport), tx(Text::ProjectOpenBanksAndTheirPckPackages));
         return;
     }
+    const auto version = project_version(parent);
+    if (!version) {
+        return;
+    }
     const QString folder = project_folder(parent);
     if (folder.isEmpty()) {
         return;
@@ -102,6 +125,7 @@ void export_project(QWidget* parent, Session& session) {
 
     wq::project::ProjectExportOptions options;
     options.folder = to_path(folder);
+    options.version = *version;
     options.language = ui_language();
     const wq::Workspace& workspace = session.workspace();
     // The modal window keeps the workspace unchanged while the worker reads it.

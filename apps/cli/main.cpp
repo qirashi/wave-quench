@@ -4,12 +4,12 @@
 //   WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
 //   WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>
 //   WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
-//   WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]... -o <folder>
-//                  [--switch <id>] [--stream] [--drop-references]
+//   WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...
+//                  [--weight <sound id>=<weight>]... -o <folder> [--switch <id>] [--stream] [--drop-references]
 //   WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
 //   WaveQuenchCLI dump    <files...> -o <file.xml>
 //   WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]
-//   WaveQuenchCLI project <files...> -o <folder>
+//   WaveQuenchCLI project <files...> -o <folder> [--wwise <version>]
 //   WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]
 //                  [--top-only] [--skip-existing]
 // Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
@@ -18,7 +18,8 @@
 // --folder each sound finds its .wem by its name (core/replace_matching.h):
 // "<id>", "<name> [<id>]", an event or a sound. Names are
 // loaded from the files next to the banks and wwnames.db3 next to WaveQuenchCLI;
-// --wqn <file.wqn> (may repeat) adds a name base, for every command.
+// --wqn <file.wqn> (may repeat) adds a name base, for every command;
+// --packed-banks opens the banks a package keeps without a .bnk next to it.
 
 #include "core/event_tree.h"
 #include "core/files.h"
@@ -50,6 +51,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -72,11 +74,14 @@ struct Options {
     std::optional<std::int64_t> container;
     std::vector<std::filesystem::path> add;
     std::vector<std::int64_t> remove;
+    std::vector<std::pair<std::int64_t, double>> weights;  // sound id, weight as Wwise shows it
     std::optional<std::int64_t> switch_id;
     bool stream = false;
     bool drop_references = false;
     std::filesystem::path program_folder;
     std::vector<std::filesystem::path> name_bases;  // --wqn
+    bool packed_banks = false;                      // the banks kept only in the packages too
+    std::string wwise;                              // project: the version of Wwise
     // extract and convert
     std::string format;  // "wem" or a sound format
     bool names = false;
@@ -96,12 +101,13 @@ int usage() {
                  "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
                  "  WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
                  "  WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
-                 "                 -o <folder> [--switch <id>] [--stream] [--drop-references]\n"
+                 "                 [--weight <sound id>=<weight>]... -o <folder> [--switch <id>] [--stream]\n"
+                 "                 [--drop-references]\n"
                  "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
                  "  WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
                  "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
                  "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
-                 "  WaveQuenchCLI project <files...> -o <folder>   (a Wwise 2019.2 project)\n"
+                 "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2]   (a Wwise project)\n"
                  "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]\n"
                  "                 [--top-only] [--skip-existing]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
@@ -114,8 +120,11 @@ int usage() {
                  "variant --switch: the switch that plays the added sounds (Switch containers);\n"
                  "          --stream: their .wem in the package of the copied sound (its start\n"
                  "          also in the bank if the copied sound keeps one there);\n"
-                 "          --drop-references: removed sounds leave actions, events and other lists\n"
-                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n";
+                 "          --drop-references: removed sounds leave actions, events and other lists;\n"
+                 "          --weight: the share of plays of a sound in Random mode, 0.001..100 as in Wwise\n"
+                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n"
+                 "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
+                 "          of such a bank is saved into its .pck\n";
     return 2;
 }
 
@@ -126,6 +135,23 @@ std::optional<std::int64_t> parse_id(const std::string& text) {
         return std::nullopt;
     }
     return id;
+}
+
+// "123456=25": a sound and its weight.
+std::optional<std::pair<std::int64_t, double>> parse_weight(const std::string& text) {
+    const auto equals = text.find('=');
+    if (equals == std::string::npos) {
+        return std::nullopt;
+    }
+    const auto id = parse_id(text.substr(0, equals));
+    double weight = 0;
+    const char* first = text.data() + equals + 1;
+    const char* last = text.data() + text.size();
+    const auto [end, error] = std::from_chars(first, last, weight);
+    if (!id || error != std::errc{} || end != last) {
+        return std::nullopt;
+    }
+    return std::pair(*id, weight);
 }
 
 template <class Number>
@@ -198,6 +224,12 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
                 return std::nullopt;
             }
             options.remove.push_back(*id);
+        } else if (arg == "--weight" && has_value) {
+            const auto weight = parse_weight(path_to_utf8(args[++i]));
+            if (!weight) {
+                return std::nullopt;
+            }
+            options.weights.push_back(*weight);
         } else if (arg == "--folder" && has_value) {
             options.folder = args[++i];
         } else if (arg == "--every-wem") {
@@ -210,6 +242,10 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             }
         } else if (arg == "--wqn" && has_value) {
             options.name_bases.push_back(args[++i]);
+        } else if (arg == "--wwise" && has_value) {
+            options.wwise = path_to_utf8(args[++i]);
+        } else if (arg == "--packed-banks") {
+            options.packed_banks = true;
         } else if (arg == "--names") {
             options.names = true;
         } else if (arg == "--top-only") {
@@ -232,6 +268,14 @@ void print_log(wwiser::LogLevel level, std::string_view message) {
     }
 }
 
+void load_names(wq::Workspace& workspace, wq::NameSources sources) {
+    sources.package_folders = workspace.package_folders();
+    const auto roots = workspace.roots();
+    auto names = wq::load_names(roots, sources, print_log);
+    const auto coverage = wq::name_coverage(roots, *names);
+    workspace.set_names(std::move(names), coverage);
+}
+
 wq::Workspace open_workspace(const Options& options) {
     wq::Workspace workspace(print_log);
     const auto inputs = wq::collect_inputs(options.inputs);
@@ -241,10 +285,20 @@ wq::Workspace open_workspace(const Options& options) {
     sources.lists.push_back(options.program_folder / "wwnames.txt");
     sources.database = wq::load_name_db(options.program_folder / "wwnames.db3", print_log);
     sources.bases = options.name_bases;
-    const auto roots = workspace.roots();
-    auto names = wq::load_names(roots, sources, print_log);
-    const auto coverage = wq::name_coverage(roots, *names);
-    workspace.set_names(std::move(names), coverage);
+    load_names(workspace, sources);
+    if (options.packed_banks) {
+        // Named by the names found so far; their objects are named after.
+        std::vector<wq::PackedBankInput> packed;
+        for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+            for (auto& input : workspace.packed_bank_inputs(i)) {
+                packed.push_back(std::move(input));
+            }
+        }
+        if (!packed.empty()) {
+            workspace.add(wq::load_packed_banks(packed, print_log));
+            load_names(workspace, sources);
+        }
+    }
     return workspace;
 }
 
@@ -541,7 +595,8 @@ void print_dropped(std::span<const wq::DroppedReference> dropped) {
 // Sounds added to a Random/Sequence, Switch or Blend container, and sounds
 // removed from it.
 int variant(wq::Workspace& workspace, const Options& options) {
-    if (options.output.empty() || !options.container || (options.add.empty() && options.remove.empty())) {
+    if (options.output.empty() || !options.container ||
+        (options.add.empty() && options.remove.empty() && options.weights.empty())) {
         return usage();
     }
     const auto container = [&]() -> const wwiser::Object& {
@@ -582,6 +637,10 @@ int variant(wq::Workspace& workspace, const Options& options) {
         const auto dropped = workspace.remove_variant(container(), *sound, options.drop_references);
         std::cout << std::format("removed sound {}\n", id);
         print_dropped(dropped);
+    }
+    for (const auto& [sound, weight] : options.weights) {
+        workspace.set_weight(container(), sound, weight);
+        std::cout << std::format("weight of {}: {}\n", sound, weight);
     }
     return save_changes(workspace, options);
 }
@@ -637,6 +696,18 @@ int project(const wq::Workspace& workspace, const Options& options) {
     }
     wq::project::ProjectExportOptions export_options;
     export_options.folder = options.output;
+    if (!options.wwise.empty()) {
+        const auto version = wq::project::project_version(options.wwise);
+        if (!version) {
+            std::string known;
+            for (const auto supported : wq::project::project_versions()) {
+                known += std::format("{}{}", known.empty() ? "" : ", ", wq::project::version_name(supported));
+            }
+            std::cerr << std::format("error: a Wwise {} project can't be written; versions: {}\n", options.wwise, known);
+            return 1;
+        }
+        export_options.version = *version;
+    }
     const auto report = wq::project::export_project(
         workspace, export_options, [](std::string_view stage, std::size_t done, std::size_t total) {
             if (total > 1 && done % 500 == 0) {

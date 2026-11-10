@@ -3,8 +3,11 @@
 #include "i18n/language.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,8 +26,19 @@ class Workspace;
 
 namespace wq::project {
 
+// The versions of the authoring tool a project can be written for. Only
+// 2019.2 for now: the format of the others isn't known yet.
+enum class ProjectVersion : std::uint8_t {
+    Wwise2019_2,
+};
+
+std::span<const ProjectVersion> project_versions();
+std::string_view version_name(ProjectVersion version);  // "2019.2"
+std::optional<ProjectVersion> project_version(std::string_view name);
+
 struct ProjectExportOptions {
     std::filesystem::path folder;  // the project folder, created if missing
+    ProjectVersion version = ProjectVersion::Wwise2019_2;
     std::string name;              // of the .wproj; the folder name if empty
     bool write_audio = true;       // decode every .wem to Originals
     double vorbis_quality = 4;     // QualityFactor of the Vorbis conversion

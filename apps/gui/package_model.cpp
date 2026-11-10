@@ -54,9 +54,11 @@ int PackageModel::columnCount(const QModelIndex& parent) const {
 
 QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
     if (table_ == wwiser::PackageTable::Banks) {
-        // A copy of an open bank: its file name.
+        // An open bank: a copy of it, or the bank opened from here.
         if (const auto bank = session_.workspace().packed_bank(*package_, entry)) {
-            return tx(Text::PackageCopyOf).arg(qs(session_.workspace().banks()[*bank].root->filename()));
+            const auto& file = session_.workspace().banks()[*bank];
+            return (file.in_package ? tx(Text::PackageOpenFromHere) : tx(Text::PackageCopyOf))
+                .arg(qs(file.root->filename()));
         }
         const auto* names = session_.workspace().names();
         const auto* row = names ? names->row(static_cast<std::int64_t>(entry.id)) : nullptr;
@@ -89,6 +91,11 @@ bool PackageModel::changed(const wwiser::PackageEntry& entry) const {
     });
 }
 
+// A bank no open bank stands for: it can be opened from here.
+bool PackageModel::openable(const wwiser::PackageEntry& entry) const {
+    return table_ == wwiser::PackageTable::Banks && !session_.workspace().packed_bank(*package_, entry);
+}
+
 QVariant PackageModel::data(const QModelIndex& index, int role) const {
     const auto* item = entry(index);
     if (!item) {
@@ -105,10 +112,11 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
             case Offset: return item->offset != 0 ? QStringLiteral("0x") + QString::number(item->offset, 16).toUpper()
                                                   : QString();
             case Status:
-                if (!changed(*item)) {
-                    return QString();
+                if (changed(*item)) {
+                    return table_ == wwiser::PackageTable::Banks ? tx(Text::PackageToBeUpdated)
+                                                                 : tx(Text::CommonReplaced);
                 }
-                return table_ == wwiser::PackageTable::Banks ? tx(Text::PackageToBeUpdated) : tx(Text::CommonReplaced);
+                return openable(*item) ? tx(Text::PackageCanBeOpened) : QString();
             default: return {};
         }
     }
@@ -122,7 +130,7 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
     }
     if (role == Qt::ForegroundRole) {
         if (index.column() == Status || (index.column() == Id && changed(*item))) {
-            return colors::modified();
+            return changed(*item) ? colors::modified() : colors::muted();
         }
         if (index.column() == Offset || index.column() == Size || index.column() == Language) {
             return colors::muted();

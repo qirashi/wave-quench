@@ -145,6 +145,7 @@ enum class Text : std::uint16_t {
 
     // Explorer
     ExplorerACopyIsInSavedTogether,
+    ExplorerOnlyInPackageSavedIntoIt,
     ExplorerBanks,
     ExplorerCloseFile,
     ExplorerCloseFiles,
@@ -214,6 +215,9 @@ enum class Text : std::uint16_t {
     PropsAllSoundsOfABlendContainer,
     PropsAvoidRepeatingTheLast,
     PropsBankCopy,
+    PropsBankInPackage,
+    PropsBankOnlyInPackage,
+    PropsBankNotOpen,
     PropsBankFields,
     PropsBankVersion,
     PropsBanks,
@@ -311,6 +315,9 @@ enum class Text : std::uint16_t {
     PropsVersion,
     PropsVirtualVoiceQueue,
     PropsVolumeDB,
+    PropsWeightShare,
+    PropsWeightOutOfRange,
+    PropsWeightsHint,
     PropsWemAllItsCopiesInThe,
     PropsWemReplaced,
     PropsXMLDump,
@@ -353,10 +360,15 @@ enum class Text : std::uint16_t {
 
     // Package entries
     PackageCopyOf,
+    PackageOpenBank,
+    PackageOpenBanks,
+    PackageOpenFromHere,
+    PackageCanBeOpened,
     PackageToBeUpdated,
 
     // Changes and saving
     ChangesBankCopy,
+    ChangesBankInPackage,
     ChangesChanges,
     ChangesChangesInFileS,
     ChangesChannelsInsteadOf,
@@ -392,6 +404,7 @@ enum class Text : std::uint16_t {
     ChangesSomeNewFilesAreNotWem,
     ChangesTheBankHoldsOnlyTheStart,
     ChangesTheCopyOfIsUpdatedOn,
+    ChangesBankIsWrittenIntoThePackage,
     ChangesThePackageHoldsACopyOf,
     ChangesToAModFolder,
     ChangesToBeWritten,
@@ -449,6 +462,8 @@ enum class Text : std::uint16_t {
     // Loading
     SessionLoadedBanksPackagesWem,
     SessionLoadingFiles,
+    SessionOpeningBanksFromPackage,
+    SessionTheseBanksAreOpenAlready,
     SessionNamesUpdatedOfObjectsHaveA,
     SessionNoBnkPckOrWemFiles,
     SessionTheFilesAreStillLoading,
@@ -648,6 +663,7 @@ enum class Text : std::uint16_t {
     ProjectExportWritten,
     ProjectExporting,
     ProjectFolderForTheProject,
+    ProjectWwiseVersion,
     ProjectFolderIsNotEmptyCreateThe,
     ProjectOpenBanksAndTheirPckPackages,
     ProjectSoundsContainersEventsDialogue6Busses,

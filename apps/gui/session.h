@@ -36,6 +36,9 @@ public:
 
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
+    // Banks kept in a package (wq::Workspace::packed_bank_input); refused
+    // while a load is running.
+    void open_packed_banks(std::size_t package, std::span<const wwiser::PackageEntry> entries);
     void close_all();
     // Some of the files (wq::Workspace::close); an error as text.
     std::optional<QString> close(std::span<const wq::FileRef> files);
@@ -51,6 +54,7 @@ public:
     std::optional<QString> replace_media(std::vector<wq::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
+    std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.
     // The objects passed are stale after the call.
@@ -76,7 +80,7 @@ signals:
 
 private:
     void start_load(const QStringList& paths);
-    void start_job(std::vector<wq::InputFile> inputs);
+    void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void finish_load();
     void start_queued();
     wwiser::Logger thread_logger();

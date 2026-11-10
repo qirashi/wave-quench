@@ -46,6 +46,7 @@ signals:
 
 private:
     QWidget* make_header();
+    void open_bank(const Target& entry);
     QTreeView* make_tree();
     QTableView* make_table(QAbstractItemModel* model);
     std::optional<Target> row_target(const QModelIndex& index) const;

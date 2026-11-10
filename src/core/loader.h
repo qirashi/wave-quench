@@ -35,9 +35,16 @@ std::optional<FileKind> file_kind(const std::filesystem::path& file);
 // Files and folders (searched recursively) as files to load, in a stable order.
 std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> paths);
 
+// The entry of a package that holds a bank.
+struct PackedSlot {
+    std::size_t package = 0;  // index in the workspace
+    std::uint32_t language = 0;
+};
+
 struct LoadedBank {
     InputFile input;
     std::unique_ptr<wwiser::Root> root;
+    std::optional<PackedSlot> packed;  // read from a package, without a file of its own
 };
 
 struct LoadedPackage {
@@ -62,10 +69,25 @@ struct LoadBatch {
 // Files that can't be read are reported through the logger and counted.
 LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger);
 
+// A bank kept only in a package, without a .bnk next to it. Its `input` is
+// a .bnk named after the bank, next to the package (in the folder of its
+// language, as the game keeps language banks); no such file is on disk.
+struct PackedBankInput {
+    InputFile input;
+    PackedSlot slot;
+    std::vector<std::uint8_t> bytes;
+};
+
+// Banks that can't be read are reported through the logger and counted.
+LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger);
+
 // What the names are looked up in.
 struct NameSources {
     std::vector<std::filesystem::path> lists;  // wwnames.txt besides the ones next to the banks
     std::vector<std::filesystem::path> bases;  // .wqn, after everything else: names found so are kept
+    // Folders of the packages: their SoundbanksInfo names the banks kept
+    // only in them, and the objects of those banks.
+    std::vector<std::filesystem::path> package_folders;
     std::shared_ptr<const wwiser::NameDb> database;
 };
 
@@ -73,11 +95,11 @@ struct NameSources {
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger);
 
 // Names of all `banks` from their companion files, the lists and the database.
-// The names of SoundbanksInfo next to the banks and one folder up are added
-// once more without ids: WoTB's lists events, states and parameters by name
-// only, and wwiser takes a name from it only together with an "Id". The ids
-// of those objects are hashes of the names, so a name is kept if it hashes.
-// The name bases come last and only name IDs left without a name.
+// The names of SoundbanksInfo next to the banks and the packages and one
+// folder up are added once more without ids: WoTB's lists events, states and
+// parameters by name only, and wwiser takes a name from it only together with
+// an "Id". The ids of those objects are hashes of the names, so a name is kept
+// if it hashes. The name bases come last and only name IDs left without a name.
 std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                                           const wwiser::Logger& logger);
 

@@ -2,6 +2,8 @@
 
 #include "target.h"
 
+#include "core/variants.h"
+
 #include <QWidget>
 
 #include <cstdint>
@@ -66,6 +68,9 @@ private:
     void add_replace_buttons(std::int64_t media);
     QString child_label(const wwiser::Object& child) const;
     void add_switch_rows(Inspector& page, const wwiser::Object& container);
+    void add_variant_rows(Inspector& page, const wwiser::Object& container);
+    QWidget* weight_editor(const wwiser::Object& container, const wwiser::Object& variant,
+                           const wq::PlaylistWeight& weight, double total);
     void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media);
     void add_field_row(Inspector& page, const QString& label, const wwiser::Object& object, std::string_view name);
     QWidget* field_editor(wwiser::Field& field);
