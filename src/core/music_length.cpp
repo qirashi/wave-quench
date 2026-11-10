@@ -21,12 +21,6 @@ constexpr double kSameLengthMs = 0.001;  // a clip already of the new length
 const std::int64_t kEntryCueId = wwiser::fnv::hash("Entry Cue");
 const std::int64_t kExitCueId = wwiser::fnv::hash("Exit Cue");
 
-// "CAkMusicTrack" -> its "MusicTrackInitialValues".
-NodeView initial_values(const wwiser::Object& object) {
-    const std::vector<NodeView> items = NodeView(&object).items();
-    return items.empty() ? NodeView() : items.front();
-}
-
 // One AkTrackSrcInfo, with the values it will have.
 struct Clip {
     NodeView item;

@@ -3,8 +3,6 @@
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
-#include <wwiser/hierarchy.h>
-
 #include <algorithm>
 #include <format>
 
@@ -13,11 +11,6 @@
 
 namespace wq::project {
 namespace {
-
-NodeView initial_values(const wwiser::Object& obj) {
-    const std::vector<NodeView> objects = NodeView(&obj).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
 
 PropType plugin_prop_type(ParamKind kind) noexcept {
     switch (kind) {

@@ -17,7 +17,6 @@
 #include "core/media.h"
 #include "core/node_text.h"
 #include "core/variants.h"
-#include "core/wem_info.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>

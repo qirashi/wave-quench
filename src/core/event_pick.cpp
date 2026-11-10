@@ -41,18 +41,6 @@ struct Item {
     double weight = 1;
 };
 
-// The values of an object (the first object of it: "...InitialValues").
-NodeView initial_values(const wwiser::Object& object) {
-    const std::vector<NodeView> objects = NodeView(&object).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
-
-NodeView node_base(const wwiser::Object& object) {
-    const NodeView initial = initial_values(object);
-    const NodeView music = music_node_params(initial);
-    return (music ? music : initial).object("NodeBaseParams");
-}
-
 // Delay of an action without its random part: the order the actions run in.
 double action_delay(const wwiser::Object& action) {
     for (const BankProp& prop : bank_props(initial_values(action))) {

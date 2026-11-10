@@ -1,8 +1,6 @@
 #include "core/event_tree.h"
 
 namespace wq {
-namespace {
-
 bool is_event(const wwiser::Object& object) {
     return object.name() == "CAkEvent" || object.name() == "CAkDialogueEvent";
 }
@@ -10,8 +8,6 @@ bool is_event(const wwiser::Object& object) {
 bool is_action(const wwiser::Object& object) {
     return object.name().starts_with("CAkAction");
 }
-
-}  // namespace
 
 std::vector<EventNode> event_children(const wwiser::Hierarchy& hierarchy, const EventNode& node) {
     std::vector<EventNode> children;

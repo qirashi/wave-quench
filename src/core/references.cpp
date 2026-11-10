@@ -1,5 +1,6 @@
 #include "core/references.h"
 
+#include "core/event_tree.h"
 #include "core/media.h"
 #include "core/node_text.h"
 
@@ -7,9 +8,6 @@
 #include <wwiser/errors.h>
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
-
-#include <algorithm>
-#include <format>
 
 namespace wq {
 namespace {
@@ -58,10 +56,6 @@ wwiser::Object* item_of(const wwiser::Field& field, std::string_view item) {
     const bool matches = parent && parent->kind() == wwiser::NodeKind::Object && parent->name() == item &&
                          parent->parent() && parent->parent()->kind() == wwiser::NodeKind::List;
     return matches ? static_cast<wwiser::Object*>(parent) : nullptr;
-}
-
-bool is_action(const wwiser::Object& object) {
-    return object.name().starts_with("CAkAction");
 }
 
 // A NodeID of a switch package: the field goes, ulNumItems counts one less.

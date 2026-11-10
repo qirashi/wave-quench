@@ -25,11 +25,6 @@
 namespace wq::project {
 namespace {
 
-NodeView initial_values(const wwiser::Object& obj) {
-    const std::vector<NodeView> objects = NodeView(&obj).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
-
 std::string_view project_type(std::string_view bank_type) {
     if (bank_type == "CAkSound") return "Sound";
     if (bank_type == "CAkRanSeqCntr") return "RandomSequenceContainer";
@@ -45,10 +40,6 @@ std::string_view project_type(std::string_view bank_type) {
 // Music lives in its own hierarchy.
 const Category& hierarchy_of(const wwiser::Object& obj) {
     return is_music_type(obj.name()) ? kInteractiveMusic : kActorMixer;
-}
-
-std::int64_t std_id(const wwiser::Object& obj) {
-    return wwiser::Hierarchy::id(obj).value_or(0);
 }
 
 // One order that keeps the order of every list (a topological sort; ties in
@@ -86,18 +77,6 @@ std::vector<std::int64_t> merge_orders(const std::vector<std::vector<std::int64_
 // Subfields of a bit field ("uBitsPositioning/ePannerType").
 NodeView bit_fields(const NodeView& owner, std::string_view field, int nth = 0) {
     return NodeView(owner.field(field, nth));
-}
-
-void set_flag(ProjectObject& out, std::string name, bool value, bool linked = false) {
-    out.set(std::move(name), PropType::Bool, value, linked);
-}
-
-void set_int(ProjectObject& out, std::string name, PropType type, std::int64_t value, bool linked = false) {
-    out.set(std::move(name), type, value, linked);
-}
-
-void set_real(ProjectObject& out, std::string name, double value, bool linked = false) {
-    out.set(std::move(name), PropType::Real64, value, linked);
 }
 
 // Language of voices whose bank and .wem name none.
@@ -247,7 +226,7 @@ void ProjectBuilder::rank_blend_children() {
 void ProjectBuilder::assign_audio_identities() {
     rank_blend_children();
     for (const wwiser::Object* obj : audio_objects_) {
-        const std::int64_t id = std_id(*obj);
+        const std::int64_t id = id_of(*obj);
         const auto parent = node_base(*obj).integer_or("DirectParentID", 0);
         if (parent != id && audio_ids_.contains(parent)) {
             parent_[id] = parent;
@@ -258,7 +237,7 @@ void ProjectBuilder::assign_audio_identities() {
     // children), then in the order of the parent's list, then the ones only
     // other banks know about.
     for (const wwiser::Object* obj : audio_objects_) {
-        const std::int64_t id = std_id(*obj);
+        const std::int64_t id = id_of(*obj);
         const NodeView initial = initial_values(*obj);
         std::vector<std::int64_t> order;
         for (const NodeView& item : initial.object("CAkPlayList").list("pItems").items()) {
@@ -279,7 +258,7 @@ void ProjectBuilder::assign_audio_identities() {
         }
     }
     for (const wwiser::Object* obj : audio_objects_) {
-        const std::int64_t id = std_id(*obj);
+        const std::int64_t id = id_of(*obj);
         if (const auto it = parent_.find(id); it != parent_.end()) {
             auto& list = children_[it->second];
             if (std::ranges::find(list, id) == list.end()) {
@@ -304,7 +283,7 @@ void ProjectBuilder::assign_audio_identities() {
         }
     };
     for (const wwiser::Object* obj : audio_objects_) {
-        const std::int64_t id = std_id(*obj);
+        const std::int64_t id = id_of(*obj);
         if (parent_.contains(id)) {
             continue;
         }
@@ -326,7 +305,7 @@ void ProjectBuilder::collect_voices() {
             if (item->name() != "CAkSound") {
                 continue;
             }
-            const std::int64_t id = std_id(*item);
+            const std::int64_t id = id_of(*item);
             const wwiser::Object* canonical = workspace_.hierarchy().object(id);
             for (const wwiser::MediaRef& source : wwiser::Hierarchy::sources(*item)) {
                 if (!source.language_specific || canonical == nullptr) {
@@ -367,7 +346,7 @@ std::optional<ObjectRef> ProjectBuilder::child_ref(std::int64_t parent, std::int
 
 void ProjectBuilder::build_actor_mixer() {
     for (const wwiser::Object* obj : audio_objects_) {
-        const std::int64_t id = std_id(*obj);
+        const std::int64_t id = id_of(*obj);
         if (!parent_.contains(id) && audio_.contains(id)) {
             work_unit(hierarchy_of(*obj), obj->root().bank_name()).objects.push_back(audio_object(*obj, 0));
         }
@@ -375,7 +354,7 @@ void ProjectBuilder::build_actor_mixer() {
 }
 
 ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
-    const std::int64_t id = std_id(obj);
+    const std::int64_t id = id_of(obj);
     const Identity& identity = audio_.at(id);
     const std::string_view type = obj.name();
     ProjectObject out(std::string(project_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
@@ -681,7 +660,7 @@ void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& init
     const wwiser::MediaRef& source = sources.front();
     apply_media_settings(source, out);
 
-    const std::int64_t sound_id = std_id(obj);
+    const std::int64_t sound_id = id_of(obj);
     // A voice has a source per language, each one active in its language.
     const std::string& bank = obj.root().bank_name();
     if (source.language_specific) {

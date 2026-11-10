@@ -1,5 +1,6 @@
 #include "core/media.h"
 #include "core/music.h"
+#include "core/strings.h"
 #include "project/project_builder.h"
 
 #include <wwiser/fnv.h>
@@ -7,7 +8,6 @@
 #include <wwiser/names.h>
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -21,25 +21,11 @@ bool is_audio_type(std::string_view type) {
            type == "CAkActorMixer" || is_music_type(type);
 }
 
-// "CAkSound" -> its "SoundInitialValues".
-NodeView initial_values(const wwiser::Object& obj) {
-    const std::vector<NodeView> objects = NodeView(&obj).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
-
 }  // namespace
 
 bool is_music_type(std::string_view type) {
     return type == "CAkMusicTrack" || type == "CAkMusicSegment" || type == "CAkMusicRanSeqCntr" ||
            type == "CAkMusicSwitchCntr";
-}
-
-NodeView node_base(const wwiser::Object& obj) {
-    const NodeView initial = initial_values(obj);
-    if (const NodeView music = music_node_params(initial)) {
-        return music.object("NodeBaseParams");
-    }
-    return initial.object("NodeBaseParams");
 }
 
 void SyncGroup::add_value(std::int64_t value) {
@@ -429,9 +415,7 @@ std::string ProjectBuilder::media_language(const MediaLocation& location) const 
     }
     if (location.file.kind == FileKind::Package) {
         std::string name = workspace_.language_name(location.file, location.language);
-        std::string lower = name;
-        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return name.empty() || lower == "sfx" ? "SFX" : name;
+        return name.empty() || lowercase(name) == "sfx" ? "SFX" : name;
     }
     return "SFX";
 }
@@ -452,9 +436,7 @@ std::string clean_name(std::string_view name) {
 std::string NameScope::take(std::string_view name, std::int64_t id) {
     std::string result = clean_name(name);
     for (int attempt = 0;; ++attempt) {
-        std::string key = result;
-        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (used_.insert(key).second) {
+        if (used_.insert(lowercase(result)).second) {
             return result;
         }
         result = attempt == 0 ? std::format("{}_{}", clean_name(name), id)

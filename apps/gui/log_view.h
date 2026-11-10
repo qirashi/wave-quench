@@ -21,7 +21,6 @@ public:
     explicit LogView(QWidget* parent = nullptr);
 
     void add(wwiser::LogLevel level, const QString& text);
-    int problems() const noexcept { return problems_; }
 
 signals:
     void problems_changed(int count);

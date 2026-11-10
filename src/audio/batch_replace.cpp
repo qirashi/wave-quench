@@ -1,27 +1,17 @@
 #include "audio/batch_replace.h"
 
 #include "audio/replacement.h"
+#include "core/files.h"
 #include "core/parallel.h"
 
 #include <algorithm>
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <mutex>
-#include <stdexcept>
 
 namespace wq::audio {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::vector<std::uint8_t> read_whole(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("can't open the file");
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 }  // namespace
 
@@ -66,7 +56,7 @@ PreparedReplacements prepare_replacements(const Workspace& workspace, std::span<
         [&](std::size_t i) {
             const ReplaceJob& job = jobs[i];
             try {
-                auto file = read_whole(job.file);
+                auto file = read_bytes(job.file);
                 std::vector<std::uint8_t> original;
                 if (!is_wem_file(job.file)) {
                     const std::lock_guard lock(workspace_mutex);

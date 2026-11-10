@@ -47,6 +47,10 @@ private:
     const wwiser::Node* node_ = nullptr;
 };
 
+// The values of a HIRC object: its first object, "CAkSound" -> its
+// "SoundInitialValues". Empty if it has none.
+NodeView initial_values(const wwiser::Object& object);
+
 // A value of an AkPropBundle with its name in the bank's AkPropID table.
 struct BankProp {
     std::string name;

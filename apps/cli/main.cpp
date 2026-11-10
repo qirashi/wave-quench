@@ -21,6 +21,7 @@
 // --wqn <file.wqn> (may repeat) adds a name base, for every command.
 
 #include "core/event_tree.h"
+#include "core/files.h"
 #include "core/loader.h"
 #include "core/node_text.h"
 #include "core/replace_matching.h"
@@ -45,9 +46,7 @@
 #include <exception>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -337,14 +336,6 @@ int events(const wq::Workspace& workspace) {
     return 0;
 }
 
-void write_file(const std::filesystem::path& file, std::span<const std::uint8_t> data) {
-    if (file.has_parent_path()) {
-        std::filesystem::create_directories(file.parent_path());
-    }
-    std::ofstream out(file, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-}
-
 // The settings of --format and the encoding options; none for "wem".
 std::optional<wq::audio::EncodeSettings> encode_settings(const Options& options) {
     if (options.format.empty() || options.format == "wem") {
@@ -408,7 +399,7 @@ int extract(const wq::Workspace& workspace, const Options& options) {
         const wq::FileRef file{wq::FileKind::Bank, i};
         const auto folder = options.output / workspace.banks()[i].input.file.stem();
         for (const auto& location : workspace.file_media(file)) {
-            write_file(folder / std::format("{}.wem", location.id), workspace.media_bytes(location));
+            wq::write_bytes(folder / std::format("{}.wem", location.id), workspace.media_bytes(location));
             ++count;
         }
     }
@@ -418,14 +409,6 @@ int extract(const wq::Workspace& workspace, const Options& options) {
     }
     std::cout << std::format("{} files written to {}\n", count, path_to_utf8(options.output));
     return 0;
-}
-
-std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("can't open " + path_to_utf8(file));
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 std::string miss_text(const wq::FileMiss& miss) {
@@ -519,7 +502,7 @@ int replace(wq::Workspace& workspace, const Options& options) {
     if (!options.folder.empty()) {
         return replace_folder(workspace, options);
     }
-    auto data = wq::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    auto data = wq::audio::replacement_wem(workspace, *options.id, wq::read_bytes(options.wem), options.wem);
     std::cout << std::format("new: {}\n", wem_text(data));
     const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
     if (copies == 0) {
@@ -575,7 +558,7 @@ int variant(wq::Workspace& workspace, const Options& options) {
             throw wwiser::Error(std::format("{} has no sound to copy", *options.container));
         }
         const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
-        auto data = wq::audio::replacement_wem(workspace, media, read_file(sound), sound);
+        auto data = wq::audio::replacement_wem(workspace, media, wq::read_bytes(sound), sound);
         std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
         const auto id =
             workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
@@ -608,10 +591,10 @@ int encode(const wq::Workspace& workspace, const Options& options) {
     if (!options.id || options.wem.empty()) {
         return usage();
     }
-    const auto data = wq::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    const auto data = wq::audio::replacement_wem(workspace, *options.id, wq::read_bytes(options.wem), options.wem);
     const auto output =
         options.output.empty() ? std::filesystem::path(std::format("{}.wem", *options.id)) : options.output;
-    write_file(output, data);
+    wq::write_bytes(output, data);
     std::cout << std::format("written {}: {}\n", path_to_utf8(output), wem_text(data));
     return 0;
 }
@@ -642,7 +625,7 @@ int wav(const wq::Workspace& workspace, const Options& options) {
                              format.channels, format.sample_rate, format.seconds());
     const auto output =
         options.output.empty() ? std::filesystem::path(std::format("{}.wav", *options.id)) : options.output;
-    write_file(output, wq::audio::decode_to_wav(decoder));
+    wq::write_bytes(output, wq::audio::decode_to_wav(decoder));
     std::cout << "written " << path_to_utf8(output) << '\n';
     return 0;
 }

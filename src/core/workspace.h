@@ -163,7 +163,7 @@ public:
     // of the same bank, or any later change of the bank of a structure change.
     std::optional<std::size_t> revert_blocker(std::size_t change) const;
     // Throw wwiser::Error if a change to revert is blocked; nothing is reverted then.
-    void revert(std::size_t change);
+    void revert(std::size_t index);
     void revert_media(std::int64_t id);
     bool media_changed(std::int64_t id) const;
     bool file_changed(FileRef file) const;

@@ -14,7 +14,7 @@ inline constexpr Language kLanguages[] = {Language::Russian, Language::English};
 
 // "ru", "en": as the settings keep it.
 std::string_view code(Language language);
-std::optional<Language> from_code(std::string_view code);
+std::optional<Language> from_code(std::string_view text);
 
 // The name in the language itself, so it is found whatever language is shown.
 std::string_view native_name(Language language);

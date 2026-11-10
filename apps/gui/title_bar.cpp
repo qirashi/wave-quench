@@ -351,7 +351,7 @@ private:
         }
         POINT origin = {0, 0};
         ::ClientToScreen(m_hwnd, &origin);
-        LONG visibleTop = origin.y;
+        LONG visibleTop = 0;
         if (::IsZoomed(m_hwnd))
         {
             MONITORINFO monitor = {};

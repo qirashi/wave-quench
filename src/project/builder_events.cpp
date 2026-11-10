@@ -1,11 +1,10 @@
 #include "core/media.h"
+#include "core/strings.h"
 #include "project/project_builder.h"
 
 #include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 
-#include <algorithm>
-#include <cctype>
 #include <format>
 #include <unordered_set>
 
@@ -13,15 +12,6 @@
 
 namespace wq::project {
 namespace {
-
-NodeView initial_values(const wwiser::Object& obj) {
-    const std::vector<NodeView> objects = NodeView(&obj).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
-
-std::int64_t std_id(const wwiser::Object& obj) {
-    return wwiser::Hierarchy::id(obj).value_or(0);
-}
 
 // Kinds of bank actions (high byte of ulActionType).
 enum ActionKind : std::int64_t {
@@ -143,11 +133,6 @@ void apply_bypass_slots(std::int64_t mask, ProjectObject& out) {
     }
 }
 
-std::string lowercase(std::string text) {
-    std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 }  // namespace
 
 // ------------------------------------------------------------------ events
@@ -155,12 +140,12 @@ std::string lowercase(std::string text) {
 void ProjectBuilder::assign_event_identities() {
     NameScope scope;
     for (const wwiser::Object* event : events_) {
-        const std::int64_t id = std_id(*event);
+        const std::int64_t id = id_of(*event);
         events_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("event:{}", id)),
                            work_unit_id(kEvents, event->root().bank_name())};
     }
     for (const wwiser::Object* event : dialogue_events_) {
-        const std::int64_t id = std_id(*event);
+        const std::int64_t id = id_of(*event);
         dialogue_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("dialogue:{}", id)),
                              work_unit_id(kDynamicDialogue, event->root().bank_name())};
     }
@@ -178,7 +163,7 @@ std::optional<ObjectRef> ProjectBuilder::event_ref(std::int64_t id) const {
 
 void ProjectBuilder::build_events() {
     for (const wwiser::Object* event : events_) {
-        const Identity& identity = events_ids_.at(std_id(*event));
+        const Identity& identity = events_ids_.at(id_of(*event));
         ProjectObject out("Event", identity.name, identity.id);
         for (const wwiser::Object* action : workspace_.hierarchy().actions(*event)) {
             if (auto object = action_object(*action)) {
@@ -193,7 +178,7 @@ void ProjectBuilder::build_events() {
 
 void ProjectBuilder::build_dialogue_events() {
     for (const wwiser::Object* event : dialogue_events_) {
-        const Identity& identity = dialogue_ids_.at(std_id(*event));
+        const Identity& identity = dialogue_ids_.at(id_of(*event));
         ProjectObject out("DialogueEvent", identity.name, identity.id);
         const NodeView initial = initial_values(*event);
         if (const std::int64_t probability = initial.integer_or("uProbability", 100); probability != 100) {
@@ -218,7 +203,7 @@ void ProjectBuilder::build_dialogue_events() {
 }
 
 std::optional<ProjectObject> ProjectBuilder::action_object(const wwiser::Object& action) {
-    const std::int64_t id = std_id(action);
+    const std::int64_t id = id_of(action);
     const std::int64_t type = NodeView(&action).integer_or("ulActionType", 0);
     const std::int64_t kind = (type >> 8) & 0xFF;
     const std::int64_t scope = type & 0xFF;
@@ -444,14 +429,14 @@ std::vector<std::int64_t> ProjectBuilder::bank_inclusions(const wwiser::Root& ba
     std::vector<std::int64_t> stack;
     std::vector<std::int64_t> in_bank;
     for (const wwiser::Object* item : hirc_items(bank)) {
-        const std::int64_t id = std_id(*item);
+        const std::int64_t id = id_of(*item);
         if (item->name() == "CAkEvent") {
             if (events_ids_.contains(id)) {
                 events.push_back(id);
             }
             for (const wwiser::Object* action : workspace_.hierarchy().actions(*item)) {
                 if (const wwiser::Object* target = workspace_.hierarchy().target(*action)) {
-                    stack.push_back(std_id(*target));
+                    stack.push_back(id_of(*target));
                 }
             }
         } else if (item->name() == "CAkDialogueEvent") {

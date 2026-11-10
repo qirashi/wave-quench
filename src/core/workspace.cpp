@@ -1,5 +1,7 @@
 #include "core/workspace.h"
 
+#include "core/files.h"
+
 #include "core/media.h"
 #include "core/music_length.h"
 #include "core/node_text.h"
@@ -13,8 +15,6 @@
 #include <algorithm>
 #include <exception>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <tuple>
 #include <utility>
 
@@ -30,22 +30,6 @@ bool same_copy(const MediaLocation& a, const MediaLocation& b) {
 
 bool location_less(const MediaLocation& a, const MediaLocation& b) {
     return std::tuple(a.file.kind, a.file.index, a.language) < std::tuple(b.file.kind, b.file.index, b.language);
-}
-
-std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw wwiser::Error("can't open " + path_to_utf8(file));
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-void write_bytes(const std::filesystem::path& file, std::span<const std::uint8_t> data) {
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-    if (!out) {
-        throw wwiser::Error("can't write " + path_to_utf8(file));
-    }
 }
 
 std::optional<BankMediaEntry> find_entry(const wwiser::Root& bank, std::int64_t id) {
@@ -411,7 +395,7 @@ std::vector<std::uint8_t> Workspace::media_bytes(const MediaLocation& location) 
         case FileKind::Media: break;
     }
     const auto& media = media_.at(location.file.index);
-    return media.replacement ? *media.replacement : read_file(media.input.file);
+    return media.replacement ? *media.replacement : read_bytes(media.input.file);
 }
 
 std::string Workspace::language_name(FileRef package, std::uint32_t language) const {
@@ -1053,7 +1037,7 @@ void Workspace::find_packed_banks() {
                     continue;
                 }
                 if (!loose) {
-                    loose = read_file(banks_[b].input.file);
+                    loose = read_bytes(banks_[b].input.file);
                 }
                 if (std::ranges::equal(package.bytes(entry), *loose)) {
                     packed_banks_.push_back({b, p, entry.language_id});

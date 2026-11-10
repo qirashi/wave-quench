@@ -65,7 +65,7 @@ public:
     void revert_media(std::int64_t id);
     wq::SaveReport save(const wq::SaveOptions& options);
 
-    void log(wwiser::LogLevel level, const QString& message);
+    void log(wwiser::LogLevel level, const QString& text);
 
 signals:
     void busy_changed(bool busy);
@@ -75,7 +75,7 @@ signals:
     void message(wwiser::LogLevel level, const QString& text);
 
 private:
-    void start_load(QStringList paths);
+    void start_load(const QStringList& paths);
     void start_job(std::vector<wq::InputFile> inputs);
     void finish_load();
     void start_queued();

@@ -173,6 +173,9 @@ struct MusicStinger {
 // "MusicTransNodeParams" of containers. Empty for tracks.
 NodeView music_node_params(const NodeView& initial);
 
+// "NodeBaseParams" of an audio or music object (music keeps it in "MusicNodeParams").
+NodeView node_base(const wwiser::Object& object);
+
 MusicMeter read_music_meter(const NodeView& music_node_params);
 std::vector<MusicStinger> read_music_stingers(const NodeView& music_node_params);
 

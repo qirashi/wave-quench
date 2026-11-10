@@ -79,7 +79,7 @@ void Session::open(const QStringList& paths) {
     start_load(paths);
 }
 
-void Session::start_load(QStringList paths) {
+void Session::start_load(const QStringList& paths) {
     std::vector<std::filesystem::path> files;
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));

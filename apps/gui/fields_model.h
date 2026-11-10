@@ -30,7 +30,7 @@ public:
     void refresh();
 
     const wwiser::Node* node(const QModelIndex& index) const;
-    QModelIndex index_of(const wwiser::Node* node) const;
+    QModelIndex index_of(const wwiser::Node* target) const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;

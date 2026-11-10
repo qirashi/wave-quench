@@ -4,12 +4,35 @@
 #include <cstdint>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 // Bits as Vorbis packs them: from the lowest bit of each byte up, values
-// lowest bit first.
+// lowest bit first. And numbers as RIFF files store them: lowest byte first.
 
 namespace wq::audio {
+
+// Appends little-endian numbers, tags and bytes to `out`.
+class ByteWriter {
+public:
+    explicit ByteWriter(std::vector<std::uint8_t>& out) : out_(out) {}
+
+    // The lowest `size` bytes of `value`, lowest first.
+    void number(std::uint32_t value, int size) {
+        for (int i = 0; i < size; ++i) {
+            out_.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+        }
+    }
+    void u8(std::uint32_t value) { number(value, 1); }
+    void u16(std::uint32_t value) { number(value, 2); }
+    void u24(std::uint32_t value) { number(value, 3); }
+    void u32(std::uint32_t value) { number(value, 4); }
+    void tag(const char (&text)[5]) { out_.insert(out_.end(), text, text + 4); }
+    void raw(std::span<const std::uint8_t> bytes) { out_.insert(out_.end(), bytes.begin(), bytes.end()); }
+
+private:
+    std::vector<std::uint8_t>& out_;
+};
 
 class BitReader {
 public:

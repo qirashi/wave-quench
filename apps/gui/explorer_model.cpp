@@ -262,8 +262,8 @@ const Target* ExplorerModel::target(const QModelIndex& index) const {
     return index.isValid() ? &item(index)->target : nullptr;
 }
 
-QModelIndex ExplorerModel::index_of(const Item& entry) const {
-    return &entry == root_.get() ? QModelIndex() : createIndex(entry.row, 0, const_cast<Item*>(&entry));
+QModelIndex ExplorerModel::index_of(const Item& item) const {
+    return &item == root_.get() ? QModelIndex() : createIndex(item.row, 0, const_cast<Item*>(&item));
 }
 
 QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
@@ -344,9 +344,9 @@ void ExplorerModel::collect_files(const Item& entry, std::vector<wq::FileRef>& f
     }
 }
 
-bool ExplorerModel::changed(const Item& entry) const {
+bool ExplorerModel::changed(const Item& item) const {
     const auto& workspace = session_.workspace();
-    const auto& target = entry.target;
+    const auto& target = item.target;
     if (target.kind == Target::Kind::Bank) {
         const auto index = workspace.bank_index(*target.bank);
         return index && workspace.file_changed({wq::FileKind::Bank, *index});

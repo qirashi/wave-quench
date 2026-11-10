@@ -2,6 +2,7 @@
 
 #include "core/media_names.h"
 #include "core/node_text.h"
+#include "core/strings.h"
 
 #include <wwiser/parser.h>
 
@@ -31,12 +32,6 @@ std::optional<std::int64_t> parse_id(std::string_view digits) {
         return std::nullopt;
     }
     return static_cast<std::int64_t>(id);
-}
-
-std::string lowercase(std::string_view text) {
-    std::string lower(text);
-    std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lower;
 }
 
 // A name as a file of extraction has it.

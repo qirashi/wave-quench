@@ -120,13 +120,13 @@ void ProjectObject::set(std::string name, PropType type, PropValue value, bool l
     Property& property = this->property(std::move(name), type, linked);
     property.type = type;
     property.linked = linked;
-    property.value = value;
+    property.value = std::move(value);
 }
 
 void ProjectObject::set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier) {
     Property& property = this->property(std::move(name), type, linked);
     if (!property.value) {
-        property.value = value;
+        property.value = std::move(value);
     }
     property.modifier = modifier;
 }

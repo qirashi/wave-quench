@@ -29,6 +29,15 @@ NodeView NodeView::list(std::string_view name) const {
     return NodeView(child(wwiser::NodeKind::List, name));
 }
 
+NodeView initial_values(const wwiser::Object& object) {
+    for (const auto& item : object.children()) {
+        if (item->kind() == wwiser::NodeKind::Object) {
+            return NodeView(item.get());
+        }
+    }
+    return {};
+}
+
 std::vector<NodeView> NodeView::items() const {
     std::vector<NodeView> result;
     if (!node_) {

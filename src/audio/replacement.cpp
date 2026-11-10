@@ -1,12 +1,12 @@
 #include "audio/replacement.h"
 
 #include "audio/wem_encoder.h"
+#include "core/strings.h"
 
 #include <wwiser/parser.h>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <format>
 #include <stdexcept>
 #include <string>
@@ -23,9 +23,7 @@ std::string extension_of(const std::filesystem::path& path) {
     if (!extension.empty()) {
         extension.erase(0, 1);
     }
-    std::ranges::transform(extension, extension.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension;
+    return lowercase(extension);
 }
 
 }  // namespace

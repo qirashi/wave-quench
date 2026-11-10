@@ -25,16 +25,8 @@ constexpr std::int64_t kAnyObject = -1;  // a transition rule from or to any obj
 constexpr double kDefaultSegmentEnd = 4000;
 constexpr double kMsPerSecond = 1000;
 
-void set_flag(ProjectObject& out, std::string name, bool value) {
-    out.set(std::move(name), PropType::Bool, value);
-}
-
 void set_int16(ProjectObject& out, std::string name, std::int64_t value) {
-    out.set(std::move(name), PropType::Int16, value);
-}
-
-void set_real(ProjectObject& out, std::string name, double value, bool linked = false) {
-    out.set(std::move(name), PropType::Real64, value, linked);
+    set_int(out, std::move(name), PropType::Int16, value);
 }
 
 std::uint32_t entry_cue_id() {

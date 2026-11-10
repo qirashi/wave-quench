@@ -1,5 +1,7 @@
 #include "audio/wav_file.h"
 
+#include "audio/bits.h"
+
 #include <array>
 #include <bit>
 #include <cstring>
@@ -20,26 +22,6 @@ constexpr std::array<std::uint8_t, 14> kSubtypeTail{0x00, 0x00, 0x00, 0x00, 0x10
 // Speakers of 1 to 8 channels as Windows lays them out (mono is the centre).
 constexpr std::array<std::uint32_t, 9> kChannelMasks{0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3F, 0x13F, 0x63F};
 
-class LittleEndian {
-public:
-    explicit LittleEndian(std::vector<std::uint8_t>& out) : out_(out) {}
-
-    void u16(std::uint16_t value) { bytes(value, 2); }
-    void u24(std::uint32_t value) { bytes(value, 3); }
-    void u32(std::uint32_t value) { bytes(value, 4); }
-    void tag(const char (&text)[5]) { out_.insert(out_.end(), text, text + 4); }
-    void raw(const std::uint8_t* data, std::size_t size) { out_.insert(out_.end(), data, data + size); }
-
-private:
-    void bytes(std::uint32_t value, int count) {
-        for (int i = 0; i < count; ++i) {
-            out_.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
-        }
-    }
-
-    std::vector<std::uint8_t>& out_;
-};
-
 int bytes_per_sample(WavSample sample) {
     switch (sample) {
         case WavSample::Pcm16: return 2;
@@ -52,7 +34,7 @@ int bytes_per_sample(WavSample sample) {
 std::vector<std::uint8_t> sample_data(const Pcm& pcm, WavSample sample) {
     std::vector<std::uint8_t> data;
     data.reserve(pcm.samples.size() * static_cast<std::size_t>(bytes_per_sample(sample)));
-    LittleEndian out(data);
+    ByteWriter out(data);
     switch (sample) {
         case WavSample::Pcm16:
             for (const auto value : integer_samples(pcm, 16)) {
@@ -73,7 +55,7 @@ std::vector<std::uint8_t> sample_data(const Pcm& pcm, WavSample sample) {
     return data;
 }
 
-void write_format(LittleEndian& out, const Pcm& pcm, WavSample sample) {
+void write_format(ByteWriter& out, const Pcm& pcm, WavSample sample) {
     const auto channels = static_cast<std::uint16_t>(pcm.channels);
     const auto rate = static_cast<std::uint32_t>(pcm.sample_rate);
     const auto width = static_cast<std::uint16_t>(bytes_per_sample(sample));
@@ -93,7 +75,7 @@ void write_format(LittleEndian& out, const Pcm& pcm, WavSample sample) {
         out.u16(static_cast<std::uint16_t>(width * 8));
         out.u32(pcm.channels < static_cast<int>(kChannelMasks.size()) ? kChannelMasks[pcm.channels] : 0);
         out.u16(tag);
-        out.raw(kSubtypeTail.data(), kSubtypeTail.size());
+        out.raw(kSubtypeTail);
     } else if (tag != kFormatPcm) {
         out.u16(0);
     }
@@ -112,7 +94,7 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
     }
 
     std::vector<std::uint8_t> chunks;
-    LittleEndian out(chunks);
+    ByteWriter out(chunks);
     write_format(out, pcm, sample);
     if (sample == WavSample::Float32) {
         // Required for formats other than integer PCM.
@@ -125,15 +107,15 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
 
     std::vector<std::uint8_t> file;
     file.reserve(12 + chunks.size() + data.size() + 1);
-    LittleEndian head(file);
+    ByteWriter head(file);
     head.tag("RIFF");
     const std::size_t pad = data.size() % 2;
     head.u32(static_cast<std::uint32_t>(4 + chunks.size() + data.size() + pad));
     head.tag("WAVE");
-    head.raw(chunks.data(), chunks.size());
-    head.raw(data.data(), data.size());
+    head.raw(chunks);
+    head.raw(data);
     if (pad != 0) {
-        file.push_back(0);
+        head.u8(0);
     }
     return file;
 }

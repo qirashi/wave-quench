@@ -12,7 +12,6 @@
 #include "core/variants.h"
 
 #include <wwiser/finder.h>
-#include <wwiser/hierarchy.h>
 
 #include <QComboBox>
 #include <QDialog>

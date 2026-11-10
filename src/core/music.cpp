@@ -96,6 +96,12 @@ NodeView music_node_params(const NodeView& initial) {
     return (trans ? trans : initial).object("MusicNodeParams");
 }
 
+NodeView node_base(const wwiser::Object& object) {
+    const NodeView initial = initial_values(object);
+    const NodeView music = music_node_params(initial);
+    return (music ? music : initial).object("NodeBaseParams");
+}
+
 MusicMeter read_music_meter(const NodeView& music_node_params) {
     const NodeView meter = music_node_params.object("AkMeterInfo");
     return {meter.number_or("fGridPeriod", 0),

@@ -36,7 +36,7 @@ std::optional<WemSetup> setup_at(const WemVorbisFormat& format, const VorbisEnco
             return setup;
         }
     } catch (const std::runtime_error&) {
-        // a codebook .wem doesn't have: another quality
+        return std::nullopt;  // a codebook .wem doesn't have: another quality
     }
     return std::nullopt;
 }

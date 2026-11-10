@@ -16,15 +16,6 @@
 namespace wq::project {
 namespace {
 
-NodeView initial_values(const wwiser::Object& obj) {
-    const std::vector<NodeView> objects = NodeView(&obj).items();
-    return objects.empty() ? NodeView() : objects.front();
-}
-
-std::int64_t std_id(const wwiser::Object& obj) {
-    return wwiser::Hierarchy::id(obj).value_or(0);
-}
-
 const std::string kDefault(kDefaultWorkUnit);
 
 // Attenuation curves in the order of the bank's curveToUse[].
@@ -98,7 +89,7 @@ void ProjectBuilder::assign_mixing_identities() {
     auto bus_name = [&](std::int64_t id) { return id == master_id ? master_name : hashed_name(id); };
     auto bus_guid = [&](std::int64_t id) { return id == master_id ? master_guid : Guid::from_key(std::format("bus:{}", id)); };
     for (const wwiser::Object* bus : busses_) {
-        const std::int64_t id = std_id(*bus);
+        const std::int64_t id = id_of(*bus);
         busses_ids_[id] = {bus_scope.take(bus_name(id), id), bus_guid(id), busses_unit};
     }
 
@@ -112,7 +103,7 @@ void ProjectBuilder::assign_mixing_identities() {
     const Guid attenuations_unit = work_unit_id(kAttenuations, kDefault);
     NameScope attenuation_scope;
     for (const wwiser::Object* attenuation : attenuations_) {
-        const std::int64_t id = std_id(*attenuation);
+        const std::int64_t id = id_of(*attenuation);
         attenuation_ids_[id] = {attenuation_scope.take(object_name(id), id),
                                 Guid::from_key(std::format("attenuation:{}", id)), attenuations_unit};
     }
@@ -175,7 +166,7 @@ void ProjectBuilder::assign_mixing_identities() {
     const Guid devices_unit = work_unit_id(kAudioDevices, kDefault);
     NameScope device_scope;
     for (const wwiser::Object* device : devices_) {
-        const std::int64_t id = std_id(*device);
+        const std::int64_t id = id_of(*device);
         if (device_plugin(device_fx(*device) >> 16).empty()) {
             note(Text::ExportOutputDeviceNotCarried, std::format("{:X}", device_fx(*device) >> 16));
             continue;
@@ -189,7 +180,7 @@ void ProjectBuilder::assign_mixing_identities() {
                          : Identity{device_scope.take("System", 0), Guid::from_key("device:system"), devices_unit};
     for (const wwiser::Object* bus : busses_) {
         if (bus->name() == "CAkBus" && initial_values(*bus).integer_or("OverrideBusId", 0) == 0) {
-            master_bus_ = busses_ids_.at(std_id(*bus));
+            master_bus_ = busses_ids_.at(id_of(*bus));
             break;
         }
     }
@@ -340,7 +331,7 @@ void ProjectBuilder::build_busses() {
 }
 
 ProjectObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
-    const std::int64_t id = std_id(bus);
+    const std::int64_t id = id_of(bus);
     const Identity& identity = busses_ids_.at(id);
     const bool aux = bus.name() == "CAkAuxBus";
     ProjectObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
@@ -357,7 +348,7 @@ ProjectObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     ++report_.busses;
 
     for (const wwiser::Object* child : busses_) {
-        if (initial_values(*child).integer_or("OverrideBusId", 0) == id && std_id(*child) != id && depth < 64) {
+        if (initial_values(*child).integer_or("OverrideBusId", 0) == id && id_of(*child) != id && depth < 64) {
             out.add_child(bus_object(*child, depth + 1));
         }
     }
@@ -432,7 +423,7 @@ void ProjectBuilder::apply_bus_settings(const NodeView& initial, ProjectObject& 
 void ProjectBuilder::build_attenuations() {
     WorkUnit& unit = work_unit(kAttenuations, kDefault);
     for (const wwiser::Object* attenuation : attenuations_) {
-        const std::int64_t id = std_id(*attenuation);
+        const std::int64_t id = id_of(*attenuation);
         const Identity& identity = attenuation_ids_.at(id);
         ProjectObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
         const NodeView initial = initial_values(*attenuation);
@@ -610,7 +601,7 @@ void ProjectBuilder::build_audio_devices() {
     bool has_system = false;
     bool has_none = false;
     for (const wwiser::Object* device : devices_) {
-        const auto it = device_ids_.find(std_id(*device));
+        const auto it = device_ids_.find(id_of(*device));
         if (it == device_ids_.end()) {
             continue;
         }

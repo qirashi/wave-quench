@@ -1,12 +1,12 @@
 #include "core/loader.h"
 
+#include "core/files.h"
 #include "core/name_bases.h"
+#include "core/strings.h"
 
-#include <wwiser/errors.h>
 #include <wwiser/parser.h>
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <array>
 #include <exception>
@@ -21,10 +21,7 @@ namespace wq {
 namespace {
 
 std::string lower_extension(const std::filesystem::path& file) {
-    std::string extension = wwiser::path_to_utf8(file.extension());
-    std::ranges::transform(extension, extension.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension;
+    return lowercase(wwiser::path_to_utf8(file.extension()));
 }
 
 // "123456.wem" -> 123456.
@@ -51,14 +48,6 @@ void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inp
     }
     std::ranges::sort(found, {}, &InputFile::file);
     inputs.insert(inputs.end(), found.begin(), found.end());
-}
-
-std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error(std::format("can't open {}", wwiser::path_to_utf8(file)));
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 // The game keeps one xorpad.bin for all its banks, while the banks of a

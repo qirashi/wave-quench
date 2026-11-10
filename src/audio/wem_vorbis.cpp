@@ -1,5 +1,6 @@
 #include "audio/wem_vorbis.h"
 
+#include "audio/bits.h"
 #include "core/wem_info.h"
 
 #include <algorithm>
@@ -56,21 +57,6 @@ private:
     std::span<const std::uint8_t> data_;
 };
 
-void put_u8(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    out.push_back(static_cast<std::uint8_t>(value));
-}
-void put_u16(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    put_u8(out, value);
-    put_u8(out, value >> 8);
-}
-void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    put_u16(out, value);
-    put_u16(out, value >> 16);
-}
-void put_tag(std::vector<std::uint8_t>& out, const char (&tag)[5]) {
-    out.insert(out.end(), tag, tag + 4);
-}
-
 std::uint16_t checked_u16(std::size_t value, const char* what) {
     if (value > std::numeric_limits<std::uint16_t>::max()) {
         throw std::runtime_error(std::string(what) + " is too big for a Vorbis .wem");
@@ -119,10 +105,11 @@ std::vector<std::uint8_t> seek_table(std::uint32_t granularity, const Layout& la
     std::uint32_t last_frame = 0;
     std::size_t last_offset = 0;
     std::size_t offset = 2 + setup_size;  // from the start of the setup
+    ByteWriter out(table);
     for (std::size_t i = 0; i < packets.size(); ++i) {
         if (layout.starts[i] - last_frame >= granularity) {
-            put_u16(table, checked_u16(layout.starts[i] - last_frame, "a seek table step"));
-            put_u16(table, checked_u16(offset - last_offset, "a seek table step"));
+            out.u16(checked_u16(layout.starts[i] - last_frame, "a seek table step"));
+            out.u16(checked_u16(offset - last_offset, "a seek table step"));
             last_frame = layout.starts[i];
             last_offset = offset;
         }
@@ -136,31 +123,32 @@ std::vector<std::uint8_t> fmt_chunk(const WemVorbisFormat& format, std::uint32_t
                                     std::uint16_t granule_extra) {
     std::vector<std::uint8_t> fmt;
     fmt.reserve(kFmtSize);
-    put_u16(fmt, kVorbisTag);
-    put_u16(fmt, static_cast<std::uint32_t>(format.channels));
-    put_u32(fmt, static_cast<std::uint32_t>(format.sample_rate));
+    ByteWriter out(fmt);
+    out.u16(kVorbisTag);
+    out.u16(static_cast<std::uint32_t>(format.channels));
+    out.u32(static_cast<std::uint32_t>(format.sample_rate));
     const auto bytes_per_second =
         frames > 0 ? static_cast<std::uint64_t>(data_size) * static_cast<std::uint64_t>(format.sample_rate) / frames : 0;
-    put_u32(fmt, static_cast<std::uint32_t>(bytes_per_second));
-    put_u16(fmt, 0);  // block align
-    put_u16(fmt, 0);  // bits per sample
-    put_u16(fmt, kFmtExtraSize);
-    put_u16(fmt, 0);
-    put_u32(fmt, format.channel_config);
-    put_u32(fmt, frames);
-    put_u32(fmt, static_cast<std::uint32_t>(audio_offset));  // loop start: the first packet
-    put_u32(fmt, static_cast<std::uint32_t>(data_size));     // loop end: the end
-    put_u16(fmt, 0);                                         // loop begin extra
-    put_u16(fmt, granule_extra);                             // loop end extra
-    put_u32(fmt, static_cast<std::uint32_t>(seek_size));
-    put_u32(fmt, static_cast<std::uint32_t>(audio_offset));
-    put_u16(fmt, checked_u16(max_packet, "a packet"));
-    put_u16(fmt, granule_extra);
-    put_u32(fmt, format.decode_alloc);
-    put_u32(fmt, format.decode_alloc_x64);
-    put_u32(fmt, format.setup_hash);
-    put_u8(fmt, format.small_block);
-    put_u8(fmt, format.large_block);
+    out.u32(static_cast<std::uint32_t>(bytes_per_second));
+    out.u16(0);  // block align
+    out.u16(0);  // bits per sample
+    out.u16(kFmtExtraSize);
+    out.u16(0);
+    out.u32(format.channel_config);
+    out.u32(frames);
+    out.u32(static_cast<std::uint32_t>(audio_offset));  // loop start: the first packet
+    out.u32(static_cast<std::uint32_t>(data_size));     // loop end: the end
+    out.u16(0);                                         // loop begin extra
+    out.u16(granule_extra);                             // loop end extra
+    out.u32(static_cast<std::uint32_t>(seek_size));
+    out.u32(static_cast<std::uint32_t>(audio_offset));
+    out.u16(checked_u16(max_packet, "a packet"));
+    out.u16(granule_extra);
+    out.u32(format.decode_alloc);
+    out.u32(format.decode_alloc_x64);
+    out.u32(format.setup_hash);
+    out.u8(format.small_block);
+    out.u8(format.large_block);
     return fmt;
 }
 
@@ -222,13 +210,14 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
         data = seek_table(*format.seek_granularity, layout, packets, format.setup.size());
     }
     const std::size_t seek_size = data.size();
-    put_u16(data, checked_u16(format.setup.size(), "the setup"));
-    data.insert(data.end(), format.setup.begin(), format.setup.end());
+    ByteWriter out(data);
+    out.u16(checked_u16(format.setup.size(), "the setup"));
+    out.raw(format.setup);
     const std::size_t audio_offset = data.size();
     std::size_t max_packet = 0;
     for (const auto& packet : packets) {
-        put_u16(data, checked_u16(packet.bytes.size(), "a packet"));
-        data.insert(data.end(), packet.bytes.begin(), packet.bytes.end());
+        out.u16(checked_u16(packet.bytes.size(), "a packet"));
+        out.raw(packet.bytes);
         max_packet = std::max(max_packet, packet.bytes.size());
     }
     const auto fmt = fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra);
@@ -240,15 +229,16 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     }
     std::vector<std::uint8_t> wem;
     wem.reserve(8 + riff_size);
-    put_tag(wem, "RIFF");
-    put_u32(wem, static_cast<std::uint32_t>(riff_size));
-    put_tag(wem, "WAVE");
-    put_tag(wem, "fmt ");
-    put_u32(wem, static_cast<std::uint32_t>(fmt.size()));
-    wem.insert(wem.end(), fmt.begin(), fmt.end());
-    put_tag(wem, "data");
-    put_u32(wem, static_cast<std::uint32_t>(data.size()));
-    wem.insert(wem.end(), data.begin(), data.end());
+    ByteWriter head(wem);
+    head.tag("RIFF");
+    head.u32(static_cast<std::uint32_t>(riff_size));
+    head.tag("WAVE");
+    head.tag("fmt ");
+    head.u32(static_cast<std::uint32_t>(fmt.size()));
+    head.raw(fmt);
+    head.tag("data");
+    head.u32(static_cast<std::uint32_t>(data.size()));
+    head.raw(data);
     return wem;
 }
 

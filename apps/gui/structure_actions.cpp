@@ -9,7 +9,6 @@
 #include "session.h"
 
 #include "core/media.h"
-#include "core/node_text.h"
 #include "core/variants.h"
 
 #include <QAbstractButton>

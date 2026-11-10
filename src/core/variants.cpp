@@ -2,7 +2,6 @@
 
 #include "core/bank_view.h"
 #include "core/media.h"
-#include "core/node_text.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>

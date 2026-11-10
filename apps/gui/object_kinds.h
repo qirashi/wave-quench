@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/event_tree.h"
+
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
@@ -42,9 +44,6 @@ std::optional<std::int64_t> object_id(const wwiser::Object& object);
 
 // The .wem the object plays, directly or through its children; each once.
 std::vector<std::int64_t> media_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object);
-
-bool is_event(const wwiser::Object& object);
-bool is_action(const wwiser::Object& object);
 
 QIcon media_icon();
 QIcon bank_icon();

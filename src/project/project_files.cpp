@@ -1,12 +1,12 @@
 #include "project/project_files.h"
 
+#include "core/files.h"
 #include "i18n/texts.h"
 #include "project/curves.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
-#include <fstream>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -18,12 +18,8 @@ namespace {
 constexpr std::string_view kSchemaVersion = "97";
 
 void write_text(const std::filesystem::path& file, const std::string& text, i18n::Language language) {
-    std::filesystem::create_directories(file.parent_path());
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    if (!out) {
-        throw std::runtime_error(i18n::format(language, i18n::Text::ExportCouldntWrite, file.string()));
-    }
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.data());
+    write_project_file(file, std::span(bytes, text.size()), language);
 }
 
 // A string property with a value for the Windows platform.
@@ -161,6 +157,15 @@ std::string work_unit_document(const WorkUnit& unit) {
         }
     }
     return xml_document(document);
+}
+
+void write_project_file(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
+                        i18n::Language language) {
+    try {
+        wq::write_bytes(file, bytes);
+    } catch (const std::exception&) {
+        throw std::runtime_error(i18n::format(language, i18n::Text::ExportCouldntWrite, file.string()));
+    }
 }
 
 void write_project_files(ProjectModel& model, const std::filesystem::path& folder, i18n::Language language) {

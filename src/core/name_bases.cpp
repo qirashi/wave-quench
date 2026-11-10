@@ -1,11 +1,12 @@
 #include "core/name_bases.h"
 
+#include "core/strings.h"
+
 #include <wwiser/fnv.h>
 #include <wwiser/parser.h>
 #include <wwiser/value.h>
 
 #include <algorithm>
-#include <cctype>
 #include <format>
 #include <fstream>
 #include <stdexcept>
@@ -26,14 +27,8 @@ std::string_view trim(std::string_view text) {
     return text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
 }
 
-std::string lower(std::string_view text) {
-    std::string result(text);
-    std::ranges::transform(result, result.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return result;
-}
-
 bool hashable(std::string_view name) {
-    const std::string lowname = lower(name);
+    const std::string lowname = lowercase(name);
     return wwiser::fnv::is_hashable(lowname) || wwiser::fnv::is_hashable_extended(lowname);
 }
 
@@ -82,7 +77,7 @@ NameBase read_name_base(const std::filesystem::path& file) {
             base.rejected_lines.push_back(number);
             continue;
         }
-        if (seen.insert(lower(text)).second) {
+        if (seen.insert(lowercase(text)).second) {
             base.names.emplace_back(text);
         }
     }
@@ -96,7 +91,7 @@ std::vector<std::filesystem::path> find_name_bases(const std::filesystem::path& 
     std::vector<std::filesystem::path> files;
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-        if (entry.is_regular_file(error) && lower(wwiser::path_to_utf8(entry.path().extension())) == kNameBaseExtension) {
+        if (entry.is_regular_file(error) && lowercase(wwiser::path_to_utf8(entry.path().extension())) == kNameBaseExtension) {
             files.push_back(entry.path());
         }
     }

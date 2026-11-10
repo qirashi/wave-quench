@@ -2,7 +2,6 @@
 
 #include "core/node_text.h"
 
-#include <wwiser/finder.h>
 #include <wwiser/value.h>
 
 namespace wq {

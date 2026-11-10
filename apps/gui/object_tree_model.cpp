@@ -28,7 +28,7 @@ QColor kind_color(const wq::EventNode& node) {
     if (is_event(*node.object)) {
         return colors::event();
     }
-    if (name.starts_with("CAkAction")) {
+    if (is_action(*node.object)) {
         return colors::action();
     }
     if (name == "CAkSound" || name == "CAkMusicTrack") {
@@ -260,7 +260,7 @@ QVariant ObjectTreeModel::foreground(Item& item, int column) const {
     if (column == Name && node.media && changed(item)) {
         return colors::modified();
     }
-    if (column == Name && !node.media && !node.object->name().starts_with("CAkAction") &&
+    if (column == Name && !node.media && !is_action(*node.object) &&
         wq::object_name(*node.object).empty()) {
         return colors::muted();
     }

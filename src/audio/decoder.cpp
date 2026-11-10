@@ -8,7 +8,6 @@ extern "C" {
 
 #include <algorithm>
 #include <climits>
-#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>

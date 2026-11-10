@@ -1,15 +1,14 @@
 #include "project/project_export.h"
 
 #include "audio/decoder.h"
+#include "audio/wav_file.h"
 #include "core/workspace.h"
 #include "i18n/texts.h"
 #include "project/project_builder.h"
 #include "project/project_files.h"
 
-#include <array>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <stdexcept>
 
 namespace wq::project {
@@ -18,45 +17,13 @@ namespace {
 using i18n::Language;
 using i18n::Text;
 
-void write_bytes(const std::filesystem::path& file, std::span<const std::uint8_t> bytes, Language language) {
-    std::filesystem::create_directories(file.parent_path());
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!out) {
-        throw std::runtime_error(i18n::format(language, Text::ExportCouldntWrite, file.string()));
-    }
-}
-
-void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (int i = 0; i < 4; ++i) {
-        out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
-    }
-}
-
-void put_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
-    out.push_back(static_cast<std::uint8_t>(value));
-    out.push_back(static_cast<std::uint8_t>(value >> 8));
-}
-
 // One second of 16-bit mono silence: stands for a .wem that isn't loaded.
 std::vector<std::uint8_t> silent_wav() {
-    constexpr std::uint32_t rate = 48000;
-    constexpr std::uint32_t data_size = rate * 2;
-    std::vector<std::uint8_t> out;
-    out.insert(out.end(), {'R', 'I', 'F', 'F'});
-    put_u32(out, 36 + data_size);
-    out.insert(out.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
-    put_u32(out, 16);
-    put_u16(out, 1);  // PCM
-    put_u16(out, 1);  // mono
-    put_u32(out, rate);
-    put_u32(out, rate * 2);
-    put_u16(out, 2);
-    put_u16(out, 16);
-    out.insert(out.end(), {'d', 'a', 't', 'a'});
-    put_u32(out, data_size);
-    out.resize(out.size() + data_size, 0);
-    return out;
+    audio::Pcm silence;
+    silence.channels = 1;
+    silence.sample_rate = 48000;
+    silence.samples.assign(48000, 0.0f);
+    return audio::wav_file(silence, audio::WavSample::Pcm16);
 }
 
 void ensure_empty_folder(const std::filesystem::path& folder, Language language) {
@@ -92,7 +59,7 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
             wav = silent_wav();
             ++report.silent_files;
         }
-        write_bytes(originals / job.relative, wav, language);
+        write_project_file(originals / job.relative, wav, language);
         ++report.audio_files;
     }
     if (failed > 0) {

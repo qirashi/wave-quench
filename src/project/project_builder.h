@@ -29,6 +29,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Builds the work units of a project from the open banks (internal to
@@ -40,11 +41,24 @@ namespace wq::project {
 
 using i18n::Text;
 
+// The id of a HIRC object, 0 if it has none.
+inline std::int64_t id_of(const wwiser::Object& obj) {
+    return wwiser::Hierarchy::id(obj).value_or(0);
+}
+
+// Shorthands for ProjectObject::set of a property of that type.
+inline void set_flag(ProjectObject& out, std::string name, bool value, bool linked = false) {
+    out.set(std::move(name), PropType::Bool, value, linked);
+}
+inline void set_int(ProjectObject& out, std::string name, PropType type, std::int64_t value, bool linked = false) {
+    out.set(std::move(name), type, value, linked);
+}
+inline void set_real(ProjectObject& out, std::string name, double value, bool linked = false) {
+    out.set(std::move(name), PropType::Real64, value, linked);
+}
+
 // CAkMusicTrack, CAkMusicSegment, CAkMusicRanSeqCntr, CAkMusicSwitchCntr.
 bool is_music_type(std::string_view type);
-
-// "NodeBaseParams" of an audio or music object (music keeps it in "MusicNodeParams").
-NodeView node_base(const wwiser::Object& obj);
 
 // Max distance of an attenuation: the largest X of its curves (initial values
 // of the CAkAttenuation); 0 if it has no points.

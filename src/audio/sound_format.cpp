@@ -4,9 +4,8 @@
 #include "audio/flac_encoder.h"
 #include "audio/ogg_vorbis.h"
 #include "audio/wav_file.h"
+#include "core/strings.h"
 
-#include <algorithm>
-#include <cctype>
 #include <stdexcept>
 #include <utility>
 
@@ -39,8 +38,7 @@ std::optional<SoundFormat> parse_sound_format(std::string_view text) {
     if (text.starts_with('.')) {
         text.remove_prefix(1);
     }
-    std::string lower(text);
-    std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string lower = lowercase(text);
     for (const auto format : {SoundFormat::Wav, SoundFormat::Flac, SoundFormat::Ogg}) {
         if (lower == extension(format)) {
             return format;

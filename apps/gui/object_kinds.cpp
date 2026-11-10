@@ -35,14 +35,6 @@ bool is_sequence(const wwiser::Object& container) {
 
 }  // namespace
 
-bool is_event(const wwiser::Object& object) {
-    return object.name() == "CAkEvent"sv || object.name() == "CAkDialogueEvent"sv;
-}
-
-bool is_action(const wwiser::Object& object) {
-    return object.name().starts_with("CAkAction");
-}
-
 Category object_category(const wwiser::Object& object) {
     const std::string_view name = object.name();
     if (is_event(object)) {

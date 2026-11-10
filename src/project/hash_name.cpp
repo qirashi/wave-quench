@@ -3,7 +3,6 @@
 #include <wwiser/fnv.h>
 
 #include <algorithm>
-#include <array>
 #include <string_view>
 
 namespace wq::project {

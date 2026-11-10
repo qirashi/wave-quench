@@ -10,6 +10,11 @@
 
 namespace wq {
 
+// CAkEvent or CAkDialogueEvent.
+bool is_event(const wwiser::Object& object);
+// CAkAction* of any type.
+bool is_action(const wwiser::Object& object);
+
 // An object of the tree, or one of its audio sources.
 struct EventNode {
     const wwiser::Object* object = nullptr;

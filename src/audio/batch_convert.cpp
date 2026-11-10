@@ -1,6 +1,7 @@
 #include "audio/batch_convert.h"
 
 #include "audio/replacement.h"
+#include "core/files.h"
 #include "core/parallel.h"
 
 #include <wwiser/parser.h>
@@ -16,14 +17,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::vector<std::uint8_t> read_whole(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("can't open the file");
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 fs::path with_format(fs::path path, SoundFormat format) {
     return path.replace_extension(std::string(".") + std::string(extension(format)));
 }
@@ -35,20 +28,11 @@ bool same_file(const fs::path& a, const fs::path& b) {
 
 }  // namespace
 
+// Into a temporary file first: a failed write leaves no broken target.
 void write_whole_file(const fs::path& file, std::span<const std::uint8_t> data) {
-    if (file.has_parent_path()) {
-        fs::create_directories(file.parent_path());
-    }
-    // Into a temporary file first: a failed write leaves no broken target.
     fs::path temporary = file;
     temporary += ".part";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (!out) {
-            throw std::runtime_error("can't write " + wwiser::path_to_utf8(temporary));
-        }
-    }
+    write_bytes(temporary, data);
     fs::rename(temporary, file);
 }
 
@@ -125,7 +109,7 @@ ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettin
             }
             try {
                 const auto data =
-                    transcode(read_whole(job.source), wwiser::path_to_utf8(job.source.filename()), settings);
+                    transcode(read_bytes(job.source), wwiser::path_to_utf8(job.source.filename()), settings);
                 write_whole_file(job.target, data);
                 finish([&] { ++report.converted; });
             } catch (const std::exception& e) {

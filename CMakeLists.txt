@@ -80,6 +80,8 @@ add_library(wavequench_core STATIC
     src/core/event_pick.h
     src/core/event_tree.cpp
     src/core/event_tree.h
+    src/core/files.cpp
+    src/core/files.h
     src/core/loader.cpp
     src/core/loader.h
     src/core/media.cpp
@@ -110,6 +112,7 @@ add_library(wavequench_core STATIC
     src/core/rtpc.h
     src/core/states.cpp
     src/core/states.h
+    src/core/strings.h
     src/core/variants.cpp
     src/core/variants.h
     src/core/wem_info.cpp
