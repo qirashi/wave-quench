@@ -15,7 +15,7 @@ class QFormLayout;
 // quality for Ogg Vorbis, the sample rate and the channels. Remembered in
 // the settings under its own key.
 
-namespace wwgui {
+namespace wq::gui {
 
 class EncodeSettingsWidget : public QWidget {
 public:
@@ -23,7 +23,7 @@ public:
     EncodeSettingsWidget(bool allow_wem, const QString& key, QWidget* parent);
 
     // None for the .wem as it is.
-    std::optional<wwtools::audio::EncodeSettings> settings() const;
+    std::optional<wq::audio::EncodeSettings> settings() const;
     void save() const;
 
 private:
@@ -40,4 +40,4 @@ private:
     QComboBox* channels_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

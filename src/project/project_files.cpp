@@ -12,7 +12,7 @@
 #include <string_view>
 #include <utility>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 constexpr std::string_view kSchemaVersion = "97";
@@ -55,7 +55,7 @@ ObsOccCurve obs_occ_curve(std::span<const ObsOccCurve> curves, ObsOccInput input
     return found != curves.end() ? *found : default_obs_occ(input, output);
 }
 
-// The obstruction/occlusion curves every project has (Wwise refuses a
+// The obstruction/occlusion curves every project has (the authoring tool refuses a
 // project without them), as Init.bnk has them.
 XmlElement environmental_settings(std::span<const ObsOccCurve> curves) {
     constexpr std::array<std::pair<ObsOccInput, std::string_view>, 2> inputs{{
@@ -156,7 +156,7 @@ std::string work_unit_document(const WorkUnit& unit) {
     element.attr("Name", unit.name).attr("ID", unit.id.text()).attr("PersistMode", "Standalone");
     if (!unit.objects.empty()) {
         XmlElement& children = element.add("ChildrenList");
-        for (const WwiseObject& object : unit.objects) {
+        for (const ProjectObject& object : unit.objects) {
             children.add(object.to_xml());
         }
     }
@@ -180,4 +180,4 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
     }
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

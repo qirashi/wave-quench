@@ -20,7 +20,7 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 
 ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     filter_ = new QLineEdit(this);
@@ -83,8 +83,8 @@ const Target* ExplorerView::target_at(const QModelIndex& index) const {
 }
 
 // Each file once: a folder and a file in it may both be selected.
-std::vector<wwtools::FileRef> ExplorerView::selected_files() const {
-    std::vector<wwtools::FileRef> files;
+std::vector<wq::FileRef> ExplorerView::selected_files() const {
+    std::vector<wq::FileRef> files;
     for (const QModelIndex& row : tree_->selectionModel()->selectedRows()) {
         for (const auto file : model_->files(proxy_->mapToSource(row))) {
             if (std::ranges::find(files, file) == files.end()) {
@@ -158,4 +158,4 @@ void ExplorerView::reveal(const wwiser::Object& object) {
     tree_->scrollTo(index, QAbstractItemView::PositionAtCenter);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -11,7 +11,7 @@
 // checked while building: a key twice doesn't build, a key missing fails
 // `complete`.
 
-namespace wwtools::i18n::detail {
+namespace wq::i18n::detail {
 
 struct Entry {
     Text key;
@@ -45,4 +45,4 @@ consteval bool complete(const Table& table) {
 const Table& russian();
 const Table& english();
 
-}  // namespace wwtools::i18n::detail
+}  // namespace wq::i18n::detail

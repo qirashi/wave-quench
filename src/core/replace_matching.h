@@ -18,7 +18,7 @@
 // Names are compared without case, as extraction writes them (characters a
 // file name can't have are "_").
 
-namespace wwtools {
+namespace wq {
 
 enum class MatchKind : std::uint8_t { Id, Event, Object };
 
@@ -62,4 +62,4 @@ std::optional<std::int64_t> id_in_stem(std::string_view stem);
 MatchPlan match_files(const Workspace& workspace, std::span<const std::filesystem::path> files,
                       bool every_media = false);
 
-}  // namespace wwtools
+}  // namespace wq

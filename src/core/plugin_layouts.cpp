@@ -3,18 +3,18 @@
 #include <algorithm>
 #include <bit>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
-// ---- Effects built with Wwise 2019.2.9, one property changed at a time
+// ---- Effects built with the authoring tool 2019.2.9, one property changed at a time
 
-// Wwise Gain: 8 bytes.
+// Gain: 8 bytes.
 constexpr PluginParam kGain[] = {
     {"FullBandGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"LFEGain", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
 };
 
-// Wwise Meter: 27 bytes.
+// Meter: 27 bytes.
 constexpr PluginParam kMeter[] = {
     {"AttackTime", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"ReleaseTime", ParamKind::Real, ParamEncoding::F32, 0.1f, 1},
@@ -27,7 +27,7 @@ constexpr PluginParam kMeter[] = {
     {"", ParamKind::GameParameter, ParamEncoding::U32, 0.0f, -1},  // output game parameter (PluginData)
 };
 
-// Wwise Parametric EQ: 56 bytes.
+// Parametric EQ: 56 bytes.
 constexpr PluginParam kParametricEQ[] = {
     {"FilterTypeBand1", ParamKind::Int, ParamEncoding::U32, 4.0f, 0},
     {"GainBand1", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
@@ -48,7 +48,7 @@ constexpr PluginParam kParametricEQ[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 16},
 };
 
-// Wwise Stereo Delay: 62 bytes.
+// Stereo Delay: 62 bytes.
 constexpr PluginParam kStereoDelay[] = {
     {"LeftInputType", ParamKind::Int, ParamEncoding::U32, 0.0f, 9},
     {"LeftDelayTime", ParamKind::Real, ParamEncoding::F32, 0.1f, 10},
@@ -69,7 +69,7 @@ constexpr PluginParam kStereoDelay[] = {
     {"EnableCrossFeed", ParamKind::Bool, ParamEncoding::U8, 0.0f, 0},
 };
 
-// Wwise RoomVerb: 186 bytes.
+// RoomVerb: 186 bytes.
 constexpr PluginParam kRoomVerb[] = {
     {"DecayTime", ParamKind::Real, ParamEncoding::F32, 1.2f, 10},
     {"HFDamping", ParamKind::Real, ParamEncoding::F32, 2.25f, 11},
@@ -121,7 +121,7 @@ constexpr PluginParam kRoomVerb[] = {
     {"ReverbUnitInputDelayRmdPerc", ParamKind::Real, ParamEncoding::F32, 50.0f, 110},
 };
 
-// Wwise Flanger: 59 bytes.
+// Flanger: 59 bytes.
 constexpr PluginParam kFlanger[] = {
     {"DelayTime", ParamKind::Real, ParamEncoding::F32, 5.0f, 0},
     {"DryLevel", ParamKind::Real, ParamEncoding::F32, 1.0f, 5},
@@ -142,7 +142,7 @@ constexpr PluginParam kFlanger[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 0.0f, 2},
 };
 
-// Wwise Compressor: 22 bytes.
+// Compressor: 22 bytes.
 constexpr PluginParam kCompressor[] = {
     {"Threshold", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"Ratio", ParamKind::Real, ParamEncoding::F32, 1.5f, 1},
@@ -153,7 +153,7 @@ constexpr PluginParam kCompressor[] = {
     {"ChannelLink", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
 };
 
-// Wwise Peak Limiter: 22 bytes.
+// Peak Limiter: 22 bytes.
 constexpr PluginParam kPeakLimiter[] = {
     {"Threshold", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"Ratio", ParamKind::Real, ParamEncoding::F32, 10.0f, 1},
@@ -164,7 +164,7 @@ constexpr PluginParam kPeakLimiter[] = {
     {"ChannelLink", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
 };
 
-// Wwise Tremolo: 38 bytes.
+// Tremolo: 38 bytes.
 constexpr PluginParam kTremolo[] = {
     {"ModDepth", ParamKind::Real, ParamEncoding::F32, 100.0f, 1},
     {"ModFrequency", ParamKind::Real, ParamEncoding::F32, 1.0f, 2},
@@ -179,7 +179,7 @@ constexpr PluginParam kTremolo[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 11},
 };
 
-// Wwise Delay: 18 bytes.
+// Delay: 18 bytes.
 constexpr PluginParam kDelay[] = {
     {"DelayTime", ParamKind::Real, ParamEncoding::F32, 0.5f, 0},
     {"Feedback", ParamKind::Real, ParamEncoding::F32, 15.0f, 1},
@@ -189,7 +189,7 @@ constexpr PluginParam kDelay[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 5},
 };
 
-// Wwise Expander: 22 bytes.
+// Expander: 22 bytes.
 constexpr PluginParam kExpander[] = {
     {"Threshold", ParamKind::Real, ParamEncoding::F32, -40.0f, 0},
     {"Ratio", ParamKind::Real, ParamEncoding::F32, 3.0f, 1},
@@ -200,7 +200,7 @@ constexpr PluginParam kExpander[] = {
     {"ChannelLink", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
 };
 
-// Wwise Matrix Reverb: 29 bytes with the default delay lengths. Custom
+// Matrix Reverb: 29 bytes with the default delay lengths. Custom
 // lengths add NumberOfDelays floats (DelayTime1…) after the mode; the game
 // has none, such a block isn't decoded.
 constexpr PluginParam kMatrixReverb[] = {
@@ -214,7 +214,7 @@ constexpr PluginParam kMatrixReverb[] = {
     {"DelayLengthsMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 7},
 };
 
-// Wwise Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
+// Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
 constexpr PluginParam kGuitarDistortion[] = {
     {"PreEQBand1FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 0},
     {"PreEQBand1Gain", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
@@ -254,7 +254,7 @@ constexpr PluginParam kGuitarDistortion[] = {
     {"WetDryMix", ParamKind::Real, ParamEncoding::F32, 100.0f, 65},
 };
 
-// Wwise Pitch Shifter: 38 bytes.
+// Pitch Shifter: 38 bytes.
 constexpr PluginParam kPitchShifter[] = {
     {"Input", ParamKind::Int, ParamEncoding::U32, 0.0f, 0},
     {"DryLevel", ParamKind::Real, ParamEncoding::F32, -96.0f, 3},
@@ -269,7 +269,7 @@ constexpr PluginParam kPitchShifter[] = {
     {"FilterQFactor", ParamKind::Real, ParamEncoding::F32, 1.0f, 10},
 };
 
-// Wwise Harmonizer: 68 bytes; two voices, then the common properties.
+// Harmonizer: 68 bytes; two voices, then the common properties.
 constexpr PluginParam kHarmonizer[] = {
     {"Voice1Enable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6},
     {"Voice1Pitch", ParamKind::Real, ParamEncoding::F32, 0.0f, 7},
@@ -293,7 +293,7 @@ constexpr PluginParam kHarmonizer[] = {
     {"SyncDry", ParamKind::Bool, ParamEncoding::U8, 1.0f, 2},
 };
 
-// ---- Effects whose layout is derived (Wwise without a license won't build them)
+// ---- Effects whose layout is derived (they need a license to be built)
 
 // McDSP FutzBox: 139 bytes, the 40 properties in the order of the plugin's
 // description (not of their ids): the game's blocks read right only so.
@@ -340,9 +340,9 @@ constexpr PluginParam kMcDspFutzBox[] = {
     {"Balance", ParamKind::Real, ParamEncoding::F32, 100.0f, 42},
 };
 
-// Wwise Convolution Reverb: 56 bytes. Field names of the SDK block match the
+// Convolution Reverb: 56 bytes. Field names of the SDK block match the
 // properties; the last value (-60 in the game) is InputThreshold. The impulse
-// response is a media of the effect, already processed by Wwise.
+// response is a media of the effect, already processed by the authoring tool.
 constexpr PluginParam kConvolutionReverb[] = {
     {"PreDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"FrontRearDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
@@ -412,9 +412,9 @@ constexpr PluginParam kTrashMultibandDistortion[] = {
     {"MultibandCrossover2", ParamKind::Real, ParamEncoding::F32, 10000.0f, 37},
 };
 
-// ---- Source plugins (built with Wwise 2019.2.9)
+// ---- Source plugins (built with the authoring tool 2019.2.9)
 
-// Wwise Sine: 16 bytes.
+// Sine: 16 bytes.
 constexpr PluginParam kSine[] = {
     {"SineFrequency", ParamKind::Real, ParamEncoding::F32, 440.0f, 0},
     {"SineGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1},
@@ -422,14 +422,14 @@ constexpr PluginParam kSine[] = {
     {"ChannelMask", ParamKind::Int, ParamEncoding::U32, 4.0f, 3},
 };
 
-// Wwise Silence: 12 bytes.
+// Silence: 12 bytes.
 constexpr PluginParam kSilence[] = {
     {"Length", ParamKind::Real, ParamEncoding::F32, 1.0f, 0},
     {"LengthMin", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
     {"LengthMax", ParamKind::Real, ParamEncoding::F32, 0.0f, 2},
 };
 
-// Wwise Tone Generator: 69 bytes.
+// Tone Generator: 69 bytes.
 constexpr PluginParam kToneGenerator[] = {
     {"WaveGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 0},
     {"StartFreq", ParamKind::Real, ParamEncoding::F32, 1000.0f, 1},
@@ -451,7 +451,7 @@ constexpr PluginParam kToneGenerator[] = {
     {"ChannelMask", ParamKind::Int, ParamEncoding::U32, 4.0f, 17},
 };
 
-// Wwise Synth One: 48 bytes; its bools are 0x00 / 0xFF.
+// Synth One: 48 bytes; its bools are 0x00 / 0xFF.
 constexpr PluginParam kSynthOne[] = {
     {"FrequencyMode", ParamKind::Int, ParamEncoding::U8, 0.0f, 1},
     {"BaseFrequency", ParamKind::Real, ParamEncoding::F32, 1000.0f, 2},
@@ -473,7 +473,7 @@ constexpr PluginParam kSynthOne[] = {
     {"Osc2Pwm", ParamKind::Real, ParamEncoding::F32, 50.0f, 15},
 };
 
-// Wwise Audio Input: 4 bytes.
+// Audio Input: 4 bytes.
 constexpr PluginParam kAudioInput[] = {
     {"AudioInputGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1},
 };
@@ -507,7 +507,7 @@ constexpr PluginLayout kPlugins[] = {
     {{102, 0, kPluginSource}, "Wwise Tone Generator", kToneGenerator},
     {{148, 0, kPluginSource}, "Wwise Synth One", kSynthOne},
     {{200, 0, kPluginSource}, "Wwise Audio Input", kAudioInput},
-    // Their block also holds curves; Wwise without a license won't build them.
+    // Their block also holds curves; they need a license to be built.
     {{119, 0, kPluginSource}, "SoundSeed Air Wind", {}, LayoutSource::Unknown},
     {{120, 0, kPluginSource}, "SoundSeed Air Woosh", {}, LayoutSource::Unknown},
 };
@@ -576,4 +576,4 @@ std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin
     return values;
 }
 
-}  // namespace wwtools
+}  // namespace wq

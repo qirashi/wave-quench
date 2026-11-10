@@ -14,7 +14,7 @@
 // Converting sound files into another format, many at once: the converter
 // of the utilities and of `WaveQuenchCLI convert`.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct ConvertJob {
     std::filesystem::path source;
@@ -59,4 +59,4 @@ using ConvertProgress = std::function<void(std::size_t done, std::size_t total)>
 ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettings& settings, bool overwrite,
                             const ConvertProgress& progress = {}, std::stop_token stop = {});
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

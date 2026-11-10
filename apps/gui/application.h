@@ -9,7 +9,7 @@ class QWidget;
 // Application setup after Texture Core (nvtt-converter, Application.cpp):
 // its style, color schemes and settings file.
 
-namespace wwgui {
+namespace wq::gui {
 
 // Names, the interface language, style, the chosen color scheme with the
 // Windows accent, the icon.
@@ -33,4 +33,4 @@ void set_language(const QString& language);
 
 void show_about(QWidget* parent);
 
-}  // namespace wwgui
+}  // namespace wq::gui

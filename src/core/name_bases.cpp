@@ -12,7 +12,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr std::string_view kSpaces = " \t\r";
@@ -145,4 +145,4 @@ std::size_t count_found(const NameBase& base, const std::unordered_set<std::uint
         base.names, [&ids](const std::string& name) { return ids.contains(wwiser::fnv::hash(name)); }));
 }
 
-}  // namespace wwtools
+}  // namespace wq

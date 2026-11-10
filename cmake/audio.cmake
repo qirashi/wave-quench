@@ -1,11 +1,11 @@
-# Sound: vgmstream decodes .wem, miniaudio plays it, aoTuV encodes Wwise
+# Sound: vgmstream decodes .wem, miniaudio plays it, aoTuV encodes .wem
 # Vorbis. All come from submodules.
 #
 # vgmstream is built as a static library from its sources. Of the codec
-# libraries it can use, Wwise needs only Vorbis and FFmpeg (Opus, XMA, AAC).
+# libraries it can use, .wem needs only Vorbis and FFmpeg (Opus, XMA, AAC).
 # FFmpeg is the x64 DLLs kept in vgmstream's repository, and goes next to the
-# programs. Vorbis is aoTuV (libvorbis with the tuning Wwise encodes with: its
-# codebooks are Wwise's), built here statically for both decoding and
+# programs. Vorbis is aoTuV (libvorbis with the tuning .wem is encoded with: its
+# codebooks are those of .wem), built here statically for both decoding and
 # encoding. PCM, ADPCM, PTADPCM and ATRAC9 are built into vgmstream.
 
 if(NOT MSVC)
@@ -94,10 +94,10 @@ add_library(wavequench_vgmstream INTERFACE)
 target_include_directories(wavequench_vgmstream INTERFACE "${VGM_SOURCE_DIR}/src")
 target_link_libraries(wavequench_vgmstream INTERFACE libvgmstream wavequench_vorbis ${import_libs})
 
-# The codebooks Wwise Vorbis refers to by number, as vgmstream keeps them.
-add_library(wavequench_wwise_codebooks STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/wwise_codebooks.c")
-target_include_directories(wavequench_wwise_codebooks PRIVATE "${VGM_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_options(wavequench_wwise_codebooks PRIVATE /W0)
+# The codebooks .wem Vorbis refers to by number, as vgmstream keeps them.
+add_library(wavequench_wem_codebooks STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/wem_codebooks.c")
+target_include_directories(wavequench_wem_codebooks PRIVATE "${VGM_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_options(wavequench_wem_codebooks PRIVATE /W0)
 
 # miniaudio: only the playback devices, without its decoders and engine.
 set(MINIAUDIO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio")

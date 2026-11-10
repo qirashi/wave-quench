@@ -11,7 +11,7 @@
 // Editing a field of a bank from text: what may be edited, the text of its
 // value and the value of a text. Used by the property editor and the fields view.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -37,4 +37,4 @@ bool apply_text(Session& session, wwiser::Field& field, const QString& text);
 // The first field of that name in the subtree, depth first; nullptr if none.
 wwiser::Field* find_field(const wwiser::Node& node, std::string_view name);
 
-}  // namespace wwgui
+}  // namespace wq::gui

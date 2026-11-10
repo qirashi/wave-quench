@@ -11,7 +11,7 @@
 // The usual sound formats a sound is written in: WAV, FLAC, Ogg Vorbis, with
 // the sample rate and channels kept or changed.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 enum class SoundFormat : std::uint8_t { Wav, Flac, Ogg };
 
@@ -41,4 +41,4 @@ std::vector<std::uint8_t> encode_sound(const Pcm& pcm, const EncodeSettings& set
 std::vector<std::uint8_t> transcode(std::vector<std::uint8_t> file, const std::string& name,
                                     const EncodeSettings& settings);
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

@@ -9,7 +9,7 @@
 // Ducking of a bus: while it plays, other busses are turned down
 // (ToDuckList of CAkBus). Read for the project export, and later for playback.
 
-namespace wwtools {
+namespace wq {
 
 struct Duck {
     std::int64_t bus_id = 0;  // the bus turned down
@@ -23,4 +23,4 @@ struct Duck {
 // The ducks of a bus's initial values.
 std::vector<Duck> read_ducks(const NodeView& bus_initial);
 
-}  // namespace wwtools
+}  // namespace wq

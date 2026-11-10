@@ -2,7 +2,7 @@
 
 // Russian texts. Keys are in texts.h; every key is here once.
 
-namespace wwtools::i18n::detail {
+namespace wq::i18n::detail {
 namespace {
 
 constexpr Entry kRussian[] = {
@@ -58,8 +58,8 @@ constexpr Entry kRussian[] = {
 
     // Application, About
     {Text::AppAbout, "О программе"},
-    {Text::AppModdingWwiseSoundBanksBnkPck,
-     "Модификация звуковых банков Wwise (.bnk, .pck).<br><br>Основана на <a "
+    {Text::AppModdingSoundBanksBnkPck,
+     "Модификация звуковых банков игр (.bnk, .pck).<br><br>Основана на <a "
      "href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>Звук: <a "
      "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
      "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>Qt %1 (GNU LGPL v3). Лицензии — в "
@@ -101,6 +101,7 @@ constexpr Entry kRussian[] = {
     {Text::MainExitTitle, "Выход"},
     {Text::MainExplorer, "Проводник"},
     {Text::MainExport, "&Экспорт"},
+    {Text::MainExportProject, "&Проект Wwise…"},
     {Text::MainExtractSounds, "&Извлечь звуки…"},
     {Text::MainFile, "&Файл"},
     {Text::MainFindInExplorer, "&Найти в проводнике"},
@@ -116,11 +117,11 @@ constexpr Entry kRussian[] = {
     {Text::MainNameBases, "&Базы имён…"},
     {Text::MainNamesFound, "Имена: %1 из %2 (%3%)"},
     {Text::MainOpenLog, "Открыть лог"},
-    {Text::MainOpenWwiseFolder, "&Открыть папку Wwise…"},
-    {Text::MainOpenWwiseFolderTip,
+    {Text::MainOpenSoundFolder, "&Открыть папку со звуком…"},
+    {Text::MainOpenSoundFolderTip,
      "Папка со звуком игры или мода, например WwiseSound: открытое закрывается, открываются все "
      "банки, пакеты и .wem в ней и во вложенных папках"},
-    {Text::MainOpenWwiseFolderTitle, "Папка Wwise"},
+    {Text::MainOpenSoundFolderTitle, "Папка со звуком"},
     {Text::MainPropertyEditor, "Редактор свойств"},
     {Text::MainRestartLater, "Позже"},
     {Text::MainRestartNow, "Перезапустить"},
@@ -143,10 +144,9 @@ constexpr Entry kRussian[] = {
     {Text::MainUndoLastChange, "&Отменить последнее изменение"},
     {Text::MainView, "&Вид"},
     {Text::MainWarningsOpenTheLog, "Предупреждений: %1 — открыть лог"},
-    {Text::MainWritesTheChangedFilesAsChosen, "Записывает изменённые файлы, как выбрано в виджете «Изменения»"},
-    {Text::MainWwiseProject, "&Проект Wwise…"},
     {Text::MainWqnFilesNamesOfEventsSwitches,
      "Файлы .wqn: имена событий, переключателей, состояний, параметров и шин для банков без имён"},
+    {Text::MainWritesTheChangedFilesAsChosen, "Записывает изменённые файлы, как выбрано в виджете «Изменения»"},
     {Text::MainXMLDump, "&Дамп XML…"},
 
     // Explorer
@@ -298,6 +298,7 @@ constexpr Entry kRussian[] = {
     {Text::PropsSelectABankEventOrObject, "Выберите банк, событие или объект слева."},
     {Text::PropsSeveralFilesInPlaceOfThe, "Несколько файлов — вместо .wem звуков контейнера, первый вместо первого"},
     {Text::PropsSilence, "— тишина"},
+    {Text::PropsSound, "Звук"},
     {Text::PropsSoundCount, "Звуков"},
     {Text::PropsSounds, "Звуки"},
     {Text::PropsSource, "Источник"},
@@ -328,7 +329,6 @@ constexpr Entry kRussian[] = {
     {Text::PropsVolumeDB, "Громкость, дБ"},
     {Text::PropsWemAllItsCopiesInThe, "%1.wem — все его копии в открытых банках и пакетах"},
     {Text::PropsWemReplaced, " · .wem заменён"},
-    {Text::PropsWwiseSound, "Звук Wwise"},
     {Text::PropsXMLDump, "Дамп XML…"},
 
     // Bank fields
@@ -427,42 +427,42 @@ constexpr Entry kRussian[] = {
     {Text::LogWarningsAndErrorsOnly, "Только предупреждения и ошибки"},
 
     // Transport
+    {Text::TransportAnotherVariant, "Другой вариант (как при новом запуске события)"},
     {Text::TransportClickToGoToThePlace, "Щелчок — перейти к месту"},
+    {Text::TransportGroupDefault, "по умолчанию"},
+    {Text::TransportGroupState, "State %1"},
+    {Text::TransportGroupStateTip, "State на всю игру: выбранное значение остаётся и для других событий. «По умолчанию» — state не задан (None)"},
+    {Text::TransportGroupSwitch, "Switch %1"},
+    {Text::TransportGroupSwitchTip, "Значение switch для этого события. «По умолчанию» — каждый контейнер играет своё значение по умолчанию"},
     {Text::TransportLeftAndRightChannelLevelDB, "Уровень левого и правого канала, дБ"},
     {Text::TransportLoop, "Повторять"},
     {Text::TransportMute, "Без звука"},
+    {Text::TransportNothingLoadedPlays, "Ни один загруженный .wem здесь не звучит"},
     {Text::TransportOnlyTheStartIsInThe, " · в банке только начало"},
+    {Text::TransportParameterTip, "Игровой параметр: по его кривым меняются громкость, высота тона и слои Blend (между точками — по прямой)"},
     {Text::TransportPlayOnSelect, "Играть при выборе"},
     {Text::TransportPlayPauseSpaceInAList, "Играть / пауза (пробел в списке)"},
     {Text::TransportSelectASoundOrWemSpace, "Выберите событие, контейнер, звук или .wem — пробел в списке играет"},
-    {Text::TransportStop, "Стоп"},
-    {Text::TransportTheReplacedSoundPlaysFromThe, "Заменённый звук слушается с той же позиции"},
-    {Text::TransportVolume, "Громкость"},
+    {Text::TransportSetByEvent, "Задано самим событием (SetSwitch, SetState, SetGameParameter)"},
     {Text::TransportSkippedActions, "других действий: %1, их нет в прослушивании"},
     {Text::TransportSounds, "звуков: %1"},
+    {Text::TransportStepBlend, "%1 · слои вместе: %2 из %3"},
     {Text::TransportStepContinuous, "%1 · подряд: %2 звуков, в списке %3"},
+    {Text::TransportStepRandom, "%1 · случайно: %2 из %3"},
+    {Text::TransportStepSequence, "%1 · по порядку: %2 из %3"},
+    {Text::TransportStepShuffle, "%1 · перемешивание: %2 из %3"},
     {Text::TransportStepTogether, "%1 · треки вместе: %2 из %3"},
+    {Text::TransportStop, "Стоп"},
+    {Text::TransportSwitchPlaysNothing, "%1 (ничего не звучит)"},
+    {Text::TransportSwitchValue, "%1 · значение %2"},
+    {Text::TransportTheReplacedSoundPlaysFromThe, "Заменённый звук слушается с той же позиции"},
     {Text::TransportVoice, "%1 · %2.wem · %3"},
     {Text::TransportVoiceFadeIn, "нарастание %1 с"},
     {Text::TransportVoiceLoops, "повтор ×%1"},
     {Text::TransportVoiceLoopsForever, "повтор без конца, до остановки"},
     {Text::TransportVoicePitch, "%1 центов"},
     {Text::TransportVoiceVolume, "%1 дБ"},
-    {Text::TransportAnotherVariant, "Другой вариант (как при новом запуске события)"},
-    {Text::TransportNothingLoadedPlays, "Ни один загруженный .wem здесь не звучит"},
-    {Text::TransportStepBlend, "%1 · слои вместе: %2 из %3"},
-    {Text::TransportStepRandom, "%1 · случайно: %2 из %3"},
-    {Text::TransportStepSequence, "%1 · по порядку: %2 из %3"},
-    {Text::TransportStepShuffle, "%1 · перемешивание: %2 из %3"},
-    {Text::TransportSwitchPlaysNothing, "%1 (ничего не звучит)"},
-    {Text::TransportSwitchValue, "%1 · значение %2"},
-    {Text::TransportGroupSwitch, "Switch %1"},
-    {Text::TransportGroupState, "State %1"},
-    {Text::TransportGroupSwitchTip, "Значение switch для этого события. «По умолчанию» — каждый контейнер играет своё значение по умолчанию"},
-    {Text::TransportGroupStateTip, "State на всю игру: выбранное значение остаётся и для других событий. «По умолчанию» — state не задан (None)"},
-    {Text::TransportGroupDefault, "по умолчанию"},
-    {Text::TransportSetByEvent, "Задано самим событием (SetSwitch, SetState, SetGameParameter)"},
-    {Text::TransportParameterTip, "Игровой параметр: по его кривым меняются громкость, высота тона и слои Blend (между точками — по прямой)"},
+    {Text::TransportVolume, "Громкость"},
 
     // Playback
     {Text::PlaybackCouldntPlay, "Не удалось проиграть %1: %2"},
@@ -510,7 +510,7 @@ constexpr Entry kRussian[] = {
     {Text::MediaSoundsHaveOnlyTheStartThe, "У %1 звуков только начало, что хранит банк: откройте их .pck"},
     {Text::MediaSoundsNotFoundTheyAreIn, "%1 звуков не найдено: они в файлах, которые не открыты (.pck или .wem)"},
     {Text::MediaSoundsProgress, "Звуки: %1 из %2"},
-    {Text::MediaSoundsWwiseSoundWemAllFiles, "Звуки (%1);;Звук Wwise (*.wem);;Все файлы (*)"},
+    {Text::MediaSoundsWemAllFiles, "Звуки (%1);;Звук Wwise (*.wem);;Все файлы (*)"},
     {Text::MediaStopped, "%1: остановлено"},
     {Text::MediaStoppedNothingReplaced, "%1: остановлено, ничего не заменено"},
     {Text::MediaWemHasTheStartOfThe, "%1.wem: в %2 — начало нового звука той же длины, весь звук — в %3"},
@@ -520,8 +520,8 @@ constexpr Entry kRussian[] = {
     {Text::MediaWemIsNotInTheOpen, "%1.wem нет в открытых файлах"},
     {Text::MediaWemNotExtracted, "%1.wem не извлечён: %2"},
     {Text::MediaWemReplacedS, "%1: заменено .wem: %2 (%3 с)"},
+    {Text::MediaWemSound, "Звук Wwise (*.wem)"},
     {Text::MediaWhatFailedIsInTheLog, ".\nЧто не получилось — в логе."},
-    {Text::MediaWwiseSoundWem, "Звук Wwise (*.wem)"},
     {Text::MediaXMLDump, "Дамп XML"},
     {Text::MediaXMLXml, "XML (*.xml)"},
 
@@ -624,12 +624,12 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesNameBasesNotCopied, "Не скопированы базы имён: %1"},
     {Text::NameBasesNameBasesWqn, "Базы имён (*.wqn)"},
     {Text::NameBasesNames, "Имён"},
-    {Text::NameBasesNamesForTheIDsThatWwise,
-     "Имена для ID, которые Wwise считает из имени: события, переключатели, состояния, параметры, "
+    {Text::NameBasesNamesForHashedIds,
+     "Имена для ID, которые считаются из имени: события, переключатели, состояния, параметры, "
      "триггеры, шины. Имя из базы берётся, только если у ID нет своего. «Найдено» — сколько имён есть "
      "в открытых банках."},
     {Text::NameBasesNoBasesAddWqnFiles, "Баз нет: добавьте файлы .wqn"},
-    {Text::NameBasesNotWwiseNamesLinesTheFirst, "Не имена Wwise: %1 строк, первая — %2"},
+    {Text::NameBasesNotNamesLinesTheFirst, "Недопустимые имена: %1 строк, первая — %2"},
     {Text::NameBasesReadTheListAndContentsOf, "Список и содержимое баз ещё раз, если файлы правились"},
     {Text::NameBasesReload, "Перечитать"},
     {Text::NameBasesWithTheProgram, " (с программой)"},
@@ -695,9 +695,12 @@ constexpr Entry kRussian[] = {
     {Text::AddSoundsWhereToStoreTheWem, "Где хранить .wem"},
     {Text::AddSoundsWholeInTheBank, "В банке целиком"},
 
-    // Wwise project export
-    {Text::ProjectExportingToAWwiseProject, "Экспорт в проект Wwise…"},
-    {Text::ProjectFolderForTheWwiseProject, "Папка для проекта Wwise"},
+    // Project export
+    {Text::ProjectExport, "Проект Wwise"},
+    {Text::ProjectExportError, "Проект Wwise: %1"},
+    {Text::ProjectExportWritten, "Проект Wwise записан: %1. %2"},
+    {Text::ProjectExporting, "Экспорт в проект Wwise…"},
+    {Text::ProjectFolderForTheProject, "Папка для проекта Wwise"},
     {Text::ProjectFolderIsNotEmptyCreateThe, "Папка %1 не пуста. Создать проект во вложенной папке «Wwise Project»?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Откройте банки (и их пакеты .pck)."},
     {Text::ProjectSoundsContainersEventsDialogue6Busses,
@@ -709,19 +712,16 @@ constexpr Entry kRussian[] = {
     {Text::ProjectWithoutAKnownNameEventsBusses,
      "Без известного имени: %1 (события, шины, группы State/Switch, параметры). Им даны имена вида "
      "id_xxxxxxx_<ID> с тем же хешем: ID после сборки не изменятся."},
-    {Text::ProjectWwiseProject, "Проект Wwise"},
-    {Text::ProjectWwiseProjectError, "Проект Wwise: %1"},
-    {Text::ProjectWwiseProjectWritten, "Проект Wwise записан: %1. %2"},
 
     // Open dialogs
-    {Text::OpenDialogWwiseFilesBnkPckWemBanks,
-     "Файлы Wwise (*.bnk *.pck *.wem);;Банки (*.bnk);;Пакеты (*.pck);;Все файлы (*)"},
+    {Text::OpenDialogBankFilesBnkPckWem,
+     "Файлы звука (*.bnk *.pck *.wem);;Банки (*.bnk);;Пакеты (*.pck);;Все файлы (*)"},
 
     // Buttons
     {Text::ButtonsCollapseAllSections, "Свернуть все разделы"},
     {Text::ButtonsExpandAllSections, "Раскрыть все разделы"},
 
-    // Wwise project export notes (src/project)
+    // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "Исключение действия не найдено среди перенесённых объектов (действий)"},
     {Text::ExportActionPropertyNotCarried, "Свойство действия %1 не перенесено"},
     {Text::ExportActionTargetNotFound, "Цель действия не найдена среди перенесённых объектов (действий)"},
@@ -807,4 +807,4 @@ const Table& russian() {
     return kTable;
 }
 
-}  // namespace wwtools::i18n::detail
+}  // namespace wq::i18n::detail

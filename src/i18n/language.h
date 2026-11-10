@@ -6,7 +6,7 @@
 // The languages of the program's texts (texts.h). The texts are written in
 // Russian first; a language is added with its table (docs/localization.md).
 
-namespace wwtools::i18n {
+namespace wq::i18n {
 
 enum class Language { Russian, English };
 
@@ -19,4 +19,4 @@ std::optional<Language> from_code(std::string_view code);
 // The name in the language itself, so it is found whatever language is shown.
 std::string_view native_name(Language language);
 
-}  // namespace wwtools::i18n
+}  // namespace wq::i18n

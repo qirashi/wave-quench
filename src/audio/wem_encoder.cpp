@@ -3,8 +3,8 @@
 #include "audio/bits.h"
 #include "audio/decoder.h"
 #include "audio/vorbis_encoder.h"
+#include "audio/wem_setup.h"
 #include "audio/wem_vorbis.h"
-#include "audio/wwise_setup.h"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <string>
 #include <utility>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 // The game's sounds use 0.7; the others are tried if it doesn't give the setup.
@@ -25,25 +25,25 @@ std::uint8_t block_exponent(long size) {
 }
 
 // The setup of aoTuV at that quality, if it's the original's.
-std::optional<WwiseSetup> setup_at(const WemVorbisFormat& format, const VorbisEncoder& encoder) {
+std::optional<WemSetup> setup_at(const WemVorbisFormat& format, const VorbisEncoder& encoder) {
     if (block_exponent(encoder.block_size(0)) != format.small_block ||
         block_exponent(encoder.block_size(1)) != format.large_block) {
         return std::nullopt;
     }
     try {
-        auto setup = to_wwise_setup(encoder.setup_packet(), format.channels);
+        auto setup = to_wem_setup(encoder.setup_packet(), format.channels);
         if (setup.bytes == format.setup) {
             return setup;
         }
     } catch (const std::runtime_error&) {
-        // a codebook Wwise doesn't have: another quality
+        // a codebook .wem doesn't have: another quality
     }
     return std::nullopt;
 }
 
 // Without the packet type bit and, in a long block, the window flags of its
-// neighbours: Wwise finds them from the modes of the packets around.
-WemVorbisPacket to_wwise_packet(const VorbisPacket& packet, const WwiseSetup& setup) {
+// neighbours: the decoder finds them from the modes of the packets around.
+WemVorbisPacket to_wem_packet(const VorbisPacket& packet, const WemSetup& setup) {
     BitReader in(packet.bytes);
     if (in.get(1) != 0) {
         throw std::runtime_error("aoTuV gave a packet that isn't audio");
@@ -83,7 +83,7 @@ std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem
         }
         std::vector<WemVorbisPacket> packets;
         for (const auto& packet : encoder.encode(pcm)) {
-            packets.push_back(to_wwise_packet(packet, *setup));
+            packets.push_back(to_wem_packet(packet, *setup));
         }
         return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()));
     }
@@ -98,4 +98,4 @@ std::vector<std::uint8_t> convert_like(std::span<const std::uint8_t> original_we
     return encode_like(original_wem, with_format(pcm, format.channels, format.sample_rate));
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

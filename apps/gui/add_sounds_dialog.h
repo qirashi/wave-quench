@@ -13,20 +13,20 @@ class QWidget;
 // container, the switch that plays them. What the kind of container does
 // with them is said there.
 
-namespace wwgui {
+namespace wq::gui {
 
 struct NewSounds {
     QStringList files;
-    wwtools::Workspace::VariantOptions options;
+    wq::Workspace::VariantOptions options;
 };
 
 // `like` is the sound the new ones copy; `files` are shown first (dropped
 // or chosen before). None if the window is closed.
-std::optional<NewSounds> choose_new_sounds(QWidget* parent, const wwtools::Workspace& workspace,
+std::optional<NewSounds> choose_new_sounds(QWidget* parent, const wq::Workspace& workspace,
                                            const wwiser::Object& container, const wwiser::Object& like,
                                            const QStringList& files);
 
 // "switch name" or its id.
-QString switch_name(const wwtools::SwitchGroup& group);
+QString switch_name(const wq::SwitchGroup& group);
 
-}  // namespace wwgui
+}  // namespace wq::gui

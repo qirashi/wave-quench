@@ -11,7 +11,7 @@
 #include <exception>
 #include <stdexcept>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr int kTickMs = 40;
@@ -25,10 +25,10 @@ float gain(int percent) {
 
 // The change of a .wem, preferring one with its whole original: a bank may
 // have kept only the start.
-const wwtools::Change* media_change(const wwtools::Workspace& workspace, std::int64_t id) {
-    const wwtools::Change* found = nullptr;
+const wq::Change* media_change(const wq::Workspace& workspace, std::int64_t id) {
+    const wq::Change* found = nullptr;
     for (const auto& change : workspace.changes()) {
-        if (change.kind == wwtools::ChangeKind::Media && change.location.id == id) {
+        if (change.kind == wq::ChangeKind::Media && change.location.id == id) {
             if (!change.location.prefetch) {
                 return &change;
             }
@@ -123,7 +123,7 @@ void Playback::toggle(const Sound& sound) {
 void Playback::play(const Sound& sound, double seconds) {
     stop();
     try {
-        auto decoder = std::make_unique<wwtools::audio::Decoder>(sound.bytes(), sound.name.toStdString());
+        auto decoder = std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString());
         if (seconds > 0.0) {
             decoder->seek(static_cast<std::int64_t>(seconds * decoder->format().sample_rate));
         }
@@ -176,20 +176,20 @@ void Playback::set_loop(bool loop) {
 }
 
 // The loop of the sound, or the whole sound with "Loop" on.
-std::optional<wwtools::audio::Player::Loop> Playback::loop_frames(const wwtools::audio::StreamFormat& format) const {
+std::optional<wq::audio::Player::Loop> Playback::loop_frames(const wq::audio::StreamFormat& format) const {
     const auto frame = [&format](double seconds) {
         return std::clamp(static_cast<std::int64_t>(seconds * format.sample_rate), std::int64_t{0}, format.samples);
     };
     if (sound_loop_) {
-        return wwtools::audio::Player::Loop{frame(sound_loop_->start), frame(sound_loop_->end)};
+        return wq::audio::Player::Loop{frame(sound_loop_->start), frame(sound_loop_->end)};
     }
     if (loop_ && format.samples > 0) {
-        return wwtools::audio::Player::Loop{0, format.samples};
+        return wq::audio::Player::Loop{0, format.samples};
     }
     return std::nullopt;
 }
 
-wwtools::audio::Player::Peaks Playback::take_peaks() {
+wq::audio::Player::Peaks Playback::take_peaks() {
     auto peaks = player_.take_peaks();
     const float level = gain(volume_);
     return {peaks.left * level, peaks.right * level};
@@ -206,4 +206,4 @@ void Playback::tick() {
     emit position_changed(position());
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

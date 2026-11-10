@@ -8,10 +8,10 @@
 #include <QFormLayout>
 #include <QSettings>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
-using wwtools::audio::SoundFormat;
+using wq::audio::SoundFormat;
 
 constexpr int kWem = -1;  // the format combo's data for the .wem as it is
 
@@ -70,12 +70,12 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     connect(format_, &QComboBox::currentIndexChanged, this, [this] { format_changed(); });
 }
 
-std::optional<wwtools::audio::EncodeSettings> EncodeSettingsWidget::settings() const {
+std::optional<wq::audio::EncodeSettings> EncodeSettingsWidget::settings() const {
     const int format = format_->currentData().toInt();
     if (format == kWem) {
         return std::nullopt;
     }
-    wwtools::audio::EncodeSettings settings;
+    wq::audio::EncodeSettings settings;
     settings.format = static_cast<SoundFormat>(format);
     settings.bits = bits_->currentData().toInt();
     settings.quality = static_cast<float>(quality_->value());
@@ -85,7 +85,7 @@ std::optional<wwtools::audio::EncodeSettings> EncodeSettingsWidget::settings() c
 }
 
 void EncodeSettingsWidget::save() const {
-    QSettings& store = wwgui::settings();
+    QSettings& store = wq::gui::settings();
     store.setValue(key_ + QStringLiteral("/format"), format_->currentData());
     store.setValue(key_ + QStringLiteral("/bits"), bits_->currentData());
     store.setValue(key_ + QStringLiteral("/quality"), quality_->value());
@@ -94,7 +94,7 @@ void EncodeSettingsWidget::save() const {
 }
 
 void EncodeSettingsWidget::restore() {
-    const QSettings& store = wwgui::settings();
+    const QSettings& store = wq::gui::settings();
     select_data(format_, store.value(key_ + QStringLiteral("/format"), format_->itemData(0)).toInt());
     fill_bits(store.value(key_ + QStringLiteral("/bits"), 16).toInt());
     quality_->setValue(store.value(key_ + QStringLiteral("/quality"), 6.0).toDouble());
@@ -127,4 +127,4 @@ void EncodeSettingsWidget::fill_bits(int keep) {
     select_data(bits_, keep);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

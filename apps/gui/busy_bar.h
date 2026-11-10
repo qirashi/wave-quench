@@ -34,7 +34,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace wwgui
+namespace wq::gui
 {
 // Work without a known end: a stretch of the accent gliding along a thin track.
 // QProgressBar's own busy mode jumps in blocks under the style sheet.
@@ -91,4 +91,4 @@ private:
     QTimer m_frames;
     QElapsedTimer m_clock;
 };
-} // namespace wwgui
+} // namespace wq::gui

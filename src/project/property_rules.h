@@ -1,27 +1,27 @@
 #pragma once
 
-#include "project/wwise_object.h"
+#include "project/project_object.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 
-// How a value of a bank AkPropBundle becomes a property of a Wwise object.
+// How a value of a bank AkPropBundle becomes a property of a project object.
 // One table describes every simple property; values that need logic (loop
 // count, attenuation reference, action times) are handled by the export.
 
-namespace wwtools::project {
+namespace wq::project {
 
 // Kind of object a default belongs to: some defaults differ for busses.
 enum class PropOwner : unsigned char { Audio, Bus };
 
 struct PropertyRule {
-    std::string_view bank;   // AkPropID name in the library tables
-    std::string_view wwise;  // property name in .wwu
+    std::string_view bank;     // AkPropID name in the library tables
+    std::string_view project;  // property name in .wwu
     PropType type;
-    bool linked;             // written as <ValueList> (per platform)
-    double audio_default;    // not written when equal to it
+    bool linked;               // written as <ValueList> (per platform)
+    double audio_default;      // not written when equal to it
     double bus_default;
 };
 
@@ -57,9 +57,9 @@ PropValue typed_value(PropType type, double value);
 struct ModulatorProperty {
     std::string name;
     PropType type;
-    double default_value;  // Wwise's; a randomizer of a missing property is set on it
+    double default_value;  // the project's; a randomizer of a missing property is set on it
 };
 
 std::optional<ModulatorProperty> modulator_property(std::string_view bank_name);
 
-}  // namespace wwtools::project
+}  // namespace wq::project

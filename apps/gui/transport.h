@@ -18,16 +18,16 @@ class QSlider;
 class QToolButton;
 class QVBoxLayout;
 
-// The preview widget, as Wwise's Transport Control with its meter: the
+// The preview widget with its meter: the
 // sound chosen last, its wave with the position, play and stop, loop, the
 // replacement or the original, and the volume with the levels of the channels.
 // An event or a container plays its sounds mixed into one, chosen as the game
-// would (wwtools::pick_sound): each new play picks again. Under the wave, in
+// would (wq::pick_sound): each new play picks again. Under the wave, in
 // one list: the switch and state groups and the game parameters the event
 // depends on, to choose (a change keeps the variants picked), the containers
 // on the way and the sounds with their start.
 
-namespace wwgui {
+namespace wq::gui {
 
 class ElidedLabel;
 class LevelMeter;
@@ -59,7 +59,7 @@ private:
         QString subtitle;
         std::optional<double> length;  // from the header, until it plays
         const wwiser::Object* start = nullptr;  // the event or container it was picked from
-        wwtools::Pick pick;
+        wq::Pick pick;
         bool playable = true;  // false: nothing loaded plays (a switch value may change it)
     };
 
@@ -67,7 +67,7 @@ private:
     std::optional<Choice> media_choice(std::int64_t id, const QString& subtitle) const;
     std::optional<Choice> pick_choice(const wwiser::Object& start);
     // The voices of the pick mixed into one sound, made when it's first played.
-    Playback::Sound mix_sound(const wwtools::Pick& pick, bool original, int serial);
+    Playback::Sound mix_sound(const wq::Pick& pick, bool original, int serial);
     bool same_choice(const Target& target) const;
     // Picks again from the same event or container; keeps playing if it played.
     void another_variant(bool play);
@@ -76,8 +76,8 @@ private:
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
     void show_way();
     void add_row(QWidget* row);
-    QWidget* group_row(const wwtools::GroupUse& group);
-    QWidget* parameter_row(const wwtools::ParameterUse& parameter);
+    QWidget* group_row(const wq::GroupUse& group);
+    QWidget* parameter_row(const wq::ParameterUse& parameter);
     QString id_text(std::int64_t id) const;
     void set_choice(Choice choice);
     const Playback::Sound& chosen() const;
@@ -112,9 +112,9 @@ private:
     QTimer* meter_timer_ = nullptr;
     QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
     QString wave_key_;
-    wwtools::PickMemory memory_;
-    wwtools::PickMemory memory_before_;  // before the last pick: the same variants again
-    wwtools::GameValues game_;
+    wq::PickMemory memory_;
+    wq::PickMemory memory_before_;  // before the last pick: the same variants again
+    wq::GameValues game_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

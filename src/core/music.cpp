@@ -4,7 +4,7 @@
 #include <utility>
 #include <variant>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr double kWeightScale = 1000;  // the bank keeps playlist weights * 1000
@@ -172,4 +172,4 @@ std::vector<TransitionRule> read_transition_rules(const NodeView& initial) {
     return rules;
 }
 
-}  // namespace wwtools
+}  // namespace wq

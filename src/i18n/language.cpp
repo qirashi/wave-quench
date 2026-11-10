@@ -1,6 +1,6 @@
 #include "i18n/language.h"
 
-namespace wwtools::i18n {
+namespace wq::i18n {
 
 std::string_view code(Language language) {
     switch (language) {
@@ -27,4 +27,4 @@ std::string_view native_name(Language language) {
     return {};
 }
 
-}  // namespace wwtools::i18n
+}  // namespace wq::i18n

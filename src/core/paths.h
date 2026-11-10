@@ -10,7 +10,7 @@
 // points the emitter or listener moves along, and how the paths are played.
 // Read for the project export, and later for playback.
 
-namespace wwtools {
+namespace wq {
 
 struct PathVertex {
     double x = 0;
@@ -39,4 +39,4 @@ struct PositionAutomation {
 // nullopt otherwise.
 std::optional<PositionAutomation> read_position_automation(const NodeView& positioning);
 
-}  // namespace wwtools
+}  // namespace wq

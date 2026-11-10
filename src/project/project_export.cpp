@@ -12,7 +12,7 @@
 #include <fstream>
 #include <stdexcept>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 using i18n::Language;
@@ -108,7 +108,7 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
 
 }  // namespace
 
-ProjectExportReport export_wwise_project(const Workspace& workspace, const ProjectExportOptions& options,
+ProjectExportReport export_project(const Workspace& workspace, const ProjectExportOptions& options,
                                          const ExportProgress& progress) {
     if (workspace.banks().empty()) {
         throw std::runtime_error(std::string(i18n::text(options.language, Text::ExportNoBanks)));
@@ -137,4 +137,4 @@ ProjectExportReport export_wwise_project(const Workspace& workspace, const Proje
     return report;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

@@ -11,7 +11,7 @@
 // Fields of bank objects that hold the id of another object, and what is
 // left of them when that object goes away.
 
-namespace wwtools {
+namespace wq {
 
 // A field of a bank object holding the id of another object.
 struct Reference {
@@ -51,4 +51,4 @@ using ObjectFilter = std::function<bool(std::int64_t object)>;
 // set. Changes the tree of `bank` (wwiser::rebuild applies them).
 std::vector<DroppedReference> drop_references(wwiser::Root& bank, std::int64_t id, const ObjectFilter& changes = {});
 
-}  // namespace wwtools
+}  // namespace wq

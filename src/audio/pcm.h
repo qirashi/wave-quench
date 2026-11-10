@@ -6,7 +6,7 @@
 
 // A whole sound as float samples, to convert it before encoding.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct Pcm {
     int channels = 0;
@@ -34,4 +34,4 @@ Pcm with_format(const Pcm& pcm, int channels, int sample_rate);
 // (it divides 16-bit samples by 32767), so 16-bit sound comes back exactly.
 std::vector<std::int32_t> integer_samples(const Pcm& pcm, int bits);
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

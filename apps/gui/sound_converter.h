@@ -20,7 +20,7 @@ class QPushButton;
 // .wem, WAV, Ogg, FLAC, MP3, M4A, Opus... A window of its own, apart from
 // the open banks.
 
-namespace wwgui {
+namespace wq::gui {
 
 class EncodeSettingsWidget;
 
@@ -34,7 +34,7 @@ protected:
     void reject() override;
 
 private:
-    using Result = std::variant<wwtools::audio::ConvertReport, std::string>;
+    using Result = std::variant<wq::audio::ConvertReport, std::string>;
 
     QWidget* folder_row(QLineEdit* edit, const QString& kind, const QString& title);
     void start();
@@ -57,4 +57,4 @@ private:
     bool close_when_done_ = false;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

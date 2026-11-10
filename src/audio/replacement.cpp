@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 // What vgmstream reads itself (WAV, Ogg) and through FFmpeg.
@@ -73,4 +73,4 @@ std::vector<std::uint8_t> replacement_wem(const Workspace& workspace, std::int64
     return encode_replacement(original_wem(workspace, id), std::move(file), path);
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

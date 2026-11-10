@@ -9,7 +9,7 @@
 #include <QToolButton>
 #include <QTreeView>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 QToolButton* text_button(const QString& name, const QString& text, QWidget* parent) {
@@ -94,4 +94,4 @@ QToolButton* fold_button(QTreeView* tree, QWidget* parent) {
     return button;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

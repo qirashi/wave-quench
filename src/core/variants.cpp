@@ -17,7 +17,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr std::int64_t kIdMask = 0x3FFFFFFF;
@@ -86,7 +86,7 @@ void check_child(const wwiser::Object& container, std::int64_t sound) {
 }
 
 std::uint32_t id_key(std::int64_t id) noexcept {
-    return static_cast<std::uint32_t>(id);  // Wwise compares ids as unsigned
+    return static_cast<std::uint32_t>(id);  // the engine compares ids as unsigned
 }
 
 // The first field (an id) of a copied item, in the bank's byte order.
@@ -126,7 +126,7 @@ void add_playlist_item(wwiser::Object& container, std::int64_t like, std::int64_
 }
 
 // Playback settings of a switch child, copied from `like` or another child;
-// kept sorted by id. Without any to copy the child gets Wwise's defaults.
+// kept sorted by id. Without any to copy the child gets the defaults.
 void add_switch_params(wwiser::Object& container, std::int64_t like, std::int64_t sound) {
     wwiser::List* list = find_list(container, "rParams");
     if (!list) {
@@ -209,7 +209,7 @@ std::span<const std::uint8_t> bank_part(const NewVariant& variant) {
     return {};
 }
 
-// With fewer variants Wwise can't avoid repeating as many.
+// With fewer variants the engine can't avoid repeating as many.
 void fit_avoid_repeat(wwiser::Object& container) {
     wwiser::Field* avoid = wwiser::find_field(container, "wAvoidRepeatCount");
     const auto children = static_cast<std::int64_t>(child_ids(container).size());
@@ -416,14 +416,14 @@ RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container_
         }
     }
 
-    wwtools::drop_references(*work, sound_id, [container_id](std::int64_t object) { return object == container_id; });
+    wq::drop_references(*work, sound_id, [container_id](std::int64_t object) { return object == container_id; });
     RemovedVariant result;
     if (drop_references) {
         const auto outside = [&removed](std::int64_t object) {
             return std::ranges::find(removed, object) == removed.end();
         };
         for (const auto id : removed) {
-            const auto dropped = wwtools::drop_references(*work, id, outside);
+            const auto dropped = wq::drop_references(*work, id, outside);
             result.references.insert(result.references.end(), dropped.begin(), dropped.end());
         }
     }
@@ -444,4 +444,4 @@ RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container_
     return result;
 }
 
-}  // namespace wwtools
+}  // namespace wq

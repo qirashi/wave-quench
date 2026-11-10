@@ -17,7 +17,7 @@ class QVBoxLayout;
 // groups of name/value rows and notes, and buttons between them; rebuilt for
 // each selection.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Inspector final : public QWidget {
     Q_OBJECT
@@ -56,4 +56,4 @@ private:
     QWidget* body_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

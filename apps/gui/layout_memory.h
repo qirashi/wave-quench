@@ -11,7 +11,7 @@ class QWidget;
 // and given back the next time the same thing is made. Call after the
 // default sizes are set: a saved size wins over them.
 
-namespace wwgui {
+namespace wq::gui {
 
 // The size and place of a window: given back now, kept each time it hides.
 void remember_geometry(QWidget* window, const QString& name);
@@ -25,4 +25,4 @@ void keep_splitter(const QSplitter& splitter, const QString& name);
 // stretched last one). The model has to be set: its columns are counted.
 void remember_columns(QHeaderView* header, const QString& name);
 
-}  // namespace wwgui
+}  // namespace wq::gui

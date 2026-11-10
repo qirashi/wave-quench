@@ -14,7 +14,7 @@
 // transition rules of music containers. Read once from the parsed bank for
 // the project export, and later for playback of music events.
 
-namespace wwtools {
+namespace wq {
 
 // AkClipAutomationType (v112+).
 enum class ClipAutomationType : std::uint8_t {
@@ -186,4 +186,4 @@ std::optional<PlaylistItem> read_music_playlist(const NodeView& initial);
 // Transition rules of a playlist or switch container, in bank order.
 std::vector<TransitionRule> read_transition_rules(const NodeView& initial);
 
-}  // namespace wwtools
+}  // namespace wq

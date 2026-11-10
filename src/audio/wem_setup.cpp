@@ -1,14 +1,14 @@
-#include "audio/wwise_setup.h"
+#include "audio/wem_setup.h"
 
 #include "audio/bits.h"
-#include "audio/wwise_codebooks.h"
+#include "audio/wem_codebooks.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr std::uint32_t kCodebookSync = 0x564342;  // "BCV"
@@ -108,9 +108,9 @@ Codebook read_vorbis_codebook(BitReader& in) {
     return book;
 }
 
-// Wwise's packing: smaller sizes, the size of listed lengths given before
+// The packed form: smaller sizes, the size of listed lengths given before
 // the sparse flag, lookup type 0 or 1.
-Codebook read_wwise_codebook(BitReader& in) {
+Codebook read_packed_codebook(BitReader& in) {
     Codebook book;
     book.dimensions = in.get(4);
     book.entries = in.get(14);
@@ -129,18 +129,18 @@ struct LibraryBook {
     std::uint32_t id = 0;
 };
 
-std::vector<LibraryBook> wwise_library() {
+std::vector<LibraryBook> codebook_library() {
     std::vector<LibraryBook> library;
-    const unsigned count = wavequench_wwise_codebook_count();
+    const unsigned count = wavequench_wem_codebook_count();
     library.reserve(count);
     for (unsigned id = 0; id < count; ++id) {
         unsigned size = 0;
-        const unsigned char* data = wavequench_wwise_codebook(id, &size);
+        const unsigned char* data = wavequench_wem_codebook(id, &size);
         if (!data) {
             continue;
         }
         BitReader in({data, size});
-        library.push_back({read_wwise_codebook(in), id});
+        library.push_back({read_packed_codebook(in), id});
     }
     return library;
 }
@@ -156,7 +156,7 @@ std::uint32_t library_id(const std::vector<LibraryBook>& library, const Codebook
         }
     }
     if (best < 0) {
-        throw std::runtime_error("a codebook of the encoder isn't in Wwise's library");
+        throw std::runtime_error("a codebook of the encoder isn't in the .wem library");
     }
     return static_cast<std::uint32_t>(best);
 }
@@ -166,7 +166,7 @@ void copy(BitReader& in, BitWriter& out, int bits) {
 }
 
 void convert_codebooks(BitReader& in, BitWriter& out) {
-    const auto library = wwise_library();
+    const auto library = codebook_library();
     const auto count = in.get(8) + 1;
     out.put(8, count - 1);
     std::int64_t previous = -1;
@@ -183,7 +183,7 @@ void convert_codebooks(BitReader& in, BitWriter& out) {
 
 void convert_floor(BitReader& in, BitWriter& out) {
     if (in.get(16) != 1) {
-        throw std::runtime_error("Wwise Vorbis has only floor type 1");
+        throw std::runtime_error(".wem Vorbis has only floor type 1");
     }
     const auto partitions = in.get(5);
     out.put(5, partitions);
@@ -283,7 +283,7 @@ void convert_mapping(BitReader& in, BitWriter& out, int channels) {
     }
 }
 
-void convert_modes(BitReader& in, BitWriter& out, WwiseSetup& setup) {
+void convert_modes(BitReader& in, BitWriter& out, WemSetup& setup) {
     const auto modes = in.get(6) + 1;
     out.put(6, modes - 1);
     for (std::uint32_t i = 0; i < modes; ++i) {
@@ -308,7 +308,7 @@ void convert_list(BitReader& in, BitWriter& out, Convert convert) {
 
 }  // namespace
 
-WwiseSetup to_wwise_setup(std::span<const std::uint8_t> vorbis_setup, int channels) {
+WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels) {
     BitReader in(vorbis_setup);
     if (in.get(8) != kSetupPacket) {
         throw std::runtime_error("not a Vorbis setup packet");
@@ -318,7 +318,7 @@ WwiseSetup to_wwise_setup(std::span<const std::uint8_t> vorbis_setup, int channe
             throw std::runtime_error("not a Vorbis setup packet");
         }
     }
-    WwiseSetup setup;
+    WemSetup setup;
     BitWriter out;
     convert_codebooks(in, out);
     convert_list(in, out, [&] { convert_floor(in, out); });
@@ -332,4 +332,4 @@ WwiseSetup to_wwise_setup(std::span<const std::uint8_t> vorbis_setup, int channe
     return setup;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

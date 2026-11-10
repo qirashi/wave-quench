@@ -11,7 +11,7 @@
 // them (each points to a CAkState with the values). Read once from the parsed
 // bank for the project export, and later for playback with states.
 
-namespace wwtools {
+namespace wq {
 
 // A property that states may change (AkStatePropertyInfo).
 struct StateProperty {
@@ -50,4 +50,4 @@ StateChunk read_state_chunk(const NodeView& chunk);
 // Values of a CAkState object.
 std::vector<StateValue> read_state_values(const NodeView& state);
 
-}  // namespace wwtools
+}  // namespace wq

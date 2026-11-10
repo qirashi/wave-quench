@@ -18,7 +18,7 @@
 // The .wem of the open files taken out into a folder: as they are or in a
 // usual format, named by id or by what plays them.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct MediaJob {
     std::filesystem::path folder;  // under the output folder
@@ -63,4 +63,4 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
                                const MediaExportOptions& options, const ConvertProgress& progress = {},
                                std::stop_token stop = {});
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

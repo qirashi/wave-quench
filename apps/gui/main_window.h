@@ -17,13 +17,13 @@ class QTimer;
 class QToolBar;
 class QToolButton;
 
-// The window, laid out as Wwise's: the property editor and the contents in
+// The window: the property editor and the contents in
 // the middle; around them widgets that can be moved, put in tabs, floated and
 // closed: the explorer and the events on the left, the changes with the log
 // (one widget, two tabs) and the transport on the right. The title bar with the menus, the tool bar
 // and the status bar are Texture Core's.
 
-namespace wwgui {
+namespace wq::gui {
 
 class BusyBar;
 class ChangesView;
@@ -83,7 +83,7 @@ private:
     void update_title();
     void update_status();
     void update_actions();
-    void open_wwise_folder();
+    void open_sound_folder();
     void add_banks();
     void add_folders();
     bool close_all();
@@ -122,7 +122,7 @@ private:
     QToolBar* toolbar_ = nullptr;
     QTimer* layout_timer_ = nullptr;  // the layout is kept a moment after it changes
 
-    QAction* open_wwise_action_ = nullptr;
+    QAction* open_folder_action_ = nullptr;
     QAction* add_banks_action_ = nullptr;
     QAction* add_folders_action_ = nullptr;
     QAction* save_action_ = nullptr;
@@ -140,4 +140,4 @@ private:
     QPointer<NameBasesDialog> name_bases_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

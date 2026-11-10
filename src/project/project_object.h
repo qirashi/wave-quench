@@ -10,11 +10,11 @@
 #include <variant>
 #include <vector>
 
-// One object of a Wwise work unit (Sound, Event, Bus...) before it is written:
+// One object of a work unit (Sound, Event, Bus...) before it is written:
 // properties, references to other objects, children and extra sections
 // (playlist, switch assignments, curves) in the order of ObjectDataSchema.
 
-namespace wwtools::project {
+namespace wq::project {
 
 // Property types of .wwu files.
 // Real32: properties of plugins (Silence length, Vorbis quality); String: names
@@ -48,9 +48,9 @@ struct ObjectRef {
     std::optional<Guid> work_unit;  // left out for refs inside the same object
 };
 
-class WwiseObject {
+class ProjectObject {
 public:
-    WwiseObject(std::string type, std::string name, Guid id, std::optional<std::uint32_t> short_id = std::nullopt);
+    ProjectObject(std::string type, std::string name, Guid id, std::optional<std::uint32_t> short_id = std::nullopt);
 
     const std::string& type() const noexcept { return type_; }
     const std::string& name() const noexcept { return name_; }
@@ -68,11 +68,11 @@ public:
     void add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc);
     void reference(std::string name, ObjectRef target);
     // A reference to an object written inside it (<Custom>): an effect of its own.
-    void custom_reference(std::string name, const WwiseObject& target);
+    void custom_reference(std::string name, const ProjectObject& target);
     bool has_reference(std::string_view name) const;
 
-    WwiseObject& add_child(WwiseObject child);
-    std::vector<WwiseObject>& children() noexcept { return children_; }
+    ProjectObject& add_child(ProjectObject child);
+    std::vector<ProjectObject>& children() noexcept { return children_; }
 
     // Sections written after the children, in the order they are added; one
     // per name (a second call returns the same section).
@@ -96,17 +96,17 @@ private:
     std::vector<Property> properties_;
     std::vector<std::pair<std::string, XmlElement>> references_;  // name, content of the <Reference>
     std::vector<XmlElement> inner_;
-    std::vector<WwiseObject> children_;
+    std::vector<ProjectObject> children_;
     std::vector<XmlElement> sections_;
 };
 
 // <ObjectRef Name ID WorkUnitID/> (or another element name).
 XmlElement object_ref(const ObjectRef& target, std::string element = "ObjectRef");
 
-// <Property .../> as Wwise writes it.
+// <Property .../> as the .wwu files have it.
 XmlElement property_xml(const Property& property);
 
-// Real64 as Wwise writes it: shortest form, no trailing zeros.
+// Real64 as the .wwu files have it: shortest form, no trailing zeros.
 std::string real_text(double value);
 
-}  // namespace wwtools::project
+}  // namespace wq::project

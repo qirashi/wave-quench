@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace wwgui::structure_actions {
+namespace wq::gui::structure_actions {
 namespace {
 
 constexpr int kListedReferences = 8;
@@ -30,7 +30,7 @@ constexpr int kListedReferences = 8;
 // The object of that id in that bank: the hierarchy keeps one per id, of the
 // bank loaded first.
 const wwiser::Object* find_in_bank(const wwiser::Root& bank, std::int64_t id) {
-    for (const auto* object : wwtools::hirc_items(bank)) {
+    for (const auto* object : wq::hirc_items(bank)) {
         if (wwiser::Hierarchy::id(*object) == id) {
             return object;
         }
@@ -43,13 +43,13 @@ const wwiser::Root* bank_at(const Session& session, std::size_t index) {
     return index < banks.size() ? banks[index].root.get() : nullptr;
 }
 
-QString reference_line(const wwtools::Reference& reference) {
+QString reference_line(const wq::Reference& reference) {
     return QStringLiteral("• %1 (%2, %3)")
         .arg(object_title(*reference.object), qs(reference.field->name()), qs(reference.object->root().filename()));
 }
 
 // One per line; the rest counted.
-QString references_text(const std::vector<wwtools::Reference>& references) {
+QString references_text(const std::vector<wq::Reference>& references) {
     QStringList lines;
     for (const auto& reference : references) {
         if (lines.size() == kListedReferences) {
@@ -63,9 +63,9 @@ QString references_text(const std::vector<wwtools::Reference>& references) {
 
 // References to the child and its descendants from outside of them, but the
 // container's own lists of the child.
-std::vector<wwtools::Reference> outside_references(const Session& session, const wwiser::Object& container,
+std::vector<wq::Reference> outside_references(const Session& session, const wwiser::Object& container,
                                                    std::span<const std::int64_t> removed) {
-    std::vector<wwtools::Reference> found;
+    std::vector<wq::Reference> found;
     const auto inside = [&removed](const wwiser::Object& object) {
         return std::ranges::find(removed, wwiser::Hierarchy::id(object).value_or(0)) != removed.end();
     };
@@ -80,16 +80,16 @@ std::vector<wwtools::Reference> outside_references(const Session& session, const
     return found;
 }
 
-QString dropped_summary(const std::vector<wwtools::DroppedReference>& dropped) {
-    const auto count = [&dropped](wwtools::ReferenceFix fix) {
+QString dropped_summary(const std::vector<wq::DroppedReference>& dropped) {
+    const auto count = [&dropped](wq::ReferenceFix fix) {
         return std::ranges::count_if(dropped, [fix](const auto& reference) { return reference.fix == fix; });
     };
-    const auto kept = count(wwtools::ReferenceFix::Kept);
+    const auto kept = count(wq::ReferenceFix::Kept);
     const auto removed = static_cast<std::ptrdiff_t>(dropped.size()) - kept;
     QString text = tx(Text::StructureReferencesRemovedActionsEventEntries)
                        .arg(removed)
-                       .arg(count(wwtools::ReferenceFix::Action))
-                       .arg(count(wwtools::ReferenceFix::EventAction));
+                       .arg(count(wq::ReferenceFix::Action))
+                       .arg(count(wq::ReferenceFix::EventAction));
     if (kept > 0) {
         text += tx(Text::StructureReferencesLeft).arg(kept);
     }
@@ -103,21 +103,21 @@ const wwiser::Object* sound_container(const Session& session, const wwiser::Obje
     if (parent && &parent->root() != &child.root()) {
         parent = find_in_bank(child.root(), wwiser::Hierarchy::id(*parent).value_or(0));
     }
-    return parent && wwtools::takes_sounds(*parent) ? parent : nullptr;
+    return parent && wq::takes_sounds(*parent) ? parent : nullptr;
 }
 
 QString add_text(const wwiser::Object& container) {
-    switch (wwtools::container_kind(container).value_or(wwtools::ContainerKind::Random)) {
-        case wwtools::ContainerKind::Random: return tx(Text::StructureAddVariants);
-        case wwtools::ContainerKind::Switch: return tx(Text::StructureAddSounds);
-        case wwtools::ContainerKind::Blend: return tx(Text::StructureAddLayers);
+    switch (wq::container_kind(container).value_or(wq::ContainerKind::Random)) {
+        case wq::ContainerKind::Random: return tx(Text::StructureAddVariants);
+        case wq::ContainerKind::Switch: return tx(Text::StructureAddSounds);
+        case wq::ContainerKind::Blend: return tx(Text::StructureAddLayers);
     }
     return {};
 }
 
 void add_sounds(QWidget* parent, Session& session, const wwiser::Object& container, const QStringList& files) {
     const QString title = tx(Text::CommonAddSounds);
-    const auto* like = wwtools::variant_template(container);
+    const auto* like = wq::variant_template(container);
     if (!like) {
         QMessageBox::information(parent, title,
                                  tx(Text::StructureTheContainerAndTheOnesInside));
@@ -164,15 +164,15 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
     if (!container) {
         return;
     }
-    if (wwtools::bank_children(*container).size() < 2) {
+    if (wq::bank_children(*container).size() < 2) {
         QMessageBox::information(parent, title, tx(Text::StructureThisIsTheContainersOnlySound));
         return;
     }
     const auto id = wwiser::Hierarchy::id(child).value_or(0);
-    const auto removed = wwtools::subtree(child.root(), id);
+    const auto removed = wq::subtree(child.root(), id);
     const auto others = outside_references(session, *container, removed);
     const bool in_bank = std::ranges::any_of(
-        others, [&child](const wwtools::Reference& reference) { return &reference.object->root() == &child.root(); });
+        others, [&child](const wq::Reference& reference) { return &reference.object->root() == &child.root(); });
 
     QString text = tx(Text::StructureRemoveQuestion).arg(object_title(child), object_title(*container));
     if (removed.size() > 1) {
@@ -196,7 +196,7 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
         return;
     }
     const auto container_id = wwiser::Hierarchy::id(*container).value_or(0);
-    std::vector<wwtools::DroppedReference> dropped;
+    std::vector<wq::DroppedReference> dropped;
     if (const auto error = session.remove_variant(*container, child, in_bank && drop.isChecked(), &dropped)) {
         QMessageBox::warning(parent, title, *error);
         return;
@@ -210,7 +210,7 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
 
 std::vector<std::int64_t> container_media(const wwiser::Object& container) {
     std::vector<std::int64_t> media;
-    for (const auto* child : wwtools::bank_children(container)) {
+    for (const auto* child : wq::bank_children(container)) {
         const auto sources = wwiser::Hierarchy::sources(*child);
         if (!sources.empty()) {
             media.push_back(sources.front().source_id);
@@ -250,7 +250,7 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     if (files.isEmpty()) {
         return;
     }
-    if (!object || !wwtools::takes_sounds(*object)) {
+    if (!object || !wq::takes_sounds(*object)) {
         if (media && files.size() == 1) {
             media_actions::replace_with(parent, session, *media, files.front());
         }
@@ -294,4 +294,4 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     }
 }
 
-}  // namespace wwgui::structure_actions
+}  // namespace wq::gui::structure_actions

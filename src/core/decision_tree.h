@@ -10,7 +10,7 @@
 // the leaves name the object that plays. Read for the project export, and
 // later for playback.
 
-namespace wwtools {
+namespace wq {
 
 // A state or switch group the tree decides on, in level order.
 struct DecisionArgument {
@@ -47,4 +47,4 @@ DecisionTree read_decision_tree(const NodeView& owner);
 // The leaves at the depth of the arguments, in tree order.
 std::vector<DecisionPath> decision_paths(const DecisionTree& tree);
 
-}  // namespace wwtools
+}  // namespace wq

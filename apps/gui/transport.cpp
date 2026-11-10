@@ -35,7 +35,7 @@
 #include <exception>
 #include <stdexcept>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kFollowKey = QStringLiteral("transport/playOnSelect");
@@ -55,7 +55,7 @@ QString time_text(double seconds) {
 std::vector<float> wave_peaks(std::vector<std::uint8_t> bytes, std::string name) {
     std::vector<float> peaks(kWaveBuckets, 0.0f);
     try {
-        wwtools::audio::Decoder decoder(std::move(bytes), std::move(name));
+        wq::audio::Decoder decoder(std::move(bytes), std::move(name));
         const auto& format = decoder.format();
         const auto total = std::max<std::int64_t>(format.samples, 1);
         const auto channels = static_cast<std::size_t>(format.channels);
@@ -435,7 +435,7 @@ bool picks(const wwiser::Object& object) {
 }
 
 QString value_name(const wwiser::Field& field) {
-    const auto name = wwtools::id_name(field);
+    const auto name = wq::id_name(field);
     return name.empty() ? QStringLiteral("#%1").arg(field.int_value()) : qs(name);
 }
 
@@ -450,7 +450,7 @@ std::optional<Transport::Choice> Transport::media_choice(std::int64_t id, const 
     Choice choice{playback_.media(id), playback_.original_media(id), QStringLiteral("%1.wem").arg(id), subtitle,
                   std::nullopt};
     try {
-        if (const auto info = wwtools::read_wem_info(workspace.media_bytes(*copy))) {
+        if (const auto info = wq::read_wem_info(workspace.media_bytes(*copy))) {
             choice.length = info->seconds();
         }
     } catch (const std::exception& e) {
@@ -466,13 +466,13 @@ std::optional<Transport::Choice> Transport::media_choice(std::int64_t id, const 
 // into one sound.
 std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& start) {
     const auto& workspace = session_.workspace();
-    const wwtools::MediaLength length = [&workspace](std::int64_t id) -> std::optional<double> {
+    const wq::MediaLength length = [&workspace](std::int64_t id) -> std::optional<double> {
         const auto copy = workspace.preferred_copy(id);
         if (!copy) {
             return std::nullopt;
         }
         try {
-            if (const auto info = wwtools::read_wem_info(workspace.media_bytes(*copy))) {
+            if (const auto info = wq::read_wem_info(workspace.media_bytes(*copy))) {
                 return info->seconds().value_or(0.0);
             }
         } catch (const std::exception&) {
@@ -481,8 +481,8 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
         return 0.0;
     };
     memory_before_ = memory_;
-    game_.parameter_defaults = wwtools::parameter_defaults(workspace.roots());
-    auto pick = wwtools::pick_sound(workspace.hierarchy(), start, game_, length, memory_);
+    game_.parameter_defaults = wq::parameter_defaults(workspace.roots());
+    auto pick = wq::pick_sound(workspace.hierarchy(), start, game_, length, memory_);
     // A state the event sets stays set in the game, for the next events too.
     for (const auto& [group, value] : pick.set.states) {
         game_.states[group] = value;
@@ -522,8 +522,8 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
     return choice;
 }
 
-Playback::Sound Transport::mix_sound(const wwtools::Pick& pick, bool original, int serial) {
-    std::vector<wwtools::audio::MixVoice> voices;
+Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int serial) {
+    std::vector<wq::audio::MixVoice> voices;
     std::vector<Playback::Sound> sources;
     for (const auto& voice : pick.voices) {
         const auto id = voice.media.source_id;
@@ -539,14 +539,14 @@ Playback::Sound Transport::mix_sound(const wwtools::Pick& pick, bool original, i
                     for (std::size_t i = 0; i < filled.size(); ++i) {
                         filled[i].bytes = sources[i].bytes();
                     }
-                    const auto mix = wwtools::audio::mix_voices(filled);
+                    const auto mix = wq::audio::mix_voices(filled);
                     for (const auto& error : mix.errors) {
                         session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
                     }
                     if (mix.pcm.samples.empty()) {
                         throw std::runtime_error("no sound of the event could be decoded");
                     }
-                    *cache = wwtools::audio::wav_file(mix.pcm, wwtools::audio::WavSample::Pcm16);
+                    *cache = wq::audio::wav_file(mix.pcm, wq::audio::WavSample::Pcm16);
                 }
                 return *cache;
             },
@@ -594,10 +594,10 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
                             }};
             choice.title = QStringLiteral("%1.wem").arg(entry.id);
             choice.subtitle = QStringLiteral("%1 · %2").arg(qs(file.input.file.filename()),
-                                                qs(workspace.language_name({wwtools::FileKind::Package, package},
+                                                qs(workspace.language_name({wq::FileKind::Package, package},
                                                                            entry.language_id)));
             try {
-                if (const auto info = wwtools::read_wem_info(file.package->bytes(entry))) {
+                if (const auto info = wq::read_wem_info(file.package->bytes(entry))) {
                     choice.length = info->seconds();
                 }
             } catch (const std::exception& e) {
@@ -727,7 +727,7 @@ bool Transport::eventFilter(QObject* watched, QEvent* event) {
 }
 
 // A switch or state group: its values to choose, the default first.
-QWidget* Transport::group_row(const wwtools::GroupUse& group) {
+QWidget* Transport::group_row(const wq::GroupUse& group) {
     auto* row = new QWidget;
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(2, 1, 2, 1);
@@ -744,7 +744,7 @@ QWidget* Transport::group_row(const wwtools::GroupUse& group) {
     for (const auto& value : group.values) {
         QString text = id_text(value.id);
         // Without a name the value is told by what it plays.
-        if (text.startsWith(QLatin1Char('#')) && value.plays && !wwtools::object_name(*value.plays).empty()) {
+        if (text.startsWith(QLatin1Char('#')) && value.plays && !wq::object_name(*value.plays).empty()) {
             text += QStringLiteral(" · ") + object_title(*value.plays);
         }
         values->addItem(text, QVariant::fromValue<qlonglong>(value.id));
@@ -772,7 +772,7 @@ QWidget* Transport::group_row(const wwtools::GroupUse& group) {
 }
 
 // A game parameter: a slider over the range of its curves.
-QWidget* Transport::parameter_row(const wwtools::ParameterUse& parameter) {
+QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     constexpr int kSteps = 1000;
     const double min = parameter.min;
     const double max = parameter.max > parameter.min ? parameter.max : parameter.min + 100;
@@ -849,7 +849,7 @@ void Transport::show_way() {
             add_row(parameter_row({id, value, value, value, true}));
         }
     }
-    using Way = wwtools::PickStep::Way;
+    using Way = wq::PickStep::Way;
     for (const auto& step : choice_->pick.steps) {
         const QString title = object_title(*step.container);
         if (step.way != Way::Switch) {
@@ -879,7 +879,7 @@ void Transport::show_way() {
         plan_->addItem(item);
     }
     auto voices = choice_->pick.voices;
-    std::ranges::stable_sort(voices, {}, &wwtools::Voice::start);
+    std::ranges::stable_sort(voices, {}, &wq::Voice::start);
     for (const auto& voice : voices) {
         QStringList parts{tx(Text::TransportVoice)
                               .arg(time_text(voice.start))
@@ -1005,6 +1005,6 @@ void Transport::update_levels() {
     meter_->push(peaks.left, peaks.right);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui
 
 #include "transport.moc"

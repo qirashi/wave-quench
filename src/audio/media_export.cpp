@@ -11,7 +11,7 @@
 #include <tuple>
 #include <unordered_set>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 namespace fs = std::filesystem;
@@ -158,4 +158,4 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
     return report;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

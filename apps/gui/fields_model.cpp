@@ -11,7 +11,7 @@
 
 #include <vector>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 using wwiser::NodeKind;
@@ -37,8 +37,8 @@ std::optional<std::size_t> node_offset(const wwiser::Node& node) {
 }
 
 QString value_text(const wwiser::Field& field) {
-    QString text = qs(wwtools::field_text(field));
-    const auto name = wwtools::id_name(field);
+    QString text = qs(wq::field_text(field));
+    const auto name = wq::id_name(field);
     if (!name.empty()) {
         text += QStringLiteral("  ·  ") + qs(name);
     }
@@ -180,7 +180,7 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
             }
             if (node.kind() == NodeKind::Object) {
                 const auto& object = static_cast<const wwiser::Object&>(node);
-                if (const auto* id = wwtools::id_field(object)) {
+                if (const auto* id = wq::id_field(object)) {
                     return value_text(*id);
                 }
             }
@@ -242,4 +242,4 @@ QVariant FieldsModel::headerData(int section, Qt::Orientation orientation, int r
     }
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

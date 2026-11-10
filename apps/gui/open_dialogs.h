@@ -8,7 +8,7 @@ class QWidget;
 // The system windows for opening. On Windows the folder window takes several
 // folders at once; elsewhere it is QFileDialog's. Empty: cancelled.
 
-namespace wwgui {
+namespace wq::gui {
 
 // Banks, packages and .wem.
 QStringList choose_files(QWidget* parent, const QString& title, const QString& start);
@@ -19,4 +19,4 @@ QStringList choose_folders(QWidget* parent, const QString& title, const QString&
 // One folder.
 QString choose_folder(QWidget* parent, const QString& title, const QString& start);
 
-}  // namespace wwgui
+}  // namespace wq::gui

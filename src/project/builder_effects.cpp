@@ -11,7 +11,7 @@
 // Effects (ShareSets in the Effects work unit, custom effects inside the
 // slot that uses them), ducking of busses and modulators.
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 NodeView initial_values(const wwiser::Object& obj) {
@@ -35,7 +35,7 @@ std::string plugin_label(std::int64_t fx_id) {
     return plugin != nullptr ? std::string(plugin->name) : std::format("0x{:08X}", fx_id);
 }
 
-// Wwise leaves out the properties equal to their default.
+// The authoring tool leaves out the properties equal to their default.
 bool is_default(const PluginValue& value) noexcept {
     const PluginParam& param = *value.param;
     if (param.kind == ParamKind::Bool) {
@@ -108,7 +108,7 @@ void ProjectBuilder::collect_effect(const wwiser::Object& fx) {
 // ------------------------------------------------------------------ identities
 
 void ProjectBuilder::assign_effect_identities() {
-    // ShareSets: Wwise drops their ShortID, the id is the hash of the name.
+    // ShareSets: the authoring tool drops their ShortID, the id is the hash of the name.
     const Guid effects_unit = work_unit_id(kEffects, kDefaultWorkUnit);
     NameScope effect_scope;
     for (const std::int64_t id : sharesets_) {
@@ -142,14 +142,14 @@ void ProjectBuilder::build_effects() {
     WorkUnit& unit = work_unit(kEffects, std::string(kDefaultWorkUnit));
     for (const std::int64_t id : sharesets_) {
         if (effect_ids_.contains(id)) {
-            if (std::optional<WwiseObject> effect = effect_object(id)) {
+            if (std::optional<ProjectObject> effect = effect_object(id)) {
                 unit.objects.push_back(std::move(*effect));
             }
         }
     }
 }
 
-std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
+std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     const auto it = effects_.find(id);
     if (it == effects_.end()) {
         note(Text::ExportEffectsMissing);
@@ -177,7 +177,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
         short_id.reset();
         note(Text::ExportCustomEffectShared);
     }
-    WwiseObject out("Effect", std::move(name), guid, short_id);
+    ProjectObject out("Effect", std::move(name), guid, short_id);
     out.attr("PluginName", std::string(plugin->name));
     out.attr("CompanyID", std::to_string(plugin->id.company));
     out.attr("PluginID", std::to_string(plugin->id.number));
@@ -205,7 +205,7 @@ std::optional<WwiseObject> ProjectBuilder::effect_object(std::int64_t id) {
 }
 
 void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
-                                         const std::vector<PluginValue>& values, WwiseObject& out) {
+                                         const std::vector<PluginValue>& values, ProjectObject& out) {
     for (const PluginValue& value : values) {
         const PluginParam& param = *value.param;
         if (param.kind != ParamKind::GameParameter && !is_default(value)) {
@@ -224,7 +224,7 @@ void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayou
     apply_states(effect.states, out, resolve);
 }
 
-void ProjectBuilder::apply_effects(const NodeView& fx_params, WwiseObject& out, bool audio) {
+void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio) {
     const EffectChain chain = read_effect_chain(fx_params);
     for (const EffectSlot& slot : chain.slots) {
         const std::string reference = std::format("Effect{}", slot.index);
@@ -234,7 +234,7 @@ void ProjectBuilder::apply_effects(const NodeView& fx_params, WwiseObject& out, 
             } else {
                 effect_object(slot.fx_id);  // notes why it is missing
             }
-        } else if (const std::optional<WwiseObject> custom = effect_object(slot.fx_id)) {
+        } else if (const std::optional<ProjectObject> custom = effect_object(slot.fx_id)) {
             out.custom_reference(reference, *custom);
         }
         if (audio && slot.rendered) {
@@ -254,7 +254,7 @@ void ProjectBuilder::apply_effects(const NodeView& fx_params, WwiseObject& out, 
 // ------------------------------------------------------------------ ducking
 
 // <DuckingList> of a bus: the busses it turns down while it plays.
-void ProjectBuilder::apply_ducks(const NodeView& bus_initial, WwiseObject& out) {
+void ProjectBuilder::apply_ducks(const NodeView& bus_initial, ProjectObject& out) {
     XmlElement list("DuckingList");
     for (const Duck& duck : read_ducks(bus_initial)) {
         const std::optional<ObjectRef> bus = bus_ref(duck.bus_id);
@@ -285,13 +285,13 @@ void ProjectBuilder::build_modulators() {
     WorkUnit& unit = work_unit(kModulators, std::string(kDefaultWorkUnit));
     for (const Modulator& modulator : modulators_) {
         const Identity& identity = modulator_ids_.at(modulator.id);
-        WwiseObject out(std::string(modulator_type(modulator.kind)), identity.name, identity.id,
+        ProjectObject out(std::string(modulator_type(modulator.kind)), identity.name, identity.id,
                         static_cast<std::uint32_t>(modulator.id));
         const auto has = [&](std::string_view name) {
             return std::ranges::any_of(modulator.props, [&](const BankProp& prop) { return prop.name == name; });
         };
         // The bank leaves out the engine's defaults, the project has others:
-        // a scope of 0 (voice) where Wwise defaults to 1...
+        // a scope of 0 (voice) where the project defaults to 1...
         if (!has("Scope")) {
             out.set("ModulatorScope", PropType::Int32, std::int64_t{0});
         }
@@ -323,4 +323,4 @@ void ProjectBuilder::build_modulators() {
     }
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

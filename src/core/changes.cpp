@@ -1,6 +1,6 @@
 #include "core/changes.h"
 
-namespace wwtools {
+namespace wq {
 
 std::vector<Issue> check_change(const Change& change, std::size_t index) {
     std::vector<Issue> issues;
@@ -30,4 +30,4 @@ std::vector<Issue> check_change(const Change& change, std::size_t index) {
     return issues;
 }
 
-}  // namespace wwtools
+}  // namespace wq

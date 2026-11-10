@@ -27,7 +27,7 @@ class QMainWindow;
 class QMenuBar;
 class QWidget;
 
-namespace wwgui
+namespace wq::gui
 {
 // Replaces the system caption of the window with a title bar of its own: the
 // window icon and the menu bar (if any) on the left, the title in the middle
@@ -44,4 +44,4 @@ void installTitleBar(QMainWindow *window, QMenuBar *menuBar = nullptr);
 // "titleLead" property holds, a space and a name, the lead is shown in gray. The
 // property is set before the title.
 QWidget *installTitleBar(QDialog *dialog);
-} // namespace wwgui
+} // namespace wq::gui

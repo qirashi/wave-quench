@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr std::size_t kMaxNameBytes = 100;
@@ -136,4 +136,4 @@ std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const 
     return media;
 }
 
-}  // namespace wwtools
+}  // namespace wq

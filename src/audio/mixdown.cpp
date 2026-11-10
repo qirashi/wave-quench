@@ -6,7 +6,7 @@
 #include <cmath>
 #include <exception>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr int kChannels = 2;
@@ -87,4 +87,4 @@ Mix mix_voices(const std::vector<MixVoice>& voices) {
     return mix;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

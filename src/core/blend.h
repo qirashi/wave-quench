@@ -11,7 +11,7 @@
 // crossfade curve. Read once from the parsed bank for the project export, and
 // later for playback with game parameter values.
 
-namespace wwtools {
+namespace wq {
 
 struct BlendChild {
     std::int64_t child_id = 0;
@@ -31,4 +31,4 @@ struct BlendTrack {
 // "pLayers" of the initial values of a CAkLayerCntr.
 std::vector<BlendTrack> read_blend_tracks(const NodeView& layer_container);
 
-}  // namespace wwtools
+}  // namespace wq

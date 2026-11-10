@@ -18,7 +18,7 @@
 // and on a Random/Sequence, Switch or Blend container (any number): the view
 // decides what they do (structure_actions::dropped).
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -35,16 +35,15 @@ public:
     explicit ObjectTreeModel(Session& session, QObject* parent = nullptr);
     ~ObjectTreeModel() override;
 
-    void set_roots(std::vector<wwtools::EventNode> roots);
+    void set_roots(std::vector<wq::EventNode> roots);
     void clear() { set_roots({}); }
     void refresh();  // edits: texts and marks change, rows don't
 
-    const wwtools::EventNode* node(const QModelIndex& index) const;
+    const wq::EventNode* node(const QModelIndex& index) const;
     // .wem of a row: its own for a source, the only one of a sound.
     std::optional<std::int64_t> media_id(const QModelIndex& index) const;
-    // Every .wem below a row, or below all rows.
+    // Every .wem below a row.
     std::vector<std::int64_t> media_below(const QModelIndex& index) const;
-    std::vector<std::int64_t> all_media() const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;
@@ -74,7 +73,7 @@ signals:
 
 private:
     struct Item {
-        wwtools::EventNode node;
+        wq::EventNode node;
         Item* parent = nullptr;
         int row = 0;
         std::vector<std::unique_ptr<Item>> children;
@@ -100,4 +99,4 @@ private:
     std::vector<std::unique_ptr<Item>> roots_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

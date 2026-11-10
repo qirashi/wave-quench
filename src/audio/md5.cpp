@@ -4,7 +4,7 @@
 #include <bit>
 #include <cmath>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 // Rotation per round and step.
@@ -100,4 +100,4 @@ std::array<std::uint8_t, 16> Md5::finish() {
     return digest;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

@@ -1,6 +1,6 @@
 #include "core/blend.h"
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 BlendTrack read_track(const NodeView& layer) {
@@ -26,4 +26,4 @@ std::vector<BlendTrack> read_blend_tracks(const NodeView& layer_container) {
     return tracks;
 }
 
-}  // namespace wwtools
+}  // namespace wq

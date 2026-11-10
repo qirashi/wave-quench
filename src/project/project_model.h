@@ -3,7 +3,7 @@
 #include "core/changes.h"
 #include "core/rtpc.h"
 #include "project/guid.h"
-#include "project/wwise_object.h"
+#include "project/project_object.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -13,9 +13,9 @@
 
 // What the builder makes and the writer saves: work units and audio files.
 
-namespace wwtools::project {
+namespace wq::project {
 
-// The fixed category folders of a Wwise 2019.2 project and the element
+// The fixed category folders of a 2019.2 project and the element
 // that holds the work unit in their .wwu files.
 struct Category {
     std::string_view folder;
@@ -56,7 +56,7 @@ struct WorkUnit {
     Category category;
     std::string name;  // file name without .wwu
     Guid id;
-    std::vector<WwiseObject> objects;
+    std::vector<ProjectObject> objects;
 };
 
 // The GUID of a work unit, also used by references to its objects.
@@ -81,4 +81,4 @@ struct ProjectModel {
     std::vector<ObsOccCurve> obs_occ_curves;  // of Init.bnk; the ones it lacks get defaults
 };
 
-}  // namespace wwtools::project
+}  // namespace wq::project

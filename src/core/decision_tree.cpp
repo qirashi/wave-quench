@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr int kMaxDepth = 64;  // a broken bank must not recurse forever
@@ -58,4 +58,4 @@ std::vector<DecisionPath> decision_paths(const DecisionTree& tree) {
     return out;
 }
 
-}  // namespace wwtools
+}  // namespace wq

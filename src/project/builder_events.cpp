@@ -11,7 +11,7 @@
 
 // Events with their actions (one work unit per bank) and the SoundBanks.
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 NodeView initial_values(const wwiser::Object& obj) {
@@ -131,7 +131,7 @@ std::int64_t fade_curve(const NodeView& initial) {
 }
 
 // Bypass FX actions: all effects (BypassEffect, the default) or some slots.
-void apply_bypass_slots(std::int64_t mask, WwiseObject& out) {
+void apply_bypass_slots(std::int64_t mask, ProjectObject& out) {
     if ((mask & kAllEffectsMask) != 0) {
         return;
     }
@@ -179,7 +179,7 @@ std::optional<ObjectRef> ProjectBuilder::event_ref(std::int64_t id) const {
 void ProjectBuilder::build_events() {
     for (const wwiser::Object* event : events_) {
         const Identity& identity = events_ids_.at(std_id(*event));
-        WwiseObject out("Event", identity.name, identity.id);
+        ProjectObject out("Event", identity.name, identity.id);
         for (const wwiser::Object* action : workspace_.hierarchy().actions(*event)) {
             if (auto object = action_object(*action)) {
                 out.add_child(std::move(*object));
@@ -194,7 +194,7 @@ void ProjectBuilder::build_events() {
 void ProjectBuilder::build_dialogue_events() {
     for (const wwiser::Object* event : dialogue_events_) {
         const Identity& identity = dialogue_ids_.at(std_id(*event));
-        WwiseObject out("DialogueEvent", identity.name, identity.id);
+        ProjectObject out("DialogueEvent", identity.name, identity.id);
         const NodeView initial = initial_values(*event);
         if (const std::int64_t probability = initial.integer_or("uProbability", 100); probability != 100) {
             out.set("Probability", PropType::Int32, probability);
@@ -217,7 +217,7 @@ void ProjectBuilder::build_dialogue_events() {
     }
 }
 
-std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& action) {
+std::optional<ProjectObject> ProjectBuilder::action_object(const wwiser::Object& action) {
     const std::int64_t id = std_id(action);
     const std::int64_t type = NodeView(&action).integer_or("ulActionType", 0);
     const std::int64_t kind = (type >> 8) & 0xFF;
@@ -229,7 +229,7 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
     }
 
     const NodeView initial = initial_values(action);
-    WwiseObject out("Action", "", Guid::from_key(std::format("action:{}", id)), static_cast<std::uint32_t>(id));
+    ProjectObject out("Action", "", Guid::from_key(std::format("action:{}", id)), static_cast<std::uint32_t>(id));
     const bool unbypass =
         kind == kBypassFx && initial.object("BypassFXActionParams").integer_or("bIsBypass", 1) == 0;
     if (unbypass) {
@@ -249,7 +249,7 @@ std::optional<WwiseObject> ProjectBuilder::action_object(const wwiser::Object& a
 
 // Objects an "all except" action leaves alone: one EventActionException child
 // per object (ExceptParams of the bank), referencing it as its Target.
-void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out) {
+void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64_t action_id, ProjectObject& out) {
     for (const std::string_view name : {"ActiveActionParams", "ValueActionParams", "BypassFXActionParams"}) {
         const NodeView list = initial.object(name).object("ExceptParams").list("listElementException");
         for (const NodeView& item : list.items()) {
@@ -260,7 +260,7 @@ void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64
                 note(Text::ExportActionExceptionNotFound);
                 continue;
             }
-            WwiseObject exception("EventActionException", "",
+            ProjectObject exception("EventActionException", "",
                                   Guid::from_key(std::format("action-exception:{}:{}", action_id, id)));
             exception.reference("Target", *ref);
             out.add_child(std::move(exception));
@@ -268,7 +268,7 @@ void ProjectBuilder::apply_action_exceptions(const NodeView& initial, std::int64
     }
 }
 
-void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out) {
+void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int64_t kind, ProjectObject& out) {
     const NodeView initial = initial_values(action);
     const std::int64_t target = initial.integer_or("idExt", 0);
     const bool is_bus = NodeView(initial.field("idExt_4")).integer_or("bIsBus", 0) != 0;
@@ -298,7 +298,7 @@ void ProjectBuilder::apply_action_target(const wwiser::Object& action, std::int6
     }
 }
 
-void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out) {
+void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t kind, ProjectObject& out) {
     for (const BankProp& prop : bank_props(initial)) {
         if (prop.name == "DelayTime") {  // ms, an int
             out.set("Delay", PropType::Real64, union_int(prop.bits) / 1000.0);
@@ -329,7 +329,7 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
             out.set("MasterResume", PropType::Bool, true);
         }
     } else if (resets_value(kind)) {
-        // Wwise keeps "relative" on a reset too (eValueMeaning Offset).
+        // The authoring tool keeps "relative" on a reset too (eValueMeaning Offset).
         const NodeView params = initial.object("ValueActionParams").object("AkPropActionSpecificParams");
         if (params.integer_or("eValueMeaning", 1) == 2) {
             out.set("AbsoluteOrRelative", PropType::Int16, std::int64_t{1});
@@ -384,7 +384,7 @@ void ProjectBuilder::apply_action_params(const NodeView& initial, std::int64_t k
 
 // Randomizers of the delay and the fade time (ms ints in the bank, the
 // project in seconds; the value itself stays, only the range is added).
-void ProjectBuilder::apply_action_ranges(const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_action_ranges(const NodeView& initial, ProjectObject& out) {
     for (const BankRange& range : bank_ranges(initial)) {
         const std::string_view name = range.name == "DelayTime"        ? "Delay"
                                       : range.name == "TransitionTime" ? "FadeTime"
@@ -408,7 +408,7 @@ void ProjectBuilder::build_soundbanks() {
         const std::string name = bank->bank_name();
         const std::string key = lowercase(name);
         if (key == "init" || !done.insert(key).second) {
-            continue;  // Init is made by Wwise; language versions share one SoundBank
+            continue;  // Init is made by the authoring tool; language versions share one SoundBank
         }
         if (bank->id() && wwiser::fnv::hash(name) != static_cast<std::uint32_t>(*bank->id())) {
             note(Text::ExportBankNameIdMismatch);
@@ -416,7 +416,7 @@ void ProjectBuilder::build_soundbanks() {
 
         std::vector<std::int64_t> events;
         const std::vector<std::int64_t> structures = bank_inclusions(*bank, events);
-        WwiseObject out("SoundBank", name, Guid::from_key("soundbank:" + key));
+        ProjectObject out("SoundBank", name, Guid::from_key("soundbank:" + key));
         XmlElement& inclusions = out.section("ObjectInclusionList");
         auto include = [&](const std::optional<ObjectRef>& ref, std::string_view filter) {
             if (ref) {
@@ -496,4 +496,4 @@ std::vector<std::int64_t> ProjectBuilder::bank_inclusions(const wwiser::Root& ba
     return structures;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

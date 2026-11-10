@@ -7,10 +7,10 @@
 #include <utility>
 #include <vector>
 
-// A small XML tree written the way Wwise writes its project files: UTF-8
+// A small XML tree written the way project files are: UTF-8
 // without BOM, LF line ends, tab indents, self-closed empty elements.
 
-namespace wwtools::project {
+namespace wq::project {
 
 class XmlElement {
 public:
@@ -43,4 +43,4 @@ std::string xml_document(const XmlElement& root);
 
 std::string xml_escape(std::string_view text, bool attribute);
 
-}  // namespace wwtools::project
+}  // namespace wq::project

@@ -23,7 +23,7 @@
 // between them, and the edits not yet reverted. Not thread-safe: loading
 // (loader.h) runs elsewhere and its result is added here.
 
-namespace wwtools {
+namespace wq {
 
 struct BankFile {
     InputFile input;
@@ -128,9 +128,6 @@ public:
     // The same for many .wem, the links rebuilt once. The number of copies
     // of each.
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
-    // Replaces one copy.
-    void replace_media_at(const MediaLocation& location, std::vector<std::uint8_t> data,
-                          const std::filesystem::path& source);
     // Throws wwiser::Error if the value doesn't fit the field.
     void set_field(wwiser::Field& field, wwiser::FieldValue value);
 
@@ -154,7 +151,7 @@ public:
     // named like the bank.
     std::optional<std::size_t> stream_package(const wwiser::Object& like) const;
     // With `drop_references` the other objects of the bank lose their
-    // references to it (wwtools::drop_references): returned. A streamed .wem
+    // references to it (wq::drop_references): returned. A streamed .wem
     // stays in its package: other banks may play it.
     std::vector<DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                  bool drop_references);
@@ -235,4 +232,4 @@ private:
     bool unsaved_ = false;
 };
 
-}  // namespace wwtools
+}  // namespace wq

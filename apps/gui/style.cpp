@@ -55,7 +55,7 @@
 
 #include <windows.h>
 
-namespace wwgui
+namespace wq::gui
 {
 namespace
 {
@@ -202,8 +202,8 @@ QColor textOver(const QColor &background, const QColor &dark)
     return background.lightnessF() > 0.6 ? dark : QColor(Qt::white);
 }
 
-const char *const kOverlayProperty = "wwOverlayScrollBar";
-const char *const kSmoothProperty = "wwSmoothScroll";
+const char *const kOverlayProperty = "wqOverlayScrollBar";
+const char *const kSmoothProperty = "wqSmoothScroll";
 
 // The bar takes a strip this wide over the contents and is drawn inset from all its edges.
 constexpr int kOverlayExtent = 10;
@@ -671,7 +671,7 @@ private:
         const QString name = QStringLiteral(":/app/checkbox/%1%2.png")
                                  .arg(checked ? QStringLiteral("checked") : QStringLiteral("unchecked"),
                                       large ? QStringLiteral("@2x") : QString());
-        const QString key = QStringLiteral("ww-check:%1:%2").arg(name, color.name(QColor::HexArgb));
+        const QString key = QStringLiteral("wq-check:%1:%2").arg(name, color.name(QColor::HexArgb));
 
         QPixmap pixmap;
         if (!QPixmapCache::find(key, &pixmap))
@@ -1402,11 +1402,6 @@ QString buttonStyle(const QColor &window, bool dark, const QColor &accent)
 }
 } // namespace
 
-bool isDarkScheme()
-{
-    return g_dark;
-}
-
 namespace colors
 {
 QColor text()
@@ -1503,4 +1498,4 @@ void applyColorScheme(bool dark, bool systemAccent)
     QApplication::setPalette(themePalette(window, dark, highlight));
     qApp->setStyleSheet(sheet);
 }
-} // namespace wwgui
+} // namespace wq::gui

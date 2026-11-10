@@ -16,7 +16,7 @@ class QWidget;
 // (core/variants.h): the dialogs, the encoding and the report in the log.
 // The edits parse the bank again: call them queued from a view of it.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -50,4 +50,4 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
              const QStringList& files, QPoint at);
 
 }  // namespace structure_actions
-}  // namespace wwgui
+}  // namespace wq::gui

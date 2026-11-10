@@ -12,7 +12,7 @@
 #include <QSettings>
 #include <QStringList>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kEnabledKey = QStringLiteral("names/enabled");
@@ -24,7 +24,7 @@ QStringList enabled_keys() {
 }
 
 void add_folder(const QString& folder, const QString& prefix, bool bundled, std::vector<NameBaseEntry>& entries) {
-    for (const auto& file : wwtools::find_name_bases(to_path(folder))) {
+    for (const auto& file : wq::find_name_bases(to_path(folder))) {
         entries.push_back({prefix + qs(wwiser::path_to_utf8(file.filename())), file, bundled});
     }
 }
@@ -41,7 +41,7 @@ QString user_bases_folder() {
 
 void take_over_old_bases(const QString& old_folder) {
     const QString old_extension = QStringLiteral(".wwnames");
-    const QString extension = qs(wwtools::kNameBaseExtension);
+    const QString extension = qs(wq::kNameBaseExtension);
     const QDir from(old_folder);
     const QDir to(user_bases_folder());
     const QStringList files = from.entryList({QLatin1Char('*') + old_extension}, QDir::Files);
@@ -96,4 +96,4 @@ std::vector<std::filesystem::path> enabled_base_files() {
     return files;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

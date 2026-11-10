@@ -22,7 +22,7 @@
 // The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
 // unit per bank for the objects whose parent isn't exported.
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 NodeView initial_values(const wwiser::Object& obj) {
@@ -30,7 +30,7 @@ NodeView initial_values(const wwiser::Object& obj) {
     return objects.empty() ? NodeView() : objects.front();
 }
 
-std::string_view wwise_type(std::string_view bank_type) {
+std::string_view project_type(std::string_view bank_type) {
     if (bank_type == "CAkSound") return "Sound";
     if (bank_type == "CAkRanSeqCntr") return "RandomSequenceContainer";
     if (bank_type == "CAkSwitchCntr") return "SwitchContainer";
@@ -88,15 +88,15 @@ NodeView bit_fields(const NodeView& owner, std::string_view field, int nth = 0) 
     return NodeView(owner.field(field, nth));
 }
 
-void set_flag(WwiseObject& out, std::string name, bool value, bool linked = false) {
+void set_flag(ProjectObject& out, std::string name, bool value, bool linked = false) {
     out.set(std::move(name), PropType::Bool, value, linked);
 }
 
-void set_int(WwiseObject& out, std::string name, PropType type, std::int64_t value, bool linked = false) {
+void set_int(ProjectObject& out, std::string name, PropType type, std::int64_t value, bool linked = false) {
     out.set(std::move(name), type, value, linked);
 }
 
-void set_real(WwiseObject& out, std::string name, double value, bool linked = false) {
+void set_real(ProjectObject& out, std::string name, double value, bool linked = false) {
     out.set(std::move(name), PropType::Real64, value, linked);
 }
 
@@ -115,12 +115,12 @@ double make_up_gain(const wwiser::Object& obj) {
 }
 
 // A random offset (Randomizer) of a property; a missing property gets `value`.
-void set_random(WwiseObject& out, const std::string& name, PropType type, PropValue value, double min, double max) {
+void set_random(ProjectObject& out, const std::string& name, PropType type, PropValue value, double min, double max) {
     const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), name)), min, max};
     out.set_modifier(name, type, value, false, modifier);
 }
 
-// Playlist transition modes: bank AkTransitionMode -> Wwise PlayMechanismSpecialTransitionsType.
+// Playlist transition modes: bank AkTransitionMode -> project PlayMechanismSpecialTransitionsType.
 std::int64_t transition_type(std::int64_t bank_mode) {
     switch (bank_mode) {
         case 1: return 0;  // cross-fade (amp)
@@ -136,7 +136,7 @@ std::int64_t transition_type(std::int64_t bank_mode) {
 constexpr std::int64_t kFirstPathPointFlags = 12;
 constexpr std::int64_t kDefaultPathDuration = 5000;  // ms
 
-// A project coordinate for a bank one: Wwise stores float(float(p) * float(scale)),
+// A project coordinate for a bank one: the bank gets float(float(p) * float(scale)),
 // so p is the float near bank / scale that gives the bank value back.
 double unscaled(double bank, double scale) {
     if (scale == 1) {
@@ -163,8 +163,8 @@ double unscaled(double bank, double scale) {
 
 // <Path2D>: the bank's height (Y) is the project's ZPos. Times are absolute,
 // so LinearTime is off and the points keep their own spacing.
-WwiseObject path_object(const AutomationPath& path, std::size_t index, double scale, const Guid& owner) {
-    WwiseObject out("Path2D", std::format("Path {}", index + 1),
+ProjectObject path_object(const AutomationPath& path, std::size_t index, double scale, const Guid& owner) {
+    ProjectObject out("Path2D", std::format("Path {}", index + 1),
                     Guid::ranked(std::format("path:{}:{}", owner.text(), index), static_cast<std::uint16_t>(index)));
     std::int64_t time = 0;
     XmlElement points("PointList");
@@ -195,8 +195,8 @@ WwiseObject path_object(const AutomationPath& path, std::size_t index, double sc
 }
 
 // <Position> of PositioningInfo: how the paths are played, and the paths.
-WwiseObject position_object(const PositionAutomation& automation, double scale, const Guid& owner) {
-    WwiseObject out("Position", "", Guid::from_key(std::format("position:{}", owner.text())));
+ProjectObject position_object(const PositionAutomation& automation, double scale, const Guid& owner) {
+    ProjectObject out("Position", "", Guid::from_key(std::format("position:{}", owner.text())));
     if (automation.random) {
         out.set("PlayMechanismRandomOrSequence", PropType::Int16, std::int64_t{1});
     }
@@ -222,7 +222,7 @@ WwiseObject position_object(const PositionAutomation& automation, double scale, 
 
 // ------------------------------------------------------------------ identities
 
-// Wwise writes the children of a blend track in GUID order. The tracks of a
+// The authoring tool writes the children of a blend track in GUID order. The tracks of a
 // container list their children in one order (the GUIDs of the original
 // project); it's restored from all tracks and kept in the GUIDs.
 void ProjectBuilder::rank_blend_children() {
@@ -253,7 +253,7 @@ void ProjectBuilder::assign_audio_identities() {
             parent_[id] = parent;
         }
     }
-    // Children in playlist order (Wwise writes the playlist of a random
+    // Children in playlist order (the authoring tool writes the playlist of a random
     // container and the settings of a switch container in the order of its
     // children), then in the order of the parent's list, then the ones only
     // other banks know about.
@@ -374,11 +374,11 @@ void ProjectBuilder::build_actor_mixer() {
     }
 }
 
-WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
+ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     const std::int64_t id = std_id(obj);
     const Identity& identity = audio_.at(id);
     const std::string_view type = obj.name();
-    WwiseObject out(std::string(wwise_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
+    ProjectObject out(std::string(project_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
 
     const NodeView initial = initial_values(obj);
     const NodeView base = node_base(obj);
@@ -394,7 +394,7 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     }
 
     if (!parent_.contains(id)) {
-        // Wwise gives every top-level object these two references.
+        // The authoring tool gives every top-level object these two references.
         if (!out.has_reference("OutputBus") && master_bus_) {
             out.reference("OutputBus", master_bus_->ref());
         }
@@ -433,7 +433,7 @@ WwiseObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
     return out;
 }
 
-void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out,
+void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, ProjectObject& out,
                                      std::int64_t id) {
     const bool top_level = !parent_.contains(id);
     const NodeView params = base.object("NodeInitialParams");
@@ -448,12 +448,12 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
             note(Text::ExportRandomizerNotCarried, range.name);
             continue;
         }
-        const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), rule->wwise)),
+        const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), rule->project)),
                                 range.min, range.max};
         const double fallback = rule_default(*rule, PropOwner::Audio);
         const PropValue value = rule->type == PropType::Real64 ? PropValue(fallback)
                                                                : PropValue(static_cast<std::int64_t>(fallback));
-        out.set_modifier(std::string(rule->wwise), rule->type, value, rule->linked, modifier);
+        out.set_modifier(std::string(rule->project), rule->type, value, rule->linked, modifier);
     }
 
     const NodeView priority = bit_fields(base, "byBitVector");
@@ -486,16 +486,16 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
     apply_advanced(base.object("AdvSettingsParams"), out);
 }
 
-void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropOwner owner, bool is_sound) {
+void ProjectBuilder::apply_props(const NodeView& params, ProjectObject& out, PropOwner owner, bool is_sound) {
     for (const BankProp& prop : bank_props(params)) {
         if (const PropertyRule* rule = property_rule(prop.name)) {
             if (prop.value == rule_default(*rule, owner)) {
                 continue;
             }
             if (rule->type == PropType::Real64) {
-                set_real(out, std::string(rule->wwise), prop.value, rule->linked);
+                set_real(out, std::string(rule->project), prop.value, rule->linked);
             } else {
-                set_int(out, std::string(rule->wwise), rule->type, std::llround(prop.value), rule->linked);
+                set_int(out, std::string(rule->project), rule->type, std::llround(prop.value), rule->linked);
             }
         } else if (prop.name == "Loop") {
             if (is_sound) {
@@ -526,7 +526,7 @@ void ProjectBuilder::apply_props(const NodeView& params, WwiseObject& out, PropO
 }
 
 void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeView& params,
-                                       const std::vector<Rtpc>& rtpcs, WwiseObject& out, std::int64_t id) {
+                                       const std::vector<Rtpc>& rtpcs, ProjectObject& out, std::int64_t id) {
     const NodeView bits = bit_fields(positioning, "uBitsPositioning");
     const bool own = bits.integer_or("bPositioningInfoOverrideParent", 0) != 0;
     if (own) {
@@ -549,7 +549,7 @@ void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeVi
         if (panner > 1) {
             note(Text::ExportPannerReplaced);
         }
-        WwiseObject pan("Panner", "", Guid::from_key(std::format("panner:{}", out.id().text())));
+        ProjectObject pan("Panner", "", Guid::from_key(std::format("panner:{}", out.id().text())));
         apply_rtpcs(pan_rtpcs, pan, panner_parameter);
         for (const BankProp& prop : bank_props(params)) {
             if (prop.name == "PAN_LR" && prop.value != 0) {
@@ -586,7 +586,7 @@ void ProjectBuilder::apply_positioning(const NodeView& positioning, const NodeVi
     }
 }
 
-void ProjectBuilder::apply_aux(const NodeView& aux, WwiseObject& out) {
+void ProjectBuilder::apply_aux(const NodeView& aux, ProjectObject& out) {
     // v90+: one byte; bits 0 and 1 aren't named in the library tables.
     const bool old_layout = aux.field("bOverrideGameAuxSends") != nullptr;
     const bool override_game = old_layout ? aux.integer_or("bOverrideGameAuxSends", 0) != 0 : aux.flag("byBitVector", 0);
@@ -622,7 +622,7 @@ void ProjectBuilder::apply_aux(const NodeView& aux, WwiseObject& out) {
     }
 }
 
-void ProjectBuilder::apply_advanced(const NodeView& advanced, WwiseObject& out) {
+void ProjectBuilder::apply_advanced(const NodeView& advanced, ProjectObject& out) {
     if (!advanced) {
         return;
     }
@@ -640,7 +640,7 @@ void ProjectBuilder::apply_advanced(const NodeView& advanced, WwiseObject& out) 
         set_flag(out, "OverrideVirtualVoice", true);
     }
     // Bit 2 has no name in the library: "Globally" playback limit (checked
-    // by building a project with IsGlobalLimit in Wwise 2019.2).
+    // by building a project with IsGlobalLimit in 2019.2).
     if (advanced.flag("byBitVector", 2, 0)) {
         set_int(out, "IsGlobalLimit", PropType::Int16, 1);
     }
@@ -671,7 +671,7 @@ void ProjectBuilder::apply_advanced(const NodeView& advanced, WwiseObject& out) 
 
 // ------------------------------------------------------------------ sounds
 
-void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out) {
     const std::vector<wwiser::MediaRef> sources = wwiser::Hierarchy::sources(obj);
     if (sources.empty()) {
         add_plugin_source(initial, out);
@@ -700,7 +700,7 @@ void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& init
     add_active_sources(out);
 }
 
-void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, WwiseObject& out) {
+void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, ProjectObject& out) {
     const std::int64_t codec = source.plugin_id >> 16;
     if (codec != 4) {  // Vorbis is the default conversion
         if (const auto ref = conversion_ref(codec)) {
@@ -723,12 +723,12 @@ void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, WwiseO
     }
 }
 
-void ProjectBuilder::add_active_sources(WwiseObject& sound) {
+void ProjectBuilder::add_active_sources(ProjectObject& sound) {
     if (sound.children().empty()) {
         return;
     }
     XmlElement& active = sound.section("ActiveSourceList");
-    for (const WwiseObject& child : sound.children()) {
+    for (const ProjectObject& child : sound.children()) {
         XmlElement& ref = active.add(object_ref({child.name(), child.id(), std::nullopt}, "ActiveSource"));
         ref.attr("Platform", "Linked");
     }
@@ -737,7 +737,7 @@ void ProjectBuilder::add_active_sources(WwiseObject& sound) {
 // A sound playing a plugin (silence, tone...) instead of a .wem: the bank
 // source names the CAkFxCustom with the plugin parameters; its id is kept as
 // the ShortID of the SourcePlugin.
-void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sound) {
+void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& sound) {
     const NodeView data = initial.object("AkBankSourceData");
     const std::int64_t plugin_id = data.integer_or("ulPluginID", 0);
     const PluginLayout* plugin = plugin_layout(plugin_id);
@@ -746,7 +746,7 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
         return;
     }
     const std::int64_t fx_id = data.object("AkMediaInformation").integer_or("sourceID", 0);
-    WwiseObject source("SourcePlugin", std::string(plugin->name),
+    ProjectObject source("SourcePlugin", std::string(plugin->name),
                        Guid::from_key(std::format("plugin-source:{}", fx_id)), static_cast<std::uint32_t>(fx_id));
     source.attr("PluginName", std::string(plugin->name));
     source.attr("CompanyID", std::to_string(plugin->id.company));
@@ -765,7 +765,7 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, WwiseObject& sou
     sound.add_child(std::move(source));
 }
 
-void ProjectBuilder::add_source(WwiseObject& sound, const SourceSpec& spec) {
+void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
     const std::int64_t media_id = spec.media_id;
     const std::string& language = spec.language;
     // One WAV per .wem and language, in the folder of the first bank using it.
@@ -777,7 +777,7 @@ void ProjectBuilder::add_source(WwiseObject& sound, const SourceSpec& spec) {
                                        : std::format("source:{}:{}", spec.sound_id, language);
     const std::string name =
         spec.copy == 0 ? std::to_string(media_id) : std::format("{}_{}", media_id, spec.copy + 1);
-    WwiseObject source("AudioFileSource", name, Guid::from_key(key));
+    ProjectObject source("AudioFileSource", name, Guid::from_key(key));
     if (spec.volume_offset != 0) {
         source.set("VolumeOffset", PropType::Real64, spec.volume_offset, true);
     }
@@ -851,7 +851,7 @@ std::optional<double> ProjectBuilder::media_duration_ms(std::int64_t media_id) c
 
 // ------------------------------------------------------------------ containers
 
-void ProjectBuilder::apply_random_sequence(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_random_sequence(std::int64_t id, const NodeView& initial, ProjectObject& out) {
     const bool sequence = initial.integer_or("eMode", 0) == 1;
     if (sequence) {
         set_int(out, "RandomOrSequence", PropType::Int16, 0);
@@ -913,7 +913,7 @@ void ProjectBuilder::apply_random_sequence(std::int64_t id, const NodeView& init
         set_int(out, "RestartBeginningOrBackward", PropType::Int16, 0);
     }
 
-    // Random containers keep the playlist too: Wwise writes its order in the bank.
+    // Random containers keep the playlist too: its order is written in the bank.
     XmlElement playlist("Playlist");
     for (const NodeView& item : initial.object("CAkPlayList").list("pItems").items()) {
         const std::int64_t child = item.integer_or("ulPlayID", 0);
@@ -930,7 +930,7 @@ void ProjectBuilder::apply_random_sequence(std::int64_t id, const NodeView& init
     }
 }
 
-void ProjectBuilder::apply_switch(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_switch(std::int64_t id, const NodeView& initial, ProjectObject& out) {
     const std::int64_t group = initial.integer_or("ulGroupID", 0);
     const bool states = initial.integer_or("eGroupType", 0) == 1;
     auto value_ref = [&](std::int64_t value) { return states ? state_ref(group, value) : switch_ref(group, value); };
@@ -985,7 +985,7 @@ void ProjectBuilder::apply_switch(std::int64_t id, const NodeView& initial, Wwis
         info.add(std::move(behaviors));
     }
 
-    // Wwise writes no assignment for a switch without objects, and refuses
+    // The authoring tool writes no assignment for a switch without objects, and refuses
     // to load an empty <ItemList/>.
     std::vector<XmlElement> groupings;
     for (const NodeView& package : initial.list("SwitchList").items()) {
@@ -1013,4 +1013,4 @@ void ProjectBuilder::apply_switch(std::int64_t id, const NodeView& initial, Wwis
     }
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

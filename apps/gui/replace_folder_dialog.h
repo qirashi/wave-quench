@@ -17,11 +17,11 @@ class QWidget;
 // .wem and why, where a name has several. Nothing changes until it is
 // confirmed.
 
-namespace wwgui {
+namespace wq::gui {
 
 // The matches to replace; none if the window is closed.
-std::optional<std::vector<wwtools::FileMatch>> confirm_folder_replacement(
-    QWidget* parent, const wwtools::Workspace& workspace, const QString& folder,
+std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(
+    QWidget* parent, const wq::Workspace& workspace, const QString& folder,
     std::span<const std::filesystem::path> files);
 
-}  // namespace wwgui
+}  // namespace wq::gui

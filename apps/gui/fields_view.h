@@ -17,7 +17,7 @@ class Object;
 // The fields of a bank or of one object as wwiser reads them, a search
 // through them and the editor of the selected field beside the tree.
 
-namespace wwgui {
+namespace wq::gui {
 
 class FieldsModel;
 class Inspector;
@@ -54,4 +54,4 @@ private:
     QLabel* found_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

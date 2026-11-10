@@ -14,10 +14,10 @@ class QStandardItemModel;
 class QToolButton;
 class QTreeView;
 
-// The events widget, as Wwise's Event Viewer: every event of the open banks
+// The events widget: every event of the open banks
 // grouped by bank, a filter and quick choices (with .wem, with replacements).
 
-namespace wwgui {
+namespace wq::gui {
 
 class EventsFilter;
 class Session;
@@ -54,4 +54,4 @@ private:
     std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>> media_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

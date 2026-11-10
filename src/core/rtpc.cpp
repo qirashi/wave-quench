@@ -8,7 +8,7 @@
 #include <string_view>
 #include <utility>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 std::vector<CurvePoint> read_points(const NodeView& list, CurveScaling scaling) {
@@ -40,15 +40,15 @@ double curve_y(double stored, CurveScaling scaling) {
     if (scaling != CurveScaling::DB) {
         return stored;
     }
-    // Wwise stores dB symmetrically: 10^(dB/20) - 1 below 0 dB,
-    // 1 - 10^(-dB/20) above (checked by building curves with Wwise 2019.2).
+    // dB are stored symmetrically: 10^(dB/20) - 1 below 0 dB,
+    // 1 - 10^(-dB/20) above (checked by building curves with 2019.2).
     constexpr double kSilence = -200;
     if (stored > 0) {
         return stored >= 1 ? -kSilence : -20.0 * std::log10(1.0 - stored);
     }
     const double gain = 1.0 + stored;
     if (gain <= 1e-10) {
-        return kSilence;  // Wwise warns that the point is clamped, but keeps -1 in the bank
+        return kSilence;  // the point is reported as clamped, but the bank keeps -1
     }
     return std::max(kSilence, 20.0 * std::log10(gain));
 }
@@ -143,4 +143,4 @@ std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings) {
     return curves;
 }
 
-}  // namespace wwtools
+}  // namespace wq

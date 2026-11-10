@@ -31,7 +31,7 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kTargetKey = QStringLiteral("save/inPlace");
@@ -52,8 +52,8 @@ QString field_owner(const wwiser::Field& field) {
         if (up->kind() == wwiser::NodeKind::Object &&
             (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
             const auto& object = static_cast<const wwiser::Object&>(*up);
-            const auto* id = wwtools::id_field(object);
-            return id ? QStringLiteral("%1 %2").arg(qs(wwtools::object_kind(object)),
+            const auto* id = wq::id_field(object);
+            return id ? QStringLiteral("%1 %2").arg(qs(wq::object_kind(object)),
                                                     qs(wwiser::python_str(id->value())))
                       : qs(object.name());
         }
@@ -61,14 +61,14 @@ QString field_owner(const wwiser::Field& field) {
     return {};
 }
 
-QString structure_text(const wwtools::Workspace& workspace, const wwtools::Change& change) {
+QString structure_text(const wq::Workspace& workspace, const wq::Change& change) {
     switch (change.structure) {
-        case wwtools::StructureEdit::VariantAdded: {
+        case wq::StructureEdit::VariantAdded: {
             QString text = tx(Text::ChangesNewSoundInContainerWem)
                                .arg(change.object)
                                .arg(change.container)
                                .arg(change.media)
-                               .arg(qs(change.source.filename()), qs(wwtools::size_text(change.replacement.size())));
+                               .arg(qs(change.source.filename()), qs(wq::size_text(change.replacement.size())));
             if (change.added_media) {
                 text += tx(Text::ChangesPlaceIn).arg(qs(workspace.location_name(*change.added_media)));
             }
@@ -77,11 +77,11 @@ QString structure_text(const wwtools::Workspace& workspace, const wwtools::Chang
             }
             return text;
         }
-        case wwtools::StructureEdit::VariantRemoved: {
+        case wq::StructureEdit::VariantRemoved: {
             QString text =
                 tx(Text::CommonRemovedFromContainer).arg(change.object).arg(change.container);
-            const auto dropped = std::ranges::count_if(change.dropped, [](const wwtools::DroppedReference& reference) {
-                return reference.fix != wwtools::ReferenceFix::Kept;
+            const auto dropped = std::ranges::count_if(change.dropped, [](const wq::DroppedReference& reference) {
+                return reference.fix != wq::ReferenceFix::Kept;
             });
             if (dropped > 0) {
                 text += tx(Text::ChangesReferencesToItRemoved).arg(dropped);
@@ -92,48 +92,48 @@ QString structure_text(const wwtools::Workspace& workspace, const wwtools::Chang
     return {};
 }
 
-QString change_text(const wwtools::Workspace& workspace, const wwtools::Change& change) {
-    if (change.kind == wwtools::ChangeKind::Structure) {
+QString change_text(const wq::Workspace& workspace, const wq::Change& change) {
+    if (change.kind == wq::ChangeKind::Structure) {
         return structure_text(workspace, change);
     }
-    if (change.kind == wwtools::ChangeKind::Field) {
+    if (change.kind == wq::ChangeKind::Field) {
         return QStringLiteral("%1 · %2: %3 → %4")
             .arg(field_owner(*change.field), qs(change.field->name()), qs(wwiser::python_str(change.original_value)),
                  qs(wwiser::python_str(change.value)));
     }
     QString text = tx(Text::ChangesWemReplaced)
                        .arg(change.location.id)
-                       .arg(qs(change.source.filename()), qs(wwtools::size_text(change.original.size())),
-                            qs(wwtools::size_text(change.replacement.size())));
+                       .arg(qs(change.source.filename()), qs(wq::size_text(change.original.size())),
+                            qs(wq::size_text(change.replacement.size())));
     if (change.location.prefetch) {
         text += tx(Text::ChangesOnlyTheStartIsInThe);
     }
-    if (change.file.kind == wwtools::FileKind::Package) {
+    if (change.file.kind == wq::FileKind::Package) {
         text += QStringLiteral(" · ") + qs(workspace.location_name(change.location));
     }
     return text;
 }
 
-QString issue_text(const wwtools::Workspace& workspace, const wwtools::Issue& issue) {
+QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
     const auto& change = workspace.changes()[issue.change];
     const QString wem = QStringLiteral("%1.wem").arg(change.location.id);
     switch (issue.kind) {
-        case wwtools::IssueKind::NotWem:
+        case wq::IssueKind::NotWem:
             return tx(Text::ChangesIsNotARIFFWemThe)
                 .arg(wem, qs(change.source.filename()));
-        case wwtools::IssueKind::CodecChanged:
+        case wq::IssueKind::CodecChanged:
             return tx(Text::ChangesCodecInsteadOf).arg(wem, qs(issue.after->codec()), qs(issue.before->codec()));
-        case wwtools::IssueKind::ChannelsChanged:
+        case wq::IssueKind::ChannelsChanged:
             return tx(Text::ChangesChannelsInsteadOf)
                 .arg(wem)
                 .arg(issue.after->channels)
                 .arg(issue.before->channels);
-        case wwtools::IssueKind::SampleRateChanged:
+        case wq::IssueKind::SampleRateChanged:
             return tx(Text::ChangesHzInsteadOfHz)
                 .arg(wem)
                 .arg(issue.after->sample_rate)
                 .arg(issue.before->sample_rate);
-        case wwtools::IssueKind::StreamedPartMissing:
+        case wq::IssueKind::StreamedPartMissing:
             return tx(Text::ChangesTheBankHoldsOnlyTheStart)
                 .arg(wem);
     }
@@ -255,7 +255,7 @@ QWidget* ChangesView::make_options() {
 }
 
 void ChangesView::load_settings() {
-    const QSettings& settings = wwgui::settings();
+    const QSettings& settings = wq::gui::settings();
     {
         // the handlers store the settings: not before all of them are read
         const QSignalBlocker block_target(target_), block_path(folder_), block_structure(keep_structure_),
@@ -275,7 +275,7 @@ bool ChangesView::in_place() const {
 }
 
 void ChangesView::store_settings() const {
-    QSettings& settings = wwgui::settings();
+    QSettings& settings = wq::gui::settings();
     settings.setValue(kTargetKey, in_place());
     settings.setValue(kFolderKey, folder_->text());
     settings.setValue(kStructureKey, keep_structure_->isChecked());
@@ -289,9 +289,9 @@ void ChangesView::choose_folder() {
     }
 }
 
-wwtools::SaveOptions ChangesView::options() const {
-    wwtools::SaveOptions options;
-    options.target = in_place() ? wwtools::SaveTarget::InPlace : wwtools::SaveTarget::ModFolder;
+wq::SaveOptions ChangesView::options() const {
+    wq::SaveOptions options;
+    options.target = in_place() ? wq::SaveTarget::InPlace : wq::SaveTarget::ModFolder;
     options.folder = to_path(QDir::fromNativeSeparators(folder_->text().trimmed()));
     options.keep_structure = keep_structure_->isChecked();
     options.verify = verify_->isChecked();
@@ -335,7 +335,7 @@ void ChangesView::fill_changes() {
             connect(revert, &QPushButton::clicked, this, [this, i] { session_.revert(i); }, Qt::QueuedConnection);
             changes_->setItemWidget(item, 1, revert);
         }
-        if (file.kind == wwtools::FileKind::Package) {
+        if (file.kind == wq::FileKind::Package) {
             count += add_new_media(group, file);
             add_packed_copies(group, file);
         }
@@ -349,7 +349,7 @@ void ChangesView::fill_changes() {
 }
 
 // .wem that new sounds of a bank stream from the package; reverted with them.
-int ChangesView::add_new_media(QTreeWidgetItem* group, wwtools::FileRef package) {
+int ChangesView::add_new_media(QTreeWidgetItem* group, wq::FileRef package) {
     const auto& workspace = session_.workspace();
     int count = 0;
     for (const auto& change : workspace.changes()) {
@@ -360,7 +360,7 @@ int ChangesView::add_new_media(QTreeWidgetItem* group, wwtools::FileRef package)
         item->setText(0, tx(Text::ChangesNewWemOfSound)
                              .arg(change.added_media->id)
                              .arg(change.object)
-                             .arg(qs(wwtools::size_text(change.added_media->size))));
+                             .arg(qs(wq::size_text(change.added_media->size))));
         item->setToolTip(0, tx(Text::ChangesRevertedWithTheEditOfBank).arg(qs(workspace.file_name(change.file))));
         ++count;
     }
@@ -368,7 +368,7 @@ int ChangesView::add_new_media(QTreeWidgetItem* group, wwtools::FileRef package)
 }
 
 // A package saved for the copies of changed banks it holds.
-void ChangesView::add_packed_copies(QTreeWidgetItem* group, wwtools::FileRef package) {
+void ChangesView::add_packed_copies(QTreeWidgetItem* group, wq::FileRef package) {
     const auto& workspace = session_.workspace();
     for (const auto& entry : workspace.packages()[package.index].package->entries(wwiser::PackageTable::Banks)) {
         if (workspace.packed_copy_changed(package.index, entry)) {
@@ -389,11 +389,11 @@ void ChangesView::fill_issues() {
     const auto issues = workspace.check();
     for (const auto& issue : issues) {
         auto* item = new QListWidgetItem(QStringLiteral("⚠  ") + issue_text(workspace, issue), issues_);
-        item->setForeground(issue.kind == wwtools::IssueKind::NotWem ? colors::error() : colors::modified());
+        item->setForeground(issue.kind == wq::IssueKind::NotWem ? colors::error() : colors::modified());
     }
     if (issues.empty()) {
-        const bool media = std::ranges::any_of(workspace.changes(), [](const wwtools::Change& change) {
-            return change.kind == wwtools::ChangeKind::Media;
+        const bool media = std::ranges::any_of(workspace.changes(), [](const wq::Change& change) {
+            return change.kind == wq::ChangeKind::Media;
         });
         auto* item = new QListWidgetItem(media ? tx(Text::ChangesNewWemHaveTheSameFormat)
                                                : tx(Text::ChangesNoRemarks),
@@ -412,7 +412,7 @@ void ChangesView::fill_outputs() {
         lines << QDir::toNativeSeparators(qs(workspace.output_path(file, settings)))
                      .replace(QLatin1Char('\\'), QStringLiteral("\\​"));
     }
-    const bool no_folder = settings.target == wwtools::SaveTarget::ModFolder && settings.folder.empty();
+    const bool no_folder = settings.target == wq::SaveTarget::ModFolder && settings.folder.empty();
     where_->setText(in_place()  ? tx(Text::ChangesOverTheOriginals)
                     : no_folder ? tx(Text::ChangesNoModFolderSelected)
                                 : tx(Text::ChangesSaveTo).arg(qs(settings.folder.filename())));
@@ -437,7 +437,7 @@ bool ChangesView::save() {
         }
     }
     const bool has_errors = std::ranges::any_of(
-        workspace.check(), [](const wwtools::Issue& issue) { return issue.kind == wwtools::IssueKind::NotWem; });
+        workspace.check(), [](const wq::Issue& issue) { return issue.kind == wq::IssueKind::NotWem; });
     if (has_errors && QMessageBox::question(this, tx(Text::ChangesSaving),
                                             tx(Text::ChangesSomeNewFilesAreNotWem)) !=
                           QMessageBox::Yes) {
@@ -461,4 +461,4 @@ bool ChangesView::save() {
     return true;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

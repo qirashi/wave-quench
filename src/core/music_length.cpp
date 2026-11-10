@@ -12,12 +12,12 @@
 #include <optional>
 #include <unordered_map>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr double kSameEndMs = 1.0;      // a segment ends with its clips
 constexpr double kSameLengthMs = 0.001;  // a clip already of the new length
-// Wwise names the segment markers; their ids are the hashes of the names.
+// Segment markers have fixed names; their ids are the hashes of the names.
 const std::int64_t kEntryCueId = wwiser::fnv::hash("Entry Cue");
 const std::int64_t kExitCueId = wwiser::fnv::hash("Exit Cue");
 
@@ -196,4 +196,4 @@ std::vector<FieldEdit> music_length_edits(std::span<const wwiser::Root* const> b
     return edits;
 }
 
-}  // namespace wwtools
+}  // namespace wq

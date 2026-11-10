@@ -4,7 +4,7 @@
 
 #include <cctype>
 
-namespace wwtools::i18n {
+namespace wq::i18n {
 namespace {
 
 const detail::Table& table(Language language) {
@@ -53,4 +53,4 @@ std::string substitute(std::string_view pattern, std::span<const std::string> ar
     return out;
 }
 
-}  // namespace wwtools::i18n
+}  // namespace wq::i18n

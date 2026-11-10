@@ -11,9 +11,9 @@
 #include <vector>
 
 // How the views show a HIRC object: icon, color and kind in words, and the
-// category of the explorer it goes to (as the tabs of Wwise's Project Explorer).
+// category of the explorer it goes to.
 
-namespace wwgui {
+namespace wq::gui {
 
 enum class Category : std::uint8_t {
     Events,     // events and dialogue events
@@ -51,4 +51,4 @@ QIcon bank_icon();
 QIcon folder_icon();
 QIcon package_icon();
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -33,20 +33,20 @@
 #include <map>
 #include <unordered_set>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr int kTargetRole = Qt::UserRole + 1;  // the object of a row, as quintptr
 
 // "0x00 [Random]" -> "Random"; the text itself when it has no brackets.
 QString meaning(const wwiser::Field& field) {
-    const QString text = qs(wwtools::field_text(field));
+    const QString text = qs(wq::field_text(field));
     const auto open = text.indexOf(QLatin1Char('['));
     const auto close = text.lastIndexOf(QLatin1Char(']'));
     return open >= 0 && close > open ? text.mid(open + 1, close - open - 1) : QString();
 }
 
-// Names of the properties of AkPropBundle, as Wwise's Property Editor has them.
+// Readable names of the properties of AkPropBundle.
 QString property_name(const QString& name) {
     static const std::map<QString, QString> names{
         {QStringLiteral("Volume"), tx(Text::PropsVolumeDB)},
@@ -244,15 +244,6 @@ void PropertyEditor::add_fields_page(const wwiser::Node& root) {
     add_page(tx(Text::PropsBankFields), fields_);
 }
 
-void PropertyEditor::show_fields() {
-    for (int i = 0; i < tabs_->count(); ++i) {
-        if (pages_->widget(i) == fields_) {
-            tabs_->setCurrentIndex(i);
-            chosen_tab_ = tabs_->tabText(i);
-        }
-    }
-}
-
 void PropertyEditor::show_target(const Target& target) {
     target_ = target;
     reset();
@@ -371,7 +362,7 @@ void PropertyEditor::add_replace_buttons(std::int64_t media) {
 
 // Queued: the edit parses the bank again and rebuilds this editor.
 void PropertyEditor::add_structure_buttons(const wwiser::Object& object) {
-    if (wwtools::takes_sounds(object)) {
+    if (wq::takes_sounds(object)) {
         connect(
             add_button(QStringLiteral("add"), structure_actions::add_text(object)), &QPushButton::clicked, this,
             [this, &object] { structure_actions::add_sounds(this, session_, object); }, Qt::QueuedConnection);
@@ -393,9 +384,9 @@ void PropertyEditor::add_structure_buttons(const wwiser::Object& object) {
 QString PropertyEditor::child_label(const wwiser::Object& child) const {
     const auto& workspace = session_.workspace();
     const auto id = object_id(child).value_or(0);
-    const bool added = std::ranges::any_of(workspace.changes(), [id](const wwtools::Change& change) {
-        return change.kind == wwtools::ChangeKind::Structure &&
-               change.structure == wwtools::StructureEdit::VariantAdded && change.object == id;
+    const bool added = std::ranges::any_of(workspace.changes(), [id](const wq::Change& change) {
+        return change.kind == wq::ChangeKind::Structure &&
+               change.structure == wq::StructureEdit::VariantAdded && change.object == id;
     });
     const auto media = media_ids(workspace.hierarchy(), child);
     const bool replaced = std::ranges::any_of(media, [&](std::int64_t wem) { return workspace.media_changed(wem); });
@@ -410,14 +401,14 @@ QString PropertyEditor::child_label(const wwiser::Object& child) const {
 
 // The children of a Switch container under the switches that play them.
 void PropertyEditor::add_switch_rows(Inspector& page, const wwiser::Object& container) {
-    const auto children = wwtools::bank_children(container);
+    const auto children = wq::bank_children(container);
     const auto child_of = [&children](std::int64_t id) -> const wwiser::Object* {
         const auto it = std::ranges::find_if(children, [id](const auto* child) { return object_id(*child) == id; });
         return it != children.end() ? *it : nullptr;
     };
     std::vector<std::int64_t> assigned;
     page.add_section(tx(Text::PropsSwitches));
-    for (const auto& group : wwtools::switch_groups(container)) {
+    for (const auto& group : wq::switch_groups(container)) {
         if (group.nodes.empty()) {
             page.add_row(switch_name(group), tx(Text::PropsSilence));
         }
@@ -473,18 +464,18 @@ void PropertyEditor::add_props(Inspector& page, const wwiser::Object& object) {
         return;
     }
     for (const auto* prop : props) {
-        const auto* id = wwtools::direct_field(*prop, "pID");
+        const auto* id = wq::direct_field(*prop, "pID");
         const QString name = id ? property_name(meaning(*id)) : tx(Text::PropsProperty);
-        if (auto* value = as_field(wwtools::direct_field(*prop, "pValue"))) {
+        if (auto* value = as_field(wq::direct_field(*prop, "pValue"))) {
             page.add_row(name, field_editor(*value));
             continue;
         }
         // Ranged modifiers: the random range around the value.
-        const auto* min = wwtools::direct_field(*prop, "min");
-        const auto* max = wwtools::direct_field(*prop, "max");
+        const auto* min = wq::direct_field(*prop, "min");
+        const auto* max = wq::direct_field(*prop, "max");
         if (min && max) {
             page.add_row(tx(Text::PropsRandomizer).arg(name),
-                         QStringLiteral("%1 … %2").arg(qs(wwtools::field_text(*min)), qs(wwtools::field_text(*max))));
+                         QStringLiteral("%1 … %2").arg(qs(wq::field_text(*min)), qs(wq::field_text(*max))));
         }
     }
 }
@@ -501,7 +492,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         add_field_row(page, tx(Text::PropsTransition), object, "eTransitionMode");
         add_field_row(page, tx(Text::PropsTransitionDurationMs), object, "fTransitionTime");
         page.add_section(tx(Text::PropsVariants));
-        for (const auto* variant : wwtools::bank_children(object)) {
+        for (const auto* variant : wq::bank_children(object)) {
             page.add_row(child_label(*variant), link(*variant));
         }
         page.add_text(tx(Text::PropsAddYourOwnSoundsWithAdd),
@@ -515,7 +506,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         add_switch_rows(page, object);
     } else if (kind == "CAkLayerCntr") {
         page.add_section(tx(Text::PropsSounds));
-        for (const auto* child : wwtools::bank_children(object)) {
+        for (const auto* child : wq::bank_children(object)) {
             page.add_row(child_label(*child), link(*child));
         }
         add_field_row(page, tx(Text::PropsCrossfadeLayers), object, "ulNumLayers");
@@ -575,7 +566,7 @@ QWidget* PropertyEditor::field_editor(wwiser::Field& field) {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
     QString note = meaning(field);
-    if (const auto name = wwtools::id_name(field); !name.empty()) {
+    if (const auto name = wq::id_name(field); !name.empty()) {
         note = qs(name);
     }
     if (editable(field)) {
@@ -705,12 +696,12 @@ void PropertyEditor::show_media(std::int64_t id) {
     const auto& workspace = session_.workspace();
     const auto owners = workspace.media_owners(id);
     set_header(icons::get(QStringLiteral("wem")), QStringLiteral("%1.wem").arg(id),
-               owners.empty() ? tx(Text::PropsWwiseSound)
+               owners.empty() ? tx(Text::PropsSound)
                               : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()), object_title(*owners.front())));
 
     const auto copies = workspace.locate_media(id);
-    const auto change = std::ranges::find_if(workspace.changes(), [id](const wwtools::Change& item) {
-        return item.kind == wwtools::ChangeKind::Media && item.location.id == id;
+    const auto change = std::ranges::find_if(workspace.changes(), [id](const wq::Change& item) {
+        return item.kind == wq::ChangeKind::Media && item.location.id == id;
     });
     const bool changed = change != workspace.changes().end();
 
@@ -752,8 +743,8 @@ void PropertyEditor::show_media(std::int64_t id) {
     }
     for (const auto& copy : copies) {
         page->add_row(qs(workspace.location_name(copy)),
-                      copy.prefetch ? tx(Text::PropsStartOnly).arg(qs(wwtools::size_text(copy.size)))
-                                    : qs(wwtools::size_text(copy.size)));
+                      copy.prefetch ? tx(Text::PropsStartOnly).arg(qs(wq::size_text(copy.size)))
+                                    : qs(wq::size_text(copy.size)));
     }
     if (!owners.empty()) {
         page->add_section(tx(Text::PropsPlayedBy));
@@ -771,14 +762,14 @@ void PropertyEditor::show_media_list(const Target& target) {
     std::uint64_t size = 0;
     if (target.kind == Target::Kind::BankMedia) {
         const auto index = workspace.bank_index(*target.bank);
-        for (const auto& location : workspace.file_media({wwtools::FileKind::Bank, index.value_or(0)})) {
+        for (const auto& location : workspace.file_media({wq::FileKind::Bank, index.value_or(0)})) {
             ids.push_back(location.id);
             size += location.size;
         }
         set_header(icons::get(QStringLiteral("wem")), tx(Text::CommonMediaWem), qs(target.bank->filename()));
     } else if (target.kind == Target::Kind::BankStreamed) {
         // The size of the copies that are open, the first of each .wem.
-        for (const auto id : wwtools::streamed_media(*target.bank)) {
+        for (const auto id : wq::streamed_media(*target.bank)) {
             ids.push_back(id);
             if (const auto copy = workspace.preferred_copy(id); copy && !copy->prefetch) {
                 size += copy->size;
@@ -798,7 +789,7 @@ void PropertyEditor::show_media_list(const Target& target) {
     auto* page = add_general_page();
     page->add_section(tx(Text::CommonWemColumn));
     page->add_row(tx(Text::PropsFiles), QString::number(ids.size()));
-    page->add_row(tx(Text::CommonSize), qs(wwtools::size_text(size)));
+    page->add_row(tx(Text::CommonSize), qs(wq::size_text(size)));
     page->add_row(tx(Text::PropsReplaced), QString::number(std::ranges::count_if(
                                       ids, [&](std::int64_t id) { return workspace.media_changed(id); })));
 }
@@ -824,7 +815,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     page->add_row(tx(Text::CommonID), id_text(bank.id().value_or(0)), true);
     page->add_row(tx(Text::PropsParseErrors), QString::number(bank.error_count()));
     page->add_row(tx(Text::PropsNotParsed), QString::number(bank.skip_count()));
-    if (workspace.file_changed({wwtools::FileKind::Bank, index})) {
+    if (workspace.file_changed({wq::FileKind::Bank, index})) {
         page->add_text(tx(Text::PropsThereAreUnsavedChanges), QStringLiteral("warning"));
     }
     if (const auto packages = workspace.bank_packages(index); !packages.empty()) {
@@ -837,7 +828,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     }
 
     std::map<Category, std::size_t> counts;
-    for (const auto* object : wwtools::hirc_items(bank)) {
+    for (const auto* object : wq::hirc_items(bank)) {
         ++counts[object_category(*object)];
     }
     page->add_section(tx(Text::PropsContents));
@@ -848,14 +839,14 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
         }
     }
     page->add_row(tx(Text::CommonMediaWem),
-                  QString::number(workspace.file_media({wwtools::FileKind::Bank, index}).size()));
+                  QString::number(workspace.file_media({wq::FileKind::Bank, index}).size()));
     add_fields_page(bank);
 }
 
 void PropertyEditor::show_category(const Target& target) {
     const auto& hierarchy = session_.workspace().hierarchy();
     std::size_t total = 0;
-    for (const auto* object : wwtools::hirc_items(*target.bank)) {
+    for (const auto* object : wq::hirc_items(*target.bank)) {
         total += object_category(*object) == target.category ? 1 : 0;
     }
     set_header(category_icon(target.category), category_title(target.category), qs(target.bank->filename()));
@@ -895,7 +886,7 @@ void PropertyEditor::show_entry(const Target& target) {
     const auto& pck = *workspace.packages()[target.package].package;
     const auto& entry = *target.entry;
     const bool sound = target.table == wwiser::PackageTable::Sounds;
-    const QString language = qs(workspace.language_name({wwtools::FileKind::Package, target.package},
+    const QString language = qs(workspace.language_name({wq::FileKind::Package, target.package},
                                                         entry.language_id));
     set_header(sound ? icons::get(QStringLiteral("wem")) : bank_icon(),
                sound ? QStringLiteral("%1.wem").arg(entry.id) : id_text(static_cast<std::int64_t>(entry.id)),
@@ -921,7 +912,7 @@ void PropertyEditor::show_entry(const Target& target) {
     page->add_row(tx(Text::CommonID), id_text(static_cast<std::int64_t>(entry.id)), true);
     page->add_row(tx(Text::CommonLanguage), language);
     page->add_row(tx(Text::PropsBlock), QString::number(entry.block_size));
-    page->add_row(tx(Text::CommonSize), qs(wwtools::size_text(entry.size)));
+    page->add_row(tx(Text::CommonSize), qs(wq::size_text(entry.size)));
     if (!sound) {
         if (const auto bank = workspace.packed_bank(target.package, entry)) {
             page->add_section(tx(Text::PropsBankCopy));
@@ -950,4 +941,4 @@ void PropertyEditor::show_entry(const Target& target) {
     }
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

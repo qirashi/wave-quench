@@ -12,10 +12,10 @@
 // <Curve> elements of a .wwu (attenuation curves, RTPC graphs) and the
 // crossfade boxes of blend tracks.
 
-namespace wwtools::project {
+namespace wq::project {
 
 // The "Flags" property of a curve: 1, +2 for a dB curve, +65536 for a
-// filter (LPF/HPF) curve, as Wwise 2019.2 writes them.
+// filter (LPF/HPF) curve, as 2019.2 projects have them.
 std::int64_t curve_flags(CurveScaling scaling, bool filter) noexcept;
 
 // <Curve Name ID> with its Flags and points. First point flags 5, last 37,
@@ -40,4 +40,4 @@ std::vector<CrossfadeBox> crossfade_boxes(const Curve& crossfade);
 // <CrossfadingInfo> of a BlendTrackAssoc.
 XmlElement crossfading_xml(const CrossfadeBox& box);
 
-}  // namespace wwtools::project
+}  // namespace wq::project

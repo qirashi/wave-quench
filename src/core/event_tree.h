@@ -8,7 +8,7 @@
 
 // The events view: event -> actions -> played object -> children -> .wem.
 
-namespace wwtools {
+namespace wq {
 
 // An object of the tree, or one of its audio sources.
 struct EventNode {
@@ -20,4 +20,4 @@ struct EventNode {
 // children and then its own sources. Sources have no children.
 std::vector<EventNode> event_children(const wwiser::Hierarchy& hierarchy, const EventNode& node);
 
-}  // namespace wwtools
+}  // namespace wq

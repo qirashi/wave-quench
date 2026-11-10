@@ -15,7 +15,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 // Takes everything out of a layout; widgets are deleted, nested layouts too.
@@ -163,8 +163,8 @@ void Inspector::add_widget(QWidget* widget, bool in_group) {
 }
 
 void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_only) {
-    const auto info = wwtools::read_wem_info(bytes);
-    const QString size = QString::fromStdString(wwtools::size_text(bytes.size()));
+    const auto info = wq::read_wem_info(bytes);
+    const QString size = QString::fromStdString(wq::size_text(bytes.size()));
     if (!info) {
         add_row(tx(Text::CommonFormat), tx(Text::InspectorNotARIFFWem));
         add_row(tx(Text::CommonSize), size);
@@ -187,4 +187,4 @@ void Inspector::finish() {
     content_->addStretch();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

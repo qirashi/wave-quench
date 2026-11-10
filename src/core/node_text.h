@@ -10,7 +10,7 @@
 
 // Readable text of tree nodes for the views: names of ids, kinds of objects.
 
-namespace wwtools {
+namespace wq {
 
 // Direct field of a node, or nullptr.
 const wwiser::Field* direct_field(const wwiser::Node& node, std::string_view name);
@@ -19,7 +19,7 @@ const wwiser::Field* direct_field(const wwiser::Node& node, std::string_view nam
 const wwiser::Field* id_field(const wwiser::Object& object);
 
 // Name of an id from the loaded names: hashname, else guidname, else the
-// Wwise object path or file path. Empty when unknown.
+// object path or file path. Empty when unknown.
 std::string id_name(const wwiser::Field& field);
 
 // Name of a HIRC object (its id field), empty when unknown.
@@ -43,4 +43,4 @@ std::string_view storage_name(wwiser::MediaStorage storage);
 // "12.3 KB" style sizes.
 std::string size_text(std::uint64_t bytes);
 
-}  // namespace wwtools
+}  // namespace wq

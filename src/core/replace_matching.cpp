@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr std::size_t kMaxIdDigits = 10;  // 4294967295
@@ -221,4 +221,4 @@ MatchPlan match_files(const Workspace& workspace, std::span<const std::filesyste
     return plan;
 }
 
-}  // namespace wwtools
+}  // namespace wq

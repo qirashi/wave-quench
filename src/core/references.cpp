@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <format>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 bool is_reference(const wwiser::Field& field, std::int64_t id) {
@@ -162,4 +162,4 @@ std::vector<DroppedReference> drop_references(wwiser::Root& bank, std::int64_t i
     return dropped;
 }
 
-}  // namespace wwtools
+}  // namespace wq

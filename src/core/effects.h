@@ -14,7 +14,7 @@
 // their plugin. Read once for the project export, and later for editing
 // effects and for playback.
 
-namespace wwtools {
+namespace wq {
 
 struct EffectSlot {
     std::int64_t index = 0;  // 0..3
@@ -48,4 +48,4 @@ struct Effect {
 // A CAkFxShareSet or CAkFxCustom object.
 Effect read_effect(const wwiser::Object& fx);
 
-}  // namespace wwtools
+}  // namespace wq

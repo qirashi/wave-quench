@@ -54,11 +54,11 @@
 #include <utility>
 #include <vector>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kOpenFolder = QStringLiteral("open");
-const QString kWwiseFolder = QStringLiteral("wwise");
+const QString kSoundFolder = QStringLiteral("sound");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
 const QString kCenterSplitter = QStringLiteral("properties-contents");
@@ -157,10 +157,10 @@ MainWindow::~MainWindow() = default;
 // ---------------------------------------------------------------- menus and bars
 
 void MainWindow::create_actions() {
-    open_wwise_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenWwiseFolder), this);
-    open_wwise_action_->setShortcut(QKeySequence::Open);
-    open_wwise_action_->setToolTip(tx(Text::MainOpenWwiseFolderTip));
-    connect(open_wwise_action_, &QAction::triggered, this, &MainWindow::open_wwise_folder);
+    open_folder_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenSoundFolder), this);
+    open_folder_action_->setShortcut(QKeySequence::Open);
+    open_folder_action_->setToolTip(tx(Text::MainOpenSoundFolderTip));
+    connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_sound_folder);
 
     add_banks_action_ = new QAction(icons::get(QStringLiteral("add")), tx(Text::MainAddBanks), this);
     add_banks_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
@@ -191,10 +191,10 @@ void MainWindow::create_actions() {
     connect(extract_action_, &QAction::triggered, this,
             [this] { media_actions::extract_everything(this, *session_); });
 
-    project_action_ = new QAction(icons::get(QStringLiteral("package")), tx(Text::MainWwiseProject), this);
+    project_action_ = new QAction(icons::get(QStringLiteral("package")), tx(Text::MainExportProject), this);
     project_action_->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
     connect(project_action_, &QAction::triggered, this,
-            [this] { project_actions::export_wwise_project(this, *session_); });
+            [this] { project_actions::export_project(this, *session_); });
 
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
     dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
@@ -224,7 +224,7 @@ void MainWindow::create_actions() {
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
     // They work from anywhere in the window, menus closed or not.
-    addActions({open_wwise_action_, add_banks_action_, add_folders_action_, save_action_, close_selected_action_,
+    addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, close_selected_action_,
                 extract_action_, undo_action_, batch_replace_action_, find_action_});
 }
 
@@ -246,11 +246,11 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     help_menu->addAction(icons::get(QStringLiteral("library")), tx(Text::MainAboutQt), qApp, &QApplication::aboutQt);
 }
 
-// Opening: a whole Wwise folder in place of what is open, or banks and
+// Opening: a whole sound folder in place of what is open, or banks and
 // folders added to it. Then saving, what is taken out, closing.
 void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainFile));
-    menu->addAction(open_wwise_action_);
+    menu->addAction(open_folder_action_);
     menu->addAction(add_banks_action_);
     menu->addAction(add_folders_action_);
     menu->addSeparator();
@@ -313,8 +313,8 @@ void MainWindow::create_language_menu(QMenu* settings_menu) {
     QMenu* menu = settings_menu->addMenu(icons::get(QStringLiteral("language")), tx(Text::MainLanguage));
     auto* group = new QActionGroup(this);
     std::vector<std::pair<QString, QString>> choices = {{QString(), tx(Text::MainSystem)}};
-    for (const Language language : wwtools::i18n::kLanguages) {
-        choices.emplace_back(qs(wwtools::i18n::code(language)), qs(wwtools::i18n::native_name(language)));
+    for (const Language language : wq::i18n::kLanguages) {
+        choices.emplace_back(qs(wq::i18n::code(language)), qs(wq::i18n::native_name(language)));
     }
     for (const auto& [code, name] : choices) {
         QAction* action = menu->addAction(name);
@@ -383,7 +383,7 @@ void MainWindow::create_toolbar() {
     toolbar_->setIconSize(QSize(18, 18));
     toolbar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toolbar_->toggleViewAction()->setEnabled(false);
-    toolbar_->addAction(open_wwise_action_);
+    toolbar_->addAction(open_folder_action_);
     toolbar_->addAction(add_banks_action_);
     toolbar_->addAction(add_folders_action_);
     toolbar_->addAction(save_action_);
@@ -556,12 +556,12 @@ void MainWindow::open(const QStringList& paths) {
 }
 
 // The game's or a mod's sound folder in place of what is open.
-void MainWindow::open_wwise_folder() {
-    const QString folder = choose_folder(this, tx(Text::MainOpenWwiseFolderTitle), last_folder(kWwiseFolder));
+void MainWindow::open_sound_folder() {
+    const QString folder = choose_folder(this, tx(Text::MainOpenSoundFolderTitle), last_folder(kSoundFolder));
     if (folder.isEmpty() || !close_all()) {
         return;
     }
-    remember_folder(kWwiseFolder, folder);
+    remember_folder(kSoundFolder, folder);
     open({folder});
 }
 
@@ -650,7 +650,7 @@ void MainWindow::busy_changed(bool busy) {
 // What can't run while files load, or has nothing to work on.
 void MainWindow::update_actions() {
     const bool busy = session_->busy();
-    for (auto* action : {open_wwise_action_, save_action_, close_selected_action_, close_all_action_,
+    for (auto* action : {open_folder_action_, save_action_, close_selected_action_, close_all_action_,
                          batch_replace_action_}) {
         action->setEnabled(!busy);
     }
@@ -681,7 +681,7 @@ void MainWindow::update_status() {
     const auto& workspace = session_->workspace();
     std::size_t media = 0;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        media += workspace.file_media({wwtools::FileKind::Bank, i}).size();
+        media += workspace.file_media({wq::FileKind::Bank, i}).size();
     }
     status_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
                                        : tx(Text::MainBanksPackagesEventsWemInBanks)
@@ -745,4 +745,4 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     event->accept();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

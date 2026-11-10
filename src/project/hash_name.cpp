@@ -6,7 +6,7 @@
 #include <array>
 #include <string_view>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 constexpr std::uint32_t kBasis = 2166136261u;
@@ -103,4 +103,4 @@ std::optional<std::string> HashNameFinder::find(std::uint32_t id) {
     return std::nullopt;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

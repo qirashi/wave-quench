@@ -15,7 +15,7 @@
 // hashes of names (events, switches, states, game parameters, triggers,
 // buses). The format is in docs/wqn-format.md.
 
-namespace wwtools {
+namespace wq {
 
 inline constexpr std::string_view kNameBaseExtension = ".wqn";
 
@@ -46,4 +46,4 @@ std::unordered_set<std::uint32_t> hashed_ids(std::span<const wwiser::Root* const
 // How many names of the base are among `ids`.
 std::size_t count_found(const NameBase& base, const std::unordered_set<std::uint32_t>& ids);
 
-}  // namespace wwtools
+}  // namespace wq

@@ -26,7 +26,7 @@
 
 #include <exception>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kInputKey = QStringLiteral("converter/input");
@@ -35,7 +35,7 @@ constexpr int kMaxFailuresShown = 200;
 
 QString extensions_text() {
     QStringList list{QStringLiteral("wem")};
-    for (const auto extension : wwtools::audio::sound_extensions()) {
+    for (const auto extension : wq::audio::sound_extensions()) {
         list << qs(extension);
     }
     return list.join(QStringLiteral(", "));
@@ -158,14 +158,14 @@ void SoundConverter::start() {
     if (!settings) {
         return;
     }
-    wwgui::settings().setValue(kInputKey, input);
-    wwgui::settings().setValue(kOutputKey, output);
+    wq::gui::settings().setValue(kInputKey, input);
+    wq::gui::settings().setValue(kOutputKey, output);
     encoding_->save();
 
     log_->clear();
     log(QStringLiteral("%1 → %2, %3…")
             .arg(QDir::toNativeSeparators(input), QDir::toNativeSeparators(output),
-                 qs(wwtools::audio::extension(settings->format)).toUpper()));
+                 qs(wq::audio::extension(settings->format)).toUpper()));
     progress_->setRange(0, 0);
     stop_source_ = std::stop_source();
     set_running(true);
@@ -176,8 +176,8 @@ void SoundConverter::start() {
     watcher_.setFuture(QtConcurrent::run([this, in, out, encode = *settings,
                                           token]() -> Result {
         try {
-            const auto jobs = wwtools::audio::plan_folder(in, out, encode.format, true);
-            return wwtools::audio::convert_files(jobs, encode, true,
+            const auto jobs = wq::audio::plan_folder(in, out, encode.format, true);
+            return wq::audio::convert_files(jobs, encode, true,
                                                  [this](std::size_t done, std::size_t total) {
                                                      QMetaObject::invokeMethod(
                                                          progress_,
@@ -213,7 +213,7 @@ void SoundConverter::finished() {
         log(tx(Text::ConverterError).arg(qs(*error)));
         return;
     }
-    const auto& report = std::get<wwtools::audio::ConvertReport>(result);
+    const auto& report = std::get<wq::audio::ConvertReport>(result);
     int shown = 0;
     for (const auto& failure : report.failures) {
         if (++shown > kMaxFailuresShown) {
@@ -267,4 +267,4 @@ void SoundConverter::reject() {
     QDialog::reject();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

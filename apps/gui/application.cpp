@@ -18,7 +18,7 @@
 
 #include <memory>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kThemeKey = QStringLiteral("ui/theme");
@@ -133,9 +133,9 @@ void show_about(QWidget* parent) {
     box.setTextFormat(Qt::RichText);
     box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WAVEQUENCH_VERSION)));
     box.setInformativeText(
-        tx(Text::AppModdingWwiseSoundBanksBnkPck)
+        tx(Text::AppModdingSoundBanksBnkPck)
             .arg(QString::fromLatin1(qVersion())));
     box.exec();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

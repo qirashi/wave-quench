@@ -1,11 +1,11 @@
 #include "project/curves.h"
 
-#include "project/wwise_object.h"
+#include "project/project_object.h"
 
 #include <cmath>
 #include <string>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 // SegmentShape as a .wwu names it.
@@ -50,10 +50,10 @@ double nudged_y(double y, CurveScaling scaling) {
     return y;
 }
 
-// Wwise writes a flat segment between two equal points as Constant. When the
+// The authoring tool writes a flat segment between two equal points as Constant. When the
 // bank keeps another shape there, the end point is written a hair away:
 // still the same float in the bank, and the shape is kept. Silence ends at
-// -199 dB, also -1 in a float (checked with Wwise 2019.2 on the bus curves
+// -199 dB, also -1 in a float (checked with 2019.2 on the bus curves
 // of the game).
 double written_y(const Curve& curve, std::size_t index) {
     const double y = curve.points[index].y;
@@ -154,4 +154,4 @@ XmlElement crossfading_xml(const CrossfadeBox& box) {
     return info;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

@@ -18,7 +18,7 @@
 // Conversions between the library's UTF-8 text and paths and Qt's, and the
 // small file helpers of the dialogs.
 
-namespace wwgui {
+namespace wq::gui {
 
 inline QString qs(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
@@ -56,4 +56,4 @@ inline void remember_folder(const QString& kind, const QString& path) {
     settings().setValue(QStringLiteral("folders/") + kind, info.isDir() ? path : info.absolutePath());
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

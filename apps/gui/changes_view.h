@@ -16,14 +16,14 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class QVBoxLayout;
 
-namespace wwtools {
+namespace wq {
 struct SaveOptions;
 }
 
 // The changes widget: the edits grouped by file, each can be reverted; the
 // checks of the new .wem; where and how the edited files are written.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -42,13 +42,13 @@ private:
     QWidget* make_options();
     void fill_changes();
     void fill_issues();
-    void add_packed_copies(QTreeWidgetItem* group, wwtools::FileRef package);
-    int add_new_media(QTreeWidgetItem* group, wwtools::FileRef package);
+    void add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
+    int add_new_media(QTreeWidgetItem* group, wq::FileRef package);
     void fill_outputs();
     void load_settings();
     void store_settings() const;
     void choose_folder();
-    wwtools::SaveOptions options() const;
+    wq::SaveOptions options() const;
     bool in_place() const;
 
     Session& session_;
@@ -66,4 +66,4 @@ private:
     QPushButton* save_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -39,7 +39,7 @@
 
 #include <algorithm>
 
-namespace wwgui
+namespace wq::gui
 {
 namespace
 {
@@ -393,4 +393,4 @@ QWidget *installTitleBar(QDialog *dialog)
 {
     return (new TitleBar(dialog, nullptr))->bar();
 }
-} // namespace wwgui
+} // namespace wq::gui

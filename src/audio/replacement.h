@@ -11,7 +11,7 @@
 // What takes the place of a .wem of the open files: a .wem as it is, any
 // other sound (WAV, Ogg, FLAC, MP3...) encoded like the original.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 // Extensions of the sounds a .wem is made from, without the dot.
 std::span<const std::string_view> sound_extensions() noexcept;
@@ -35,4 +35,4 @@ std::vector<std::uint8_t> encode_replacement(std::span<const std::uint8_t> origi
 std::vector<std::uint8_t> replacement_wem(const Workspace& workspace, std::int64_t id, std::vector<std::uint8_t> file,
                                           const std::filesystem::path& path);
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

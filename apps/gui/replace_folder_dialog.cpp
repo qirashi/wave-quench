@@ -19,7 +19,7 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kEveryWemKey = QStringLiteral("replace/everyWem");
@@ -36,25 +36,25 @@ QString wem_list(std::span<const std::int64_t> ids) {
     return shown.join(QStringLiteral(", "));
 }
 
-QString target_text(const wwtools::FileMatch& match) {
+QString target_text(const wq::FileMatch& match) {
     switch (match.kind) {
-        case wwtools::MatchKind::Id: return tx(Text::ReplaceFolderWemByID).arg(match.id);
-        case wwtools::MatchKind::Event: return tx(Text::ReplaceFolderWemEvent).arg(match.id).arg(qs(match.name));
-        case wwtools::MatchKind::Object: return tx(Text::ReplaceFolderWemSound).arg(match.id).arg(qs(match.name));
+        case wq::MatchKind::Id: return tx(Text::ReplaceFolderWemByID).arg(match.id);
+        case wq::MatchKind::Event: return tx(Text::ReplaceFolderWemEvent).arg(match.id).arg(qs(match.name));
+        case wq::MatchKind::Object: return tx(Text::ReplaceFolderWemSound).arg(match.id).arg(qs(match.name));
     }
     return {};
 }
 
-QString miss_text(const wwtools::FileMiss& miss) {
+QString miss_text(const wq::FileMiss& miss) {
     switch (miss.reason) {
-        case wwtools::MissReason::UnknownId: return tx(Text::ReplaceFolderNoBankOrPackageHasThis);
-        case wwtools::MissReason::NotLoaded:
+        case wq::MissReason::UnknownId: return tx(Text::ReplaceFolderNoBankOrPackageHasThis);
+        case wq::MissReason::NotLoaded:
             return tx(Text::ReplaceFolderItsWemIsNotOpenOpen)
                 .arg(miss.name.empty() ? QString() : qs(miss.name) + QStringLiteral(": "));
-        case wwtools::MissReason::UnknownName: return tx(Text::ReplaceFolderTheNameHasNoIDAnd);
-        case wwtools::MissReason::SeveralMedia:
+        case wq::MissReason::UnknownName: return tx(Text::ReplaceFolderTheNameHasNoIDAnd);
+        case wq::MissReason::SeveralMedia:
             return tx(Text::ReplaceFolderPlaysWem).arg(qs(miss.name)).arg(miss.candidates.size()).arg(wem_list(miss.candidates));
-        case wwtools::MissReason::SeveralFiles:
+        case wq::MissReason::SeveralFiles:
             return tx(Text::ReplaceFolderAnotherFileIsAlsoFor).arg(wem_list(miss.candidates));
     }
     return {};
@@ -67,19 +67,19 @@ struct Copies {
     bool streamed = false;  // a whole copy is open too
 };
 
-Copies copies_of(const wwtools::Workspace& workspace, std::int64_t id) {
+Copies copies_of(const wq::Workspace& workspace, std::int64_t id) {
     Copies copies;
     QStringList names;
     for (const auto& copy : workspace.locate_media(id)) {
         names << qs(workspace.location_name(copy)) + (copy.prefetch ? tx(Text::ReplaceFolderStartOnly) : QString());
         copies.prefetch = copies.prefetch || copy.prefetch;
-        copies.streamed = copies.streamed || copy.file.kind != wwtools::FileKind::Bank;
+        copies.streamed = copies.streamed || copy.file.kind != wq::FileKind::Bank;
     }
     copies.text = names.join(QStringLiteral(", "));
     return copies;
 }
 
-bool is_music(const wwtools::Workspace& workspace, std::int64_t id) {
+bool is_music(const wq::Workspace& workspace, std::int64_t id) {
     const auto owners = workspace.media_owners(id);
     return std::ranges::any_of(owners, [](const wwiser::Object* owner) { return owner->name() == "CAkMusicTrack"; });
 }
@@ -95,7 +95,7 @@ QTreeWidgetItem* group(QTreeWidget* tree, const QString& title, std::size_t coun
 
 class ReplaceFolderDialog : public QDialog {
 public:
-    ReplaceFolderDialog(QWidget* parent, const wwtools::Workspace& workspace, const QString& folder,
+    ReplaceFolderDialog(QWidget* parent, const wq::Workspace& workspace, const QString& folder,
                         std::span<const std::filesystem::path> files)
         : QDialog(parent), workspace_(workspace), folder_(to_path(folder)), files_(files.begin(), files.end()) {
         setWindowTitle(tx(Text::CommonBatchReplace));
@@ -153,7 +153,7 @@ public:
         rebuild();
     }
 
-    const std::vector<wwtools::FileMatch>& matches() const noexcept { return plan_.matches; }
+    const std::vector<wq::FileMatch>& matches() const noexcept { return plan_.matches; }
 
 private:
     QString relative(const std::filesystem::path& file) const {
@@ -161,11 +161,11 @@ private:
     }
 
     void rebuild() {
-        plan_ = wwtools::match_files(workspace_, files_, every_wem_->isChecked());
+        plan_ = wq::match_files(workspace_, files_, every_wem_->isChecked());
         tree_->clear();
         add_matches();
-        add_misses(wwtools::MissReason::SeveralMedia, tx(Text::ReplaceFolderSeveralWem));
-        add_misses(wwtools::MissReason::SeveralFiles, tx(Text::ReplaceFolderSeveralFilesForOneWem));
+        add_misses(wq::MissReason::SeveralMedia, tx(Text::ReplaceFolderSeveralWem));
+        add_misses(wq::MissReason::SeveralFiles, tx(Text::ReplaceFolderSeveralFilesForOneWem));
         add_unmatched();
         tree_->resizeColumnToContents(0);
         tree_->setColumnWidth(0, std::min(tree_->columnWidth(0), 360));
@@ -211,8 +211,8 @@ private:
         notes_->setText(notes.join(QLatin1Char('\n')));
     }
 
-    void add_misses(wwtools::MissReason reason, const QString& title) {
-        std::vector<const wwtools::FileMiss*> misses;
+    void add_misses(wq::MissReason reason, const QString& title) {
+        std::vector<const wq::FileMiss*> misses;
         for (const auto& miss : plan_.misses) {
             if (miss.reason == reason) {
                 misses.push_back(&miss);
@@ -230,10 +230,10 @@ private:
     }
 
     void add_unmatched() {
-        std::vector<const wwtools::FileMiss*> misses;
+        std::vector<const wq::FileMiss*> misses;
         for (const auto& miss : plan_.misses) {
-            if (miss.reason == wwtools::MissReason::UnknownId || miss.reason == wwtools::MissReason::NotLoaded ||
-                miss.reason == wwtools::MissReason::UnknownName) {
+            if (miss.reason == wq::MissReason::UnknownId || miss.reason == wq::MissReason::NotLoaded ||
+                miss.reason == wq::MissReason::UnknownName) {
                 misses.push_back(&miss);
             }
         }
@@ -248,10 +248,10 @@ private:
         top->setExpanded(true);
     }
 
-    const wwtools::Workspace& workspace_;
+    const wq::Workspace& workspace_;
     std::filesystem::path folder_;
     std::vector<std::filesystem::path> files_;
-    wwtools::MatchPlan plan_;
+    wq::MatchPlan plan_;
     QTreeWidget* tree_ = nullptr;
     QCheckBox* every_wem_ = nullptr;
     QLabel* notes_ = nullptr;
@@ -260,8 +260,8 @@ private:
 
 }  // namespace
 
-std::optional<std::vector<wwtools::FileMatch>> confirm_folder_replacement(
-    QWidget* parent, const wwtools::Workspace& workspace, const QString& folder,
+std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(
+    QWidget* parent, const wq::Workspace& workspace, const QString& folder,
     std::span<const std::filesystem::path> files) {
     ReplaceFolderDialog dialog(parent, workspace, folder, files);
     if (dialog.exec() != QDialog::Accepted) {
@@ -270,4 +270,4 @@ std::optional<std::vector<wwtools::FileMatch>> confirm_folder_replacement(
     return dialog.matches();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

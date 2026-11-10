@@ -26,7 +26,7 @@
 
 #include <exception>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 enum Column { Title, Kind, File, Names, Found, Columns };
@@ -91,7 +91,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     auto* content = new QVBoxLayout;
     content->setContentsMargins(12, 10, 12, 12);
     content->setSpacing(10);
-    content->addWidget(note_label(tx(Text::NameBasesNamesForTheIDsThatWwise),
+    content->addWidget(note_label(tx(Text::NameBasesNamesForHashedIds),
                                   this));
     content->addWidget(list_, 1);
     content->addLayout(buttons);
@@ -133,16 +133,16 @@ void NameBasesDialog::fill() {
         item->setTextAlignment(Names, Qt::AlignRight | Qt::AlignVCenter);
         item->setTextAlignment(Found, Qt::AlignRight | Qt::AlignVCenter);
         try {
-            const auto base = wwtools::read_name_base(entry.file);
+            const auto base = wq::read_name_base(entry.file);
             item->setText(Title, qs(base.title));
             if (!base.game.empty()) {
                 item->setToolTip(Title, tx(Text::NameBasesGame).arg(qs(base.game)));
             }
             item->setText(Kind, qs(base.kind));
             item->setText(Names, QString::number(base.names.size()));
-            item->setText(Found, ids.empty() ? QStringLiteral("—") : QString::number(wwtools::count_found(base, ids)));
+            item->setText(Found, ids.empty() ? QStringLiteral("—") : QString::number(wq::count_found(base, ids)));
             if (!base.rejected_lines.empty()) {
-                item->setToolTip(Names, tx(Text::NameBasesNotWwiseNamesLinesTheFirst)
+                item->setToolTip(Names, tx(Text::NameBasesNotNamesLinesTheFirst)
                                             .arg(base.rejected_lines.size())
                                             .arg(base.rejected_lines.front()));
             }
@@ -192,4 +192,4 @@ void NameBasesDialog::add_files() {
     fill();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

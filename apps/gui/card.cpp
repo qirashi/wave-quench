@@ -5,7 +5,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 
 QLabel* card_title(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
@@ -56,4 +56,4 @@ QWidget* card(QFrame* head, QFrame* body, QWidget* parent) {
     return frame;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -16,13 +16,13 @@ class QTableView;
 class QToolButton;
 class QTreeView;
 
-// The contents of the selected thing, as Wwise's Contents Editor: the children
+// The contents of the selected thing: the children
 // of an object down to the .wem, the objects of a category, the .wem of a
 // bank or the entries of a package. A click shows a row in the property
 // editor, a double click opens it, Space plays it, a .wem dropped on a row
 // replaces it.
 
-namespace wwgui {
+namespace wq::gui {
 
 class MediaListModel;
 class ObjectTreeModel;
@@ -71,4 +71,4 @@ private:
     QSortFilterProxyModel* package_proxy_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

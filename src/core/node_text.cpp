@@ -5,7 +5,7 @@
 #include <array>
 #include <format>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 std::string_view attribute(const wwiser::Attributes& attributes, std::string_view key) {
@@ -113,4 +113,4 @@ std::string size_text(std::uint64_t bytes) {
     return unit == 0 ? std::format("{} B", bytes) : std::format("{:.1f} {}", value, units[unit]);
 }
 
-}  // namespace wwtools
+}  // namespace wq

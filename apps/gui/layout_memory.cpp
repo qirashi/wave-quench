@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 // Keeps the geometry of the window it watches when the window hides:
@@ -88,4 +88,4 @@ void remember_columns(QHeaderView* header, const QString& name) {
     });
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

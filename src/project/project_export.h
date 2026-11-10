@@ -9,19 +9,19 @@
 #include <string_view>
 #include <vector>
 
-// Turns the open banks and packages into a Wwise 2019.2 project, without
-// Wwise: work units with the objects of the banks, the game syncs and
+// Turns the open banks and packages into a 2019.2 project, without the
+// authoring tool: work units with the objects of the banks, the game syncs and
 // busses of Init.bnk, one SoundBank per bank, and the audio as WAV in
-// Originals. Objects keep their IDs where Wwise allows it (ShortID of
+// Originals. Objects keep their IDs where the project allows it (ShortID of
 // sounds, containers, actions, attenuations; media IDs). Events, busses,
 // game syncs and banks get their ID from their name, so without a known
 // name they get a new ID when the project is built.
 
-namespace wwtools {
+namespace wq {
 class Workspace;
 }
 
-namespace wwtools::project {
+namespace wq::project {
 
 struct ProjectExportOptions {
     std::filesystem::path folder;  // the project folder, created if missing
@@ -66,7 +66,7 @@ struct ProjectExportReport {
 using ExportProgress = std::function<void(std::string_view stage, std::size_t done, std::size_t total)>;
 
 // Throws std::runtime_error with the reason if the project can't be written.
-ProjectExportReport export_wwise_project(const Workspace& workspace, const ProjectExportOptions& options,
+ProjectExportReport export_project(const Workspace& workspace, const ProjectExportOptions& options,
                                          const ExportProgress& progress = {});
 
-}  // namespace wwtools::project
+}  // namespace wq::project

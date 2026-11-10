@@ -18,7 +18,7 @@
 #include <tuple>
 #include <utility>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 using wwiser::LogLevel;
@@ -518,12 +518,6 @@ void Workspace::replace_copy(const MediaLocation& location, std::vector<std::uin
     log(LogLevel::Info, std::format("{}.wem replaced in {}", location.id, location_name(location)));
 }
 
-void Workspace::replace_media_at(const MediaLocation& location, std::vector<std::uint8_t> data,
-                                 const std::filesystem::path& source) {
-    replace_copy(location, std::move(data), source);
-    reindex();
-}
-
 std::size_t Workspace::replace_copies(MediaReplacement replacement) {
     std::size_t count = 0;
     for (const auto& location : locate_media(replacement.id)) {
@@ -947,7 +941,7 @@ std::vector<DroppedReference> Workspace::remove_variant(const wwiser::Object& co
 }
 
 std::vector<Reference> Workspace::references(std::int64_t id) const {
-    return wwtools::references(roots(), id);
+    return wq::references(roots(), id);
 }
 
 // ---------------------------------------------------------------- banks in packages
@@ -1139,4 +1133,4 @@ SaveReport Workspace::save(const SaveOptions& options) {
     return report;
 }
 
-}  // namespace wwtools
+}  // namespace wq

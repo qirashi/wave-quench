@@ -19,7 +19,7 @@ class QWidget;
 // What can be done with .wem, banks and packages from any view: the file
 // dialogs, the work and its report in the log.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -47,7 +47,7 @@ QStringList choose_sounds(QWidget* parent, const QString& title);
 // background under the progress window: one MediaReplacement per file, with
 // the id of `like`. Nothing if stopped or none could be encoded; failures
 // are logged and the first one shown.
-std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
+std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
                                                    const QStringList& files, const QString& title);
 
 // The whole copy if one is loaded, else the start a bank keeps.
@@ -67,4 +67,4 @@ void extract_entries(QWidget* parent, Session& session, std::size_t package,
                      std::span<const wwiser::PackageEntry> entries);
 
 }  // namespace media_actions
-}  // namespace wwgui
+}  // namespace wq::gui

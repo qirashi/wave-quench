@@ -16,7 +16,7 @@
 // Reading the files the user opens: banks, packages and loose .wem. Doesn't
 // touch what is already loaded, so it can run on a worker thread.
 
-namespace wwtools {
+namespace wq {
 
 enum class FileKind : std::uint8_t { Bank, Package, Media };
 
@@ -81,4 +81,4 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
 std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                                           const wwiser::Logger& logger);
 
-}  // namespace wwtools
+}  // namespace wq

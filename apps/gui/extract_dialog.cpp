@@ -18,7 +18,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 const QString kFolderKind = QStringLiteral("extract");
@@ -42,18 +42,18 @@ QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
 
 QComboBox* naming_combo(QWidget* parent) {
     auto* combo = new QComboBox(parent);
-    combo->addItem(tx(Text::ExtractByID123456Wav), static_cast<int>(wwtools::audio::MediaNaming::Id));
+    combo->addItem(tx(Text::ExtractByID123456Wav), static_cast<int>(wq::audio::MediaNaming::Id));
     combo->addItem(tx(Text::ExtractReadableSoundOrEventName123456),
-                   static_cast<int>(wwtools::audio::MediaNaming::Readable));
+                   static_cast<int>(wq::audio::MediaNaming::Readable));
     combo->setToolTip(tx(Text::ExtractTheNameOfTheSoundOr));
-    const int saved = settings().value(kNamingKey, static_cast<int>(wwtools::audio::MediaNaming::Readable)).toInt();
+    const int saved = settings().value(kNamingKey, static_cast<int>(wq::audio::MediaNaming::Readable)).toInt();
     combo->setCurrentIndex(std::max(0, combo->findData(saved)));
     return combo;
 }
 
 }  // namespace
 
-std::optional<wwtools::audio::MediaExportOptions> ask_extract_options(QWidget* parent, const QString& title,
+std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent, const QString& title,
                                                                       std::size_t count) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
@@ -111,11 +111,11 @@ std::optional<wwtools::audio::MediaExportOptions> ask_extract_options(QWidget* p
     settings().setValue(kNamingKey, naming->currentData());
     encoding->save();
 
-    wwtools::audio::MediaExportOptions options;
+    wq::audio::MediaExportOptions options;
     options.folder = to_path(chosen);
     options.encode = encoding->settings();
-    options.naming = static_cast<wwtools::audio::MediaNaming>(naming->currentData().toInt());
+    options.naming = static_cast<wq::audio::MediaNaming>(naming->currentData().toInt());
     return options;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

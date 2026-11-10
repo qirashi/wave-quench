@@ -3,7 +3,7 @@
 #include <wwiser/hierarchy.h>
 #include <wwiser/writer.h>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 NodeView first_object(const wwiser::Object& obj) {
@@ -57,4 +57,4 @@ Effect read_effect(const wwiser::Object& fx) {
     return effect;
 }
 
-}  // namespace wwtools
+}  // namespace wq

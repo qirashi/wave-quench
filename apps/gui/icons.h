@@ -29,7 +29,7 @@
 #include <QIcon>
 #include <QString>
 
-namespace wwgui::icons
+namespace wq::gui::icons
 {
 // Line icons drawn from built-in SVG snippets, tinted with the current
 // palette's text color at paint time, so they follow light/dark theme
@@ -50,4 +50,4 @@ QString file_icon(Kind kind)
 {
     return file_icon(static_cast<int>(kind));
 }
-} // namespace wwgui::icons
+} // namespace wq::gui::icons

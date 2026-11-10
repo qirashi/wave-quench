@@ -2,10 +2,10 @@
 
 #include <algorithm>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
-// Wwise format tags (vgmstream wwise.c).
+// Format tags of .wem (vgmstream wwise.c).
 constexpr std::uint16_t kPcm = 0x0001;
 constexpr std::uint16_t kImaAdpcm = 0x0002;
 constexpr std::uint16_t kPcmExtensible = 0xFFFE;
@@ -137,4 +137,4 @@ std::optional<WemInfo> read_wem_info(std::span<const std::uint8_t> data) {
     return info;
 }
 
-}  // namespace wwtools
+}  // namespace wq

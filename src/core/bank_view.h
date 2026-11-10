@@ -14,7 +14,7 @@
 // without walking the tree by hand (project export, RTPC curves). Missing nodes give empty views and
 // nullopt values: older bank versions lack some fields.
 
-namespace wwtools {
+namespace wq {
 
 class NodeView {
 public:
@@ -83,4 +83,4 @@ std::optional<double> field_number(const wwiser::Field& field);
 // use different tables for the same field), else in `fallback`; "0x.." if none.
 std::string lut_name(const wwiser::Field* field, std::int64_t id, const wwiser::LutFormatter& fallback);
 
-}  // namespace wwtools
+}  // namespace wq

@@ -10,7 +10,7 @@
 // aoTuV's Vorbis encoder for one sound, from its headers to the last packet:
 // the packets as standard Vorbis has them, for an Ogg file or a .wem.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct VorbisPacket {
     std::vector<std::uint8_t> bytes;
@@ -44,4 +44,4 @@ private:
     std::array<std::vector<std::uint8_t>, 3> headers_;
 };
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

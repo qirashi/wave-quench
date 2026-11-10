@@ -34,7 +34,7 @@
 #include <QPixmapCache>
 #include <QSvgRenderer>
 
-namespace wwgui::icons
+namespace wq::gui::icons
 {
 namespace
 {
@@ -170,7 +170,7 @@ public:
 
     QIconEngine *clone() const override { return new SvgIconEngine(m_name, m_color); }
 
-    QString key() const override { return QStringLiteral("ww-svg"); }
+    QString key() const override { return QStringLiteral("wq-svg"); }
 
     bool isNull() override { return false; }
 
@@ -198,7 +198,7 @@ private:
     QPixmap render(const QSize &size, qreal dpr, QIcon::Mode mode, QIcon::State) const
     {
         const QColor color = colorFor(mode);
-        const QString cacheKey = QStringLiteral("ww-icon:%1:%2:%3x%4@%5")
+        const QString cacheKey = QStringLiteral("wq-icon:%1:%2:%3x%4@%5")
                                      .arg(m_name, color.name(QColor::HexArgb))
                                      .arg(size.width())
                                      .arg(size.height())
@@ -238,4 +238,4 @@ QIcon get(const QString &name, const QColor &color)
 {
     return QIcon(new SvgIconEngine(name, color));
 }
-} // namespace wwgui::icons
+} // namespace wq::gui::icons

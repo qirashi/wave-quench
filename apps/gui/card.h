@@ -12,7 +12,7 @@ class QWidget;
 // sides get the head as their title bar and the body as their content; the
 // panels of the middle are both in one frame.
 
-namespace wwgui {
+namespace wq::gui {
 
 // The title of a card, styled as such.
 QLabel* card_title(const QString& text, QWidget* parent);
@@ -27,4 +27,4 @@ QFrame* card_body(QWidget* content, QWidget* parent);
 // A head and a body in one column.
 QWidget* card(QFrame* head, QFrame* body, QWidget* parent);
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -12,7 +12,7 @@ class Root;
 // Every node under a bank or an object as wwiser reads it (objects, lists,
 // fields), with type, offset and value. Edited fields are marked.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -51,4 +51,4 @@ private:
     mutable std::unordered_map<const wwiser::Node*, int> rows_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

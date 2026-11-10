@@ -32,7 +32,7 @@
 #include <string>
 #include <variant>
 
-namespace wwgui::media_actions {
+namespace wq::gui::media_actions {
 namespace {
 
 const QString kWemFolder = QStringLiteral("wem");
@@ -41,10 +41,10 @@ const QString kExtractFolder = QStringLiteral("extract");
 // "Звуки (*.wem *.wav ...)".
 QString replacement_filter() {
     QStringList patterns{QStringLiteral("*.wem")};
-    for (const auto extension : wwtools::audio::sound_extensions()) {
+    for (const auto extension : wq::audio::sound_extensions()) {
         patterns << QStringLiteral("*.") + QString::fromLatin1(extension.data(), static_cast<qsizetype>(extension.size()));
     }
-    return tx(Text::MediaSoundsWwiseSoundWemAllFiles).arg(patterns.join(QLatin1Char(' ')));
+    return tx(Text::MediaSoundsWemAllFiles).arg(patterns.join(QLatin1Char(' ')));
 }
 
 // Work on a worker under the modal progress window: the open files stay as
@@ -78,7 +78,7 @@ Result run_with_progress(QWidget* parent, const QString& title, const QString& t
     const std::stop_token token = stop.get_token();
     watcher.setFuture(QtConcurrent::run([work, report, token]() -> Result {
         try {
-            return work(wwtools::audio::ConvertProgress(report), token);
+            return work(wq::audio::ConvertProgress(report), token);
         } catch (const std::exception& e) {
             return std::string(e.what());
         }
@@ -88,20 +88,20 @@ Result run_with_progress(QWidget* parent, const QString& title, const QString& t
     return watcher.result();
 }
 
-using ExportResult = std::variant<wwtools::audio::MediaExportReport, std::string>;
+using ExportResult = std::variant<wq::audio::MediaExportReport, std::string>;
 
-ExportResult run_export(QWidget* parent, const wwtools::Workspace& workspace,
-                        std::span<const wwtools::audio::MediaJob> jobs,
-                        const wwtools::audio::MediaExportOptions& options) {
+ExportResult run_export(QWidget* parent, const wq::Workspace& workspace,
+                        std::span<const wq::audio::MediaJob> jobs,
+                        const wq::audio::MediaExportOptions& options) {
     const QString counter = tx(Text::MediaSoundsProgress);
     return run_with_progress<ExportResult>(
         parent, tx(Text::MediaExtractSounds), counter.arg(0).arg(jobs.size()), counter, jobs.size(),
-        [&workspace, jobs, options](const wwtools::audio::ConvertProgress& progress, std::stop_token token) {
-            return wwtools::audio::export_media(workspace, jobs, options, progress, token);
+        [&workspace, jobs, options](const wq::audio::ConvertProgress& progress, std::stop_token token) {
+            return wq::audio::export_media(workspace, jobs, options, progress, token);
         });
 }
 
-void report_export(QWidget* parent, Session& session, const wwtools::audio::MediaExportReport& report,
+void report_export(QWidget* parent, Session& session, const wq::audio::MediaExportReport& report,
                    const QString& folder) {
     for (const auto& failure : report.failures) {
         session.log(wwiser::LogLevel::Error, tx(Text::MediaWemNotExtracted).arg(failure.id).arg(qs(failure.error)));
@@ -132,7 +132,7 @@ void report_export(QWidget* parent, Session& session, const wwtools::audio::Medi
     }
 }
 
-void extract_sounds(QWidget* parent, Session& session, const std::vector<wwtools::audio::MediaJob>& jobs,
+void extract_sounds(QWidget* parent, Session& session, const std::vector<wq::audio::MediaJob>& jobs,
                     const QString& title) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
@@ -152,7 +152,7 @@ void extract_sounds(QWidget* parent, Session& session, const std::vector<wwtools
         QMessageBox::warning(parent, tx(Text::MediaExtractSounds), qs(*error));
         return;
     }
-    report_export(parent, session, std::get<wwtools::audio::MediaExportReport>(result), qs(options->folder));
+    report_export(parent, session, std::get<wq::audio::MediaExportReport>(result), qs(options->folder));
 }
 
 QString choose_folder(QWidget* parent, const QString& title, const QString& kind) {
@@ -165,19 +165,19 @@ QString choose_folder(QWidget* parent, const QString& title, const QString& kind
 
 // ---------------------------------------------------------------- replacing
 
-using ReplaceJobs = std::vector<wwtools::audio::ReplaceJob>;
-using PrepareResult = std::variant<wwtools::audio::PreparedReplacements, std::string>;
+using ReplaceJobs = std::vector<wq::audio::ReplaceJob>;
+using PrepareResult = std::variant<wq::audio::PreparedReplacements, std::string>;
 
 bool needs_encoding(const ReplaceJobs& jobs) {
-    return std::ranges::any_of(jobs, [](const auto& job) { return !wwtools::audio::is_wem_file(job.file); });
+    return std::ranges::any_of(jobs, [](const auto& job) { return !wq::audio::is_wem_file(job.file); });
 }
 
 // The new .wem: sounds are encoded on a worker under the progress window, a
 // .wem is only read.
-PrepareResult prepare(QWidget* parent, const wwtools::Workspace& workspace, const ReplaceJobs& jobs,
+PrepareResult prepare(QWidget* parent, const wq::Workspace& workspace, const ReplaceJobs& jobs,
                       const QString& title) {
-    const auto work = [&workspace, &jobs](const wwtools::audio::ConvertProgress& progress, std::stop_token token) {
-        return wwtools::audio::prepare_replacements(workspace, jobs, progress, token);
+    const auto work = [&workspace, &jobs](const wq::audio::ConvertProgress& progress, std::stop_token token) {
+        return wq::audio::prepare_replacements(workspace, jobs, progress, token);
     };
     if (!needs_encoding(jobs)) {
         try {
@@ -237,7 +237,7 @@ ReplaceOutcome replace_jobs(QWidget* parent, Session& session, const ReplaceJobs
         fail(qs(*error));
         return outcome;
     }
-    auto& prepared = std::get<wwtools::audio::PreparedReplacements>(result);
+    auto& prepared = std::get<wq::audio::PreparedReplacements>(result);
     if (prepared.cancelled) {
         outcome.cancelled = true;
         session.log(wwiser::LogLevel::Warning, tx(Text::MediaStoppedNothingReplaced).arg(title));
@@ -336,7 +336,7 @@ QStringList choose_sounds(QWidget* parent, const QString& title) {
     return files;
 }
 
-std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
+std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
                                                    const QStringList& files, const QString& title) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
@@ -352,7 +352,7 @@ std::vector<wwtools::MediaReplacement> encode_like(QWidget* parent, Session& ses
         QMessageBox::warning(parent, title, qs(*error));
         return {};
     }
-    auto& prepared = std::get<wwtools::audio::PreparedReplacements>(result);
+    auto& prepared = std::get<wq::audio::PreparedReplacements>(result);
     if (prepared.cancelled) {
         session.log(wwiser::LogLevel::Warning, tx(Text::MediaStopped).arg(title));
         return {};
@@ -384,7 +384,7 @@ void replace_from_folder(QWidget* parent, Session& session) {
     }
     std::vector<std::filesystem::path> files;
     try {
-        files = wwtools::audio::replacement_files(to_path(folder), true);
+        files = wq::audio::replacement_files(to_path(folder), true);
     } catch (const std::exception& e) {
         QMessageBox::warning(parent, title, qs(e.what()));
         return;
@@ -428,7 +428,7 @@ void extract(QWidget* parent, Session& session, std::int64_t id) {
         return;
     }
     const QString start = last_folder(kWemFolder) + QStringLiteral("/%1.wem").arg(id);
-    const QString file = QFileDialog::getSaveFileName(parent, tx(Text::MediaExtractWem), start, tx(Text::MediaWwiseSoundWem));
+    const QString file = QFileDialog::getSaveFileName(parent, tx(Text::MediaExtractWem), start, tx(Text::MediaWemSound));
     if (file.isEmpty()) {
         return;
     }
@@ -447,18 +447,18 @@ void extract(QWidget* parent, Session& session, std::int64_t id) {
 }
 
 void extract_all(QWidget* parent, Session& session, std::span<const std::int64_t> ids, const QString& name) {
-    extract_sounds(parent, session, wwtools::audio::id_media_jobs(ids), tx(Text::MediaExtractSoundsOf).arg(name));
+    extract_sounds(parent, session, wq::audio::id_media_jobs(ids), tx(Text::MediaExtractSoundsOf).arg(name));
 }
 
 void extract_banks(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks) {
-    const auto jobs = wwtools::audio::bank_media_jobs(session.workspace(), banks);
+    const auto jobs = wq::audio::bank_media_jobs(session.workspace(), banks);
     const QString title = banks.size() == 1 ? tx(Text::MediaExtractTheSoundsOfBank).arg(qs(banks.front()->filename()))
                                             : tx(Text::MediaExtractTheSoundsOfBanks).arg(banks.size());
     extract_sounds(parent, session, jobs, title);
 }
 
 void extract_everything(QWidget* parent, Session& session) {
-    extract_sounds(parent, session, wwtools::audio::all_media_jobs(session.workspace()), tx(Text::MediaExtractAllSounds));
+    extract_sounds(parent, session, wq::audio::all_media_jobs(session.workspace()), tx(Text::MediaExtractAllSounds));
 }
 
 void dump_xml(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks) {
@@ -519,4 +519,4 @@ void extract_entries(QWidget* parent, Session& session, std::size_t package,
     session.log(wwiser::LogLevel::Info, tx(Text::MediaExtractedFileSTo).arg(written).arg(folder));
 }
 
-}  // namespace wwgui::media_actions
+}  // namespace wq::gui::media_actions

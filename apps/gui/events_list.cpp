@@ -24,7 +24,7 @@
 #include <algorithm>
 #include <map>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr int kEventRole = Qt::UserRole + 1;   // the event, as quintptr; none on bank rows
@@ -32,7 +32,7 @@ constexpr int kSearchRole = Qt::UserRole + 2;
 
 // The title of each bank's section: the file name, with its folder when banks
 // of other folders have the same name ("voiceover_crew.bnk · ru").
-std::vector<QString> bank_titles(const wwtools::Workspace& workspace) {
+std::vector<QString> bank_titles(const wq::Workspace& workspace) {
     std::map<QString, int> uses;
     for (const auto& bank : workspace.banks()) {
         ++uses[qs(bank.root->filename()).toLower()];
@@ -261,4 +261,4 @@ void EventsList::update_count() {
     count_->setText(tx(Text::EventsListShownOf).arg(shown).arg(media_.size()));
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

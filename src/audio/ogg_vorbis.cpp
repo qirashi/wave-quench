@@ -6,7 +6,7 @@
 
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 // One logical stream per file, so any serial number does.
@@ -76,4 +76,4 @@ std::vector<std::uint8_t> ogg_vorbis_file(const Pcm& pcm, float quality) {
     return file;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

@@ -30,7 +30,7 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 enum Page { EmptyPage, TreePage, MediaPage, PackagePage };
@@ -225,13 +225,13 @@ void ContentsView::show_target(const Target& target) {
     switch (target.kind) {
         case Target::Kind::Object: {
             title = object_title(*target.object);
-            tree_model_->set_roots(wwtools::event_children(workspace.hierarchy(), {target.object, std::nullopt}));
+            tree_model_->set_roots(wq::event_children(workspace.hierarchy(), {target.object, std::nullopt}));
             page = TreePage;
             break;
         }
         case Target::Kind::Category: {
             title = QStringLiteral("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
-            std::vector<wwtools::EventNode> roots;
+            std::vector<wq::EventNode> roots;
             for (const auto* object : top_objects(workspace.hierarchy(), *target.bank, target.category)) {
                 roots.push_back({object, std::nullopt});
             }
@@ -243,16 +243,16 @@ void ContentsView::show_target(const Target& target) {
         case Target::Kind::BankMedia: {
             title = tx(Text::ContentsMediaWem).arg(qs(target.bank->filename()));
             const auto index = workspace.bank_index(*target.bank);
-            media_model_->set_media(index ? workspace.file_media({wwtools::FileKind::Bank, *index})
-                                          : std::vector<wwtools::MediaLocation>{});
+            media_model_->set_media(index ? workspace.file_media({wq::FileKind::Bank, *index})
+                                          : std::vector<wq::MediaLocation>{});
             page = MediaPage;
             break;
         }
         case Target::Kind::BankStreamed: {
             // Copies outside the bank: in packages (each language) and loose files.
-            const auto ids = wwtools::streamed_media(*target.bank);
-            const wwtools::FileRef bank{wwtools::FileKind::Bank, workspace.bank_index(*target.bank).value_or(0)};
-            std::vector<wwtools::MediaLocation> media;
+            const auto ids = wq::streamed_media(*target.bank);
+            const wq::FileRef bank{wq::FileKind::Bank, workspace.bank_index(*target.bank).value_or(0)};
+            std::vector<wq::MediaLocation> media;
             std::size_t found = 0;
             for (const auto id : ids) {
                 bool any = false;
@@ -274,10 +274,10 @@ void ContentsView::show_target(const Target& target) {
         }
         case Target::Kind::LooseMedia: {
             title = tx(Text::CommonLooseWem);
-            std::vector<wwtools::MediaLocation> media;
+            std::vector<wq::MediaLocation> media;
             for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
                 const auto& file = workspace.media_files()[i];
-                media.push_back({{wwtools::FileKind::Media, i}, file.id, 0, static_cast<std::size_t>(file.size), false});
+                media.push_back({{wq::FileKind::Media, i}, file.id, 0, static_cast<std::size_t>(file.size), false});
             }
             media_model_->set_media(std::move(media));
             page = MediaPage;
@@ -354,7 +354,7 @@ void ContentsView::go_up() {
 // Sounds of a Random/Sequence, Switch or Blend container: queued, as an
 // edit parses the bank again and rebuilds this view.
 void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& object) {
-    if (wwtools::takes_sounds(object)) {
+    if (wq::takes_sounds(object)) {
         menu.addSeparator();
         menu.addAction(icons::get(QStringLiteral("add")), structure_actions::add_text(object), this,
                        [this, &object] { structure_actions::add_sounds(this, session_, object); },
@@ -434,4 +434,4 @@ void ContentsView::context_menu(const QPoint& position) {
     }
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

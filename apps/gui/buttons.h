@@ -11,7 +11,7 @@ class QWidget;
 // Buttons drawn by the style sheet of the window (style.cpp, buttonStyle):
 // each kind is named by its object name.
 
-namespace wwgui {
+namespace wq::gui {
 
 // A checkable pill, for a filter among a few.
 QToolButton* chip(const QString& text, QWidget* parent);
@@ -31,4 +31,4 @@ void make_round(QToolButton* button, const QString& kind, int size);
 // open; its icon shows what the next click does.
 QToolButton* fold_button(QTreeView* tree, QWidget* parent);
 
-}  // namespace wwgui
+}  // namespace wq::gui

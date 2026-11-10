@@ -12,7 +12,7 @@ class QPlainTextEdit;
 
 // The log under the views: every message, or only warnings and errors.
 
-namespace wwgui {
+namespace wq::gui {
 
 class LogView final : public QWidget {
     Q_OBJECT
@@ -47,4 +47,4 @@ private:
     int problems_ = 0;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

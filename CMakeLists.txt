@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(wavequench
     VERSION 0.5.0
-    DESCRIPTION "Editing Wwise sound banks"
+    DESCRIPTION "Editing game sound banks"
     LANGUAGES C CXX)
 # Shown after the number; empty for a release.
 set(WAVEQUENCH_VERSION_STAGE "Alpha")
@@ -70,10 +70,10 @@ add_library(wavequench_core STATIC
     src/core/blend.h
     src/core/changes.cpp
     src/core/changes.h
+    src/core/decision_tree.cpp
+    src/core/decision_tree.h
     src/core/ducking.cpp
     src/core/ducking.h
-    src/core/plugin_layouts.cpp
-    src/core/plugin_layouts.h
     src/core/effects.cpp
     src/core/effects.h
     src/core/event_pick.cpp
@@ -86,29 +86,32 @@ add_library(wavequench_core STATIC
     src/core/media.h
     src/core/media_names.cpp
     src/core/media_names.h
-    src/core/name_bases.cpp
-    src/core/name_bases.h
     src/core/modulators.cpp
+    src/core/modulators.h
     src/core/music.cpp
+    src/core/music.h
     src/core/music_length.cpp
     src/core/music_length.h
-    src/core/references.cpp
-    src/core/references.h
-    src/core/variants.cpp
-    src/core/variants.h
-    src/core/decision_tree.cpp
-    src/core/paths.cpp
-    src/core/modulators.h
+    src/core/name_bases.cpp
+    src/core/name_bases.h
     src/core/node_text.cpp
     src/core/node_text.h
     src/core/parallel.cpp
     src/core/parallel.h
+    src/core/paths.cpp
+    src/core/paths.h
+    src/core/plugin_layouts.cpp
+    src/core/plugin_layouts.h
+    src/core/references.cpp
+    src/core/references.h
     src/core/replace_matching.cpp
     src/core/replace_matching.h
     src/core/rtpc.cpp
     src/core/rtpc.h
     src/core/states.cpp
     src/core/states.h
+    src/core/variants.cpp
+    src/core/variants.h
     src/core/wem_info.cpp
     src/core/wem_info.h
     src/core/workspace.cpp
@@ -135,7 +138,7 @@ target_link_libraries(wavequench_i18n PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
-# Wwise Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
+# .wem Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
 add_library(wavequench_audio STATIC
@@ -149,11 +152,11 @@ add_library(wavequench_audio STATIC
     src/audio/flac_encoder.cpp
     src/audio/flac_encoder.h
     src/audio/md5.cpp
-    src/audio/mixdown.cpp
-    src/audio/mixdown.h
     src/audio/md5.h
     src/audio/media_export.cpp
     src/audio/media_export.h
+    src/audio/mixdown.cpp
+    src/audio/mixdown.h
     src/audio/ogg_vorbis.cpp
     src/audio/ogg_vorbis.h
     src/audio/pcm.cpp
@@ -168,23 +171,23 @@ add_library(wavequench_audio STATIC
     src/audio/vorbis_encoder.h
     src/audio/wav_file.cpp
     src/audio/wav_file.h
+    src/audio/wem_codebooks.h
     src/audio/wem_encoder.cpp
     src/audio/wem_encoder.h
+    src/audio/wem_setup.cpp
+    src/audio/wem_setup.h
     src/audio/wem_vorbis.cpp
     src/audio/wem_vorbis.h
-    src/audio/wwise_codebooks.h
-    src/audio/wwise_setup.cpp
-    src/audio/wwise_setup.h
 )
 target_include_directories(wavequench_audio PUBLIC src)
 target_link_libraries(wavequench_audio
     PUBLIC wavequench_core
-    PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wwise_codebooks wavequench_miniaudio wavequench_warnings)
+    PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wem_codebooks wavequench_miniaudio wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_cli: the command line tool, WaveQuenchCLI.exe.
 # ---------------------------------------------------------------------------
-# Export of the open banks to a Wwise project (no Wwise needed).
+# Export of the open banks to a 2019.2 project of the authoring tool (which isn't needed).
 add_library(wavequench_project STATIC
     src/project/builder.cpp
     src/project/builder_audio.cpp
@@ -206,10 +209,10 @@ add_library(wavequench_project STATIC
     src/project/project_files.cpp
     src/project/project_files.h
     src/project/project_model.h
+    src/project/project_object.cpp
+    src/project/project_object.h
     src/project/property_rules.cpp
     src/project/property_rules.h
-    src/project/wwise_object.cpp
-    src/project/wwise_object.h
     src/project/xml.cpp
     src/project/xml.h
 )
@@ -283,6 +286,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/gui_text.h
     apps/gui/icons.cpp
     apps/gui/icons.h
+    apps/gui/input_place.h
     apps/gui/inspector.cpp
     apps/gui/inspector.h
     apps/gui/layout_memory.cpp

@@ -10,7 +10,7 @@
 // device runs its own thread and pulls the frames from the decoder; the
 // methods may be called from one other thread.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 class Player {
 public:
@@ -58,4 +58,4 @@ private:
     std::optional<Loop> loop_;
 };
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

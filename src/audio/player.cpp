@@ -12,7 +12,7 @@
 #include <string>
 #include <utility>
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct Player::Device {
     ma_device device{};
@@ -209,4 +209,4 @@ void Player::seek(std::int64_t frame) {
     device_->finished = device_->decoder->done();
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

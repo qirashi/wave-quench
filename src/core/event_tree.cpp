@@ -1,6 +1,6 @@
 #include "core/event_tree.h"
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 bool is_event(const wwiser::Object& object) {
@@ -43,4 +43,4 @@ std::vector<EventNode> event_children(const wwiser::Hierarchy& hierarchy, const 
     return children;
 }
 
-}  // namespace wwtools
+}  // namespace wq

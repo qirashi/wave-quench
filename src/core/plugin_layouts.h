@@ -8,11 +8,11 @@
 
 // Parameter blocks of plugins: what an effect plugin (CAkFxShareSet /
 // CAkFxCustom) or a source plugin (the CAkFxCustom of a sound) stores in a
-// bank, and the Wwise property of every value. Values are stored as they
+// bank, and the project property of every value. Values are stored as they
 // are, in a fixed order. Shared by the project export and, later, by effect
 // editing and playback.
 
-namespace wwtools {
+namespace wq {
 
 enum class ParamKind : std::uint8_t {
     Real,
@@ -30,7 +30,7 @@ enum class ParamEncoding : std::uint8_t {
 };
 
 struct PluginParam {
-    std::string_view name;  // Wwise property
+    std::string_view name;  // project property
     ParamKind kind;
     ParamEncoding encoding;
     float default_value;
@@ -51,8 +51,8 @@ inline constexpr std::int64_t kPluginEffect = 3;
 
 // How the layout was found.
 enum class LayoutSource : std::uint8_t {
-    Built,    // Wwise builds with one property changed at a time
-    Derived,  // block size and property ids of the plugin; Wwise without a license won't build it
+    Built,    // built by the authoring tool with one property changed at a time
+    Derived,  // block size and property ids of the plugin; it needs a license to be built
     Unknown,  // the plugin is known by name only: its properties keep their defaults
 };
 
@@ -80,4 +80,4 @@ struct PluginValue {
 std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
                                                       std::span<const std::uint8_t> block);
 
-}  // namespace wwtools
+}  // namespace wq

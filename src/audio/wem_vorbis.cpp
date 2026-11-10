@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr std::uint16_t kVorbisTag = 0xFFFF;
@@ -73,7 +73,7 @@ void put_tag(std::vector<std::uint8_t>& out, const char (&tag)[5]) {
 
 std::uint16_t checked_u16(std::size_t value, const char* what) {
     if (value > std::numeric_limits<std::uint16_t>::max()) {
-        throw std::runtime_error(std::string(what) + " is too big for a Wwise Vorbis .wem");
+        throw std::runtime_error(std::string(what) + " is too big for a Vorbis .wem");
     }
     return static_cast<std::uint16_t>(value);
 }
@@ -105,7 +105,7 @@ Layout layout_of(const WemVorbisFormat& format, std::span<const WemVorbisPacket>
             frame += block(packets[i - 1]) + block(packets[i]);
         }
         if (frame > std::numeric_limits<std::uint32_t>::max()) {
-            throw std::runtime_error("the sound is too long for a Wwise Vorbis .wem");
+            throw std::runtime_error("the sound is too long for a Vorbis .wem");
         }
         layout.starts.push_back(static_cast<std::uint32_t>(frame));
     }
@@ -180,7 +180,7 @@ WemVorbisFormat read_wem_vorbis_format(std::span<const std::uint8_t> wem) {
         throw std::runtime_error("not a .wem");
     }
     if (info->format_tag != kVorbisTag || info->fmt_size != kFmtSize) {
-        throw std::runtime_error("only Wwise Vorbis .wem (of Wwise 2012 and later) can be encoded so far, this is " +
+        throw std::runtime_error("only Vorbis .wem (of 2012 and later) can be encoded so far, this is " +
                                  std::string(info->codec()));
     }
     const LittleEndian bytes(wem);
@@ -204,7 +204,7 @@ WemVorbisFormat read_wem_vorbis_format(std::span<const std::uint8_t> wem) {
     const auto setup_bytes = bytes.bytes(setup + 2, bytes.u16(setup));
     format.setup.assign(setup_bytes.begin(), setup_bytes.end());
     if (format.channels <= 0 || format.sample_rate <= 0 || setup_hash(format.setup) != format.setup_hash) {
-        throw std::runtime_error("the Wwise Vorbis header of the .wem isn't as expected");
+        throw std::runtime_error("the Vorbis header of the .wem isn't as expected");
     }
     return format;
 }
@@ -233,7 +233,7 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     }
     const auto fmt = fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra);
 
-    // Wwise doesn't pad an odd "data": the RIFF ends with it.
+    // An odd "data" isn't padded: the RIFF ends with it.
     const std::size_t riff_size = 4 + 8 + fmt.size() + 8 + data.size();
     if (riff_size > std::numeric_limits<std::uint32_t>::max()) {
         throw std::runtime_error("the sound is too long for a .wem");
@@ -252,4 +252,4 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     return wem;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

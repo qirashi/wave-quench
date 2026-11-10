@@ -14,7 +14,7 @@ class QPushButton;
 // without one it can't be closed until finish(). Window modal: the open files stay as they
 // are while a worker reads them.
 
-namespace wwgui {
+namespace wq::gui {
 
 class BusyBar;
 
@@ -46,4 +46,4 @@ private:
     bool finished_ = false;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

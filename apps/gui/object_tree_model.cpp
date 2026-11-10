@@ -17,10 +17,10 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
-QColor kind_color(const wwtools::EventNode& node) {
+QColor kind_color(const wq::EventNode& node) {
     if (node.media) {
         return colors::muted();
     }
@@ -52,7 +52,7 @@ ObjectTreeModel::ObjectTreeModel(Session& session, QObject* parent) : QAbstractI
 
 ObjectTreeModel::~ObjectTreeModel() = default;
 
-void ObjectTreeModel::set_roots(std::vector<wwtools::EventNode> roots) {
+void ObjectTreeModel::set_roots(std::vector<wq::EventNode> roots) {
     beginResetModel();
     roots_.clear();
     for (auto& node : roots) {
@@ -86,7 +86,7 @@ ObjectTreeModel::Item* ObjectTreeModel::item(const QModelIndex& index) const {
     return static_cast<Item*>(index.internalPointer());
 }
 
-const wwtools::EventNode* ObjectTreeModel::node(const QModelIndex& index) const {
+const wq::EventNode* ObjectTreeModel::node(const QModelIndex& index) const {
     return index.isValid() ? &item(index)->node : nullptr;
 }
 
@@ -109,18 +109,6 @@ std::vector<std::int64_t> ObjectTreeModel::media_below(const QModelIndex& index)
     return index.isValid() ? media_of(*item(index)) : std::vector<std::int64_t>{};
 }
 
-std::vector<std::int64_t> ObjectTreeModel::all_media() const {
-    std::vector<std::int64_t> ids;
-    for (const auto& root : roots_) {
-        for (const auto id : media_of(*root)) {
-            if (std::ranges::find(ids, id) == ids.end()) {
-                ids.push_back(id);
-            }
-        }
-    }
-    return ids;
-}
-
 bool ObjectTreeModel::repeats_parent(const Item& item, const wwiser::Object* object) const {
     for (const Item* up = &item; up; up = up->parent) {
         if (!up->node.media && up->node.object == object) {
@@ -135,7 +123,7 @@ void ObjectTreeModel::populate(Item& item) const {
         return;
     }
     item.populated = true;
-    for (auto& child : wwtools::event_children(session_.workspace().hierarchy(), item.node)) {
+    for (auto& child : wq::event_children(session_.workspace().hierarchy(), item.node)) {
         if (!child.media && repeats_parent(item, child.object)) {
             continue;
         }
@@ -256,7 +244,7 @@ QVariant ObjectTreeModel::display(Item& item, int column) const {
             if (!copy) {
                 return {};
             }
-            const auto size = qs(wwtools::size_text(copy->size));
+            const auto size = qs(wq::size_text(copy->size));
             return copy->prefetch ? tx(Text::CommonSizeStart).arg(size) : size;
         }
         case Bank: return qs(node.object->root().filename());
@@ -273,7 +261,7 @@ QVariant ObjectTreeModel::foreground(Item& item, int column) const {
         return colors::modified();
     }
     if (column == Name && !node.media && !node.object->name().starts_with("CAkAction") &&
-        wwtools::object_name(*node.object).empty()) {
+        wq::object_name(*node.object).empty()) {
         return colors::muted();
     }
     if (column == Media && node.media && session_.workspace().locate_media(node.media->source_id).empty()) {
@@ -293,7 +281,7 @@ QString ObjectTreeModel::tooltip(const Item& item) const {
     QStringList lines;
     for (const auto& location : workspace.locate_media(item.node.media->source_id)) {
         lines << QStringLiteral("%1: %2%3")
-                     .arg(qs(workspace.location_name(location)), qs(wwtools::size_text(location.size)),
+                     .arg(qs(workspace.location_name(location)), qs(wq::size_text(location.size)),
                           location.prefetch ? tx(Text::TreeStartOnly) : QString());
     }
     return lines.join(QLatin1Char('\n'));
@@ -348,7 +336,7 @@ QVariant ObjectTreeModel::headerData(int section, Qt::Orientation orientation, i
 
 const wwiser::Object* ObjectTreeModel::container(const QModelIndex& index) const {
     const auto* entry = node(index);
-    const bool is_container = entry && entry->object && !entry->media && wwtools::takes_sounds(*entry->object);
+    const bool is_container = entry && entry->object && !entry->media && wq::takes_sounds(*entry->object);
     return is_container ? entry->object : nullptr;
 }
 
@@ -373,7 +361,7 @@ std::optional<QString> ObjectTreeModel::dropped_wem(const QMimeData* data) {
         return std::nullopt;
     }
     const QString file = data->urls().front().toLocalFile();
-    if (!wwtools::audio::is_replacement_file(to_path(file)) || !QFileInfo(file).isFile()) {
+    if (!wq::audio::is_replacement_file(to_path(file)) || !QFileInfo(file).isFile()) {
         return std::nullopt;
     }
     return file;
@@ -386,7 +374,7 @@ QStringList ObjectTreeModel::dropped_sounds(const QMimeData* data) {
     }
     for (const QUrl& url : data->urls()) {
         const QString file = url.toLocalFile();
-        if (wwtools::audio::is_replacement_file(to_path(file)) && QFileInfo(file).isFile()) {
+        if (wq::audio::is_replacement_file(to_path(file)) && QFileInfo(file).isFile()) {
             files << file;
         }
     }
@@ -419,4 +407,4 @@ bool ObjectTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, i
     return true;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -20,7 +20,7 @@
 // The workspace of the window. Files are read and names loaded on a worker
 // thread; edits are refused meanwhile, as the worker reads the open banks.
 
-namespace wwgui {
+namespace wq::gui {
 
 struct LoadJob;
 
@@ -31,39 +31,39 @@ public:
     explicit Session(QObject* parent = nullptr);
     ~Session() override;
 
-    const wwtools::Workspace& workspace() const noexcept { return workspace_; }
+    const wq::Workspace& workspace() const noexcept { return workspace_; }
     bool busy() const noexcept { return watcher_ != nullptr; }
 
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
     void close_all();
-    // Some of the files (wwtools::Workspace::close); an error as text.
-    std::optional<QString> close(std::span<const wwtools::FileRef> files);
+    // Some of the files (wq::Workspace::close); an error as text.
+    std::optional<QString> close(std::span<const wq::FileRef> files);
     // The names of the open banks again, with the name bases that are on now.
     void reload_names();
-    // What a name base can name in the open banks (wwtools::hashed_ids).
+    // What a name base can name in the open banks (wq::hashed_ids).
     const std::unordered_set<std::uint32_t>& hashed_ids() const noexcept { return hashed_ids_; }
 
     // Edits. Errors are returned as text and logged.
     // New .wem, already encoded (audio/batch_replace.h), for every copy of
     // each or only those of one language in packages; `copies` gets the
     // number of copies of each. After an error the ones before it stay.
-    std::optional<QString> replace_media(std::vector<wwtools::MediaReplacement> replacements,
+    std::optional<QString> replace_media(std::vector<wq::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.
     // The objects passed are stale after the call.
     std::optional<QString> add_variant(const wwiser::Object& container, const wwiser::Object& like,
-                                       wwtools::MediaReplacement wem,
-                                       const wwtools::Workspace::VariantOptions& options);
+                                       wq::MediaReplacement wem,
+                                       const wq::Workspace::VariantOptions& options);
     // `dropped` gets the references of other objects removed with it.
     std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                           bool drop_references,
-                                          std::vector<wwtools::DroppedReference>* dropped = nullptr);
+                                          std::vector<wq::DroppedReference>* dropped = nullptr);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
-    wwtools::SaveReport save(const wwtools::SaveOptions& options);
+    wq::SaveReport save(const wq::SaveOptions& options);
 
     void log(wwiser::LogLevel level, const QString& message);
 
@@ -76,7 +76,7 @@ signals:
 
 private:
     void start_load(QStringList paths);
-    void start_job(std::vector<wwtools::InputFile> inputs);
+    void start_job(std::vector<wq::InputFile> inputs);
     void finish_load();
     void start_queued();
     wwiser::Logger thread_logger();
@@ -85,7 +85,7 @@ private:
     template <class Edit>
     std::optional<QString> edit_structure(Edit edit);
 
-    wwtools::Workspace workspace_;
+    wq::Workspace workspace_;
     std::shared_ptr<const wwiser::NameDb> name_db_;
     bool name_db_loaded_ = false;
     QStringList queued_;
@@ -94,4 +94,4 @@ private:
     std::unique_ptr<QFutureWatcher<std::shared_ptr<LoadJob>>> watcher_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

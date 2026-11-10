@@ -11,7 +11,7 @@
 // the program. Every base is off until it's turned on; the choice is kept in
 // the settings by a key that tells the two folders apart.
 
-namespace wwgui {
+namespace wq::gui {
 
 struct NameBaseEntry {
     QString key;  // "app/<file>" or "user/<file>"
@@ -36,4 +36,4 @@ void set_base_enabled(const QString& key, bool enabled);
 // The files of the bases that are on and still exist.
 std::vector<std::filesystem::path> enabled_base_files();
 
-}  // namespace wwgui
+}  // namespace wq::gui

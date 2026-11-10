@@ -10,7 +10,7 @@ class QTreeWidgetItem;
 // every load; new bases are off. "Добавить…" copies a base into the folder
 // of the user's bases.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -27,4 +27,4 @@ private:
     QTreeWidget* list_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

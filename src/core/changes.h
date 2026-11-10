@@ -18,7 +18,7 @@
 // Edits made in a session, kept until they are reverted or saved over the
 // originals. Each one belongs to one file and remembers what it replaced.
 
-namespace wwtools {
+namespace wq {
 
 // A loaded file: index in Workspace::banks(), packages() or media_files().
 struct FileRef {
@@ -113,4 +113,4 @@ struct SaveReport {
     std::vector<std::string> errors;
 };
 
-}  // namespace wwtools
+}  // namespace wq

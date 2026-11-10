@@ -14,7 +14,7 @@
 // used as the input of RTPC curves. Read for the project export, and later
 // for playback.
 
-namespace wwtools {
+namespace wq {
 
 enum class ModulatorKind : std::uint8_t { Lfo, Envelope, Time };
 
@@ -29,4 +29,4 @@ struct Modulator {
 // nullopt if `obj` is not a modulator.
 std::optional<Modulator> read_modulator(const wwiser::Object& obj);
 
-}  // namespace wwtools
+}  // namespace wq

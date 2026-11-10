@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr int kWidth = 420;
@@ -114,4 +114,4 @@ void ProgressWindow::reject() {
     request_stop();  // Esc and the close button of the title bar
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

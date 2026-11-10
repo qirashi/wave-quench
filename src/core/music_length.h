@@ -12,7 +12,7 @@
 // another length needs them changed, or the music is cut or a gap of
 // silence follows it.
 
-namespace wwtools {
+namespace wq {
 
 struct FieldEdit {
     const wwiser::Field* field = nullptr;
@@ -35,4 +35,4 @@ struct FieldEdit {
 std::vector<FieldEdit> music_length_edits(std::span<const wwiser::Root* const> banks, std::int64_t id,
                                           double duration_ms);
 
-}  // namespace wwtools
+}  // namespace wq

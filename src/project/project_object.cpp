@@ -1,4 +1,4 @@
-#include "project/wwise_object.h"
+#include "project/project_object.h"
 
 #include <algorithm>
 #include <charconv>
@@ -7,7 +7,7 @@
 #include <system_error>
 #include <utility>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 std::string_view type_name(PropType type) noexcept {
@@ -55,7 +55,7 @@ std::string real_text(double value) {
     }
     char buffer[64];
     // Values read from f32 fields print as the float they are ("0.3", not
-    // "0.30000001192092896"), so Wwise stores the same float again.
+    // "0.30000001192092896"), so the authoring tool stores the same float again.
     const auto as_float = static_cast<float>(value);
     const auto [end, error] = static_cast<double>(as_float) == value
                                   ? std::to_chars(std::begin(buffer), std::end(buffer), as_float)
@@ -100,14 +100,14 @@ XmlElement object_ref(const ObjectRef& target, std::string element) {
     return ref;
 }
 
-WwiseObject::WwiseObject(std::string type, std::string name, Guid id, std::optional<std::uint32_t> short_id)
+ProjectObject::ProjectObject(std::string type, std::string name, Guid id, std::optional<std::uint32_t> short_id)
     : type_(std::move(type)), name_(std::move(name)), id_(id), short_id_(short_id) {}
 
-void WwiseObject::attr(std::string key, std::string value) {
+void ProjectObject::attr(std::string key, std::string value) {
     attributes_.emplace_back(std::move(key), std::move(value));
 }
 
-Property& WwiseObject::property(std::string name, PropType type, bool linked) {
+Property& ProjectObject::property(std::string name, PropType type, bool linked) {
     const auto it = std::ranges::find(properties_, name, &Property::name);
     if (it != properties_.end()) {
         return *it;
@@ -115,7 +115,7 @@ Property& WwiseObject::property(std::string name, PropType type, bool linked) {
     return properties_.emplace_back(Property{std::move(name), type, std::nullopt, linked});
 }
 
-void WwiseObject::set(std::string name, PropType type, PropValue value, bool linked) {
+void ProjectObject::set(std::string name, PropType type, PropValue value, bool linked) {
     // Keeps the randomizer and RTPCs of the property.
     Property& property = this->property(std::move(name), type, linked);
     property.type = type;
@@ -123,7 +123,7 @@ void WwiseObject::set(std::string name, PropType type, PropValue value, bool lin
     property.value = value;
 }
 
-void WwiseObject::set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier) {
+void ProjectObject::set_modifier(std::string name, PropType type, PropValue value, bool linked, Modifier modifier) {
     Property& property = this->property(std::move(name), type, linked);
     if (!property.value) {
         property.value = value;
@@ -131,25 +131,25 @@ void WwiseObject::set_modifier(std::string name, PropType type, PropValue value,
     property.modifier = modifier;
 }
 
-void WwiseObject::add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc) {
+void ProjectObject::add_rtpc(std::string name, PropType type, bool linked, XmlElement rtpc) {
     property(std::move(name), type, linked).rtpcs.push_back(std::move(rtpc));
 }
 
-bool WwiseObject::has(std::string_view name) const {
+bool ProjectObject::has(std::string_view name) const {
     return std::ranges::find(properties_, name, &Property::name) != properties_.end();
 }
 
-void WwiseObject::reference(std::string name, ObjectRef target) {
+void ProjectObject::reference(std::string name, ObjectRef target) {
     set_reference(std::move(name), object_ref(target));
 }
 
-void WwiseObject::custom_reference(std::string name, const WwiseObject& target) {
+void ProjectObject::custom_reference(std::string name, const ProjectObject& target) {
     XmlElement custom("Custom");
     custom.add(target.to_xml());
     set_reference(std::move(name), std::move(custom));
 }
 
-void WwiseObject::set_reference(std::string name, XmlElement content) {
+void ProjectObject::set_reference(std::string name, XmlElement content) {
     const auto it = std::ranges::find(references_, name, &std::pair<std::string, XmlElement>::first);
     if (it != references_.end()) {
         it->second = std::move(content);
@@ -158,15 +158,15 @@ void WwiseObject::set_reference(std::string name, XmlElement content) {
     }
 }
 
-bool WwiseObject::has_reference(std::string_view name) const {
+bool ProjectObject::has_reference(std::string_view name) const {
     return std::ranges::any_of(references_, [&](const auto& item) { return item.first == name; });
 }
 
-WwiseObject& WwiseObject::add_child(WwiseObject child) {
+ProjectObject& ProjectObject::add_child(ProjectObject child) {
     return children_.emplace_back(std::move(child));
 }
 
-XmlElement& WwiseObject::section(std::string name) {
+XmlElement& ProjectObject::section(std::string name) {
     for (XmlElement& section : sections_) {
         if (section.name() == name) {
             return section;
@@ -175,11 +175,11 @@ XmlElement& WwiseObject::section(std::string name) {
     return sections_.emplace_back(std::move(name));
 }
 
-XmlElement& WwiseObject::inner(std::string name) {
+XmlElement& ProjectObject::inner(std::string name) {
     return inner_.emplace_back(std::move(name));
 }
 
-XmlElement WwiseObject::to_xml() const {
+XmlElement ProjectObject::to_xml() const {
     XmlElement element(type_);
     element.attr("Name", name_).attr("ID", id_.text());
     if (short_id_) {
@@ -190,7 +190,7 @@ XmlElement WwiseObject::to_xml() const {
     }
 
     if (!properties_.empty()) {
-        // Wwise keeps properties sorted by name.
+        // Properties are kept sorted by name.
         std::vector<const Property*> sorted;
         for (const Property& property : properties_) {
             sorted.push_back(&property);
@@ -217,7 +217,7 @@ XmlElement WwiseObject::to_xml() const {
     }
     if (!children_.empty()) {
         XmlElement& list = element.add("ChildrenList");
-        for (const WwiseObject& child : children_) {
+        for (const ProjectObject& child : children_) {
             list.add(child.to_xml());
         }
     }
@@ -227,4 +227,4 @@ XmlElement WwiseObject::to_xml() const {
     return element;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

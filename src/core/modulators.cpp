@@ -2,7 +2,7 @@
 
 #include <wwiser/hierarchy.h>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 std::optional<ModulatorKind> modulator_kind(std::string_view type) {
@@ -35,4 +35,4 @@ std::optional<Modulator> read_modulator(const wwiser::Object& obj) {
     return modulator;
 }
 
-}  // namespace wwtools
+}  // namespace wq

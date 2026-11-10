@@ -5,7 +5,7 @@
 #include <wwiser/finder.h>
 #include <wwiser/value.h>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 const wwiser::Node* direct_child(const wwiser::Node& node, wwiser::NodeKind kind, std::string_view name) {
@@ -105,4 +105,4 @@ std::vector<std::int64_t> streamed_media(const wwiser::Root& bank) {
     return source_ids(bank, [](wwiser::MediaStorage storage) { return storage != wwiser::MediaStorage::Bank; });
 }
 
-}  // namespace wwtools
+}  // namespace wq

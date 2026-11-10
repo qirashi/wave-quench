@@ -233,24 +233,24 @@ void print_log(wwiser::LogLevel level, std::string_view message) {
     }
 }
 
-wwtools::Workspace open_workspace(const Options& options) {
-    wwtools::Workspace workspace(print_log);
-    const auto inputs = wwtools::collect_inputs(options.inputs);
-    workspace.add(wwtools::load_inputs(inputs, print_log));
+wq::Workspace open_workspace(const Options& options) {
+    wq::Workspace workspace(print_log);
+    const auto inputs = wq::collect_inputs(options.inputs);
+    workspace.add(wq::load_inputs(inputs, print_log));
 
-    wwtools::NameSources sources;
+    wq::NameSources sources;
     sources.lists.push_back(options.program_folder / "wwnames.txt");
-    sources.database = wwtools::load_name_db(options.program_folder / "wwnames.db3", print_log);
+    sources.database = wq::load_name_db(options.program_folder / "wwnames.db3", print_log);
     sources.bases = options.name_bases;
     const auto roots = workspace.roots();
-    auto names = wwtools::load_names(roots, sources, print_log);
-    const auto coverage = wwtools::name_coverage(roots, *names);
+    auto names = wq::load_names(roots, sources, print_log);
+    const auto coverage = wq::name_coverage(roots, *names);
     workspace.set_names(std::move(names), coverage);
     return workspace;
 }
 
 std::string wem_text(std::span<const std::uint8_t> bytes) {
-    const auto info = wwtools::read_wem_info(bytes);
+    const auto info = wq::read_wem_info(bytes);
     if (!info) {
         return "not a RIFF .wem";
     }
@@ -259,16 +259,16 @@ std::string wem_text(std::span<const std::uint8_t> bytes) {
                        seconds ? std::format(", {}{:.2f} s", info->exact_length() ? "" : "~", *seconds) : "");
 }
 
-std::string issue_text(const wwtools::Issue& issue) {
+std::string issue_text(const wq::Issue& issue) {
     switch (issue.kind) {
-        case wwtools::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
-        case wwtools::IssueKind::CodecChanged:
+        case wq::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
+        case wq::IssueKind::CodecChanged:
             return std::format("codec {} instead of {}", issue.after->codec(), issue.before->codec());
-        case wwtools::IssueKind::ChannelsChanged:
+        case wq::IssueKind::ChannelsChanged:
             return std::format("{} channels instead of {}", issue.after->channels, issue.before->channels);
-        case wwtools::IssueKind::SampleRateChanged:
+        case wq::IssueKind::SampleRateChanged:
             return std::format("{} Hz instead of {}", issue.after->sample_rate, issue.before->sample_rate);
-        case wwtools::IssueKind::StreamedPartMissing:
+        case wq::IssueKind::StreamedPartMissing:
             return "the bank keeps only the start of this .wem: load the .pck or .wem with the rest too";
     }
     return {};
@@ -276,17 +276,17 @@ std::string issue_text(const wwtools::Issue& issue) {
 
 // ---------------------------------------------------------------- commands
 
-int info(const wwtools::Workspace& workspace) {
+int info(const wq::Workspace& workspace) {
     for (const auto& bank : workspace.banks()) {
         const auto& root = *bank.root;
-        const auto media = workspace.file_media({wwtools::FileKind::Bank, workspace.bank_index(root).value()});
+        const auto media = workspace.file_media({wq::FileKind::Bank, workspace.bank_index(root).value()});
         std::cout << std::format("{}: bank v{}, id {}, {} errors, {} .wem\n", root.filename(), root.version(),
                                  root.id().value_or(0), root.error_count(), media.size());
     }
     for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
         const auto& package = *workspace.packages()[i].package;
         std::cout << std::format("{}: package v{}, {} banks, {} .wem, {} externals, {} languages\n",
-                                 workspace.file_name({wwtools::FileKind::Package, i}), package.version(),
+                                 workspace.file_name({wq::FileKind::Package, i}), package.version(),
                                  package.entries(wwiser::PackageTable::Banks).size(),
                                  package.entries(wwiser::PackageTable::Sounds).size(),
                                  package.entries(wwiser::PackageTable::Externals).size(), package.languages().size());
@@ -299,37 +299,37 @@ int info(const wwtools::Workspace& workspace) {
     return 0;
 }
 
-std::string node_line(const wwtools::Workspace& workspace, const wwtools::EventNode& node) {
+std::string node_line(const wq::Workspace& workspace, const wq::EventNode& node) {
     if (node.media) {
         const auto locations = workspace.locate_media(node.media->source_id);
         std::string places;
         for (const auto& location : locations) {
             places += (places.empty() ? "" : ", ") + workspace.location_name(location);
         }
-        return std::format("{}.wem [{}] {}", node.media->source_id, wwtools::storage_name(node.media->storage),
+        return std::format("{}.wem [{}] {}", node.media->source_id, wq::storage_name(node.media->storage),
                            places.empty() ? "(not loaded)" : places);
     }
     const auto& object = *node.object;
-    const auto* id = wwtools::id_field(object);
-    const auto name = wwtools::object_name(object);
-    const auto action = wwtools::action_type(object);
-    return std::format("{}{} {}{}", wwtools::object_kind(object), action.empty() ? "" : " " + action,
+    const auto* id = wq::id_field(object);
+    const auto name = wq::object_name(object);
+    const auto action = wq::action_type(object);
+    return std::format("{}{} {}{}", wq::object_kind(object), action.empty() ? "" : " " + action,
                        id ? wwiser::python_str(id->value()) : "?", name.empty() ? "" : " " + name);
 }
 
-void print_tree(const wwtools::Workspace& workspace, const wwtools::EventNode& node, int depth,
+void print_tree(const wq::Workspace& workspace, const wq::EventNode& node, int depth,
                 std::unordered_set<const wwiser::Object*>& path) {
     std::cout << std::string(static_cast<std::size_t>(depth) * 2, ' ') << node_line(workspace, node) << '\n';
     if (node.media || !path.insert(node.object).second) {
         return;
     }
-    for (const auto& child : wwtools::event_children(workspace.hierarchy(), node)) {
+    for (const auto& child : wq::event_children(workspace.hierarchy(), node)) {
         print_tree(workspace, child, depth + 1, path);
     }
     path.erase(node.object);
 }
 
-int events(const wwtools::Workspace& workspace) {
+int events(const wq::Workspace& workspace) {
     for (const auto* event : workspace.hierarchy().events()) {
         std::unordered_set<const wwiser::Object*> path;
         print_tree(workspace, {event, std::nullopt}, 0, path);
@@ -346,26 +346,26 @@ void write_file(const std::filesystem::path& file, std::span<const std::uint8_t>
 }
 
 // The settings of --format and the encoding options; none for "wem".
-std::optional<wwtools::audio::EncodeSettings> encode_settings(const Options& options) {
+std::optional<wq::audio::EncodeSettings> encode_settings(const Options& options) {
     if (options.format.empty() || options.format == "wem") {
         return std::nullopt;
     }
-    const auto format = wwtools::audio::parse_sound_format(options.format);
+    const auto format = wq::audio::parse_sound_format(options.format);
     if (!format) {
         throw std::invalid_argument("unknown --format " + options.format + ": wav, flac or ogg");
     }
-    wwtools::audio::EncodeSettings settings;
+    wq::audio::EncodeSettings settings;
     settings.format = *format;
     settings.bits = options.bits.value_or(16);
     settings.quality = options.quality.value_or(settings.quality);
     settings.sample_rate = options.rate;
     settings.channels = options.channels;
-    wwtools::audio::validate(settings);
+    wq::audio::validate(settings);
     return settings;
 }
 
 // Prints "done/total" now and then on one line.
-wwtools::audio::ConvertProgress console_progress() {
+wq::audio::ConvertProgress console_progress() {
     return [](std::size_t done, std::size_t total) {
         if (done == total || done % 50 == 0) {
             std::cerr << std::format("\r{}/{}", done, total) << (done == total ? "\n" : "") << std::flush;
@@ -375,13 +375,13 @@ wwtools::audio::ConvertProgress console_progress() {
 
 // Every .wem of the open files, decoded into a usual format or as it is,
 // named by id or by what plays it.
-int export_sounds(const wwtools::Workspace& workspace, const Options& options) {
-    wwtools::audio::MediaExportOptions export_options;
+int export_sounds(const wq::Workspace& workspace, const Options& options) {
+    wq::audio::MediaExportOptions export_options;
     export_options.folder = options.output;
     export_options.encode = encode_settings(options);
-    export_options.naming = options.names ? wwtools::audio::MediaNaming::Readable : wwtools::audio::MediaNaming::Id;
-    const auto jobs = wwtools::audio::all_media_jobs(workspace);
-    const auto report = wwtools::audio::export_media(workspace, jobs, export_options, console_progress());
+    export_options.naming = options.names ? wq::audio::MediaNaming::Readable : wq::audio::MediaNaming::Id;
+    const auto jobs = wq::audio::all_media_jobs(workspace);
+    const auto report = wq::audio::export_media(workspace, jobs, export_options, console_progress());
     for (const auto& failure : report.failures) {
         std::cerr << std::format("error: {}.wem: {}\n", failure.id, failure.error);
     }
@@ -396,7 +396,7 @@ int export_sounds(const wwtools::Workspace& workspace, const Options& options) {
     return report.failures.empty() ? 0 : 1;
 }
 
-int extract(const wwtools::Workspace& workspace, const Options& options) {
+int extract(const wq::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
     }
@@ -405,7 +405,7 @@ int extract(const wwtools::Workspace& workspace, const Options& options) {
     }
     std::size_t count = 0;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        const wwtools::FileRef file{wwtools::FileKind::Bank, i};
+        const wq::FileRef file{wq::FileKind::Bank, i};
         const auto folder = options.output / workspace.banks()[i].input.file.stem();
         for (const auto& location : workspace.file_media(file)) {
             write_file(folder / std::format("{}.wem", location.id), workspace.media_bytes(location));
@@ -428,7 +428,7 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-std::string miss_text(const wwtools::FileMiss& miss) {
+std::string miss_text(const wq::FileMiss& miss) {
     const auto ids = [&miss] {
         std::string text;
         for (const auto id : miss.candidates) {
@@ -437,29 +437,29 @@ std::string miss_text(const wwtools::FileMiss& miss) {
         return text;
     };
     switch (miss.reason) {
-        case wwtools::MissReason::UnknownId: return "no bank or package has this id";
-        case wwtools::MissReason::NotLoaded:
+        case wq::MissReason::UnknownId: return "no bank or package has this id";
+        case wq::MissReason::NotLoaded:
             return miss.name.empty() ? "its .wem isn't loaded (load its .pck or .wem)"
                                      : std::format("{}: its .wem isn't loaded", miss.name);
-        case wwtools::MissReason::UnknownName: return "no id, event or sound of this name";
-        case wwtools::MissReason::SeveralMedia:
+        case wq::MissReason::UnknownName: return "no id, event or sound of this name";
+        case wq::MissReason::SeveralMedia:
             return std::format("{} plays several .wem: {} (--every-wem replaces all)", miss.name, ids());
-        case wwtools::MissReason::SeveralFiles: return std::format("another file replaces {} too", ids());
+        case wq::MissReason::SeveralFiles: return std::format("another file replaces {} too", ids());
     }
     return {};
 }
 
-std::string match_text(const wwtools::FileMatch& match) {
+std::string match_text(const wq::FileMatch& match) {
     switch (match.kind) {
-        case wwtools::MatchKind::Id: return std::format("{}.wem", match.id);
-        case wwtools::MatchKind::Event: return std::format("{}.wem (event {})", match.id, match.name);
-        case wwtools::MatchKind::Object: return std::format("{}.wem (sound {})", match.id, match.name);
+        case wq::MatchKind::Id: return std::format("{}.wem", match.id);
+        case wq::MatchKind::Event: return std::format("{}.wem (event {})", match.id, match.name);
+        case wq::MatchKind::Object: return std::format("{}.wem (sound {})", match.id, match.name);
     }
     return {};
 }
 
 // "sfx.bnk (start), sfx.pck": where the copies of a .wem are replaced.
-std::string copies_text(const wwtools::Workspace& workspace, std::int64_t id) {
+std::string copies_text(const wq::Workspace& workspace, std::int64_t id) {
     std::string text;
     for (const auto& copy : workspace.locate_media(id)) {
         text += std::format("{}{}{}", text.empty() ? "" : ", ", workspace.location_name(copy),
@@ -468,12 +468,12 @@ std::string copies_text(const wwtools::Workspace& workspace, std::int64_t id) {
     return text;
 }
 
-int save_changes(wwtools::Workspace& workspace, const Options& options) {
+int save_changes(wq::Workspace& workspace, const Options& options) {
     for (const auto& issue : workspace.check()) {
         std::cerr << std::format("warning: {}.wem: {}\n", workspace.changes().at(issue.change).location.id,
                                  issue_text(issue));
     }
-    wwtools::SaveOptions save;
+    wq::SaveOptions save;
     save.folder = options.output;
     const auto report = workspace.save(save);
     for (const auto& file : report.written) {
@@ -483,14 +483,14 @@ int save_changes(wwtools::Workspace& workspace, const Options& options) {
 }
 
 // Every sound of a folder in place of the .wem it names.
-int replace_folder(wwtools::Workspace& workspace, const Options& options) {
-    const auto files = wwtools::audio::replacement_files(options.folder, !options.top_only);
-    const auto plan = wwtools::match_files(workspace, files, options.every_wem);
+int replace_folder(wq::Workspace& workspace, const Options& options) {
+    const auto files = wq::audio::replacement_files(options.folder, !options.top_only);
+    const auto plan = wq::match_files(workspace, files, options.every_wem);
     for (const auto& miss : plan.misses) {
         std::cerr << std::format("skipped {}: {}\n", path_to_utf8(miss.file.lexically_relative(options.folder)),
                                  miss_text(miss));
     }
-    std::vector<wwtools::audio::ReplaceJob> jobs;
+    std::vector<wq::audio::ReplaceJob> jobs;
     for (const auto& match : plan.matches) {
         std::cout << std::format("{} -> {} in {}\n", path_to_utf8(match.file.lexically_relative(options.folder)),
                                  match_text(match), copies_text(workspace, match.id));
@@ -500,7 +500,7 @@ int replace_folder(wwtools::Workspace& workspace, const Options& options) {
         std::cerr << std::format("no sound of {} matches a loaded .wem\n", path_to_utf8(options.folder));
         return 1;
     }
-    auto prepared = wwtools::audio::prepare_replacements(workspace, jobs);
+    auto prepared = wq::audio::prepare_replacements(workspace, jobs);
     for (const auto& failure : prepared.failures) {
         std::cerr << std::format("error: {} -> {}.wem: {}\n", path_to_utf8(failure.file), failure.id, failure.error);
     }
@@ -512,14 +512,14 @@ int replace_folder(wwtools::Workspace& workspace, const Options& options) {
     return prepared.failures.empty() ? saved : 1;
 }
 
-int replace(wwtools::Workspace& workspace, const Options& options) {
+int replace(wq::Workspace& workspace, const Options& options) {
     if (options.output.empty() || (options.folder.empty() && (!options.id || options.wem.empty()))) {
         return usage();
     }
     if (!options.folder.empty()) {
         return replace_folder(workspace, options);
     }
-    auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    auto data = wq::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
     std::cout << std::format("new: {}\n", wem_text(data));
     const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);
     if (copies == 0) {
@@ -530,15 +530,15 @@ int replace(wwtools::Workspace& workspace, const Options& options) {
 }
 
 // Where added sounds go: the switch, the bank or the package.
-wwtools::Workspace::VariantOptions variant_options(const wwtools::Workspace& workspace, const Options& options,
+wq::Workspace::VariantOptions variant_options(const wq::Workspace& workspace, const Options& options,
                                                    const wwiser::Object& like) {
-    wwtools::Workspace::VariantOptions result;
+    wq::Workspace::VariantOptions result;
     result.switch_id = options.switch_id;
     if (options.stream) {
         // as the copied sound streams, or only from the package if it is kept in the bank
-        result.storage = wwtools::storage_of(like) == wwtools::VariantStorage::Prefetch
-                             ? wwtools::VariantStorage::Prefetch
-                             : wwtools::VariantStorage::Streamed;
+        result.storage = wq::storage_of(like) == wq::VariantStorage::Prefetch
+                             ? wq::VariantStorage::Prefetch
+                             : wq::VariantStorage::Streamed;
         result.package = workspace.stream_package(like);
         if (!result.package) {
             throw wwiser::Error(std::format("no package is loaded to stream {} from", *wwiser::Hierarchy::id(like)));
@@ -547,9 +547,9 @@ wwtools::Workspace::VariantOptions variant_options(const wwtools::Workspace& wor
     return result;
 }
 
-void print_dropped(std::span<const wwtools::DroppedReference> dropped) {
+void print_dropped(std::span<const wq::DroppedReference> dropped) {
     for (const auto& reference : dropped) {
-        const bool kept = reference.fix == wwtools::ReferenceFix::Kept;
+        const bool kept = reference.fix == wq::ReferenceFix::Kept;
         std::cout << std::format("  {} {} ({})\n", kept ? "kept in" : "removed from", reference.object,
                                  reference.field);
     }
@@ -557,25 +557,25 @@ void print_dropped(std::span<const wwtools::DroppedReference> dropped) {
 
 // Sounds added to a Random/Sequence, Switch or Blend container, and sounds
 // removed from it.
-int variant(wwtools::Workspace& workspace, const Options& options) {
+int variant(wq::Workspace& workspace, const Options& options) {
     if (options.output.empty() || !options.container || (options.add.empty() && options.remove.empty())) {
         return usage();
     }
     const auto container = [&]() -> const wwiser::Object& {
         const auto* object = workspace.hierarchy().object(*options.container);
-        if (!object || !wwtools::takes_sounds(*object)) {
+        if (!object || !wq::takes_sounds(*object)) {
             throw wwiser::Error(
                 std::format("{} isn't a loaded Random/Sequence, Switch or Blend container", *options.container));
         }
         return *object;
     };
     for (const auto& sound : options.add) {
-        const auto* like = wwtools::variant_template(container());
+        const auto* like = wq::variant_template(container());
         if (!like) {
             throw wwiser::Error(std::format("{} has no sound to copy", *options.container));
         }
         const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
-        auto data = wwtools::audio::replacement_wem(workspace, media, read_file(sound), sound);
+        auto data = wq::audio::replacement_wem(workspace, media, read_file(sound), sound);
         std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
         const auto id =
             workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
@@ -591,7 +591,7 @@ int variant(wwtools::Workspace& workspace, const Options& options) {
                 const auto owner = wwiser::Hierarchy::id(*reference.object).value_or(0);
                 if (owner != *options.container) {
                     std::cerr << std::format("warning: {} {} refers to {} ({})\n",
-                                             wwtools::object_kind(*reference.object), owner, id,
+                                             wq::object_kind(*reference.object), owner, id,
                                              reference.field->name());
                 }
             }
@@ -604,11 +604,11 @@ int variant(wwtools::Workspace& workspace, const Options& options) {
 }
 
 // The .wem a sound would become, to listen to it or compare it.
-int encode(const wwtools::Workspace& workspace, const Options& options) {
+int encode(const wq::Workspace& workspace, const Options& options) {
     if (!options.id || options.wem.empty()) {
         return usage();
     }
-    const auto data = wwtools::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
+    const auto data = wq::audio::replacement_wem(workspace, *options.id, read_file(options.wem), options.wem);
     const auto output =
         options.output.empty() ? std::filesystem::path(std::format("{}.wem", *options.id)) : options.output;
     write_file(output, data);
@@ -616,7 +616,7 @@ int encode(const wwtools::Workspace& workspace, const Options& options) {
     return 0;
 }
 
-int dump(const wwtools::Workspace& workspace, const Options& options) {
+int dump(const wq::Workspace& workspace, const Options& options) {
     const auto output = options.output.empty() ? std::filesystem::path("banks.xml") : options.output;
     wwiser::write_xml_file(workspace.roots(), output);
     std::cout << "written " << path_to_utf8(output) << '\n';
@@ -624,7 +624,7 @@ int dump(const wwtools::Workspace& workspace, const Options& options) {
 }
 
 // The whole copy of the .wem if one is loaded, decoded with vgmstream.
-int wav(const wwtools::Workspace& workspace, const Options& options) {
+int wav(const wq::Workspace& workspace, const Options& options) {
     if (!options.id) {
         return usage();
     }
@@ -636,25 +636,25 @@ int wav(const wwtools::Workspace& workspace, const Options& options) {
     if (copy->prefetch) {
         std::cerr << "warning: the bank keeps only the start of this .wem: load the .pck or .wem with the rest\n";
     }
-    wwtools::audio::Decoder decoder(workspace.media_bytes(*copy), std::format("{}.wem", *options.id));
+    wq::audio::Decoder decoder(workspace.media_bytes(*copy), std::format("{}.wem", *options.id));
     const auto& format = decoder.format();
     std::cout << std::format("{}: {}, {} ch, {} Hz, {:.2f} s\n", workspace.location_name(*copy), format.codec,
                              format.channels, format.sample_rate, format.seconds());
     const auto output =
         options.output.empty() ? std::filesystem::path(std::format("{}.wav", *options.id)) : options.output;
-    write_file(output, wwtools::audio::decode_to_wav(decoder));
+    write_file(output, wq::audio::decode_to_wav(decoder));
     std::cout << "written " << path_to_utf8(output) << '\n';
     return 0;
 }
 
-// A Wwise project with the objects of the banks and their audio as WAV.
-int project(const wwtools::Workspace& workspace, const Options& options) {
+// A project with the objects of the banks and their audio as WAV.
+int project(const wq::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
     }
-    wwtools::project::ProjectExportOptions export_options;
+    wq::project::ProjectExportOptions export_options;
     export_options.folder = options.output;
-    const auto report = wwtools::project::export_wwise_project(
+    const auto report = wq::project::export_project(
         workspace, export_options, [](std::string_view stage, std::size_t done, std::size_t total) {
             if (total > 1 && done % 500 == 0) {
                 std::cout << std::format("{} {}/{}\n", stage, done, total);
@@ -684,12 +684,12 @@ int convert(const Options& options) {
         return usage();
     }
     const auto settings = encode_settings(options);
-    const auto jobs = wwtools::audio::plan_inputs(options.inputs, options.output, settings->format, !options.top_only);
+    const auto jobs = wq::audio::plan_inputs(options.inputs, options.output, settings->format, !options.top_only);
     if (jobs.empty()) {
         std::cerr << "no sound files\n";
         return 1;
     }
-    const auto report = wwtools::audio::convert_files(jobs, *settings, !options.skip_existing, console_progress());
+    const auto report = wq::audio::convert_files(jobs, *settings, !options.skip_existing, console_progress());
     for (const auto& failure : report.failures) {
         std::cerr << std::format("error: {}: {}\n", path_to_utf8(failure.source), failure.error);
     }

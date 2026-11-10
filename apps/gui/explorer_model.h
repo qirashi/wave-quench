@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-// The explorer's tree, as Wwise's Project Explorer: the opened folders with
+// The explorer's tree: the opened folders with
 // their subfolders (files opened by themselves on top), banks and the packages
 // they stream from side by side.
 // - bank -> categories (events, sound hierarchy, music, buses, other), the
@@ -19,7 +19,7 @@
 // - loose .wem at the end.
 // Objects are added when their parent is first expanded.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -43,7 +43,7 @@ public:
     QModelIndex index_of(const wwiser::Object& object);
     // The open files a row stands for: a bank, a package, every file of a
     // folder, the loose .wem; none for the rows inside a file.
-    std::vector<wwtools::FileRef> files(const QModelIndex& index) const;
+    std::vector<wq::FileRef> files(const QModelIndex& index) const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;
@@ -68,7 +68,7 @@ private:
     Item& add(Item& parent, Target target, QString text, QIcon icon, QString count = {}) const;
     void add_files(Item& root);
     void add_folder(Item& item, Folder& folder);
-    void add_file(Item& parent, wwtools::FileRef file);
+    void add_file(Item& parent, wq::FileRef file);
     void add_bank(Item& parent, std::size_t index);
     void add_package(Item& parent, std::size_t index);
     QString packed_banks_text(std::size_t package) const;
@@ -77,10 +77,10 @@ private:
     QModelIndex index_of(const Item& item) const;
     bool changed(const Item& item) const;
     void refresh_files(const Item& parent);
-    void collect_files(const Item& entry, std::vector<wwtools::FileRef>& files) const;
+    void collect_files(const Item& entry, std::vector<wq::FileRef>& files) const;
 
     Session& session_;
     std::unique_ptr<Item> root_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -14,7 +14,7 @@ extern "C" {
 #include <stdexcept>
 #include <utility>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr std::size_t kSmallFile = 0x1000;
@@ -214,4 +214,4 @@ std::vector<std::uint8_t> decode_to_wav(Decoder& decoder) {
     return wav_file(decode_all(decoder), WavSample::Pcm16);
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

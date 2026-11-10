@@ -14,7 +14,7 @@
 #include <QTime>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr int kMaxEntries = 20000;
@@ -110,4 +110,4 @@ void LogView::clear() {
     emit problems_changed(0);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

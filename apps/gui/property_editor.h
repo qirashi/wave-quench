@@ -15,13 +15,13 @@ class QStackedWidget;
 class QTabBar;
 class QTreeWidget;
 
-// The selected thing in detail, as Wwise's Property Editor: a header with its
+// The selected thing in detail: a header with its
 // icon, name and kind, buttons for what can be done with it, and tabs:
 // - General: readable fields, edited in place;
 // - Bank fields: every field as wwiser reads it, with the bytes;
 // - Actions of an event; Used in: parents and the events that play it.
 
-namespace wwgui {
+namespace wq::gui {
 
 class FieldsView;
 class Inspector;
@@ -36,7 +36,6 @@ public:
     void show_target(const Target& target);
     void rebuild();  // files changed: nothing selected
     void refresh();  // edits: the same thing again
-    void show_fields();
 
 signals:
     void navigate(const Target& target);
@@ -91,4 +90,4 @@ private:
     QString chosen_tab_;  // the tab the user chose last, kept between selections
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

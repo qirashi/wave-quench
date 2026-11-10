@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 std::string lower_extension(const std::filesystem::path& file) {
@@ -187,7 +187,7 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
             std::format("names: {} of {} names from {}", added, base.names.size(), wwiser::path_to_utf8(file)));
         if (!base.rejected_lines.empty()) {
             log(logger, wwiser::LogLevel::Warning,
-                std::format("names: {}: {} lines aren't names Wwise hashes (the first is line {})",
+                std::format("names: {}: {} lines aren't valid names (the first is line {})",
                             wwiser::path_to_utf8(file.filename()), base.rejected_lines.size(),
                             base.rejected_lines.front()));
         }
@@ -267,4 +267,4 @@ std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> b
     return names;
 }
 
-}  // namespace wwtools
+}  // namespace wq

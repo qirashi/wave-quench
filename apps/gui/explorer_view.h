@@ -16,7 +16,7 @@ class QTreeView;
 // filter. Selected files and folders are closed from the context menu or
 // with Delete.
 
-namespace wwgui {
+namespace wq::gui {
 
 class ExplorerModel;
 class Session;
@@ -44,7 +44,7 @@ private:
     void make_tree();
     void apply_filter(const QString& text);
     const Target* target_at(const QModelIndex& index) const;
-    std::vector<wwtools::FileRef> selected_files() const;
+    std::vector<wq::FileRef> selected_files() const;
     void show_menu(const QPoint& at);
 
     Session& session_;
@@ -54,4 +54,4 @@ private:
     QTreeView* tree_ = nullptr;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

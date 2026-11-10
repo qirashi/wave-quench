@@ -6,7 +6,7 @@
 
 // MD5 (RFC 1321), for the signature of the audio a FLAC file keeps.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 class Md5 {
 public:
@@ -22,4 +22,4 @@ private:
     std::uint64_t length_ = 0;  // bytes
 };
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

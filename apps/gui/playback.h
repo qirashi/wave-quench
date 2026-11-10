@@ -15,7 +15,7 @@
 // The sound playing in the window: one at a time. A view describes what can
 // be played (Sound); the bytes are taken only when it starts.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -27,7 +27,7 @@ public:
         QString key;   // the same key pauses and resumes instead of restarting
         QString name;  // "123.wem": vgmstream knows the format by it
         std::function<std::vector<std::uint8_t>()> bytes;
-        std::optional<wwtools::LoopRegion> loop;  // seconds that repeat until stopped
+        std::optional<wq::LoopRegion> loop;  // seconds that repeat until stopped
     };
 
     explicit Playback(Session& session, QObject* parent = nullptr);
@@ -62,7 +62,7 @@ public:
     void set_loop(bool loop);
 
     // Peaks of the left and right channels since the last call, as heard.
-    wwtools::audio::Player::Peaks take_peaks();
+    wq::audio::Player::Peaks take_peaks();
 
 signals:
     void state_changed();  // started, paused, resumed or stopped
@@ -71,16 +71,16 @@ signals:
 
 private:
     void tick();
-    std::optional<wwtools::audio::Player::Loop> loop_frames(const wwtools::audio::StreamFormat& format) const;
+    std::optional<wq::audio::Player::Loop> loop_frames(const wq::audio::StreamFormat& format) const;
 
     Session& session_;
-    wwtools::audio::Player player_;
+    wq::audio::Player player_;
     QString key_;
     QTimer timer_;
     int volume_ = 0;
     int unmuted_volume_ = 0;
     bool loop_ = false;
-    std::optional<wwtools::LoopRegion> sound_loop_;  // of the sound playing
+    std::optional<wq::LoopRegion> sound_loop_;  // of the sound playing
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -2,7 +2,7 @@
 
 #include "core/rtpc.h"
 
-namespace wwtools {
+namespace wq {
 
 StateChunk read_state_chunk(const NodeView& chunk) {
     StateChunk out;
@@ -33,4 +33,4 @@ std::vector<StateValue> read_state_values(const NodeView& state) {
     return values;
 }
 
-}  // namespace wwtools
+}  // namespace wq

@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 using namespace std::string_view_literals;
@@ -26,7 +26,7 @@ bool is_sequence(const wwiser::Object& container) {
         if (child->kind() != wwiser::NodeKind::Object) {
             continue;
         }
-        if (const auto* mode = wwtools::direct_field(*child, "eMode")) {
+        if (const auto* mode = wq::direct_field(*child, "eMode")) {
             return wwiser::as_int(mode->value()).value_or(0) == 1;
         }
     }
@@ -84,7 +84,7 @@ bool is_top(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object) {
 std::vector<const wwiser::Object*> top_objects(const wwiser::Hierarchy& hierarchy, const wwiser::Root& bank,
                                                Category category) {
     std::vector<const wwiser::Object*> objects;
-    for (const auto* object : wwtools::hirc_items(bank)) {
+    for (const auto* object : wq::hirc_items(bank)) {
         if (object_category(*object) == category && is_top(hierarchy, *object)) {
             objects.push_back(object);
         }
@@ -161,7 +161,7 @@ QString object_kind_text(const wwiser::Object& object) {
         return tx(Text::KindDialogueEvent);
     }
     if (is_action(object)) {
-        const auto type = wwtools::action_type(object);
+        const auto type = wq::action_type(object);
         return type.empty() ? tx(Text::CommonAction) : tx(Text::KindAction).arg(qs(type));
     }
     if (name == "CAkSound"sv) {
@@ -218,32 +218,32 @@ QString object_kind_text(const wwiser::Object& object) {
     if (name == "CAkTimeModulator"sv) {
         return tx(Text::KindTimeModulator);
     }
-    return qs(wwtools::object_kind(object));
+    return qs(wq::object_kind(object));
 }
 
 std::optional<std::int64_t> object_id(const wwiser::Object& object) {
-    const auto* field = wwtools::id_field(object);
+    const auto* field = wq::id_field(object);
     return field ? wwiser::as_int(field->value()) : std::nullopt;
 }
 
 QString object_title(const wwiser::Object& object) {
     if (is_action(object)) {
-        const auto type = wwtools::action_type(object);
+        const auto type = wq::action_type(object);
         if (!type.empty()) {
             return qs(type);
         }
     }
-    const auto name = wwtools::object_name(object);
+    const auto name = wq::object_name(object);
     if (!name.empty()) {
         return qs(name);
     }
     const auto id = object_id(object);
     if (!id) {
-        return qs(wwtools::object_kind(object));
+        return qs(wq::object_kind(object));
     }
     // objects of "Other" share one icon and have random ids: the kind tells them apart
     if (object_category(object) == Category::Other) {
-        const auto plugin = wwtools::effect_plugin(object);
+        const auto plugin = wq::effect_plugin(object);
         return QStringLiteral("%1 #%2").arg(plugin.empty() ? object_kind_text(object) : qs(plugin)).arg(*id);
     }
     return QStringLiteral("#%1").arg(*id);
@@ -275,4 +275,4 @@ std::vector<std::int64_t> media_ids(const wwiser::Hierarchy& hierarchy, const ww
     return ids;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

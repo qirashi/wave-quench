@@ -9,7 +9,7 @@
 // Bits as Vorbis packs them: from the lowest bit of each byte up, values
 // lowest bit first.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 class BitReader {
 public:
@@ -66,4 +66,4 @@ constexpr int bit_length(std::uint32_t value) noexcept {
     return bits;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

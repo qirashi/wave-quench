@@ -11,7 +11,7 @@
 
 // The .wem stored in a bank, read from its DIDX and DATA without copying.
 
-namespace wwtools {
+namespace wq {
 
 struct BankMediaEntry {
     std::int64_t id = 0;
@@ -39,4 +39,4 @@ std::vector<std::int64_t> streamed_media(const wwiser::Root& bank);
 // HIRC objects of a bank (HircChunk/listLoadedItem).
 std::vector<const wwiser::Object*> hirc_items(const wwiser::Root& bank);
 
-}  // namespace wwtools
+}  // namespace wq

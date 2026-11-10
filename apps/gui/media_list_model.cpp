@@ -9,11 +9,11 @@
 
 #include "core/node_text.h"
 
-namespace wwgui {
+namespace wq::gui {
 
 MediaListModel::MediaListModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {}
 
-void MediaListModel::set_media(std::vector<wwtools::MediaLocation> media) {
+void MediaListModel::set_media(std::vector<wq::MediaLocation> media) {
     beginResetModel();
     media_ = std::move(media);
     endResetModel();
@@ -25,7 +25,7 @@ void MediaListModel::refresh() {
     }
 }
 
-const wwtools::MediaLocation* MediaListModel::location(const QModelIndex& index) const {
+const wq::MediaLocation* MediaListModel::location(const QModelIndex& index) const {
     return index.isValid() && index.row() < rowCount() ? &media_[static_cast<std::size_t>(index.row())] : nullptr;
 }
 
@@ -69,7 +69,7 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
             switch (index.column()) {
                 case Id: return QStringLiteral("%1.wem").arg(item->id);
                 case Size: {
-                    const auto size = qs(wwtools::size_text(item->size));
+                    const auto size = qs(wq::size_text(item->size));
                     return item->prefetch ? tx(Text::CommonSizeStart).arg(size) : size;
                 }
                 case Location: return qs(session_.workspace().location_name(*item));
@@ -131,4 +131,4 @@ bool MediaListModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, in
     return true;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

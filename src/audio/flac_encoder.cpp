@@ -13,7 +13,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr int kBlockSize = 4096;
@@ -674,4 +674,4 @@ std::vector<std::uint8_t> flac_file(const Pcm& pcm, int bits) {
     return file;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

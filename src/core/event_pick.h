@@ -31,7 +31,7 @@
 // buses, other actions, effects, positioning; playlists and switches of music
 // play their first segment, without transitions.
 
-namespace wwtools {
+namespace wq {
 
 // What the picks remember between plays: positions of sequences and the last
 // variants of random containers, by container id.
@@ -134,4 +134,4 @@ using MediaLength = std::function<std::optional<double>(std::int64_t media_id)>;
 Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start, const GameValues& game,
                 const MediaLength& media_length, PickMemory& memory);
 
-}  // namespace wwtools
+}  // namespace wq

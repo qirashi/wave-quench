@@ -6,11 +6,11 @@
 #include <string>
 #include <string_view>
 
-// GUIDs of the objects of an exported project. Wwise only needs them to be
+// GUIDs of the objects of an exported project. They only need to be
 // unique; deriving them from a key ("sound:123") makes a second export of
 // the same banks produce the same files.
 
-namespace wwtools::project {
+namespace wq::project {
 
 class Guid {
 public:
@@ -18,7 +18,7 @@ public:
 
     // Same key, same GUID. Keys name the kind of object and its bank ID.
     static Guid from_key(std::string_view key) noexcept;
-    // A GUID from a key that sorts by `rank` (below 4096). Wwise writes some
+    // A GUID from a key that sorts by `rank` (below 4096). The authoring tool writes some
     // lists of a bank in GUID order (RTPCs of an object, children of a blend
     // track): it compares Data3, then Data2, then Data1 as numbers, and the
     // rank goes into Data3.
@@ -35,4 +35,4 @@ private:
     std::array<std::uint8_t, 16> bytes_{};
 };
 
-}  // namespace wwtools::project
+}  // namespace wq::project

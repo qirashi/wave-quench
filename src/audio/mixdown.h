@@ -8,10 +8,10 @@
 #include <vector>
 
 // Several sounds mixed into one, as they would sound together: each at its
-// start, volume and pitch (a faster or slower play, as Wwise does it), its
+// start, volume and pitch (a faster or slower play, as the engine does it), its
 // loops and fades. Stereo, 48 kHz.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 struct MixVoice {
     std::vector<std::uint8_t> bytes;
@@ -35,4 +35,4 @@ constexpr int kMixRate = 48000;
 
 Mix mix_voices(const std::vector<MixVoice>& voices);
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

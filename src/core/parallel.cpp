@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-namespace wwtools {
+namespace wq {
 
 void parallel_for(std::size_t count, const std::function<void(std::size_t)>& task, std::stop_token stop) {
     std::atomic<std::size_t> next{0};
@@ -46,4 +46,4 @@ void parallel_for(std::size_t count, const std::function<void(std::size_t)>& tas
     }
 }
 
-}  // namespace wwtools
+}  // namespace wq

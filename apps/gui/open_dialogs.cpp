@@ -15,7 +15,7 @@
 #include <string>
 #endif
 
-namespace wwgui {
+namespace wq::gui {
 
 #ifdef _WIN32
 namespace {
@@ -100,7 +100,7 @@ QStringList native_folders(QWidget* parent, const QString& title, const QString&
 #endif
 
 QStringList choose_files(QWidget* parent, const QString& title, const QString& start) {
-    return QFileDialog::getOpenFileNames(parent, title, start, tx(Text::OpenDialogWwiseFilesBnkPckWemBanks));
+    return QFileDialog::getOpenFileNames(parent, title, start, tx(Text::OpenDialogBankFilesBnkPckWem));
 }
 
 QStringList choose_folders(QWidget* parent, const QString& title, const QString& start) {
@@ -119,4 +119,4 @@ QString choose_folder(QWidget* parent, const QString& title, const QString& star
     return QFileDialog::getExistingDirectory(parent, title, start);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

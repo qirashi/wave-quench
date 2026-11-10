@@ -3,12 +3,12 @@
 #include <array>
 #include <cmath>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 using enum PropType;
 
-// Names and types checked against .wwu files saved by Wwise 2019.2;
+// Names and types checked against .wwu files saved by the authoring tool 2019.2;
 // defaults from its object definitions.
 constexpr std::array kRules = {
     PropertyRule{"Volume", "Volume", Real64, true, 0, 0},
@@ -68,15 +68,15 @@ double rule_default(const PropertyRule& rule, PropOwner owner) noexcept {
 
 namespace {
 
-bool is_filter(std::string_view wwise_name) {
-    return wwise_name.find("pass") != std::string_view::npos || wwise_name.find("LPF") != std::string_view::npos ||
-           wwise_name.find("HPF") != std::string_view::npos;
+bool is_filter(std::string_view project_name) {
+    return project_name.find("pass") != std::string_view::npos || project_name.find("LPF") != std::string_view::npos ||
+           project_name.find("HPF") != std::string_view::npos;
 }
 
 // Parameters that aren't AkPropIDs: the parameter table has its own entries.
 struct ExtraParameter {
     std::string_view bank;
-    std::string_view wwise;
+    std::string_view project;
     PropType type;
 };
 
@@ -110,7 +110,7 @@ constexpr ExtraParameter kExtraParameters[] = {
 // Properties of modulators: names of AkModulatorPropID; defaults from WObjects.xml.
 struct ModulatorRule {
     std::string_view bank;
-    std::string_view wwise;
+    std::string_view project;
     PropType type;
     double default_value;
 };
@@ -142,11 +142,11 @@ constexpr ModulatorRule kModulatorProps[] = {
 
 std::optional<ParameterProperty> parameter_property(std::string_view param) {
     if (const PropertyRule* rule = property_rule(param)) {
-        return ParameterProperty{std::string(rule->wwise), rule->type, rule->linked, is_filter(rule->wwise)};
+        return ParameterProperty{std::string(rule->project), rule->type, rule->linked, is_filter(rule->project)};
     }
     for (const ExtraParameter& extra : kExtraParameters) {
         if (extra.bank == param) {
-            return ParameterProperty{std::string(extra.wwise), extra.type, false, false};
+            return ParameterProperty{std::string(extra.project), extra.type, false, false};
         }
     }
     return std::nullopt;
@@ -178,10 +178,10 @@ PropValue typed_value(PropType type, double value) {
 std::optional<ModulatorProperty> modulator_property(std::string_view bank_name) {
     for (const ModulatorRule& rule : kModulatorProps) {
         if (rule.bank == bank_name) {
-            return ModulatorProperty{std::string(rule.wwise), rule.type, rule.default_value};
+            return ModulatorProperty{std::string(rule.project), rule.type, rule.default_value};
         }
     }
     return std::nullopt;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

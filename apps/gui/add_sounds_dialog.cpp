@@ -26,28 +26,28 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
-QString kind_hint(wwtools::ContainerKind kind) {
+QString kind_hint(wq::ContainerKind kind) {
     switch (kind) {
-        case wwtools::ContainerKind::Random:
+        case wq::ContainerKind::Random:
             return tx(Text::AddSoundsEachFileBecomesAVariantThe);
-        case wwtools::ContainerKind::Switch:
+        case wq::ContainerKind::Switch:
             return tx(Text::AddSoundsTheSoundsOfOneSwitchPlay);
-        case wwtools::ContainerKind::Blend:
+        case wq::ContainerKind::Blend:
             return tx(Text::AddSoundsAllSoundsOfABlendContainer);
     }
     return {};
 }
 
-QString storage_hint(wwtools::VariantStorage storage) {
+QString storage_hint(wq::VariantStorage storage) {
     switch (storage) {
-        case wwtools::VariantStorage::Bank:
+        case wq::VariantStorage::Bank:
             return tx(Text::AddSoundsTheSoundIsLoadedWithThe);
-        case wwtools::VariantStorage::Prefetch:
+        case wq::VariantStorage::Prefetch:
             return tx(Text::AddSoundsHowTheGameStoresMostSounds);
-        case wwtools::VariantStorage::Streamed:
+        case wq::VariantStorage::Streamed:
             return tx(Text::AddSoundsTheSoundIsReadFromThe);
     }
     return {};
@@ -55,9 +55,9 @@ QString storage_hint(wwtools::VariantStorage storage) {
 
 class AddSoundsDialog : public QDialog {
 public:
-    AddSoundsDialog(QWidget* parent, const wwtools::Workspace& workspace, const wwiser::Object& container,
+    AddSoundsDialog(QWidget* parent, const wq::Workspace& workspace, const wwiser::Object& container,
                     const wwiser::Object& like, const QStringList& files)
-        : QDialog(parent), kind_(*wwtools::container_kind(container)) {
+        : QDialog(parent), kind_(*wq::container_kind(container)) {
         setWindowTitle(tx(Text::CommonAddSounds));
 
         auto* title = new QLabel(QStringLiteral("%1 · %2").arg(object_title(container), object_kind_text(container)), this);
@@ -89,7 +89,7 @@ public:
         file_buttons->addStretch(1);
 
         auto* form = new QFormLayout;
-        if (kind_ == wwtools::ContainerKind::Switch) {
+        if (kind_ == wq::ContainerKind::Switch) {
             form->addRow(tx(Text::AddSoundsSwitch), make_switches(container));
         }
         form->addRow(tx(Text::AddSoundsWhereToStoreTheWem), make_storage(workspace, like));
@@ -131,8 +131,8 @@ public:
         if (switches_ && switches_->currentData().isValid()) {
             result.options.switch_id = switches_->currentData().toLongLong();
         }
-        result.options.storage = static_cast<wwtools::VariantStorage>(storage_->currentData().toInt());
-        if (result.options.storage != wwtools::VariantStorage::Bank) {
+        result.options.storage = static_cast<wq::VariantStorage>(storage_->currentData().toInt());
+        if (result.options.storage != wq::VariantStorage::Bank) {
             result.options.package = package_;
         }
         return result;
@@ -162,7 +162,7 @@ private:
         switches_ = new QComboBox(this);
         const auto* fallback = wwiser::find_field(container, "ulDefaultSwitch");
         const auto default_switch = fallback ? fallback->int_value() : 0;
-        for (const auto& group : wwtools::switch_groups(container)) {
+        for (const auto& group : wq::switch_groups(container)) {
             switches_->addItem(tx(Text::AddSoundsSounds).arg(switch_name(group)).arg(group.nodes.size()),
                                QVariant::fromValue<qlonglong>(group.id));
             if (group.id == default_switch) {
@@ -174,17 +174,17 @@ private:
     }
 
     // As the copied sound keeps its .wem, if a package for it is open.
-    QComboBox* make_storage(const wwtools::Workspace& workspace, const wwiser::Object& like) {
+    QComboBox* make_storage(const wq::Workspace& workspace, const wwiser::Object& like) {
         storage_ = new QComboBox(this);
         package_ = workspace.stream_package(like);
         const QString package =
             package_ ? qs(workspace.packages()[*package_].input.file.filename()) : tx(Text::AddSoundsThePackageIsNotOpen);
-        storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wwtools::VariantStorage::Bank));
+        storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wq::VariantStorage::Bank));
         storage_->addItem(tx(Text::AddSoundsStartInTheBankTheWhole).arg(package),
-                          static_cast<int>(wwtools::VariantStorage::Prefetch));
-        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wwtools::VariantStorage::Streamed));
-        const auto like_storage = wwtools::storage_of(like);
-        if (package_ && like_storage != wwtools::VariantStorage::Bank) {
+                          static_cast<int>(wq::VariantStorage::Prefetch));
+        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wq::VariantStorage::Streamed));
+        const auto like_storage = wq::storage_of(like);
+        if (package_ && like_storage != wq::VariantStorage::Bank) {
             storage_->setCurrentIndex(storage_->findData(static_cast<int>(like_storage)));
         }
         if (!package_) {
@@ -199,7 +199,7 @@ private:
 
     void update_storage_hint() {
         if (storage_hint_) {
-            storage_hint_->setText(storage_hint(static_cast<wwtools::VariantStorage>(storage_->currentData().toInt())));
+            storage_hint_->setText(storage_hint(static_cast<wq::VariantStorage>(storage_->currentData().toInt())));
         }
     }
 
@@ -211,7 +211,7 @@ private:
         }
     }
 
-    wwtools::ContainerKind kind_;
+    wq::ContainerKind kind_;
     QListWidget* list_ = nullptr;
     QComboBox* switches_ = nullptr;
     QComboBox* storage_ = nullptr;
@@ -222,12 +222,12 @@ private:
 
 }  // namespace
 
-QString switch_name(const wwtools::SwitchGroup& group) {
-    const auto name = group.field ? wwtools::id_name(*group.field) : std::string{};
+QString switch_name(const wq::SwitchGroup& group) {
+    const auto name = group.field ? wq::id_name(*group.field) : std::string{};
     return name.empty() ? id_text(group.id) : qs(name);
 }
 
-std::optional<NewSounds> choose_new_sounds(QWidget* parent, const wwtools::Workspace& workspace,
+std::optional<NewSounds> choose_new_sounds(QWidget* parent, const wq::Workspace& workspace,
                                            const wwiser::Object& container, const wwiser::Object& like,
                                            const QStringList& files) {
     AddSoundsDialog dialog(parent, workspace, container, like, files);
@@ -237,4 +237,4 @@ std::optional<NewSounds> choose_new_sounds(QWidget* parent, const wwtools::Works
     return dialog.choice();
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -17,7 +17,7 @@
 #include <map>
 #include <utility>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr std::array kCategories{Category::Events, Category::Sounds, Category::Music, Category::Buses,
@@ -36,8 +36,8 @@ QString table_title(wwiser::PackageTable table) {
 }
 
 // "ambient" of "ambient.bnk" and "ambient.pck", the bank first.
-std::pair<QString, int> file_key(const wwtools::Workspace& workspace, wwtools::FileRef file) {
-    return {qs(workspace.input(file).file.stem()).toLower(), file.kind == wwtools::FileKind::Bank ? 0 : 1};
+std::pair<QString, int> file_key(const wq::Workspace& workspace, wq::FileRef file) {
+    return {qs(workspace.input(file).file.stem()).toLower(), file.kind == wq::FileKind::Bank ? 0 : 1};
 }
 
 }  // namespace
@@ -72,7 +72,7 @@ struct ExplorerModel::Folder {
     QString path;   // the whole path, for the tooltip
     QString place;  // "common/ru": the target's title
     std::map<QString, std::unique_ptr<Folder>> folders;  // by the name in lower case
-    std::vector<wwtools::FileRef> files;
+    std::vector<wq::FileRef> files;
 
     Folder& child(const QString& key, const QString& name, const QString& full) {
         auto& slot = folders[key.toLower()];
@@ -97,7 +97,7 @@ struct ExplorerModel::Folder {
 namespace {
 
 // The folder of the tree a file goes to; files opened by themselves stay on top.
-ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wwtools::InputFile& input) {
+ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wq::InputFile& input) {
     if (!input.in_folder) {
         return top;
     }
@@ -116,10 +116,10 @@ void ExplorerModel::add_files(Item& root) {
     const auto& workspace = session_.workspace();
     Folder top;
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        folder_for(top, workspace.banks()[i].input).files.push_back({wwtools::FileKind::Bank, i});
+        folder_for(top, workspace.banks()[i].input).files.push_back({wq::FileKind::Bank, i});
     }
     for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
-        folder_for(top, workspace.packages()[i].input).files.push_back({wwtools::FileKind::Package, i});
+        folder_for(top, workspace.packages()[i].input).files.push_back({wq::FileKind::Package, i});
     }
     add_folder(root, top);
     if (!workspace.media_files().empty()) {
@@ -141,7 +141,7 @@ void ExplorerModel::add_folder(Item& item, Folder& folder) {
         add_folder(child, *sub);
     }
     const auto& workspace = session_.workspace();
-    std::ranges::stable_sort(folder.files, [&](const wwtools::FileRef& a, const wwtools::FileRef& b) {
+    std::ranges::stable_sort(folder.files, [&](const wq::FileRef& a, const wq::FileRef& b) {
         return file_key(workspace, a) < file_key(workspace, b);
     });
     for (const auto file : folder.files) {
@@ -149,8 +149,8 @@ void ExplorerModel::add_folder(Item& item, Folder& folder) {
     }
 }
 
-void ExplorerModel::add_file(Item& parent, wwtools::FileRef file) {
-    if (file.kind == wwtools::FileKind::Bank) {
+void ExplorerModel::add_file(Item& parent, wq::FileRef file) {
+    if (file.kind == wq::FileKind::Bank) {
         add_bank(parent, file.index);
     } else {
         add_package(parent, file.index);
@@ -170,7 +170,7 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     }
 
     std::map<Category, std::size_t> counts;
-    for (const auto* object : wwtools::hirc_items(bank)) {
+    for (const auto* object : wq::hirc_items(bank)) {
         ++counts[object_category(*object)];
     }
     for (const auto category : kCategories) {
@@ -184,14 +184,14 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
                           QString::number(counts[category]));
         group.populated = false;
     }
-    const auto media = workspace.file_media({wwtools::FileKind::Bank, index}).size();
+    const auto media = workspace.file_media({wq::FileKind::Bank, index}).size();
     if (media > 0) {
         Target part = target;
         part.kind = Target::Kind::BankMedia;
         add(item, part, tx(Text::CommonMediaWem), media_icon(), QString::number(media));
     }
     // The link to the packages: what the bank plays from them.
-    const auto streamed = wwtools::streamed_media(bank).size();
+    const auto streamed = wq::streamed_media(bank).size();
     if (streamed > 0) {
         Target part = target;
         part.kind = Target::Kind::BankStreamed;
@@ -312,27 +312,27 @@ QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
     return index_of(*current);
 }
 
-std::vector<wwtools::FileRef> ExplorerModel::files(const QModelIndex& index) const {
-    std::vector<wwtools::FileRef> found;
+std::vector<wq::FileRef> ExplorerModel::files(const QModelIndex& index) const {
+    std::vector<wq::FileRef> found;
     if (index.isValid()) {
         collect_files(*item(index), found);
     }
     return found;
 }
 
-void ExplorerModel::collect_files(const Item& entry, std::vector<wwtools::FileRef>& files) const {
+void ExplorerModel::collect_files(const Item& entry, std::vector<wq::FileRef>& files) const {
     const auto& workspace = session_.workspace();
     const auto& target = entry.target;
     switch (target.kind) {
         case Target::Kind::Bank:
             if (const auto index = workspace.bank_index(*target.bank)) {
-                files.push_back({wwtools::FileKind::Bank, *index});
+                files.push_back({wq::FileKind::Bank, *index});
             }
             break;
-        case Target::Kind::Package: files.push_back({wwtools::FileKind::Package, target.package}); break;
+        case Target::Kind::Package: files.push_back({wq::FileKind::Package, target.package}); break;
         case Target::Kind::LooseMedia:
             for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
-                files.push_back({wwtools::FileKind::Media, i});
+                files.push_back({wq::FileKind::Media, i});
             }
             break;
         case Target::Kind::Folder:
@@ -349,10 +349,10 @@ bool ExplorerModel::changed(const Item& entry) const {
     const auto& target = entry.target;
     if (target.kind == Target::Kind::Bank) {
         const auto index = workspace.bank_index(*target.bank);
-        return index && workspace.file_changed({wwtools::FileKind::Bank, *index});
+        return index && workspace.file_changed({wq::FileKind::Bank, *index});
     }
     if (target.kind == Target::Kind::Package) {
-        return workspace.file_changed({wwtools::FileKind::Package, target.package});
+        return workspace.file_changed({wq::FileKind::Package, target.package});
     }
     return false;
 }
@@ -451,4 +451,4 @@ QVariant ExplorerModel::data(const QModelIndex& index, int role) const {
     }
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

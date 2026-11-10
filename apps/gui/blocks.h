@@ -8,7 +8,7 @@
 // The rounded blocks of the style (style.cpp, #listBlock and #textBlock):
 // a list or a text panel is put into one and drawn transparent inside it.
 
-namespace wwgui {
+namespace wq::gui {
 
 inline QFrame* block(QWidget* content, const QString& name, QWidget* parent) {
     auto* frame = new QFrame(parent);
@@ -44,4 +44,4 @@ inline QSplitter* with_inspector(QWidget* content, QWidget* inspector, QWidget* 
     return splitter;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

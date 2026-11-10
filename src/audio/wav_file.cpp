@@ -6,7 +6,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr std::uint16_t kFormatPcm = 1;
@@ -138,4 +138,4 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
     return file;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

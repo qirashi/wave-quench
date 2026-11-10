@@ -11,13 +11,13 @@
 
 // RTPC curves of objects and busses, and the tracks of blend containers.
 
-namespace wwtools::project {
+namespace wq::project {
 
-void ProjectBuilder::apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out) {
+void ProjectBuilder::apply_rtpcs(const NodeView& initial_rtpc, ProjectObject& out) {
     apply_rtpcs(read_rtpcs(initial_rtpc), out, object_parameter);
 }
 
-void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out, const PropertyResolver& resolve) {
+void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, ProjectObject& out, const PropertyResolver& resolve) {
     for (const Rtpc& rtpc : rtpcs) {
         const std::optional<ParameterProperty> target = resolve(rtpc.param_id, rtpc.param);
         if (!target) {
@@ -28,7 +28,7 @@ void ProjectBuilder::apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& ou
         if (!control) {
             continue;
         }
-        // Wwise writes an object's RTPCs (with its Panner's) in GUID order:
+        // The authoring tool writes an object's RTPCs (with its Panner's) in GUID order:
         // the GUID keeps the place in the bank's list.
         const std::string key = std::format("rtpc:{}:{}", out.id().text(), rtpc.index);
         out.add_rtpc(target->name, target->type, target->linked,
@@ -62,7 +62,7 @@ std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, Text wha
 // Its GUID keeps the order of the bank's list.
 XmlElement ProjectBuilder::rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags,
                                     const std::string& key, std::size_t index) const {
-    WwiseObject out("RTPC", "", Guid::ranked(key, static_cast<std::uint16_t>(index)),
+    ProjectObject out("RTPC", "", Guid::ranked(key, static_cast<std::uint16_t>(index)),
                     static_cast<std::uint32_t>(rtpc.curve_id));
     out.reference("ControlInput", control);
     out.section("Curve") = curve_xml(rtpc.curve, "", flags, Guid::from_key(key + ":curve"));
@@ -71,7 +71,7 @@ XmlElement ProjectBuilder::rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, 
 
 // <BlendTrackList> of a blend container: per track the crossfade game
 // parameter, the RTPCs of the track and the crossfade boxes of its children.
-void ProjectBuilder::apply_blend_tracks(std::int64_t id, const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_blend_tracks(std::int64_t id, const NodeView& initial, ProjectObject& out) {
     XmlElement list("BlendTrackList");
     for (const BlendTrack& track : read_blend_tracks(initial)) {
         list.add(blend_track(id, track).to_xml());
@@ -82,8 +82,8 @@ void ProjectBuilder::apply_blend_tracks(std::int64_t id, const NodeView& initial
     }
 }
 
-WwiseObject ProjectBuilder::blend_track(std::int64_t container, const BlendTrack& track) {
-    WwiseObject out("BlendTrack", std::to_string(track.id), Guid::from_key(std::format("blend:{}", track.id)),
+ProjectObject ProjectBuilder::blend_track(std::int64_t container, const BlendTrack& track) {
+    ProjectObject out("BlendTrack", std::to_string(track.id), Guid::from_key(std::format("blend:{}", track.id)),
                     static_cast<std::uint32_t>(track.id));
     apply_rtpcs(track.rtpcs, out, object_parameter);
     if (track.control_id != 0) {
@@ -114,10 +114,10 @@ WwiseObject ProjectBuilder::blend_track(std::int64_t container, const BlendTrack
             assoc.add(crossfading_xml(box));
         }
     }
-    if (assocs.has_children()) {  // Wwise refuses to load an empty list
+    if (assocs.has_children()) {  // the authoring tool refuses to load an empty list
         out.section("BlendTrackAssocList") = std::move(assocs);
     }
     return out;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

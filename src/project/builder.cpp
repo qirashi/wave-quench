@@ -13,7 +13,7 @@
 #include <functional>
 #include <utility>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 bool is_audio_type(std::string_view type) {
@@ -96,7 +96,7 @@ ProjectModel ProjectBuilder::build() {
 // ------------------------------------------------------------------ collect
 
 void ProjectBuilder::collect() {
-    // Switch containers first: Wwise writes their switch lists in the order
+    // Switch containers first: the authoring tool writes their switch lists in the order
     // of the group's values, which Init.bnk lists in another order (by the
     // game parameter of the switch graph).
     for_each_canonical([this](const wwiser::Object& item) {
@@ -276,7 +276,7 @@ void ProjectBuilder::collect_blend_tracks(const NodeView& initial) {
 void ProjectBuilder::collect_switch_container(const NodeView& values) {
     const std::int64_t group_id = values.integer_or("ulGroupID", 0);
     SyncGroup& group = values.integer_or("eGroupType", 0) == 1 ? state_group(group_id) : switch_group(group_id);
-    // Wwise writes the switch list in the order of the group's values.
+    // The authoring tool writes the switch list in the order of the group's values.
     for (const NodeView& package : values.list("SwitchList").items()) {
         group.add_value(package.integer_or("ulSwitchID", 0));
     }
@@ -475,4 +475,4 @@ WorkUnit& ProjectBuilder::work_unit(const Category& category, const std::string&
     return model_.work_units.emplace_back(WorkUnit{category, name, work_unit_id(category, name), {}});
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

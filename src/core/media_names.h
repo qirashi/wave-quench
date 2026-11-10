@@ -10,7 +10,7 @@
 
 // Names of .wem a person recognises, for files taken out of the banks.
 
-namespace wwtools {
+namespace wq {
 
 // The name of the sound or music track that plays the .wem, if known, else
 // the first event (by name) that reaches it. Ids with neither are left out.
@@ -30,4 +30,4 @@ std::string last_part(std::string name);
 // The .wem played anywhere under an event, in the order found; may repeat.
 std::vector<std::int64_t> event_media(const wwiser::Hierarchy& hierarchy, const wwiser::Object& event);
 
-}  // namespace wwtools
+}  // namespace wq

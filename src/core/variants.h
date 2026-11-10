@@ -26,7 +26,7 @@
 // pointers into the old one stay valid. The new bank must parse as cleanly
 // as the old one, or the edit throws wwiser::Error.
 
-namespace wwtools {
+namespace wq {
 
 enum class ContainerKind : std::uint8_t { Random, Switch, Blend };
 
@@ -50,9 +50,9 @@ std::vector<SwitchGroup> switch_groups(const wwiser::Object& container);
 // Ids of objects and .wem of the banks: a new id must not be among them,
 // nor among the .wem of the packages (add them to the set).
 std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> banks);
-// A free id from the hash of `seed` (as Wwise makes ids from names): the
-// same seed gives the same id while it's free. 30 bits, like the ids Wwise
-// gives objects and .wem.
+// A free id from the hash of `seed` (as ids are made from names): the
+// same seed gives the same id while it's free. 30 bits, like the ids of
+// objects and .wem in the game.
 std::int64_t free_id(const std::unordered_set<std::int64_t>& used, std::string_view seed);
 
 // Where the .wem of a new sound is.
@@ -100,4 +100,4 @@ std::vector<std::int64_t> subtree(const wwiser::Root& bank, std::int64_t id);
 RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container, std::int64_t sound,
                                bool drop_references);
 
-}  // namespace wwtools
+}  // namespace wq

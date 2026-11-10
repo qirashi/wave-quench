@@ -10,7 +10,7 @@
 // Screen 3: entries of one table of a package, with the sounds that play
 // each .wem and the edits made to it.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -45,4 +45,4 @@ private:
     std::vector<wwiser::PackageEntry> entries_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

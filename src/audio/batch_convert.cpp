@@ -11,7 +11,7 @@
 #include <mutex>
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 namespace fs = std::filesystem;
@@ -139,4 +139,4 @@ ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettin
     return report;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

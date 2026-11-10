@@ -15,7 +15,7 @@
 // new .wem made on all cores before the workspace takes them
 // (Workspace::replace_media). Matching files to .wem: core/replace_matching.h.
 
-namespace wwtools::audio {
+namespace wq::audio {
 
 // Files of `folder` (and its subfolders if `recursive`) a .wem can be made
 // from, sorted. Throws std::filesystem::filesystem_error if it can't be read.
@@ -45,4 +45,4 @@ struct PreparedReplacements {
 PreparedReplacements prepare_replacements(const Workspace& workspace, std::span<const ReplaceJob> jobs,
                                           const ConvertProgress& progress = {}, std::stop_token stop = {});
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

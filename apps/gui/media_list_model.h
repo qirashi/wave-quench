@@ -11,7 +11,7 @@
 // files): size, the file they are in, who plays them and whether they are
 // replaced. A .wem or another sound dropped on a row replaces it.
 
-namespace wwgui {
+namespace wq::gui {
 
 class Session;
 
@@ -23,9 +23,9 @@ public:
 
     explicit MediaListModel(Session& session, QObject* parent = nullptr);
 
-    void set_media(std::vector<wwtools::MediaLocation> media);
+    void set_media(std::vector<wq::MediaLocation> media);
     void refresh();
-    const wwtools::MediaLocation* location(const QModelIndex& index) const;
+    const wq::MediaLocation* location(const QModelIndex& index) const;
     std::vector<std::int64_t> ids() const;
 
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -48,7 +48,7 @@ private:
     QString used_by(std::int64_t id) const;
 
     Session& session_;
-    std::vector<wwtools::MediaLocation> media_;
+    std::vector<wq::MediaLocation> media_;
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

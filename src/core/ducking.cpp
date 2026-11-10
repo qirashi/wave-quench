@@ -1,6 +1,6 @@
 #include "core/ducking.h"
 
-namespace wwtools {
+namespace wq {
 
 std::vector<Duck> read_ducks(const NodeView& bus_initial) {
     std::vector<Duck> ducks;
@@ -13,4 +13,4 @@ std::vector<Duck> read_ducks(const NodeView& bus_initial) {
     return ducks;
 }
 
-}  // namespace wwtools
+}  // namespace wq

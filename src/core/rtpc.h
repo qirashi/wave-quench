@@ -12,7 +12,7 @@
 // bank and shared by the project export, and later by playback with game
 // parameter values and by the sound controls.
 
-namespace wwtools {
+namespace wq {
 
 // AkCurveInterpolation: shape of the segment that starts at a point.
 enum class CurveShape : std::uint8_t {
@@ -44,7 +44,7 @@ struct CurvePoint {
 };
 
 // Points of a curve with Y already in property units. Evaluating it between
-// the points (for playback) needs the shape formulas checked against Wwise.
+// the points (for playback) needs the shape formulas checked against the engine.
 struct Curve {
     CurveScaling scaling = CurveScaling::None;
     std::vector<CurvePoint> points;
@@ -102,7 +102,7 @@ struct ObsOccCurve {
 // bank `node` belongs to; "0x.." when the table has none.
 std::string parameter_name(const NodeView& node, std::int64_t param_id);
 
-// Y in property units (dB for dB curves). Silence is -200 dB, as in Wwise.
+// Y in property units (dB for dB curves). Silence is -200 dB.
 double curve_y(double stored, CurveScaling scaling);
 
 // Y of the curve at `x`, straight between the points (their shapes are left
@@ -119,7 +119,7 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc);
 std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings);
 
 // Obstruction and occlusion curves of an "EnvSettingsChunk" (Init.bnk);
-// the ones of later Wwise (diffraction, transmission) are left out.
+// the ones of later versions (diffraction, transmission) are left out.
 std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings);
 
-}  // namespace wwtools
+}  // namespace wq

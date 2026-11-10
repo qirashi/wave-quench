@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 // FNV-1a 64 with a different start for each half of the GUID.
@@ -28,7 +28,7 @@ Guid Guid::from_key(std::string_view key) noexcept {
     Guid guid;
     store(guid.bytes_, 0, fnv1a64(key, 0xCBF29CE484222325ULL));
     store(guid.bytes_, 8, fnv1a64(key, 0x84222325CBF29CE4ULL));
-    // A version 4 / RFC 4122 GUID, as Wwise makes.
+    // A version 4 / RFC 4122 GUID, as projects have.
     guid.bytes_[6] = static_cast<std::uint8_t>((guid.bytes_[6] & 0x0F) | 0x40);
     guid.bytes_[8] = static_cast<std::uint8_t>((guid.bytes_[8] & 0x3F) | 0x80);
     return guid;
@@ -82,4 +82,4 @@ std::string Guid::text() const {
     return out;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

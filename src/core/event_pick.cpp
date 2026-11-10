@@ -12,7 +12,7 @@
 #include <iterator>
 #include <string_view>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 constexpr int kMaxDepth = 40;            // a broken bank may loop
@@ -834,4 +834,4 @@ Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start,
     return Picker(hierarchy, game, media_length, memory).run(start);
 }
 
-}  // namespace wwtools
+}  // namespace wq

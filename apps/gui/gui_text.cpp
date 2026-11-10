@@ -4,10 +4,10 @@
 
 #include <QLocale>
 
-namespace wwgui {
+namespace wq::gui {
 
 Language chosen_language(const QString& code) {
-    if (const auto language = wwtools::i18n::from_code(code.toStdString())) {
+    if (const auto language = wq::i18n::from_code(code.toStdString())) {
         return *language;
     }
     switch (QLocale::system().language()) {
@@ -19,7 +19,7 @@ Language chosen_language(const QString& code) {
 }
 
 Language ui_language() {
-    static const Language language = chosen_language(wwgui::language());
+    static const Language language = chosen_language(wq::gui::language());
     return language;
 }
 
@@ -28,8 +28,8 @@ QString tx(Text key) {
 }
 
 QString tx(Language language, Text key) {
-    const std::string_view text = wwtools::i18n::text(language, key);
+    const std::string_view text = wq::i18n::text(language, key);
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

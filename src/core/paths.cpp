@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace wwtools {
+namespace wq {
 namespace {
 
 // Bits of ePathMode (AkPathMode).
@@ -54,4 +54,4 @@ std::optional<PositionAutomation> read_position_automation(const NodeView& posit
     return automation;
 }
 
-}  // namespace wwtools
+}  // namespace wq

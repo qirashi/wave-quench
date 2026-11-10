@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr int kChunkFrames = 1024;
@@ -107,4 +107,4 @@ void VorbisEncoder::drain(std::vector<VorbisPacket>& packets) {
     }
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

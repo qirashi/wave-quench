@@ -4,7 +4,7 @@
 #include "qt_text.h"
 #include "session.h"
 
-namespace wwgui {
+namespace wq::gui {
 
 bool editable(const wwiser::Field& field) {
     return field.physical() && field.type() != wwiser::FieldType::Gap && !field.is_size();
@@ -74,4 +74,4 @@ wwiser::Field* find_field(const wwiser::Node& node, std::string_view name) {
     return nullptr;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

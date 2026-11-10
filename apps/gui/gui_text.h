@@ -7,10 +7,10 @@
 // The texts of the windows: every one is a key of src/i18n/texts.h, its words
 // are in the tables of the languages there.
 
-namespace wwgui {
+namespace wq::gui {
 
-using wwtools::i18n::Language;
-using wwtools::i18n::Text;
+using wq::i18n::Language;
+using wq::i18n::Text;
 
 // The language chosen in the settings, or the system's: Russian on a Russian,
 // Belarusian or Kazakh Windows, English elsewhere.
@@ -24,4 +24,4 @@ Language ui_language();
 QString tx(Text key);
 QString tx(Language language, Text key);
 
-}  // namespace wwgui
+}  // namespace wq::gui

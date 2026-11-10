@@ -13,7 +13,7 @@
 // Master-Mixer Hierarchy, attenuations, game syncs, conversion settings and
 // audio devices: one Default Work Unit each.
 
-namespace wwtools::project {
+namespace wq::project {
 namespace {
 
 NodeView initial_values(const wwiser::Object& obj) {
@@ -31,7 +31,7 @@ const std::string kDefault(kDefaultWorkUnit);
 struct CurveSlot {
     std::string_view usage;  // element in CurveUsageInfoList
     std::string_view name;   // of its Curve
-    int flags;               // Curve "Flags" property, as Wwise writes it
+    int flags;               // Curve "Flags" property, as projects have it
     bool can_use_dry;        // may share the dry volume curve
 };
 
@@ -69,7 +69,7 @@ std::string_view codec_plugin(std::int64_t codec) {
 
 constexpr std::uint32_t kNoneState = 748895195;  // FNV of "none"
 
-// Audio device plugins every Wwise has (fxID >> 16).
+// Audio device plugins every project has (fxID >> 16).
 std::string_view device_plugin(std::int64_t plugin) {
     switch (plugin) {
         case 174: return "System";
@@ -89,7 +89,7 @@ std::int64_t device_fx(const wwiser::Object& device) {
 void ProjectBuilder::assign_mixing_identities() {
     const Guid busses_unit = work_unit_id(kMasterMixer, kDefault);
     NameScope bus_scope;
-    // Wwise adds a "Master Audio Bus" of its own when none has that name:
+    // The authoring tool adds a "Master Audio Bus" of its own when none has that name:
     // with the same id as the bank's master, both end up in Init.bnk.
     // It finds it by the GUID every project gives it (Factory Assets refer to it).
     const std::string master_name = "Master Audio Bus";
@@ -284,7 +284,7 @@ std::optional<ObjectRef> ProjectBuilder::conversion_ref(std::int64_t codec) cons
 
 // <SwitchOnRTPC> of a switch group: the game parameter and a curve whose Y
 // is the number of the switch among the group's children, from 1; 0 is none.
-void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, WwiseObject& out) {
+void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, ProjectObject& out) {
     const SwitchOnParameter& on_parameter = *group.on_parameter;
     if (on_parameter.source != RtpcSource::GameParameter) {
         note(Text::ExportSwitchModulator);
@@ -321,29 +321,29 @@ void ProjectBuilder::build_busses() {
     if (unit.objects.empty()) {
         // Without Init.bnk: the master bus every project has, with the
         // busses the banks use as its children.
-        WwiseObject master("Bus", master_bus_->name, master_bus_->id);
+        ProjectObject master("Bus", master_bus_->name, master_bus_->id);
         master.reference("AudioDevice", system_device_->ref());
         for (const std::int64_t id : missing_busses_) {
             const Identity& identity = busses_ids_.at(id);
-            master.add_child(WwiseObject("Bus", identity.name, identity.id));
+            master.add_child(ProjectObject("Bus", identity.name, identity.id));
         }
         unit.objects.push_back(std::move(master));
         note(Text::ExportInitNotOpen);
     } else if (!missing_busses_.empty()) {
-        WwiseObject& master = unit.objects.front();
+        ProjectObject& master = unit.objects.front();
         for (const std::int64_t id : missing_busses_) {
             const Identity& identity = busses_ids_.at(id);
-            master.add_child(WwiseObject("Bus", identity.name, identity.id));
+            master.add_child(ProjectObject("Bus", identity.name, identity.id));
         }
         note(Text::ExportMissingBusses);
     }
 }
 
-WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
+ProjectObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     const std::int64_t id = std_id(bus);
     const Identity& identity = busses_ids_.at(id);
     const bool aux = bus.name() == "CAkAuxBus";
-    WwiseObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
+    ProjectObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
     const NodeView initial = initial_values(bus);
     apply_bus_settings(initial, out);
     apply_effects(initial.object("BusInitialFxParams"), out, false);
@@ -364,7 +364,7 @@ WwiseObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     return out;
 }
 
-void ProjectBuilder::apply_bus_settings(const NodeView& initial, WwiseObject& out) {
+void ProjectBuilder::apply_bus_settings(const NodeView& initial, ProjectObject& out) {
     const bool aux = out.type() == "AuxBus";
     const NodeView params = initial.object("BusInitialParams");
     apply_props(params, out, PropOwner::Bus, false);
@@ -434,7 +434,7 @@ void ProjectBuilder::build_attenuations() {
     for (const wwiser::Object* attenuation : attenuations_) {
         const std::int64_t id = std_id(*attenuation);
         const Identity& identity = attenuation_ids_.at(id);
-        WwiseObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
+        ProjectObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
         const NodeView initial = initial_values(*attenuation);
 
         if ((initial.integer_or("bIsConeEnabled", 0) & 1) != 0) {
@@ -481,16 +481,16 @@ void ProjectBuilder::build_game_syncs() {
     WorkUnit& states = work_unit(kStates, kDefault);
     for (const auto& [id, group] : state_groups_) {
         const Identity& identity = state_group_ids_.at(id);
-        WwiseObject out("StateGroup", identity.name, identity.id);
+        ProjectObject out("StateGroup", identity.name, identity.id);
         if (group.default_transition && *group.default_transition != 1) {
             out.set("DefaultTransitionTime", PropType::Real64, *group.default_transition);
         }
         const Identity& none = state_ids_.at({id, kNoneState});
-        out.add_child(WwiseObject("State", none.name, none.id));
+        out.add_child(ProjectObject("State", none.name, none.id));
         for (const std::int64_t value : group.values) {
             if (value != kNoneState) {
                 const Identity& state = state_ids_.at({id, value});
-                out.add_child(WwiseObject("State", state.name, state.id));
+                out.add_child(ProjectObject("State", state.name, state.id));
             }
         }
         if (!group.transitions.empty()) {
@@ -515,10 +515,10 @@ void ProjectBuilder::build_game_syncs() {
     WorkUnit& switches = work_unit(kSwitches, kDefault);
     for (const auto& [id, group] : switch_groups_) {
         const Identity& identity = switch_group_ids_.at(id);
-        WwiseObject out("SwitchGroup", identity.name, identity.id);
+        ProjectObject out("SwitchGroup", identity.name, identity.id);
         for (const std::int64_t value : group.values) {
             const Identity& item = switch_ids_.at({id, value});
-            out.add_child(WwiseObject("Switch", item.name, item.id));
+            out.add_child(ProjectObject("Switch", item.name, item.id));
         }
         if (group.on_parameter) {
             apply_switch_on_parameter(group, out);
@@ -538,7 +538,7 @@ void ProjectBuilder::build_game_syncs() {
     WorkUnit& params = work_unit(kGameParameters, kDefault);
     for (const auto& [id, param] : game_params_) {
         const Identity& identity = game_param_ids_.at(id);
-        WwiseObject out("GameParameter", identity.name, identity.id);
+        ProjectObject out("GameParameter", identity.name, identity.id);
         double min = param.has_range ? param.min : 0;
         double max = param.has_range ? param.max : 100;
         if (param.initial) {
@@ -582,7 +582,7 @@ void ProjectBuilder::build_game_syncs() {
 void ProjectBuilder::build_conversions() {
     WorkUnit& unit = work_unit(kConversions, kDefault);
     for (const auto& [codec, identity] : conversion_ids_) {
-        WwiseObject out("Conversion", identity.name, identity.id);
+        ProjectObject out("Conversion", identity.name, identity.id);
         XmlElement& plugin = out.section("ConversionPluginInfoList").add("ConversionPluginInfo").add("ConversionPlugin");
         plugin.attr("Name", "")
             .attr("ID", Guid::from_key(std::format("conversion:{}:plugin", codec)).text())
@@ -600,7 +600,7 @@ void ProjectBuilder::build_conversions() {
 void ProjectBuilder::build_audio_devices() {
     WorkUnit& unit = work_unit(kAudioDevices, kDefault);
     auto add = [&](const Identity& identity, std::int64_t plugin) {
-        WwiseObject device("AudioDevice", identity.name, identity.id);
+        ProjectObject device("AudioDevice", identity.name, identity.id);
         device.attr("PluginName", std::string(device_plugin(plugin)));
         device.attr("CompanyID", "0");
         device.attr("PluginID", std::to_string(plugin));
@@ -627,4 +627,4 @@ void ProjectBuilder::build_audio_devices() {
     }
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

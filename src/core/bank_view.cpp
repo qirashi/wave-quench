@@ -7,7 +7,7 @@
 #include <format>
 #include <variant>
 
-namespace wwtools {
+namespace wq {
 
 const wwiser::Node* NodeView::child(wwiser::NodeKind kind, std::string_view name) const {
     if (!node_) {
@@ -171,4 +171,4 @@ std::vector<BankRange> bank_ranges(const NodeView& params) {
     return ranges;
 }
 
-}  // namespace wwtools
+}  // namespace wq

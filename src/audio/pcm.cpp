@@ -6,7 +6,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr int kZeroCrossings = 24;  // on each side of the filter
@@ -154,4 +154,4 @@ std::vector<std::int32_t> integer_samples(const Pcm& pcm, int bits) {
     return out;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

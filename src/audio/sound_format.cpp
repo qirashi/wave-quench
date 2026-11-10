@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 constexpr int kMaxSampleRate = 384000;
@@ -94,4 +94,4 @@ std::vector<std::uint8_t> transcode(std::vector<std::uint8_t> file, const std::s
     return encode_sound(decode_all(decoder), settings);
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio

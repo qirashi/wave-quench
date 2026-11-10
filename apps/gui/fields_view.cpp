@@ -30,7 +30,7 @@
 #include <exception>
 #include <vector>
 
-namespace wwgui {
+namespace wq::gui {
 namespace {
 
 constexpr std::size_t kHexLimit = 64;
@@ -63,7 +63,7 @@ bool matches(const wwiser::Node& node, const QString& text) {
         return false;
     }
     return qs(wwiser::python_str(field->value())) == text ||
-           qs(wwtools::id_name(*field)).contains(text, Qt::CaseInsensitive);
+           qs(wq::id_name(*field)).contains(text, Qt::CaseInsensitive);
 }
 
 }  // namespace
@@ -191,9 +191,9 @@ void FieldsView::show_node(const wwiser::Node& node) {
         return;
     }
     const auto& object = static_cast<const wwiser::Object&>(node);
-    if (const auto* id = wwtools::id_field(object)) {
+    if (const auto* id = wq::id_field(object)) {
         inspector_->add_row(tx(Text::CommonID), qs(wwiser::python_str(id->value())), true);
-        const auto name = wwtools::id_name(*id);
+        const auto name = wq::id_name(*id);
         if (!name.empty()) {
             inspector_->add_row(tx(Text::CommonName), qs(name));
         }
@@ -238,12 +238,12 @@ void FieldsView::show_field(wwiser::Field& field) {
                             true);
         inspector_->add_row(tx(Text::CommonSize), tx(Text::FieldsBytesCount).arg(field.size()));
     }
-    inspector_->add_row(tx(Text::FieldsValue), qs(wwtools::field_text(field)), true);
+    inspector_->add_row(tx(Text::FieldsValue), qs(wq::field_text(field)), true);
     if (change) {
         inspector_->add_row(tx(Text::FieldsWas), qs(wwiser::python_str(change->original_value)), true)
             ->setObjectName(QStringLiteral("muted"));
     }
-    const auto name = wwtools::id_name(field);
+    const auto name = wq::id_name(field);
     if (!name.empty()) {
         inspector_->add_row(tx(Text::CommonName), qs(name));
     }
@@ -294,4 +294,4 @@ void FieldsView::show_field(wwiser::Field& field) {
     add_hex(field);
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

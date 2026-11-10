@@ -1,6 +1,6 @@
 #include "project/xml.h"
 
-namespace wwtools::project {
+namespace wq::project {
 
 XmlElement& XmlElement::attr(std::string key, std::string value) {
     attributes_.emplace_back(std::move(key), std::move(value));
@@ -74,4 +74,4 @@ std::string xml_escape(std::string_view text, bool attribute) {
     return out;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

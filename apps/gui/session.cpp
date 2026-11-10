@@ -16,13 +16,13 @@
 #include <exception>
 #include <vector>
 
-namespace wwgui {
+namespace wq::gui {
 
 // What the worker produces: the new files and names for all banks.
 struct LoadJob {
-    wwtools::LoadBatch batch;
+    wq::LoadBatch batch;
     std::shared_ptr<wwiser::Names> names;
-    wwtools::NameCoverage coverage;
+    wq::NameCoverage coverage;
     std::shared_ptr<const wwiser::NameDb> name_db;
     std::unordered_set<std::uint32_t> hashed_ids;
     bool names_only = false;  // no files: the names again, with other bases
@@ -84,7 +84,7 @@ void Session::start_load(QStringList paths) {
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));
     }
-    auto inputs = wwtools::collect_inputs(files);
+    auto inputs = wq::collect_inputs(files);
     if (inputs.empty()) {
         log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
         return;
@@ -104,7 +104,7 @@ void Session::reload_names() {
     start_job({});
 }
 
-void Session::start_job(std::vector<wwtools::InputFile> inputs) {
+void Session::start_job(std::vector<wq::InputFile> inputs) {
     names_queued_ = false;
     const auto existing = workspace_.roots();
     const auto logger = thread_logger();
@@ -119,20 +119,20 @@ void Session::start_job(std::vector<wwtools::InputFile> inputs) {
                                            bases = std::move(bases)] {
         auto job = std::make_shared<LoadJob>();
         job->names_only = inputs.empty();
-        job->batch = wwtools::load_inputs(inputs, logger);
-        job->name_db = load_db ? wwtools::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
+        job->batch = wq::load_inputs(inputs, logger);
+        job->name_db = load_db ? wq::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
 
         std::vector<const wwiser::Root*> banks = existing;
         for (const auto& bank : job->batch.banks) {
             banks.push_back(bank.root.get());
         }
-        wwtools::NameSources sources;
+        wq::NameSources sources;
         sources.lists.push_back(program_folder() / "wwnames.txt");
         sources.database = job->name_db;
         sources.bases = bases;
-        job->names = wwtools::load_names(banks, sources, logger);
-        job->coverage = wwtools::name_coverage(banks, *job->names);
-        job->hashed_ids = wwtools::hashed_ids(banks);
+        job->names = wq::load_names(banks, sources, logger);
+        job->coverage = wq::name_coverage(banks, *job->names);
+        job->hashed_ids = wq::hashed_ids(banks);
         return job;
     }));
     emit busy_changed(true);
@@ -190,7 +190,7 @@ void Session::close_all() {
     emit files_changed();
 }
 
-std::optional<QString> Session::close(std::span<const wwtools::FileRef> files) {
+std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
     }
@@ -203,12 +203,12 @@ std::optional<QString> Session::close(std::span<const wwtools::FileRef> files) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         return qs(e.what());
     }
-    hashed_ids_ = wwtools::hashed_ids(workspace_.roots());
+    hashed_ids_ = wq::hashed_ids(workspace_.roots());
     emit files_changed();
     return std::nullopt;
 }
 
-std::optional<QString> Session::replace_media(std::vector<wwtools::MediaReplacement> replacements,
+std::optional<QString> Session::replace_media(std::vector<wq::MediaReplacement> replacements,
                                              std::vector<std::size_t>* copies) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
@@ -259,15 +259,15 @@ std::optional<QString> Session::edit_structure(Edit edit) {
 }
 
 std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
-                                            wwtools::MediaReplacement wem,
-                                            const wwtools::Workspace::VariantOptions& options) {
+                                            wq::MediaReplacement wem,
+                                            const wq::Workspace::VariantOptions& options) {
     return edit_structure(
         [&] { return workspace_.add_variant(container, like, std::move(wem.data), wem.source, options); });
 }
 
 std::optional<QString> Session::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                bool drop_references,
-                                               std::vector<wwtools::DroppedReference>* dropped) {
+                                               std::vector<wq::DroppedReference>* dropped) {
     const auto id = wwiser::Hierarchy::id(container).value_or(0);
     return edit_structure([&] {
         auto removed = workspace_.remove_variant(container, sound, drop_references);
@@ -283,7 +283,7 @@ void Session::revert(std::size_t change) {
         return;
     }
     const auto& reverted = workspace_.changes().at(change);
-    const bool structure = reverted.kind == wwtools::ChangeKind::Structure;
+    const bool structure = reverted.kind == wq::ChangeKind::Structure;
     const auto container = reverted.container;
     try {
         workspace_.revert(change);
@@ -310,7 +310,7 @@ void Session::revert_media(std::int64_t id) {
     emit content_changed();
 }
 
-wwtools::SaveReport Session::save(const wwtools::SaveOptions& options) {
+wq::SaveReport Session::save(const wq::SaveOptions& options) {
     if (refuse_while_busy()) {
         return {{}, {tx(Text::SessionTheFilesAreStillLoading).toStdString()}};
     }
@@ -319,4 +319,4 @@ wwtools::SaveReport Session::save(const wwtools::SaveOptions& options) {
     return report;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -2,7 +2,7 @@
 
 // English texts. Keys are in texts.h; every key is here once.
 
-namespace wwtools::i18n::detail {
+namespace wq::i18n::detail {
 namespace {
 
 constexpr Entry kEnglish[] = {
@@ -58,8 +58,8 @@ constexpr Entry kEnglish[] = {
 
     // Application, About
     {Text::AppAbout, "About"},
-    {Text::AppModdingWwiseSoundBanksBnkPck,
-     "Modding Wwise sound banks (.bnk, .pck).<br><br>Based on <a "
+    {Text::AppModdingSoundBanksBnkPck,
+     "Modding game sound banks (.bnk, .pck).<br><br>Based on <a "
      "href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>Audio: <a "
      "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
      "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>Qt %1 (GNU LGPL v3). Licenses are "
@@ -101,6 +101,7 @@ constexpr Entry kEnglish[] = {
     {Text::MainExitTitle, "Exit"},
     {Text::MainExplorer, "Explorer"},
     {Text::MainExport, "&Export"},
+    {Text::MainExportProject, "Wwise &project…"},
     {Text::MainExtractSounds, "&Extract sounds…"},
     {Text::MainFile, "&File"},
     {Text::MainFindInExplorer, "&Find in the Explorer"},
@@ -116,11 +117,11 @@ constexpr Entry kEnglish[] = {
     {Text::MainNameBases, "&Name bases…"},
     {Text::MainNamesFound, "Names: %1 of %2 (%3%)"},
     {Text::MainOpenLog, "Open log"},
-    {Text::MainOpenWwiseFolder, "&Open Wwise folder…"},
-    {Text::MainOpenWwiseFolderTip,
+    {Text::MainOpenSoundFolder, "&Open sound folder…"},
+    {Text::MainOpenSoundFolderTip,
      "The sound folder of the game or a mod, for example WwiseSound: what is open is closed, then "
      "every bank, package and .wem in it and its subfolders opens"},
-    {Text::MainOpenWwiseFolderTitle, "Wwise folder"},
+    {Text::MainOpenSoundFolderTitle, "Sound folder"},
     {Text::MainPropertyEditor, "Property Editor"},
     {Text::MainRestartLater, "Later"},
     {Text::MainRestartNow, "Restart"},
@@ -144,10 +145,9 @@ constexpr Entry kEnglish[] = {
     {Text::MainUndoLastChange, "&Undo the last change"},
     {Text::MainView, "&View"},
     {Text::MainWarningsOpenTheLog, "Warnings: %1 — open the log"},
-    {Text::MainWritesTheChangedFilesAsChosen, "Writes the changed files as chosen in the Changes widget"},
-    {Text::MainWwiseProject, "Wwise &project…"},
     {Text::MainWqnFilesNamesOfEventsSwitches,
      ".wqn files: names of events, switches, states, parameters and busses for banks without names"},
+    {Text::MainWritesTheChangedFilesAsChosen, "Writes the changed files as chosen in the Changes widget"},
     {Text::MainXMLDump, "&XML dump…"},
 
     // Explorer
@@ -301,6 +301,7 @@ constexpr Entry kEnglish[] = {
     {Text::PropsSeveralFilesInPlaceOfThe,
      "Several files in place of the .wem of the container’s sounds, the first in place of the first"},
     {Text::PropsSilence, "— silence"},
+    {Text::PropsSound, "Sound"},
     {Text::PropsSoundCount, "Sounds"},
     {Text::PropsSounds, "Sounds"},
     {Text::PropsSource, "Source"},
@@ -332,7 +333,6 @@ constexpr Entry kEnglish[] = {
     {Text::PropsVolumeDB, "Volume, dB"},
     {Text::PropsWemAllItsCopiesInThe, "%1.wem — all its copies in the open banks and packages"},
     {Text::PropsWemReplaced, " · .wem replaced"},
-    {Text::PropsWwiseSound, "Wwise sound"},
     {Text::PropsXMLDump, "XML dump…"},
 
     // Bank fields
@@ -431,42 +431,42 @@ constexpr Entry kEnglish[] = {
     {Text::LogWarningsAndErrorsOnly, "Warnings and errors only"},
 
     // Transport
+    {Text::TransportAnotherVariant, "Another variant (as when the event starts again)"},
     {Text::TransportClickToGoToThePlace, "Click to go to the place"},
+    {Text::TransportGroupDefault, "default"},
+    {Text::TransportGroupState, "State %1"},
+    {Text::TransportGroupStateTip, "State for the whole game: the chosen value stays for other events too. \"Default\": no state set (None)"},
+    {Text::TransportGroupSwitch, "Switch %1"},
+    {Text::TransportGroupSwitchTip, "Switch value for this event. \"Default\": each container plays its own default value"},
     {Text::TransportLeftAndRightChannelLevelDB, "Left and right channel level, dB"},
     {Text::TransportLoop, "Loop"},
     {Text::TransportMute, "Mute"},
+    {Text::TransportNothingLoadedPlays, "No loaded .wem plays here"},
     {Text::TransportOnlyTheStartIsInThe, " · only the start is in the bank"},
+    {Text::TransportParameterTip, "Game parameter: volume, pitch and Blend layers follow its curves (straight between the points)"},
     {Text::TransportPlayOnSelect, "Play on select"},
     {Text::TransportPlayPauseSpaceInAList, "Play / pause (Space in a list)"},
     {Text::TransportSelectASoundOrWemSpace, "Select an event, a container, a sound or a .wem; Space in a list plays it"},
-    {Text::TransportStop, "Stop"},
-    {Text::TransportTheReplacedSoundPlaysFromThe, "The replaced sound plays from the same position"},
-    {Text::TransportVolume, "Volume"},
+    {Text::TransportSetByEvent, "Set by the event itself (SetSwitch, SetState, SetGameParameter)"},
     {Text::TransportSkippedActions, "other actions: %1, not in the preview"},
     {Text::TransportSounds, "sounds: %1"},
+    {Text::TransportStepBlend, "%1 · layers together: %2 of %3"},
     {Text::TransportStepContinuous, "%1 · one after another: %2 sounds, %3 in the list"},
+    {Text::TransportStepRandom, "%1 · random: %2 of %3"},
+    {Text::TransportStepSequence, "%1 · in order: %2 of %3"},
+    {Text::TransportStepShuffle, "%1 · shuffle: %2 of %3"},
     {Text::TransportStepTogether, "%1 · tracks together: %2 of %3"},
+    {Text::TransportStop, "Stop"},
+    {Text::TransportSwitchPlaysNothing, "%1 (nothing plays)"},
+    {Text::TransportSwitchValue, "%1 · value %2"},
+    {Text::TransportTheReplacedSoundPlaysFromThe, "The replaced sound plays from the same position"},
     {Text::TransportVoice, "%1 · %2.wem · %3"},
     {Text::TransportVoiceFadeIn, "fade-in %1 s"},
     {Text::TransportVoiceLoops, "loop ×%1"},
     {Text::TransportVoiceLoopsForever, "endless loop, until stopped"},
     {Text::TransportVoicePitch, "%1 cents"},
     {Text::TransportVoiceVolume, "%1 dB"},
-    {Text::TransportAnotherVariant, "Another variant (as when the event starts again)"},
-    {Text::TransportNothingLoadedPlays, "No loaded .wem plays here"},
-    {Text::TransportStepBlend, "%1 · layers together: %2 of %3"},
-    {Text::TransportStepRandom, "%1 · random: %2 of %3"},
-    {Text::TransportStepSequence, "%1 · in order: %2 of %3"},
-    {Text::TransportStepShuffle, "%1 · shuffle: %2 of %3"},
-    {Text::TransportSwitchPlaysNothing, "%1 (nothing plays)"},
-    {Text::TransportSwitchValue, "%1 · value %2"},
-    {Text::TransportGroupSwitch, "Switch %1"},
-    {Text::TransportGroupState, "State %1"},
-    {Text::TransportGroupSwitchTip, "Switch value for this event. \"Default\": each container plays its own default value"},
-    {Text::TransportGroupStateTip, "State for the whole game: the chosen value stays for other events too. \"Default\": no state set (None)"},
-    {Text::TransportGroupDefault, "default"},
-    {Text::TransportSetByEvent, "Set by the event itself (SetSwitch, SetState, SetGameParameter)"},
-    {Text::TransportParameterTip, "Game parameter: volume, pitch and Blend layers follow its curves (straight between the points)"},
+    {Text::TransportVolume, "Volume"},
 
     // Playback
     {Text::PlaybackCouldntPlay, "Couldn’t play %1: %2"},
@@ -515,7 +515,7 @@ constexpr Entry kEnglish[] = {
     {Text::MediaSoundsHaveOnlyTheStartThe, "%1 sounds have only the start the bank holds: open their .pck"},
     {Text::MediaSoundsNotFoundTheyAreIn, "%1 sounds not found: they are in files that aren’t open (.pck or .wem)"},
     {Text::MediaSoundsProgress, "Sounds: %1 of %2"},
-    {Text::MediaSoundsWwiseSoundWemAllFiles, "Sounds (%1);;Wwise sound (*.wem);;All files (*)"},
+    {Text::MediaSoundsWemAllFiles, "Sounds (%1);;Wwise sound (*.wem);;All files (*)"},
     {Text::MediaStopped, "%1: stopped"},
     {Text::MediaStoppedNothingReplaced, "%1: stopped, nothing replaced"},
     {Text::MediaWemHasTheStartOfThe,
@@ -526,8 +526,8 @@ constexpr Entry kEnglish[] = {
     {Text::MediaWemIsNotInTheOpen, "%1.wem is not in the open files"},
     {Text::MediaWemNotExtracted, "%1.wem not extracted: %2"},
     {Text::MediaWemReplacedS, "%1: .wem replaced: %2 (%3 s)"},
+    {Text::MediaWemSound, "Wwise sound (*.wem)"},
     {Text::MediaWhatFailedIsInTheLog, ".\nWhat failed is in the log."},
-    {Text::MediaWwiseSoundWem, "Wwise sound (*.wem)"},
     {Text::MediaXMLDump, "XML dump"},
     {Text::MediaXMLXml, "XML (*.xml)"},
 
@@ -632,12 +632,12 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesNameBasesNotCopied, "Name bases not copied: %1"},
     {Text::NameBasesNameBasesWqn, "Name bases (*.wqn)"},
     {Text::NameBasesNames, "Names"},
-    {Text::NameBasesNamesForTheIDsThatWwise,
-     "Names for the IDs that Wwise hashes from a name: events, switches, states, parameters, "
+    {Text::NameBasesNamesForHashedIds,
+     "Names for the IDs hashed from a name: events, switches, states, parameters, "
      "triggers, busses. A name from a base is used only if the ID has none of its own. “Found” is how "
      "many of the names are in the open banks."},
     {Text::NameBasesNoBasesAddWqnFiles, "No bases: add .wqn files"},
-    {Text::NameBasesNotWwiseNamesLinesTheFirst, "Not Wwise names: %1 lines, the first is %2"},
+    {Text::NameBasesNotNamesLinesTheFirst, "Not valid names: %1 lines, the first is %2"},
     {Text::NameBasesReadTheListAndContentsOf,
      "Read the list and contents of the bases again, if the files were edited"},
     {Text::NameBasesReload, "Reload"},
@@ -706,9 +706,12 @@ constexpr Entry kEnglish[] = {
     {Text::AddSoundsWhereToStoreTheWem, "Where to store the .wem"},
     {Text::AddSoundsWholeInTheBank, "Whole, in the bank"},
 
-    // Wwise project export
-    {Text::ProjectExportingToAWwiseProject, "Exporting to a Wwise project…"},
-    {Text::ProjectFolderForTheWwiseProject, "Folder for the Wwise project"},
+    // Project export
+    {Text::ProjectExport, "Wwise project"},
+    {Text::ProjectExportError, "Wwise project: %1"},
+    {Text::ProjectExportWritten, "Wwise project written: %1. %2"},
+    {Text::ProjectExporting, "Exporting to a Wwise project…"},
+    {Text::ProjectFolderForTheProject, "Folder for the Wwise project"},
     {Text::ProjectFolderIsNotEmptyCreateThe,
      "Folder %1 is not empty. Create the project in a “Wwise Project” subfolder?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Open banks (and their .pck packages)."},
@@ -721,19 +724,16 @@ constexpr Entry kEnglish[] = {
     {Text::ProjectWithoutAKnownNameEventsBusses,
      "Without a known name: %1 (events, busses, State/Switch groups, parameters). They are named "
      "id_xxxxxxx_<ID> with the same hash: the IDs won’t change after building."},
-    {Text::ProjectWwiseProject, "Wwise project"},
-    {Text::ProjectWwiseProjectError, "Wwise project: %1"},
-    {Text::ProjectWwiseProjectWritten, "Wwise project written: %1. %2"},
 
     // Open dialogs
-    {Text::OpenDialogWwiseFilesBnkPckWemBanks,
-     "Wwise files (*.bnk *.pck *.wem);;Banks (*.bnk);;Packages (*.pck);;All files (*)"},
+    {Text::OpenDialogBankFilesBnkPckWem,
+     "Sound files (*.bnk *.pck *.wem);;Banks (*.bnk);;Packages (*.pck);;All files (*)"},
 
     // Buttons
     {Text::ButtonsCollapseAllSections, "Collapse all sections"},
     {Text::ButtonsExpandAllSections, "Expand all sections"},
 
-    // Wwise project export notes (src/project)
+    // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "An action exception not found among the carried-over objects (actions)"},
     {Text::ExportActionPropertyNotCarried, "Action property %1 not carried over"},
     {Text::ExportActionTargetNotFound, "An action target not found among the carried-over objects (actions)"},
@@ -828,4 +828,4 @@ const Table& english() {
     return kTable;
 }
 
-}  // namespace wwtools::i18n::detail
+}  // namespace wq::i18n::detail

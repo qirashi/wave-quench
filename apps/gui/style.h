@@ -31,7 +31,7 @@
 
 class QApplication;
 
-namespace wwgui
+namespace wq::gui
 {
 // Sets up the look of the application:
 // - Fusion with Telegram-style scroll bars: the bars of a scroll area lie over
@@ -45,8 +45,6 @@ void installStyle(QApplication &app);
 // theme. `systemAccent` takes the selection and accent colors from Windows
 // (and follows them when they change) instead of our blue.
 void applyColorScheme(bool dark, bool systemAccent);
-
-bool isDarkScheme();
 
 // Colors of the marks in the views, in a shade for the scheme in use.
 namespace colors
@@ -63,4 +61,4 @@ QColor sound();
 } // namespace colors
 
 QFont monoFont();
-} // namespace wwgui
+} // namespace wq::gui

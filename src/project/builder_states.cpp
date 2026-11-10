@@ -9,13 +9,13 @@
 // <StateInfo> of audio objects, busses and effects: the properties states may
 // change, the state groups and, per state, a CustomState with the values.
 
-namespace wwtools::project {
+namespace wq::project {
 
-void ProjectBuilder::apply_states(const NodeView& chunk, WwiseObject& out) {
+void ProjectBuilder::apply_states(const NodeView& chunk, ProjectObject& out) {
     apply_states(read_state_chunk(chunk), out, object_parameter);
 }
 
-void ProjectBuilder::apply_states(const StateChunk& states, WwiseObject& out, const PropertyResolver& resolve) {
+void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, const PropertyResolver& resolve) {
     if (states.groups.empty()) {
         return;
     }
@@ -58,11 +58,11 @@ void ProjectBuilder::apply_states(const StateChunk& states, WwiseObject& out, co
 }
 
 // <CustomState ShortID=CAkState id> with the values of the state. A property
-// the state leaves out is 0 in the bank; Wwise would take the default of the
+// the state leaves out is 0 in the bank; the authoring tool would take the default of the
 // property instead (an effect's -12 dB), so it is written as 0.
-WwiseObject ProjectBuilder::custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
+ProjectObject ProjectBuilder::custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
                                          const PropertyResolver& resolve) {
-    WwiseObject out("CustomState", "", Guid::from_key(std::format("custom-state:{}", values_id)),
+    ProjectObject out("CustomState", "", Guid::from_key(std::format("custom-state:{}", values_id)),
                     static_cast<std::uint32_t>(values_id));
     const wwiser::Object* state = workspace_.hierarchy().object(values_id);
     if (!state) {
@@ -86,4 +86,4 @@ WwiseObject ProjectBuilder::custom_state(std::int64_t values_id, const std::vect
     return out;
 }
 
-}  // namespace wwtools::project
+}  // namespace wq::project

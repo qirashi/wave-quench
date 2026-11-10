@@ -14,7 +14,7 @@
 // its table: texts_ru.cpp, texts_en.cpp (docs/localization.md). A table
 // without one of the keys doesn't build.
 
-namespace wwtools::i18n {
+namespace wq::i18n {
 
 enum class Text : std::uint16_t {
     // Used in several windows
@@ -69,7 +69,7 @@ enum class Text : std::uint16_t {
 
     // Application, About
     AppAbout,
-    AppModdingWwiseSoundBanksBnkPck,
+    AppModdingSoundBanksBnkPck,
 
     // Main window, menus, status bar
     MainAbout,
@@ -101,6 +101,7 @@ enum class Text : std::uint16_t {
     MainExitTitle,
     MainExplorer,
     MainExport,
+    MainExportProject,
     MainExtractSounds,
     MainFile,
     MainFindInExplorer,
@@ -114,9 +115,9 @@ enum class Text : std::uint16_t {
     MainNameBases,
     MainNamesFound,
     MainOpenLog,
-    MainOpenWwiseFolder,
-    MainOpenWwiseFolderTip,
-    MainOpenWwiseFolderTitle,
+    MainOpenSoundFolder,
+    MainOpenSoundFolderTip,
+    MainOpenSoundFolderTitle,
     MainPropertyEditor,
     MainRestartLater,
     MainRestartNow,
@@ -138,9 +139,8 @@ enum class Text : std::uint16_t {
     MainUndoLastChange,
     MainView,
     MainWarningsOpenTheLog,
-    MainWritesTheChangedFilesAsChosen,
-    MainWwiseProject,
     MainWqnFilesNamesOfEventsSwitches,
+    MainWritesTheChangedFilesAsChosen,
     MainXMLDump,
 
     // Explorer
@@ -285,6 +285,7 @@ enum class Text : std::uint16_t {
     PropsSelectABankEventOrObject,
     PropsSeveralFilesInPlaceOfThe,
     PropsSilence,
+    PropsSound,
     PropsSoundCount,
     PropsSounds,
     PropsSource,
@@ -312,7 +313,6 @@ enum class Text : std::uint16_t {
     PropsVolumeDB,
     PropsWemAllItsCopiesInThe,
     PropsWemReplaced,
-    PropsWwiseSound,
     PropsXMLDump,
 
     // Bank fields
@@ -405,42 +405,42 @@ enum class Text : std::uint16_t {
     LogWarningsAndErrorsOnly,
 
     // Transport
+    TransportAnotherVariant,
     TransportClickToGoToThePlace,
+    TransportGroupDefault,
+    TransportGroupState,
+    TransportGroupStateTip,
+    TransportGroupSwitch,
+    TransportGroupSwitchTip,
     TransportLeftAndRightChannelLevelDB,
     TransportLoop,
     TransportMute,
+    TransportNothingLoadedPlays,
     TransportOnlyTheStartIsInThe,
+    TransportParameterTip,
     TransportPlayOnSelect,
     TransportPlayPauseSpaceInAList,
     TransportSelectASoundOrWemSpace,
-    TransportStop,
-    TransportTheReplacedSoundPlaysFromThe,
-    TransportVolume,
+    TransportSetByEvent,
     TransportSkippedActions,
     TransportSounds,
+    TransportStepBlend,
     TransportStepContinuous,
+    TransportStepRandom,
+    TransportStepSequence,
+    TransportStepShuffle,
     TransportStepTogether,
+    TransportStop,
+    TransportSwitchPlaysNothing,
+    TransportSwitchValue,
+    TransportTheReplacedSoundPlaysFromThe,
     TransportVoice,
     TransportVoiceFadeIn,
     TransportVoiceLoops,
     TransportVoiceLoopsForever,
     TransportVoicePitch,
     TransportVoiceVolume,
-    TransportAnotherVariant,
-    TransportNothingLoadedPlays,
-    TransportStepBlend,
-    TransportStepRandom,
-    TransportStepSequence,
-    TransportStepShuffle,
-    TransportSwitchPlaysNothing,
-    TransportSwitchValue,
-    TransportGroupSwitch,
-    TransportGroupState,
-    TransportGroupSwitchTip,
-    TransportGroupStateTip,
-    TransportGroupDefault,
-    TransportSetByEvent,
-    TransportParameterTip,
+    TransportVolume,
 
     // Playback
     PlaybackCouldntPlay,
@@ -486,7 +486,7 @@ enum class Text : std::uint16_t {
     MediaSoundsHaveOnlyTheStartThe,
     MediaSoundsNotFoundTheyAreIn,
     MediaSoundsProgress,
-    MediaSoundsWwiseSoundWemAllFiles,
+    MediaSoundsWemAllFiles,
     MediaStopped,
     MediaStoppedNothingReplaced,
     MediaWemHasTheStartOfThe,
@@ -494,8 +494,8 @@ enum class Text : std::uint16_t {
     MediaWemIsNotInTheOpen,
     MediaWemNotExtracted,
     MediaWemReplacedS,
+    MediaWemSound,
     MediaWhatFailedIsInTheLog,
-    MediaWwiseSoundWem,
     MediaXMLDump,
     MediaXMLXml,
 
@@ -588,9 +588,9 @@ enum class Text : std::uint16_t {
     NameBasesNameBasesNotCopied,
     NameBasesNameBasesWqn,
     NameBasesNames,
-    NameBasesNamesForTheIDsThatWwise,
+    NameBasesNamesForHashedIds,
     NameBasesNoBasesAddWqnFiles,
-    NameBasesNotWwiseNamesLinesTheFirst,
+    NameBasesNotNamesLinesTheFirst,
     NameBasesReadTheListAndContentsOf,
     NameBasesReload,
     NameBasesWithTheProgram,
@@ -642,27 +642,27 @@ enum class Text : std::uint16_t {
     AddSoundsWhereToStoreTheWem,
     AddSoundsWholeInTheBank,
 
-    // Wwise project export
-    ProjectExportingToAWwiseProject,
-    ProjectFolderForTheWwiseProject,
+    // Project export
+    ProjectExport,
+    ProjectExportError,
+    ProjectExportWritten,
+    ProjectExporting,
+    ProjectFolderForTheProject,
     ProjectFolderIsNotEmptyCreateThe,
     ProjectOpenBanksAndTheirPckPackages,
     ProjectSoundsContainersEventsDialogue6Busses,
     ProjectStageProgress,
     ProjectTheProjectIsWrittenWhatWasnt,
     ProjectWithoutAKnownNameEventsBusses,
-    ProjectWwiseProject,
-    ProjectWwiseProjectError,
-    ProjectWwiseProjectWritten,
 
     // Open dialogs
-    OpenDialogWwiseFilesBnkPckWemBanks,
+    OpenDialogBankFilesBnkPckWem,
 
     // Buttons
     ButtonsCollapseAllSections,
     ButtonsExpandAllSections,
 
-    // Wwise project export notes (src/project)
+    // Project export notes (src/project)
     ExportActionExceptionNotFound,
     ExportActionPropertyNotCarried,
     ExportActionTargetNotFound,
@@ -745,4 +745,4 @@ std::string format(Language language, Text key, const Args&... args) {
     return substitute(text(language, key), values);
 }
 
-}  // namespace wwtools::i18n
+}  // namespace wq::i18n

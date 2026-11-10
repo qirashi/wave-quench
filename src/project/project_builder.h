@@ -14,8 +14,8 @@
 #include "project/hash_name.h"
 #include "project/project_export.h"
 #include "project/project_model.h"
+#include "project/project_object.h"
 #include "project/property_rules.h"
-#include "project/wwise_object.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
@@ -33,10 +33,10 @@
 
 // Builds the work units of a project from the open banks (internal to
 // project_export.cpp). Three passes: collect what the banks contain, give
-// every exported object a name and a GUID, then make the Wwise objects with
+// every exported object a name and a GUID, then make the project objects with
 // references between them.
 
-namespace wwtools::project {
+namespace wq::project {
 
 using i18n::Text;
 
@@ -89,13 +89,13 @@ struct GameParam {
     void include(double x);
 };
 
-// The Wwise property a parameter of an RTPC or a state drives: by its name
+// The project property a parameter of an RTPC or a state drives: by its name
 // in the bank's tables for objects, by the plugin's property id for effects.
 // The exported object an audio node id of a decision tree plays.
 using TargetResolver = std::function<std::optional<ObjectRef>(std::int64_t audio_node)>;
 using PropertyResolver = std::function<std::optional<ParameterProperty>(std::int64_t id, std::string_view name)>;
 
-// Wwise refuses some characters in names.
+// The authoring tool refuses some characters in names.
 std::string clean_name(std::string_view name);
 
 // Names that must differ from each other (case-insensitive): siblings, or
@@ -166,26 +166,26 @@ private:
     void assign_audio_identities();
     void rank_blend_children();
     void build_actor_mixer();
-    WwiseObject audio_object(const wwiser::Object& obj, int depth);
+    ProjectObject audio_object(const wwiser::Object& obj, int depth);
     // `rtpcs`: of the object; the ones on the 2D panner go to its Panner.
-    void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, WwiseObject& out, std::int64_t id);
+    void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, ProjectObject& out, std::int64_t id);
     // `params`: the NodeInitialParams with the 2D panner position (PAN_LR, PAN_FR).
     void apply_positioning(const NodeView& positioning, const NodeView& params, const std::vector<Rtpc>& rtpcs,
-                           WwiseObject& out, std::int64_t id);
+                           ProjectObject& out, std::int64_t id);
     // Bank path points are project points (within ±100) times the radius of
     // the object's attenuation / 100 (a parent's only while the positioning is inherited).
     double path_scale(std::int64_t id) const;
-    void apply_aux(const NodeView& aux, WwiseObject& out);
-    void apply_advanced(const NodeView& advanced, WwiseObject& out);
-    void apply_props(const NodeView& params, WwiseObject& out, PropOwner owner, bool is_sound);
-    void apply_sound(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
-    void apply_random_sequence(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    void apply_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    void add_source(WwiseObject& sound, const SourceSpec& spec);
+    void apply_aux(const NodeView& aux, ProjectObject& out);
+    void apply_advanced(const NodeView& advanced, ProjectObject& out);
+    void apply_props(const NodeView& params, ProjectObject& out, PropOwner owner, bool is_sound);
+    void apply_sound(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out);
+    void apply_random_sequence(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    void apply_switch(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    void add_source(ProjectObject& sound, const SourceSpec& spec);
     // Conversion and streaming of a sound or music track from its first source.
-    void apply_media_settings(const wwiser::MediaRef& source, WwiseObject& out);
-    void add_active_sources(WwiseObject& sound);
-    void add_plugin_source(const NodeView& initial, WwiseObject& sound);
+    void apply_media_settings(const wwiser::MediaRef& source, ProjectObject& out);
+    void add_active_sources(ProjectObject& sound);
+    void add_plugin_source(const NodeView& initial, ProjectObject& sound);
     void collect_voices();
     void add_voice(std::int64_t sound_id, const VoiceSource& voice, const std::string& fallback);
     // Languages of the banks and packages holding the .wem; else `fallback`.
@@ -194,34 +194,34 @@ private:
     // Length of the WAV written for a .wem (its samples), when the header says it.
     std::optional<double> media_duration_ms(std::int64_t media_id) const;
     std::optional<ObjectRef> audio_ref(std::int64_t id) const;
-    // `child` if it is a child of `parent` in the exported tree: Wwise
+    // `child` if it is a child of `parent` in the exported tree: the authoring tool
     // refuses a project whose playlists or switch assignments name others.
     std::optional<ObjectRef> child_ref(std::int64_t parent, std::int64_t child) const;
     std::optional<ObjectRef> event_ref(std::int64_t id) const;
 
     // ------------------------------------------------------- interactive music (builder_music.cpp)
-    void apply_music(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
+    void apply_music(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out);
     // Tempo, time signature and grid of a segment or a container.
-    void apply_music_meter(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    void apply_music_track(const wwiser::Object& obj, const NodeView& initial, WwiseObject& out);
-    void apply_music_segment(const NodeView& initial, WwiseObject& out);
-    void apply_music_playlist(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    void apply_music_switch(std::int64_t id, const NodeView& initial, WwiseObject& out);
+    void apply_music_meter(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    void apply_music_track(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out);
+    void apply_music_segment(const NodeView& initial, ProjectObject& out);
+    void apply_music_playlist(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    void apply_music_switch(std::int64_t id, const NodeView& initial, ProjectObject& out);
     // <ArgumentList> and <EntryList> of a music switch container or a dialogue
     // event from its decision tree; `owner` names it in the notes.
     void apply_decision_tree(const DecisionTree& tree, const TargetResolver& target_of, Text owner,
-                             WwiseObject& out);
+                             ProjectObject& out);
     void collect_decision_tree(const DecisionTree& tree);
-    void apply_stingers(const NodeView& initial, WwiseObject& out);
+    void apply_stingers(const NodeView& initial, ProjectObject& out);
     // The group, the switch of each sub-track and the transition of a switch track.
-    void apply_track_switch(const TrackSwitch& switching, std::vector<WwiseObject>& sequences, WwiseObject& out);
+    void apply_track_switch(const TrackSwitch& switching, std::vector<ProjectObject>& sequences, ProjectObject& out);
     std::optional<ObjectRef> sync_ref(std::int64_t group, std::int64_t value, bool state) const;
     // The transition rules of a container (none on tracks) in a root folder.
-    void apply_transitions(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    WwiseObject transition_object(std::int64_t container, const TransitionRule& rule, std::size_t index);
+    void apply_transitions(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    ProjectObject transition_object(std::int64_t container, const TransitionRule& rule, std::size_t index);
     // A rule with the parameters of a switch track's changes (TransParams).
-    WwiseObject track_transition(std::int64_t track, const TrackSwitch& switching);
-    std::optional<WwiseObject> playlist_object(std::int64_t container, const PlaylistItem& item, int depth);
+    ProjectObject track_transition(std::int64_t track, const TrackSwitch& switching);
+    std::optional<ProjectObject> playlist_object(std::int64_t container, const PlaylistItem& item, int depth);
     // Name of a custom cue by its hash, from the segments of the banks; empty if unknown.
     std::string cue_name(std::int64_t hash);
 
@@ -231,26 +231,26 @@ private:
     // Dialogue events: their decision tree names the audio objects they play.
     void build_dialogue_events();
     std::optional<ObjectRef> dialogue_ref(std::int64_t id) const;
-    std::optional<WwiseObject> action_object(const wwiser::Object& action);
-    void apply_action_target(const wwiser::Object& action, std::int64_t kind, WwiseObject& out);
-    void apply_action_params(const NodeView& initial, std::int64_t kind, WwiseObject& out);
-    void apply_action_ranges(const NodeView& initial, WwiseObject& out);
-    void apply_action_exceptions(const NodeView& initial, std::int64_t action_id, WwiseObject& out);
+    std::optional<ProjectObject> action_object(const wwiser::Object& action);
+    void apply_action_target(const wwiser::Object& action, std::int64_t kind, ProjectObject& out);
+    void apply_action_params(const NodeView& initial, std::int64_t kind, ProjectObject& out);
+    void apply_action_ranges(const NodeView& initial, ProjectObject& out);
+    void apply_action_exceptions(const NodeView& initial, std::int64_t action_id, ProjectObject& out);
     void build_soundbanks();
     std::vector<std::int64_t> bank_inclusions(const wwiser::Root& bank, std::vector<std::int64_t>& events) const;
 
     // ------------------------------------------------------- RTPC curves (builder_rtpc.cpp)
     // RTPCs of an audio object or bus on its properties.
-    void apply_rtpcs(const NodeView& initial_rtpc, WwiseObject& out);
-    void apply_rtpcs(const std::vector<Rtpc>& rtpcs, WwiseObject& out, const PropertyResolver& resolve);
+    void apply_rtpcs(const NodeView& initial_rtpc, ProjectObject& out);
+    void apply_rtpcs(const std::vector<Rtpc>& rtpcs, ProjectObject& out, const PropertyResolver& resolve);
     // The game parameter or modulator of an RTPC; notes why when there is none.
     std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, Text what);
-    void apply_states(const NodeView& chunk, WwiseObject& out);
-    void apply_states(const StateChunk& states, WwiseObject& out, const PropertyResolver& resolve);
-    WwiseObject custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
+    void apply_states(const NodeView& chunk, ProjectObject& out);
+    void apply_states(const StateChunk& states, ProjectObject& out, const PropertyResolver& resolve);
+    ProjectObject custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
                              const PropertyResolver& resolve);
-    void apply_blend_tracks(std::int64_t id, const NodeView& initial, WwiseObject& out);
-    WwiseObject blend_track(std::int64_t container, const BlendTrack& track);
+    void apply_blend_tracks(std::int64_t id, const NodeView& initial, ProjectObject& out);
+    ProjectObject blend_track(std::int64_t container, const BlendTrack& track);
     XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key,
                         std::size_t index) const;
 
@@ -260,25 +260,25 @@ private:
     void build_modulators();
     // The Effect object of a ShareSet or a custom effect; nullopt (with a
     // note) when its plugin's parameters aren't known.
-    std::optional<WwiseObject> effect_object(std::int64_t id);
+    std::optional<ProjectObject> effect_object(std::int64_t id);
     // Properties (those not at their default), RTPCs and states of a plugin:
     // an effect or the source plugin of a sound.
     void apply_plugin_values(const Effect& effect, const PluginLayout& plugin, const std::vector<PluginValue>& values,
-                             WwiseObject& out);
+                             ProjectObject& out);
     // Effect slots of "NodeInitialFxParams" / "BusInitialFxParams".
-    void apply_effects(const NodeView& fx_params, WwiseObject& out, bool audio);
-    void apply_ducks(const NodeView& bus_initial, WwiseObject& out);
+    void apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio);
+    void apply_ducks(const NodeView& bus_initial, ProjectObject& out);
     std::optional<ObjectRef> effect_ref(std::int64_t id) const;
     std::optional<ObjectRef> modulator_ref(std::int64_t id) const;
 
     // ------------------------------------------------------- mixing, game syncs (builder_mixing.cpp)
     void assign_mixing_identities();
     void build_busses();
-    WwiseObject bus_object(const wwiser::Object& bus, int depth);
-    void apply_bus_settings(const NodeView& initial, WwiseObject& out);
+    ProjectObject bus_object(const wwiser::Object& bus, int depth);
+    void apply_bus_settings(const NodeView& initial, ProjectObject& out);
     void build_attenuations();
     void build_game_syncs();
-    void apply_switch_on_parameter(const SyncGroup& group, WwiseObject& out);
+    void apply_switch_on_parameter(const SyncGroup& group, ProjectObject& out);
     void build_conversions();
     void build_audio_devices();
     std::optional<ObjectRef> bus_ref(std::int64_t id) const;
@@ -357,4 +357,4 @@ private:
     std::unordered_map<std::int64_t, std::vector<VoiceSource>> voices_;  // sound id -> one per language
 };
 
-}  // namespace wwtools::project
+}  // namespace wq::project

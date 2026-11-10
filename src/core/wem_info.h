@@ -8,7 +8,7 @@
 
 // What the RIFF header of a .wem says: codec, channels, rate, length.
 
-namespace wwtools {
+namespace wq {
 
 struct WemInfo {
     std::uint16_t format_tag = 0;   // WAVEFORMATEX wFormatTag
@@ -32,4 +32,4 @@ struct WemInfo {
 // header is enough: a prefetched start of a .wem is read too.
 std::optional<WemInfo> read_wem_info(std::span<const std::uint8_t> data);
 
-}  // namespace wwtools
+}  // namespace wq

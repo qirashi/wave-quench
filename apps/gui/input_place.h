@@ -10,7 +10,7 @@
 // Where an opened file is, as the explorer shows it: the opened folder and the
 // folders below it ("common", "ru"); for a file opened by itself, its folder.
 
-namespace wwgui {
+namespace wq::gui {
 
 // The name of a folder; the whole path for a drive ("D:/").
 inline QString folder_title(const std::filesystem::path& folder) {
@@ -18,7 +18,7 @@ inline QString folder_title(const std::filesystem::path& folder) {
     return name.empty() ? QDir::fromNativeSeparators(qs(folder)) : qs(name);
 }
 
-inline QStringList input_place(const wwtools::InputFile& input) {
+inline QStringList input_place(const wq::InputFile& input) {
     if (!input.in_folder) {
         return {folder_title(input.file.parent_path())};
     }
@@ -31,4 +31,4 @@ inline QStringList input_place(const wwtools::InputFile& input) {
     return place;
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace wwgui {
+namespace wq::gui {
 
 PackageModel::PackageModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {}
 
@@ -67,8 +67,8 @@ QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
         return {};
     }
     const auto& owner = *owners.front();
-    auto name = wwtools::object_name(owner);
-    QString text = name.empty() ? QStringLiteral("%1 · %2").arg(qs(wwtools::object_kind(owner)),
+    auto name = wq::object_name(owner);
+    QString text = name.empty() ? QStringLiteral("%1 · %2").arg(qs(wq::object_kind(owner)),
                                                                 qs(owner.root().filename()))
                                 : qs(name);
     if (owners.size() > 1) {
@@ -82,8 +82,8 @@ bool PackageModel::changed(const wwiser::PackageEntry& entry) const {
         return session_.workspace().packed_copy_changed(*package_, entry);
     }
     const auto& changes = session_.workspace().changes();
-    return std::ranges::any_of(changes, [&](const wwtools::Change& change) {
-        return change.kind == wwtools::ChangeKind::Media && change.file.kind == wwtools::FileKind::Package &&
+    return std::ranges::any_of(changes, [&](const wq::Change& change) {
+        return change.kind == wq::ChangeKind::Media && change.file.kind == wq::FileKind::Package &&
                change.file.index == package_ && change.location.id == static_cast<std::int64_t>(entry.id) &&
                change.location.language == entry.language_id;
     });
@@ -99,9 +99,9 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
             case Id: return QString::number(item->id);
             case UsedBy: return used_by(*item);
             case Language:
-                return qs(session_.workspace().language_name({wwtools::FileKind::Package, *package_},
+                return qs(session_.workspace().language_name({wq::FileKind::Package, *package_},
                                                              item->language_id));
-            case Size: return qs(wwtools::size_text(item->size));
+            case Size: return qs(wq::size_text(item->size));
             case Offset: return item->offset != 0 ? QStringLiteral("0x") + QString::number(item->offset, 16).toUpper()
                                                   : QString();
             case Status:
@@ -152,4 +152,4 @@ QVariant PackageModel::headerData(int section, Qt::Orientation orientation, int 
     }
 }
 
-}  // namespace wwgui
+}  // namespace wq::gui

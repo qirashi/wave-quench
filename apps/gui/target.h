@@ -14,7 +14,7 @@
 // What is selected in the window: the property editor shows it, the contents
 // its children. Pointers stay valid until the files change (Session::files_changed).
 
-namespace wwgui {
+namespace wq::gui {
 
 struct Target {
     enum class Kind : std::uint8_t {
@@ -57,4 +57,4 @@ struct Target {
     }
 };
 
-}  // namespace wwgui
+}  // namespace wq::gui

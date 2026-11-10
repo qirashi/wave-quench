@@ -10,7 +10,7 @@
 #include <mutex>
 #include <stdexcept>
 
-namespace wwtools::audio {
+namespace wq::audio {
 namespace {
 
 namespace fs = std::filesystem;
@@ -91,4 +91,4 @@ PreparedReplacements prepare_replacements(const Workspace& workspace, std::span<
     return prepared;
 }
 
-}  // namespace wwtools::audio
+}  // namespace wq::audio
