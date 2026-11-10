@@ -1,5 +1,5 @@
 # Draws the program icon: a sound wave whose middle reads as a "W", on a dark
-# rounded square. Writes wwiser_tools.ico (16..256 px) and wwiser_tools.svg.
+# rounded square. Writes WaveQuench.ico (16..256 px) and WaveQuench.svg.
 #
 #   python resources/icon/make_icon.py
 #
@@ -152,8 +152,8 @@ def write_svg(path):
 
 def main():
     images = [render(size) for size in SIZES]
-    write_ico(HERE / "wwiser_tools.ico", images)
-    write_svg(HERE / "wwiser_tools.svg")
+    write_ico(HERE / "WaveQuench.ico", images)
+    write_svg(HERE / "WaveQuench.svg")
 
 
 if __name__ == "__main__":

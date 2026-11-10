@@ -4,11 +4,11 @@
 #include <winver.h>
 #include "version.h"
 
-IDI_ICON1 ICON "@WWTOOLS_ICON@"
+IDI_ICON1 ICON "@WAVEQUENCH_ICON@"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     WWTOOLS_VERSION_MAJOR, WWTOOLS_VERSION_MINOR, WWTOOLS_VERSION_PATCH, 0
-PRODUCTVERSION  WWTOOLS_VERSION_MAJOR, WWTOOLS_VERSION_MINOR, WWTOOLS_VERSION_PATCH, 0
+FILEVERSION     WAVEQUENCH_VERSION_MAJOR, WAVEQUENCH_VERSION_MINOR, WAVEQUENCH_VERSION_PATCH, 0
+PRODUCTVERSION  WAVEQUENCH_VERSION_MAJOR, WAVEQUENCH_VERSION_MINOR, WAVEQUENCH_VERSION_PATCH, 0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -20,13 +20,13 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName",      "Qirashi"
-            VALUE "FileDescription",  "@WWTOOLS_FILE_DESCRIPTION@"
-            VALUE "FileVersion",      WWTOOLS_VERSION
-            VALUE "InternalName",     "@WWTOOLS_FILE_NAME@"
+            VALUE "FileDescription",  "@WAVEQUENCH_FILE_DESCRIPTION@"
+            VALUE "FileVersion",      WAVEQUENCH_VERSION
+            VALUE "InternalName",     "@WAVEQUENCH_FILE_NAME@"
             VALUE "LegalCopyright",   "Copyright (c) 2026 Qirashi"
-            VALUE "OriginalFilename", "@WWTOOLS_FILE_NAME@.exe"
-            VALUE "ProductName",      "Wwiser Tools"
-            VALUE "ProductVersion",   WWTOOLS_VERSION
+            VALUE "OriginalFilename", "@WAVEQUENCH_FILE_NAME@.exe"
+            VALUE "ProductName",      "Wave Quench"
+            VALUE "ProductVersion",   WAVEQUENCH_VERSION
         END
     END
     BLOCK "VarFileInfo"

@@ -131,11 +131,11 @@ struct LibraryBook {
 
 std::vector<LibraryBook> wwise_library() {
     std::vector<LibraryBook> library;
-    const unsigned count = wwtools_wwise_codebook_count();
+    const unsigned count = wavequench_wwise_codebook_count();
     library.reserve(count);
     for (unsigned id = 0; id < count; ++id) {
         unsigned size = 0;
-        const unsigned char* data = wwtools_wwise_codebook(id, &size);
+        const unsigned char* data = wavequench_wwise_codebook(id, &size);
         if (!data) {
             continue;
         }

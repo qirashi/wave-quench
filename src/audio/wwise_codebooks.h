@@ -8,9 +8,9 @@ extern "C" {
 #endif
 
 /* The codebook with that number, or null; `size` gets its bytes. */
-const unsigned char* wwtools_wwise_codebook(unsigned id, unsigned* size);
+const unsigned char* wavequench_wwise_codebook(unsigned id, unsigned* size);
 /* Numbers go from 0 to the count, minus one. */
-unsigned wwtools_wwise_codebook_count(void);
+unsigned wavequench_wwise_codebook_count(void);
 
 #ifdef __cplusplus
 }

@@ -1,10 +1,14 @@
 #include "application.h"
 
 #include "gui_text.h"
+#include "name_base_store.h"
 #include "style.h"
 #include "version.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QIcon>
 #include <QMessageBox>
 #include <QSettings>
@@ -19,7 +23,31 @@ namespace {
 
 const QString kThemeKey = QStringLiteral("ui/theme");
 const QString kLanguageKey = QStringLiteral("ui/language");
-const QString kAppName = QStringLiteral("Wwiser Tools");
+const QString kAppName = QStringLiteral("Wave Quench");
+// The folder and the file of the settings.
+const QString kSettingsName = QStringLiteral("WaveQuench");
+// The name of the program before Wave Quench.
+const QString kOldSettingsName = QStringLiteral("Wwiser Tools");
+
+QString settings_file(const QString& name) {
+    return QSettings(QSettings::IniFormat, QSettings::UserScope, name, name).fileName();
+}
+
+// Before 0.5 the program was called Wwiser Tools: if there are no settings
+// yet, its settings and the user's name bases are copied over. The old folder
+// stays as it was.
+void take_over_old_settings() {
+    const QString file = settings_file(kSettingsName);
+    const QString old_file = settings_file(kOldSettingsName);
+    if (QFileInfo::exists(file) || !QFileInfo::exists(old_file)) {
+        return;
+    }
+    if (!QDir().mkpath(QFileInfo(file).path()) || !QFile::copy(old_file, file)) {
+        qWarning("Couldn't copy the settings %s to %s", qPrintable(old_file), qPrintable(file));
+        return;
+    }
+    take_over_old_bases(QFileInfo(old_file).dir().filePath(QStringLiteral("names")));
+}
 
 // Unknown leaves the scheme to Windows.
 void request_color_scheme(const QString& chosen) {
@@ -48,9 +76,10 @@ void install_qt_texts(QApplication& app) {
 }  // namespace
 
 void initialize_application(QApplication& app) {
-    QCoreApplication::setOrganizationName(kAppName);
-    QCoreApplication::setApplicationName(kAppName);
-    QCoreApplication::setApplicationVersion(QStringLiteral(WWTOOLS_VERSION));
+    take_over_old_settings();
+    QCoreApplication::setOrganizationName(kSettingsName);
+    QCoreApplication::setApplicationName(kSettingsName);
+    QCoreApplication::setApplicationVersion(QStringLiteral(WAVEQUENCH_VERSION));
     QGuiApplication::setApplicationDisplayName(kAppName);
     // A winId() before a window is shown would make its siblings native, the
     // title bar among them (see TitleBar.cpp of Texture Core).
@@ -70,12 +99,11 @@ void initialize_application(QApplication& app) {
         QTimer::singleShot(0, qApp, [scheme] { applyColorScheme(scheme == Qt::ColorScheme::Dark, true); });
     });
 
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/icon/wwiser_tools.ico")));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/icon/WaveQuench.ico")));
 }
 
 QSettings& settings() {
-    // Windows paths ignore case: still %APPDATA%\wwiser tools\wwiser tools.ini.
-    static QSettings instance(QSettings::IniFormat, QSettings::UserScope, kAppName, kAppName);
+    static QSettings instance(QSettings::IniFormat, QSettings::UserScope, kSettingsName, kSettingsName);
     return instance;
 }
 
@@ -103,7 +131,7 @@ void show_about(QWidget* parent) {
     box.setWindowTitle(tx(Text::AppAbout));
     box.setIconPixmap(QApplication::windowIcon().pixmap(64, 64));
     box.setTextFormat(Qt::RichText);
-    box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WWTOOLS_VERSION)));
+    box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WAVEQUENCH_VERSION)));
     box.setInformativeText(
         tx(Text::AppModdingWwiseSoundBanksBnkPck)
             .arg(QString::fromLatin1(qVersion())));

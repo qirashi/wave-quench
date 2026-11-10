@@ -50,34 +50,34 @@ set(USIZE32 uint32_t)
 set(SIZE64 int64_t)
 set(USIZE64 uint64_t)
 configure_file("${OGG_DIR}/include/ogg/config_types.h.in" "${CMAKE_BINARY_DIR}/ogg/include/ogg/config_types.h" @ONLY)
-add_library(wwtools_ogg STATIC "${OGG_DIR}/src/bitwise.c" "${OGG_DIR}/src/framing.c")
-target_include_directories(wwtools_ogg PUBLIC "${OGG_DIR}/include" "${CMAKE_BINARY_DIR}/ogg/include")
-target_compile_options(wwtools_ogg PRIVATE /W0)
+add_library(wavequench_ogg STATIC "${OGG_DIR}/src/bitwise.c" "${OGG_DIR}/src/framing.c")
+target_include_directories(wavequench_ogg PUBLIC "${OGG_DIR}/include" "${CMAKE_BINARY_DIR}/ogg/include")
+target_compile_options(wavequench_ogg PRIVATE /W0)
 
 set(vorbis_sources analysis bitrate block codebook envelope floor0 floor1 info lookup lpc lsp mapping0 mdct psy
     registry res0 sharedbook smallft synthesis vorbisenc vorbisfile window)
 list(TRANSFORM vorbis_sources PREPEND "${VORBIS_DIR}/lib/")
 list(TRANSFORM vorbis_sources APPEND ".c")
-add_library(wwtools_vorbis STATIC ${vorbis_sources})
-target_include_directories(wwtools_vorbis PUBLIC "${VORBIS_DIR}/include" PRIVATE "${VORBIS_DIR}/lib")
-target_compile_definitions(wwtools_vorbis PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_compile_options(wwtools_vorbis PRIVATE /W0)
-target_link_libraries(wwtools_vorbis PUBLIC wwtools_ogg)
+add_library(wavequench_vorbis STATIC ${vorbis_sources})
+target_include_directories(wavequench_vorbis PUBLIC "${VORBIS_DIR}/include" PRIVATE "${VORBIS_DIR}/lib")
+target_compile_definitions(wavequench_vorbis PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wavequench_vorbis PRIVATE /W0)
+target_link_libraries(wavequench_vorbis PUBLIC wavequench_ogg)
 
 # Import libraries of the FFmpeg DLLs, made from the .def files next to them.
 set(vgm_dlls "${VGM_SOURCE_DIR}/ext_libs/dll-x64")
-file(GLOB WWTOOLS_CODEC_DLLS
+file(GLOB WAVEQUENCH_CODEC_DLLS
     "${vgm_dlls}/avcodec-vgmstream-*.dll"
     "${vgm_dlls}/avformat-vgmstream-*.dll"
     "${vgm_dlls}/avutil-vgmstream-*.dll"
     "${vgm_dlls}/swresample-vgmstream-*.dll")
-list(LENGTH WWTOOLS_CODEC_DLLS dll_count)
+list(LENGTH WAVEQUENCH_CODEC_DLLS dll_count)
 if(NOT dll_count EQUAL 4)
-    message(FATAL_ERROR "Expected 4 FFmpeg DLLs in ${vgm_dlls}, found: ${WWTOOLS_CODEC_DLLS}")
+    message(FATAL_ERROR "Expected 4 FFmpeg DLLs in ${vgm_dlls}, found: ${WAVEQUENCH_CODEC_DLLS}")
 endif()
 
 set(import_libs "")
-foreach(dll IN LISTS WWTOOLS_CODEC_DLLS)
+foreach(dll IN LISTS WAVEQUENCH_CODEC_DLLS)
     get_filename_component(name "${dll}" NAME_WE)
     set(def "${VGM_SOURCE_DIR}/ext_libs/${name}.def")
     set(lib "${VGM_BINARY_DIR}/${name}.lib")
@@ -90,35 +90,35 @@ endforeach()
 add_custom_target(vgmstream_import_libs DEPENDS ${import_libs})
 add_dependencies(libvgmstream vgmstream_import_libs)
 
-add_library(wwtools_vgmstream INTERFACE)
-target_include_directories(wwtools_vgmstream INTERFACE "${VGM_SOURCE_DIR}/src")
-target_link_libraries(wwtools_vgmstream INTERFACE libvgmstream wwtools_vorbis ${import_libs})
+add_library(wavequench_vgmstream INTERFACE)
+target_include_directories(wavequench_vgmstream INTERFACE "${VGM_SOURCE_DIR}/src")
+target_link_libraries(wavequench_vgmstream INTERFACE libvgmstream wavequench_vorbis ${import_libs})
 
 # The codebooks Wwise Vorbis refers to by number, as vgmstream keeps them.
-add_library(wwtools_wwise_codebooks STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/wwise_codebooks.c")
-target_include_directories(wwtools_wwise_codebooks PRIVATE "${VGM_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_options(wwtools_wwise_codebooks PRIVATE /W0)
+add_library(wavequench_wwise_codebooks STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/wwise_codebooks.c")
+target_include_directories(wavequench_wwise_codebooks PRIVATE "${VGM_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_options(wavequench_wwise_codebooks PRIVATE /W0)
 
 # miniaudio: only the playback devices, without its decoders and engine.
 set(MINIAUDIO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio")
 if(NOT EXISTS "${MINIAUDIO_DIR}/miniaudio.c")
     message(FATAL_ERROR "external/miniaudio is empty: git submodule update --init")
 endif()
-add_library(wwtools_miniaudio STATIC "${MINIAUDIO_DIR}/miniaudio.c")
-target_include_directories(wwtools_miniaudio PUBLIC "${MINIAUDIO_DIR}")
-target_compile_definitions(wwtools_miniaudio PUBLIC
+add_library(wavequench_miniaudio STATIC "${MINIAUDIO_DIR}/miniaudio.c")
+target_include_directories(wavequench_miniaudio PUBLIC "${MINIAUDIO_DIR}")
+target_compile_definitions(wavequench_miniaudio PUBLIC
     MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE)
-target_compile_options(wwtools_miniaudio PRIVATE /W0)
+target_compile_options(wavequench_miniaudio PRIVATE /W0)
 
 # The DLLs next to a program after its build, and in the installed folder with
 # their licenses.
-function(wwtools_add_codec_dlls target)
+function(wavequench_add_codec_dlls target)
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${WWTOOLS_CODEC_DLLS} "$<TARGET_FILE_DIR:${target}>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${WAVEQUENCH_CODEC_DLLS} "$<TARGET_FILE_DIR:${target}>"
         VERBATIM)
 endfunction()
 
-install(FILES ${WWTOOLS_CODEC_DLLS} DESTINATION ".")
+install(FILES ${WAVEQUENCH_CODEC_DLLS} DESTINATION ".")
 install(FILES "${VGM_SOURCE_DIR}/COPYING" DESTINATION "licenses" RENAME "vgmstream.txt")
 install(FILES "${MINIAUDIO_DIR}/LICENSE" DESTINATION "licenses" RENAME "miniaudio.txt")
 install(FILES "${OGG_DIR}/COPYING" DESTINATION "licenses" RENAME "libogg.txt")

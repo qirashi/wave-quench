@@ -1,22 +1,22 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(wwiser_tools
+project(wavequench
     VERSION 0.5.0
     DESCRIPTION "Editing Wwise sound banks"
     LANGUAGES C CXX)
 # Shown after the number; empty for a release.
-set(WWTOOLS_VERSION_STAGE "Alpha")
+set(WAVEQUENCH_VERSION_STAGE "Alpha")
 
-option(WWTOOLS_BUILD_GUI "Build the Qt application next to the command line tool" ON)
+option(WAVEQUENCH_BUILD_GUI "Build the Qt application next to the command line tool" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# `cmake --install` produces ./release by default: a portable folder with both
+# `cmake --install` produces ./WaveQuench-Release by default: a portable folder with both
 # programs and the Qt runtime.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/release" CACHE PATH "" FORCE)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/WaveQuench-Release" CACHE PATH "" FORCE)
 endif()
 set(CMAKE_INSTALL_BINDIR ".")
 
@@ -32,38 +32,38 @@ add_subdirectory(external/wwiserlib EXCLUDE_FROM_ALL)
 # Version and icon of the executables. The resource compiler doesn't report the
 # headers it reads, hence OBJECT_DEPENDS.
 # ---------------------------------------------------------------------------
-set(WWTOOLS_GENERATED "${CMAKE_BINARY_DIR}/generated")
-configure_file(resources/version.h.in "${WWTOOLS_GENERATED}/version.h" @ONLY)
+set(WAVEQUENCH_GENERATED "${CMAKE_BINARY_DIR}/generated")
+configure_file(resources/version.h.in "${WAVEQUENCH_GENERATED}/version.h" @ONLY)
 
-function(wwtools_add_version_info target description)
-    target_include_directories(${target} PRIVATE "${WWTOOLS_GENERATED}")
+function(wavequench_add_version_info target description)
+    target_include_directories(${target} PRIVATE "${WAVEQUENCH_GENERATED}")
     if(NOT WIN32)
         return()
     endif()
-    set(WWTOOLS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/wwiser_tools.ico")
-    set(WWTOOLS_FILE_DESCRIPTION "${description}")
-    set(WWTOOLS_FILE_NAME "${target}")
-    set(rc "${WWTOOLS_GENERATED}/${target}.rc")
+    set(WAVEQUENCH_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/WaveQuench.ico")
+    set(WAVEQUENCH_FILE_DESCRIPTION "${description}")
+    get_target_property(WAVEQUENCH_FILE_NAME ${target} OUTPUT_NAME)
+    set(rc "${WAVEQUENCH_GENERATED}/${target}.rc")
     configure_file(resources/version_info.rc.in "${rc}" @ONLY)
     set_source_files_properties("${rc}" PROPERTIES
-        OBJECT_DEPENDS "${WWTOOLS_GENERATED}/version.h;${WWTOOLS_ICON}")
+        OBJECT_DEPENDS "${WAVEQUENCH_GENERATED}/version.h;${WAVEQUENCH_ICON}")
     target_sources(${target} PRIVATE "${rc}")
 endfunction()
 
-add_library(wwtools_warnings INTERFACE)
+add_library(wavequench_warnings INTERFACE)
 if(MSVC)
     # Only for C++: the resource compiler doesn't know these.
-    target_compile_options(wwtools_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>")
-    target_compile_definitions(wwtools_warnings INTERFACE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(wavequench_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>")
+    target_compile_definitions(wavequench_warnings INTERFACE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
-    target_compile_options(wwtools_warnings INTERFACE -Wall -Wextra -Wpedantic)
+    target_compile_options(wavequench_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
 # ---------------------------------------------------------------------------
-# wwtools_core: loaded files, edits and saving. No Qt, so the command line
+# wavequench_core: loaded files, edits and saving. No Qt, so the command line
 # tool builds without it.
 # ---------------------------------------------------------------------------
-add_library(wwtools_core STATIC
+add_library(wavequench_core STATIC
     src/core/bank_view.cpp
     src/core/bank_view.h
     src/core/blend.cpp
@@ -114,14 +114,14 @@ add_library(wwtools_core STATIC
     src/core/workspace.cpp
     src/core/workspace.h
 )
-target_include_directories(wwtools_core PUBLIC src)
-target_link_libraries(wwtools_core PUBLIC wwiser::wwiser PRIVATE wwtools_warnings)
+target_include_directories(wavequench_core PUBLIC src)
+target_link_libraries(wavequench_core PUBLIC wwiser::wwiser PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
-# wwtools_i18n: every text the program shows, as keys, and their tables for
+# wavequench_i18n: every text the program shows, as keys, and their tables for
 # each language (docs/localization.md). No Qt: the export uses it too.
 # ---------------------------------------------------------------------------
-add_library(wwtools_i18n STATIC
+add_library(wavequench_i18n STATIC
     src/i18n/language.cpp
     src/i18n/language.h
     src/i18n/text_table.h
@@ -130,15 +130,15 @@ add_library(wwtools_i18n STATIC
     src/i18n/texts_en.cpp
     src/i18n/texts_ru.cpp
 )
-target_include_directories(wwtools_i18n PUBLIC src)
-target_link_libraries(wwtools_i18n PRIVATE wwtools_warnings)
+target_include_directories(wavequench_i18n PUBLIC src)
+target_link_libraries(wavequench_i18n PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
-# wwtools_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
+# wavequench_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
 # Wwise Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
-add_library(wwtools_audio STATIC
+add_library(wavequench_audio STATIC
     src/audio/batch_convert.cpp
     src/audio/batch_convert.h
     src/audio/batch_replace.cpp
@@ -176,16 +176,16 @@ add_library(wwtools_audio STATIC
     src/audio/wwise_setup.cpp
     src/audio/wwise_setup.h
 )
-target_include_directories(wwtools_audio PUBLIC src)
-target_link_libraries(wwtools_audio
-    PUBLIC wwtools_core
-    PRIVATE wwtools_vgmstream wwtools_vorbis wwtools_wwise_codebooks wwtools_miniaudio wwtools_warnings)
+target_include_directories(wavequench_audio PUBLIC src)
+target_link_libraries(wavequench_audio
+    PUBLIC wavequench_core
+    PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wwise_codebooks wavequench_miniaudio wavequench_warnings)
 
 # ---------------------------------------------------------------------------
-# wwtool: the command line tool.
+# wavequench_cli: the command line tool, WaveQuenchCLI.exe.
 # ---------------------------------------------------------------------------
 # Export of the open banks to a Wwise project (no Wwise needed).
-add_library(wwtools_project STATIC
+add_library(wavequench_project STATIC
     src/project/builder.cpp
     src/project/builder_audio.cpp
     src/project/builder_effects.cpp
@@ -213,32 +213,34 @@ add_library(wwtools_project STATIC
     src/project/xml.cpp
     src/project/xml.h
 )
-target_include_directories(wwtools_project PUBLIC src)
-target_link_libraries(wwtools_project PUBLIC wwtools_core wwtools_i18n PRIVATE wwtools_audio wwtools_warnings)
+target_include_directories(wavequench_project PUBLIC src)
+target_link_libraries(wavequench_project PUBLIC wavequench_core wavequench_i18n PRIVATE wavequench_audio wavequench_warnings)
 
-add_executable(wwtool apps/cli/main.cpp)
-target_link_libraries(wwtool PRIVATE wwtools_core wwtools_audio wwtools_project wwtools_warnings)
-wwtools_add_version_info(wwtool "wwtool - Wwise banks from the command line")
-wwtools_add_codec_dlls(wwtool)
-install(TARGETS wwtool RUNTIME DESTINATION ".")
+add_executable(wavequench_cli apps/cli/main.cpp)
+set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
+target_link_libraries(wavequench_cli PRIVATE wavequench_core wavequench_audio wavequench_project wavequench_warnings)
+wavequench_add_version_info(wavequench_cli "Wave Quench - sound banks from the command line")
+wavequench_add_codec_dlls(wavequench_cli)
+install(TARGETS wavequench_cli RUNTIME DESTINATION ".")
 
-# Name bases that come with the program (docs/wwnames-format.md): next to the
-# executables, in the build folder too.
-set(WWTOOLS_NAME_BASES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/WWNames")
-function(wwtools_add_name_bases target)
+# What comes with the program besides the executables: data/ goes to the
+# WaveQuench folder next to them, in the build folder too. Now only the name
+# bases, data/names (docs/wqn-format.md).
+set(WAVEQUENCH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
+function(wavequench_add_data target)
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WWTOOLS_NAME_BASES_DIR}" "$<TARGET_FILE_DIR:${target}>/WWNames"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_DATA_DIR}" "$<TARGET_FILE_DIR:${target}>/WaveQuench"
         VERBATIM)
 endfunction()
-wwtools_add_name_bases(wwtool)
-install(DIRECTORY "${WWTOOLS_NAME_BASES_DIR}/" DESTINATION "WWNames")
+wavequench_add_data(wavequench_cli)
+install(DIRECTORY "${WAVEQUENCH_DATA_DIR}/" DESTINATION "WaveQuench")
 
-if(NOT WWTOOLS_BUILD_GUI)
+if(NOT WAVEQUENCH_BUILD_GUI)
     return()
 endif()
 
 # ---------------------------------------------------------------------------
-# wwiser_tools: the Qt application.
+# wavequench: the Qt application, WaveQuench.exe.
 # ---------------------------------------------------------------------------
 # The look is Texture Core's (nvtt-converter). GuiPrivate: its title bar sets
 # the frame margins of the native window (title_bar.cpp).
@@ -246,7 +248,7 @@ set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Svg Concurrent)
 qt_standard_project_setup(REQUIRES 6.10)
 
-qt_add_executable(wwiser_tools WIN32
+qt_add_executable(wavequench WIN32
     apps/gui/add_sounds_dialog.cpp
     apps/gui/add_sounds_dialog.h
     apps/gui/application.cpp
@@ -331,37 +333,38 @@ qt_add_executable(wwiser_tools WIN32
     apps/gui/transport.cpp
     apps/gui/transport.h
 )
-target_include_directories(wwiser_tools PRIVATE apps/gui)
-target_link_libraries(wwiser_tools PRIVATE
-    wwtools_core wwtools_audio wwtools_project wwtools_i18n wwtools_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
+set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
+target_include_directories(wavequench PRIVATE apps/gui)
+target_link_libraries(wavequench PRIVATE
+    wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
     Qt6::GuiPrivate)
-target_compile_definitions(wwiser_tools PRIVATE
+target_compile_definitions(wavequench PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
-wwtools_add_version_info(wwiser_tools "Wwiser Tools")
-wwtools_add_codec_dlls(wwiser_tools)
-wwtools_add_name_bases(wwiser_tools)
+wavequench_add_version_info(wavequench "Wave Quench")
+wavequench_add_codec_dlls(wavequench)
+wavequench_add_data(wavequench)
 if(WIN32)
     # open_dialogs.cpp: the system open window (IFileOpenDialog).
-    target_link_libraries(wwiser_tools PRIVATE ole32 shell32 uuid)
+    target_link_libraries(wavequench PRIVATE ole32 shell32 uuid)
 endif()
-qt_add_resources(wwiser_tools "app_assets"
+qt_add_resources(wavequench "app_assets"
     PREFIX "/app"
     BASE resources
-    FILES resources/icon/wwiser_tools.ico
+    FILES resources/icon/WaveQuench.ico
           resources/checkbox/checked.png resources/checkbox/checked@2x.png
           resources/checkbox/unchecked.png resources/checkbox/unchecked@2x.png)
 
 # Qt's own texts in Russian (standard buttons, menus of text fields); ours
 # are in src/i18n.
-set(WWTOOLS_QT_RUSSIAN "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_ru.qm")
-set_source_files_properties("${WWTOOLS_QT_RUSSIAN}" PROPERTIES QT_RESOURCE_ALIAS qtbase_ru.qm)
-qt_add_resources(wwiser_tools "qt_translations"
+set(WAVEQUENCH_QT_RUSSIAN "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_ru.qm")
+set_source_files_properties("${WAVEQUENCH_QT_RUSSIAN}" PROPERTIES QT_RESOURCE_ALIAS qtbase_ru.qm)
+qt_add_resources(wavequench "qt_translations"
     PREFIX "/i18n"
-    FILES "${WWTOOLS_QT_RUSSIAN}")
+    FILES "${WAVEQUENCH_QT_RUSSIAN}")
 
-install(TARGETS wwiser_tools RUNTIME DESTINATION ".")
+install(TARGETS wavequench RUNTIME DESTINATION ".")
 qt_generate_deploy_app_script(
-    TARGET wwiser_tools
+    TARGET wavequench
     OUTPUT_SCRIPT deploy_script
     DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
                         --no-system-d3d-compiler --no-translations)

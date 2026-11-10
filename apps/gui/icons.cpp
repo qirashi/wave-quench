@@ -20,7 +20,7 @@
  *    distribution.
  *
  * Altered source version: Qt 6 port of Steam Achievement Manager,
- * adapted for Texture Core, then for wwiser tools.
+ * adapted for Texture Core, then for Wave Quench.
  */
 
 #include "icons.h"
@@ -72,7 +72,7 @@ const QHash<QString, const char *> &shapes()
         {QStringLiteral("fit"),
          R"(<path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8"/><path d="M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8"/><path d="M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16"/><path d="M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16"/><rect x="7.5" y="7.5" width="9" height="9" rx="1"/>)"},
         {QStringLiteral("info"), R"(<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5h.01"/>)"},
-        // wwiser tools
+        // Wave Quench
         {QStringLiteral("logo"),
          R"(<path d="M3 12h2"/><path d="M7 8v8"/><path d="M11 4v16"/><path d="M15 7v10"/><path d="M19 10v4"/><path d="M21 12h.01"/>)"},
         {QStringLiteral("open-folder"),

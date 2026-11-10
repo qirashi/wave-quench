@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStringList>
@@ -31,11 +32,37 @@ void add_folder(const QString& folder, const QString& prefix, bool bundled, std:
 }  // namespace
 
 QString bundled_bases_folder() {
-    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("WWNames"));
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("WaveQuench/names"));
 }
 
 QString user_bases_folder() {
     return QFileInfo(settings().fileName()).dir().filePath(QStringLiteral("names"));
+}
+
+void take_over_old_bases(const QString& old_folder) {
+    const QString old_extension = QStringLiteral(".wwnames");
+    const QString extension = qs(wwtools::kNameBaseExtension);
+    const QDir from(old_folder);
+    const QDir to(user_bases_folder());
+    const QStringList files = from.entryList({QLatin1Char('*') + old_extension}, QDir::Files);
+    if (!files.isEmpty() && !to.mkpath(QStringLiteral("."))) {
+        qWarning("Couldn't create %s", qPrintable(to.path()));
+        return;
+    }
+    for (const auto& file : files) {
+        const QString target = to.filePath(QFileInfo(file).completeBaseName() + extension);
+        if (!QFile::copy(from.filePath(file), target)) {
+            qWarning("Couldn't copy %s to %s", qPrintable(from.filePath(file)), qPrintable(target));
+        }
+    }
+    QStringList keys = enabled_keys();
+    for (auto& key : keys) {
+        if (key.endsWith(old_extension)) {
+            key = key.chopped(old_extension.size()) + extension;
+        }
+    }
+    settings().setValue(kEnabledKey, keys);
+    settings().sync();
 }
 
 std::vector<NameBaseEntry> list_name_bases() {

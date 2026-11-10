@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Создание звуковых модов Wwise для WoTB и WoT PC. C++20, CMake, Qt6. План — в README.md.
+Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise для WoTB и WoT PC. C++20, CMake, Qt6. План — в README.md, имена программ, папок и форматов — там же, раздел «Сборка».
 
 ## Справочные проекты (только чтение, вне репозитория)
 

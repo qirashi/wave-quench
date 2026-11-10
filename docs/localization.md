@@ -14,7 +14,7 @@
 | `src/i18n/text_table.h` | Сборка таблицы и проверки. |
 | `apps/gui/gui_text.h` | `tx(Text::…)` для окон: текст на языке интерфейса как `QString`. |
 
-Библиотека `wwtools_i18n` не зависит от Qt: ею пользуется и экспорт проекта Wwise (`src/project`). Его заметки, этапы и ошибки выходят на языке из `ProjectExportOptions::language`. GUI ставит язык интерфейса, `wwtool` — английский.
+Библиотека `wavequench_i18n` не зависит от Qt: ею пользуется и экспорт проекта Wwise (`src/project`). Его заметки, этапы и ошибки выходят на языке из `ProjectExportOptions::language`. GUI ставит язык интерфейса, `WaveQuenchCLI` — английский.
 
 Подстановки — `%1`, `%2`… В окнах это `QString::arg`: `tx(Text::MediaCouldntWrite).arg(path)`. Вне Qt — `i18n::format(language, Text::ExportCouldntWrite, path)`.
 
@@ -38,7 +38,7 @@
 
 1. Значение в `Language`, его код и название в `language.cpp`, его место в `kLanguages`.
 2. Новая таблица `texts_<код>.cpp` по образцу `texts_en.cpp` (функция-таблица объявлена в `text_table.h`, выбирается в `texts.cpp`).
-3. Файл таблицы — в `wwtools_i18n` в `CMakeLists.txt`.
+3. Файл таблицы — в `wavequench_i18n` в `CMakeLists.txt`.
 
 В меню «Настройки → Язык» язык появится сам.
 
@@ -52,5 +52,5 @@
 
 ## Что не входит
 
-- Тексты в файлах `.wwnames` (`@title`, `@kind`) — данные базы имён, они показываются как записаны.
-- `wwtool` пишет по-английски, как и сообщения ядра (`src/core`, `src/audio`).
+- Тексты в файлах `.wqn` (`@title`, `@kind`) — данные базы имён, они показываются как записаны.
+- `WaveQuenchCLI` пишет по-английски, как и сообщения ядра (`src/core`, `src/audio`).

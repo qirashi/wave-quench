@@ -20,7 +20,7 @@
  *    distribution.
  *
  * Altered source version: Qt 6 port of Steam Achievement Manager,
- * adapted for Texture Core, then for wwiser tools.
+ * adapted for Texture Core, then for Wave Quench.
  */
 
 #pragma once

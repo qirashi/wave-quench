@@ -1,24 +1,24 @@
-// wwtool: the command line side of wwiser tools.
-//   wwtool info    <files...>
-//   wwtool events  <files...>
-//   wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
-//   wwtool replace <files...> --id <wem id> --wem <file> -o <folder>
-//   wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
-//   wwtool variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]... -o <folder>
+// WaveQuenchCLI: the command line side of Wave Quench.
+//   WaveQuenchCLI info    <files...>
+//   WaveQuenchCLI events  <files...>
+//   WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
+//   WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>
+//   WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
+//   WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]... -o <folder>
 //                  [--switch <id>] [--stream] [--drop-references]
-//   wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
-//   wwtool dump    <files...> -o <file.xml>
-//   wwtool wav     <files...> --id <wem id> [-o <file.wav>]
-//   wwtool project <files...> -o <folder>
-//   wwtool convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]
+//   WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]
+//   WaveQuenchCLI dump    <files...> -o <file.xml>
+//   WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]
+//   WaveQuenchCLI project <files...> -o <folder>
+//   WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]
 //                  [--top-only] [--skip-existing]
 // Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
 // Files are banks, packages, loose .wem or folders with them. A sound that
 // isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. With
 // --folder each sound finds its .wem by its name (core/replace_matching.h):
 // "<id>", "<name> [<id>]", an event or a sound. Names are
-// loaded from the files next to the banks and wwnames.db3 next to wwtool;
-// --wwnames <file.wwnames> (may repeat) adds a name base, for every command.
+// loaded from the files next to the banks and wwnames.db3 next to WaveQuenchCLI;
+// --wqn <file.wqn> (may repeat) adds a name base, for every command.
 
 #include "core/event_tree.h"
 #include "core/loader.h"
@@ -77,7 +77,7 @@ struct Options {
     bool stream = false;
     bool drop_references = false;
     std::filesystem::path program_folder;
-    std::vector<std::filesystem::path> name_bases;  // --wwnames
+    std::vector<std::filesystem::path> name_bases;  // --wqn
     // extract and convert
     std::string format;  // "wem" or a sound format
     bool names = false;
@@ -91,19 +91,19 @@ struct Options {
 
 int usage() {
     std::cerr << "usage:\n"
-                 "  wwtool info    <files...>\n"
-                 "  wwtool events  <files...>\n"
-                 "  wwtool extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
-                 "  wwtool replace <files...> --id <wem id> --wem <file> -o <folder>\n"
-                 "  wwtool replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
-                 "  wwtool variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
+                 "  WaveQuenchCLI info    <files...>\n"
+                 "  WaveQuenchCLI events  <files...>\n"
+                 "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
+                 "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
+                 "  WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
                  "                 -o <folder> [--switch <id>] [--stream] [--drop-references]\n"
                  "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
-                 "  wwtool encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
-                 "  wwtool dump    <files...> -o <file.xml>\n"
-                 "  wwtool wav     <files...> --id <wem id> [-o <file.wav>]\n"
-                 "  wwtool project <files...> -o <folder>   (a Wwise 2019.2 project)\n"
-                 "  wwtool convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]\n"
+                 "  WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
+                 "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
+                 "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
+                 "  WaveQuenchCLI project <files...> -o <folder>   (a Wwise 2019.2 project)\n"
+                 "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]\n"
                  "                 [--top-only] [--skip-existing]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
@@ -116,7 +116,7 @@ int usage() {
                  "          --stream: their .wem in the package of the copied sound (its start\n"
                  "          also in the bank if the copied sound keeps one there);\n"
                  "          --drop-references: removed sounds leave actions, events and other lists\n"
-                 "--wwnames <file.wwnames>: a name base (may repeat), e.g. WWNames/wotb.wwnames\n";
+                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n";
     return 2;
 }
 
@@ -209,7 +209,7 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             if (!parse_number_option(arg, path_to_utf8(args[++i]), options)) {
                 return std::nullopt;
             }
-        } else if (arg == "--wwnames" && has_value) {
+        } else if (arg == "--wqn" && has_value) {
             options.name_bases.push_back(args[++i]);
         } else if (arg == "--names") {
             options.names = true;

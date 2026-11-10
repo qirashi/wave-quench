@@ -11,13 +11,13 @@
 #include <unordered_set>
 #include <vector>
 
-// Name bases (.wwnames): lists of names kept by hand for the IDs that are
+// Name bases (.wqn): lists of names kept by hand for the IDs that are
 // hashes of names (events, switches, states, game parameters, triggers,
-// buses). The format is in docs/wwnames-format.md.
+// buses). The format is in docs/wqn-format.md.
 
 namespace wwtools {
 
-inline constexpr std::string_view kNameBaseExtension = ".wwnames";
+inline constexpr std::string_view kNameBaseExtension = ".wqn";
 
 struct NameBase {
     std::filesystem::path file;
@@ -32,7 +32,7 @@ struct NameBase {
 // if the file can't be read.
 NameBase read_name_base(const std::filesystem::path& file);
 
-// The *.wwnames of a folder, sorted by name; none if there's no folder.
+// The *.wqn of a folder, sorted by name; none if there's no folder.
 std::vector<std::filesystem::path> find_name_bases(const std::filesystem::path& folder);
 
 // Adds the names of a base to `names`; names already there are kept.

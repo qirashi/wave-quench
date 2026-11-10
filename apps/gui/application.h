@@ -15,7 +15,9 @@ namespace wwgui {
 // Windows accent, the icon.
 void initialize_application(QApplication& app);
 
-// wwiser tools.ini in the user's application data.
+// %APPDATA%\WaveQuench\WaveQuench.ini. The settings of the program under its
+// old name (%APPDATA%\Wwiser Tools) are taken over once, see
+// initialize_application.
 QSettings& settings();
 
 // The color scheme: "dark", "light", or empty for the system's, followed as

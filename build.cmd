@@ -1,10 +1,10 @@
 @echo off
-rem Builds wwiser tools with Visual Studio 2026 (x64) and puts a portable
-rem folder into "release": wwtool.exe, wwiser_tools.exe, the Qt runtime and
+rem Builds Wave Quench with Visual Studio 2026 (x64) and puts a portable
+rem folder into "WaveQuench-Release": WaveQuench.exe, WaveQuenchCLI.exe, the Qt runtime and
 rem the codec DLLs of vgmstream (Vorbis, FFmpeg).
 rem
-rem   build.cmd            Release build into .\release
-rem   build.cmd debug      Debug build into .\release-debug
+rem   build.cmd            Release build into .\WaveQuench-Release
+rem   build.cmd debug      Debug build into .\WaveQuench-Debug
 rem   build.cmd cli        The command line tool only, no Qt needed
 rem
 rem Qt is taken from QT6_HOME_64 (e.g. C:\Qt\6.10.0\msvc2022_64).
@@ -13,12 +13,12 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 set "CONFIG=release"
-set "OUTPUT=%~dp0release"
+set "OUTPUT=%~dp0WaveQuench-Release"
 set "GUI=ON"
 for %%a in (%*) do (
     if /i "%%~a"=="debug" (
         set "CONFIG=debug"
-        set "OUTPUT=%~dp0release-debug"
+        set "OUTPUT=%~dp0WaveQuench-Debug"
     ) else if /i "%%~a"=="cli" (
         set "GUI=OFF"
     ) else (
@@ -51,7 +51,7 @@ echo === Visual Studio: %VSDIR%
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 
 echo === Configure (%CONFIG%)
-cmake --preset %CONFIG% -DWWTOOLS_BUILD_GUI=%GUI% || goto :failed
+cmake --preset %CONFIG% -DWAVEQUENCH_BUILD_GUI=%GUI% || goto :failed
 
 echo === Build
 cmake --build --preset %CONFIG% || goto :failed
@@ -61,7 +61,7 @@ if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%" 2>nul
 rem The folder itself may stay when it is open in Explorer or a terminal; only
 rem files left in it mean the program is still running.
 if exist "%OUTPUT%" dir /b /a "%OUTPUT%" | findstr "^" >nul && (
-    echo [ERROR] Cannot clean "%OUTPUT%". Close wwiser_tools and try again.
+    echo [ERROR] Cannot clean "%OUTPUT%". Close WaveQuench and try again.
     exit /b 1
 )
 cmake --install build\%CONFIG% --prefix "%OUTPUT%" || goto :failed

@@ -21,7 +21,7 @@
  */
 
 // Altered source version: Style.cpp of Texture Core (nvtt-converter), with
-// the rules and colors of the wwiser tools views added (viewStyle, colors).
+// the rules and colors of the Wave Quench views added (viewStyle, colors).
 
 #include "style.h"
 
@@ -1315,7 +1315,7 @@ public:
 private:
     bool m_pending = false;
 };
-// The labels of the inspector and the panels of wwiser tools.
+// The labels of the inspector and the panels of Wave Quench.
 QString viewStyle(const QColor &window, bool dark)
 {
     const QString faded = dark ? QStringLiteral("rgba(242, 242, 242, 150)") : QStringLiteral("rgba(37, 37, 37, 150)");

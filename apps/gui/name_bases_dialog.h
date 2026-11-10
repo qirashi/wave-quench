@@ -5,7 +5,7 @@
 class QTreeWidget;
 class QTreeWidgetItem;
 
-// Utilities: the name bases (.wwnames) with a check box each. A base that is
+// Utilities: the name bases (.wqn) with a check box each. A base that is
 // turned on names the IDs of the open banks at once and from then on at
 // every load; new bases are off. "Добавить…" copies a base into the folder
 // of the user's bases.

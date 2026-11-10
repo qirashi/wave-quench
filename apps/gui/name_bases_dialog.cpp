@@ -75,7 +75,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     }
 
     auto* add = new QPushButton(tx(Text::NameBasesAdd), this);
-    add->setToolTip(tx(Text::NameBasesCopyWwnamesFilesToTheFolder));
+    add->setToolTip(tx(Text::NameBasesCopyWqnFilesToTheFolder));
     auto* open = new QPushButton(tx(Text::CommonOpenFolder), this);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
     auto* reload = new QPushButton(tx(Text::NameBasesReload), this);
@@ -154,7 +154,7 @@ void NameBasesDialog::fill() {
     }
     if (list_->topLevelItemCount() == 0) {
         auto* item = new QTreeWidgetItem(list_);
-        item->setText(Title, tx(Text::NameBasesNoBasesAddWwnamesFiles));
+        item->setText(Title, tx(Text::NameBasesNoBasesAddWqnFiles));
         item->setFlags(Qt::NoItemFlags);
     }
 }
@@ -170,7 +170,7 @@ void NameBasesDialog::toggled(QTreeWidgetItem* item, int column) {
 
 void NameBasesDialog::add_files() {
     const QStringList files = QFileDialog::getOpenFileNames(this, tx(Text::NameBasesAddNameBases), last_folder(QStringLiteral("names")),
-                                                            tx(Text::NameBasesNameBasesWwnames));
+                                                            tx(Text::NameBasesNameBasesWqn));
     if (files.isEmpty()) {
         return;
     }

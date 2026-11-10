@@ -220,7 +220,7 @@ void MainWindow::create_actions() {
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
     name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tx(Text::MainNameBases), this);
-    name_bases_action_->setToolTip(tx(Text::MainWwnamesFilesNamesOfEventsSwitches));
+    name_bases_action_->setToolTip(tx(Text::MainWqnFilesNamesOfEventsSwitches));
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
     // They work from anywhere in the window, menus closed or not.
@@ -352,7 +352,7 @@ void MainWindow::restart() {
         return;
     }
     if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), files)) {
-        QMessageBox::warning(nullptr, QStringLiteral("Wwiser Tools"),
+        QMessageBox::warning(nullptr, QGuiApplication::applicationDisplayName(),
                              tx(Text::MainCouldntStartTheProgramAgainPlease));
     }
 }

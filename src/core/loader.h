@@ -65,7 +65,7 @@ LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& l
 // What the names are looked up in.
 struct NameSources {
     std::vector<std::filesystem::path> lists;  // wwnames.txt besides the ones next to the banks
-    std::vector<std::filesystem::path> bases;  // .wwnames, after everything else: names found so are kept
+    std::vector<std::filesystem::path> bases;  // .wqn, after everything else: names found so are kept
     std::shared_ptr<const wwiser::NameDb> database;
 };
 
