@@ -1,7 +1,8 @@
 #include "audio/wem_vorbis.h"
 
 #include "audio/bits.h"
-#include "core/wem_info.h"
+
+#include <wwiser/wem.h>
 
 #include <algorithm>
 #include <limits>
@@ -163,7 +164,7 @@ std::uint32_t setup_hash(std::span<const std::uint8_t> setup) noexcept {
 }
 
 WemVorbisFormat read_wem_vorbis_format(std::span<const std::uint8_t> wem) {
-    const auto info = read_wem_info(wem);
+    const auto info = wwiser::read_wem_info(wem);
     if (!info || info->big_endian) {
         throw std::runtime_error("not a .wem");
     }

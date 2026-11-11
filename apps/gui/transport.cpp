@@ -12,7 +12,6 @@
 #include "audio/mixdown.h"
 #include "audio/wav_file.h"
 #include "core/node_text.h"
-#include "core/wem_info.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -450,7 +449,7 @@ std::optional<Transport::Choice> Transport::media_choice(std::int64_t id, const 
     Choice choice{playback_.media(id), playback_.original_media(id), QStringLiteral("%1.wem").arg(id), subtitle,
                   std::nullopt};
     try {
-        if (const auto info = wq::read_wem_info(workspace.media_bytes(*copy))) {
+        if (const auto info = wwiser::read_wem_info(workspace.media_bytes(*copy))) {
             choice.length = info->seconds();
         }
     } catch (const std::exception& e) {
@@ -472,7 +471,7 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
             return std::nullopt;
         }
         try {
-            if (const auto info = wq::read_wem_info(workspace.media_bytes(*copy))) {
+            if (const auto info = wwiser::read_wem_info(workspace.media_bytes(*copy))) {
                 return info->seconds().value_or(0.0);
             }
         } catch (const std::exception&) {
@@ -597,7 +596,7 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
                                                 qs(workspace.language_name({wq::FileKind::Package, package},
                                                                            entry.language_id)));
             try {
-                if (const auto info = wq::read_wem_info(file.package->bytes(entry))) {
+                if (const auto info = wwiser::read_wem_info(file.package->bytes(entry))) {
                     choice.length = info->seconds();
                 }
             } catch (const std::exception& e) {
@@ -1008,3 +1007,5 @@ void Transport::update_levels() {
 }  // namespace wq::gui
 
 #include "transport.moc"
+
+#include <wwiser/wem.h>

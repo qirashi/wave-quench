@@ -14,6 +14,7 @@
 
 #include "core/node_text.h"
 
+#include <wwiser/hierarchy.h>
 #include <wwiser/reader.h>
 #include <wwiser/writer.h>
 
@@ -191,7 +192,7 @@ void FieldsView::show_node(const wwiser::Node& node) {
         return;
     }
     const auto& object = static_cast<const wwiser::Object&>(node);
-    if (const auto* id = wq::id_field(object)) {
+    if (const auto* id = wwiser::Hierarchy::id_field(object)) {
         inspector_->add_row(tx(Text::CommonID), qs(wwiser::python_str(id->value())), true);
         const auto name = wq::id_name(*id);
         if (!name.empty()) {

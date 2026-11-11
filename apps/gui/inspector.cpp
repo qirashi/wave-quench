@@ -4,7 +4,8 @@
 #include "style.h"
 
 #include "core/node_text.h"
-#include "core/wem_info.h"
+
+#include <wwiser/wem.h>
 
 #include <algorithm>
 
@@ -163,7 +164,7 @@ void Inspector::add_widget(QWidget* widget, bool in_group) {
 }
 
 void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_only) {
-    const auto info = wq::read_wem_info(bytes);
+    const auto info = wwiser::read_wem_info(bytes);
     const QString size = QString::fromStdString(wq::size_text(bytes.size()));
     if (!info) {
         add_row(tx(Text::CommonFormat), tx(Text::InspectorNotARIFFWem));

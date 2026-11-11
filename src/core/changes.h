@@ -1,11 +1,11 @@
 #pragma once
 
 #include "core/loader.h"
-#include "core/references.h"
-#include "core/wem_info.h"
 
 #include <wwiser/node.h>
+#include <wwiser/references.h>
 #include <wwiser/value.h>
+#include <wwiser/wem.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -74,7 +74,7 @@ struct Change {
     std::int64_t media = 0;
     std::optional<std::int64_t> switch_id;      // added: the switch that plays it
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
-    std::vector<DroppedReference> dropped;     // removed: references of other objects removed with it
+    std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
 };
 
 // Something to look at before saving a change.
@@ -89,8 +89,8 @@ enum class IssueKind : std::uint8_t {
 struct Issue {
     IssueKind kind = IssueKind::NotWem;
     std::size_t change = 0;  // index in Workspace::changes()
-    std::optional<WemInfo> before;
-    std::optional<WemInfo> after;
+    std::optional<wwiser::WemInfo> before;
+    std::optional<wwiser::WemInfo> after;
 };
 
 // Problems of one media change (none for field changes).

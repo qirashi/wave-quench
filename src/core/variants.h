@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/bank_view.h"
-#include "core/references.h"
 
+#include <wwiser/bank_edit.h>
+#include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
+#include <wwiser/references.h>
 
 #include <cstdint>
 #include <memory>
@@ -65,7 +67,7 @@ wwiser::FieldValue weight_value(const wwiser::Field& field, double weight);
 // Random mode plays by the weights only with _bIsUsingWeight on (a bit of
 // byBitVector from v90). The authoring tool turns it on when the weights
 // differ: the edit that makes it so, or nothing if it is so already.
-std::optional<FieldEdit> weight_flag_edit(const wwiser::Object& container);
+std::optional<wwiser::FieldEdit> weight_flag_edit(const wwiser::Object& container);
 
 // Ids of objects and .wem of the banks: a new id must not be among them,
 // nor among the .wem of the packages (add them to the set).
@@ -75,15 +77,10 @@ std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> b
 // objects and .wem in the game.
 std::int64_t free_id(const std::unordered_set<std::int64_t>& used, std::string_view seed);
 
-// Where the .wem of a new sound is.
-enum class VariantStorage : std::uint8_t {
-    Bank,      // whole in the bank
-    Prefetch,  // its start in the bank, the whole file in a package (as most streamed sounds of the games)
-    Streamed,  // only in a package
-};
-
-// How the sound plays its .wem now.
-VariantStorage storage_of(const wwiser::Object& sound);
+// How the sound plays its .wem now; where the .wem of a new sound is (a
+// prefetched one has its start in the bank, the whole file in a package, as
+// most streamed sounds of the games).
+wwiser::MediaStorage storage_of(const wwiser::Object& sound);
 
 struct NewVariant {
     std::int64_t container = 0;
@@ -91,7 +88,7 @@ struct NewVariant {
     std::int64_t sound = 0;  // id of the copy
     std::int64_t media = 0;  // id of its .wem
     std::span<const std::uint8_t> wem;  // whole; a package gets it elsewhere
-    VariantStorage storage = VariantStorage::Bank;
+    wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;
     std::size_t prefetch = 0;               // Prefetch: bytes of the start the bank keeps
     std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
 };
@@ -105,7 +102,7 @@ std::unique_ptr<wwiser::Root> with_variant(const wwiser::Root& bank, const NewVa
 
 struct RemovedVariant {
     std::unique_ptr<wwiser::Root> bank;
-    std::vector<DroppedReference> references;  // of other objects, if they were dropped
+    std::vector<wwiser::DroppedReference> references;  // of other objects, if they were dropped
 };
 
 // The object and its descendants of the bank (children of children...).

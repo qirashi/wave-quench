@@ -11,12 +11,12 @@
 #include "core/rtpc.h"
 #include "core/states.h"
 #include "i18n/texts.h"
-#include "project/hash_name.h"
 #include "project/project_export.h"
 #include "project/project_model.h"
 #include "project/project_object.h"
 #include "project/property_rules.h"
 
+#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
@@ -361,7 +361,7 @@ private:
     std::optional<Identity> system_device_;  // used when a bus names no known device
     std::optional<Identity> master_bus_;  // output of the top-level audio objects
     std::vector<std::int64_t> missing_busses_;  // used by the banks but not loaded: placeholders
-    HashNameFinder hash_names_;
+    wwiser::fnv::HashNameFinder hash_names_;
 
     std::unordered_map<std::int64_t, std::string> cue_names_;       // custom cues of segments by hash
     std::unordered_map<std::int64_t, double> weights_;              // random container children

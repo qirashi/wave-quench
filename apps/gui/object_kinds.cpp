@@ -5,8 +5,10 @@
 #include "qt_text.h"
 #include "style.h"
 
-#include "core/media.h"
 #include "core/node_text.h"
+
+#include <wwiser/finder.h>
+#include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <string_view>
@@ -26,7 +28,7 @@ bool is_sequence(const wwiser::Object& container) {
         if (child->kind() != wwiser::NodeKind::Object) {
             continue;
         }
-        if (const auto* mode = wq::direct_field(*child, "eMode")) {
+        if (const auto* mode = wwiser::direct_field(*child, "eMode")) {
             return wwiser::as_int(mode->value()).value_or(0) == 1;
         }
     }
@@ -37,10 +39,10 @@ bool is_sequence(const wwiser::Object& container) {
 
 Category object_category(const wwiser::Object& object) {
     const std::string_view name = object.name();
-    if (is_event(object)) {
+    if (wwiser::Hierarchy::is_event(object)) {
         return Category::Events;
     }
-    if (is_action(object)) {
+    if (wwiser::Hierarchy::is_action(object)) {
         return Category::Actions;
     }
     if (is_music(name)) {
@@ -76,7 +78,7 @@ bool is_top(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object) {
 std::vector<const wwiser::Object*> top_objects(const wwiser::Hierarchy& hierarchy, const wwiser::Root& bank,
                                                Category category) {
     std::vector<const wwiser::Object*> objects;
-    for (const auto* object : wq::hirc_items(bank)) {
+    for (const auto* object : wwiser::hirc_items(bank)) {
         if (object_category(*object) == category && is_top(hierarchy, *object)) {
             objects.push_back(object);
         }
@@ -98,10 +100,10 @@ QIcon category_icon(Category category) {
 
 QIcon object_icon(const wwiser::Object& object) {
     const std::string_view name = object.name();
-    if (is_event(object)) {
+    if (wwiser::Hierarchy::is_event(object)) {
         return icons::get(QStringLiteral("events"), colors::event());
     }
-    if (is_action(object)) {
+    if (wwiser::Hierarchy::is_action(object)) {
         return icons::get(QStringLiteral("action"), colors::action());
     }
     if (name == "CAkSound"sv) {
@@ -152,7 +154,7 @@ QString object_kind_text(const wwiser::Object& object) {
     if (name == "CAkDialogueEvent"sv) {
         return tx(Text::KindDialogueEvent);
     }
-    if (is_action(object)) {
+    if (wwiser::Hierarchy::is_action(object)) {
         const auto type = wq::action_type(object);
         return type.empty() ? tx(Text::CommonAction) : tx(Text::KindAction).arg(qs(type));
     }
@@ -214,12 +216,12 @@ QString object_kind_text(const wwiser::Object& object) {
 }
 
 std::optional<std::int64_t> object_id(const wwiser::Object& object) {
-    const auto* field = wq::id_field(object);
+    const auto* field = wwiser::Hierarchy::id_field(object);
     return field ? wwiser::as_int(field->value()) : std::nullopt;
 }
 
 QString object_title(const wwiser::Object& object) {
-    if (is_action(object)) {
+    if (wwiser::Hierarchy::is_action(object)) {
         const auto type = wq::action_type(object);
         if (!type.empty()) {
             return qs(type);

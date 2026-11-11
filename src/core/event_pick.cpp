@@ -7,6 +7,8 @@
 #include "core/states.h"
 #include "core/variants.h"
 
+#include <wwiser/hierarchy.h>
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>

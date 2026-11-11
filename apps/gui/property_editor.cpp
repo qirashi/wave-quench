@@ -19,6 +19,9 @@
 #include "core/node_text.h"
 #include "core/variants.h"
 
+#include <wwiser/finder.h>
+#include <wwiser/hierarchy.h>
+
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -372,7 +375,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     if (!media.empty()) {
         add_media_rows(*page, media);
     }
-    if (is_event(object)) {
+    if (wwiser::Hierarchy::is_event(object)) {
         add_page(tx(Text::CommonActions), actions_page(object));
     }
     add_fields_page(object);
@@ -518,7 +521,7 @@ void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& obje
     }
     // a bus's OverrideBusId is its parent, already shown when it's loaded
     const bool bus_parent_shown = parent && wwiser::Hierarchy::is_bus(object);
-    if (auto* bus = find_field(object, "OverrideBusId");
+    if (auto* bus = gui::find_field(object, "OverrideBusId");
         bus && !bus_parent_shown && wwiser::as_int(bus->value()).value_or(0) != 0) {
         const auto* target = hierarchy.object(*wwiser::as_int(bus->value()));
         page.add_row(tx(Text::CommonBus), target ? link(*target) : field_editor(*bus));
@@ -530,7 +533,7 @@ void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& obje
 }
 
 void PropertyEditor::add_props(Inspector& page, const wwiser::Object& object) {
-    if (is_event(object)) {
+    if (wwiser::Hierarchy::is_event(object)) {
         return;
     }
     std::vector<const wwiser::Object*> props;
@@ -541,15 +544,15 @@ void PropertyEditor::add_props(Inspector& page, const wwiser::Object& object) {
         return;
     }
     for (const auto* prop : props) {
-        const auto* id = wq::direct_field(*prop, "pID");
+        const auto* id = wwiser::direct_field(*prop, "pID");
         const QString name = id ? property_name(meaning(*id)) : tx(Text::PropsProperty);
-        if (auto* value = as_field(wq::direct_field(*prop, "pValue"))) {
+        if (auto* value = as_field(wwiser::direct_field(*prop, "pValue"))) {
             page.add_row(name, field_editor(*value));
             continue;
         }
         // Ranged modifiers: the random range around the value.
-        const auto* min = wq::direct_field(*prop, "min");
-        const auto* max = wq::direct_field(*prop, "max");
+        const auto* min = wwiser::direct_field(*prop, "min");
+        const auto* max = wwiser::direct_field(*prop, "max");
         if (min && max) {
             page.add_row(tx(Text::PropsRandomizer).arg(name),
                          QStringLiteral("%1 … %2").arg(qs(wq::field_text(*min)), qs(wq::field_text(*max))));
@@ -588,11 +591,11 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         page.add_section(tx(Text::PropsSource));
         add_field_row(page, tx(Text::CommonCodec), object, "ulPluginID");
         add_field_row(page, tx(Text::PropsStorage), object, "StreamType");
-        if (const auto* source = find_field(object, "sourceID")) {
+        if (const auto* source = gui::find_field(object, "sourceID")) {
             page.add_row(tx(Text::CommonWemColumn), media_link(wwiser::as_int(source->value()).value_or(0)));
         }
         add_field_row(page, tx(Text::PropsInMemoryBytes), object, "uInMemoryMediaSize");
-    } else if (is_action(object)) {
+    } else if (wwiser::Hierarchy::is_action(object)) {
         page.add_section(tx(Text::CommonAction));
         add_field_row(page, tx(Text::CommonType), object, "ulActionType");
         if (const auto* target = session_.workspace().hierarchy().target(object)) {
@@ -601,7 +604,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
             add_field_row(page, tx(Text::PropsTarget), object, "idExt");
         }
     }
-    if (find_field(object, "u16MaxNumInstance")) {
+    if (gui::find_field(object, "u16MaxNumInstance")) {
         page.add_section(tx(Text::PropsLimits));
         add_field_row(page, tx(Text::PropsMaxInstances0NoLimit), object, "u16MaxNumInstance");
         add_field_row(page, tx(Text::PropsBelowVolumeThreshold), object, "eBelowThresholdBehavior");
@@ -625,7 +628,7 @@ void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int6
 
 void PropertyEditor::add_field_row(Inspector& page, const QString& label, const wwiser::Object& object,
                                    std::string_view name) {
-    if (auto* field = find_field(object, name)) {
+    if (auto* field = gui::find_field(object, name)) {
         page.add_row(label, field_editor(*field));
     }
 }
@@ -907,7 +910,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     }
 
     std::map<Category, std::size_t> counts;
-    for (const auto* object : wq::hirc_items(bank)) {
+    for (const auto* object : wwiser::hirc_items(bank)) {
         ++counts[object_category(*object)];
     }
     page->add_section(tx(Text::PropsContents));
@@ -925,7 +928,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
 void PropertyEditor::show_category(const Target& target) {
     const auto& hierarchy = session_.workspace().hierarchy();
     std::size_t total = 0;
-    for (const auto* object : wq::hirc_items(*target.bank)) {
+    for (const auto* object : wwiser::hirc_items(*target.bank)) {
         total += object_category(*object) == target.category ? 1 : 0;
     }
     set_header(category_icon(target.category), category_title(target.category), qs(target.bank->filename()));

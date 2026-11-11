@@ -8,6 +8,8 @@
 
 #include "core/media.h"
 
+#include <wwiser/hierarchy.h>
+
 #include <QDir>
 #include <QFont>
 
@@ -176,7 +178,7 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     }
 
     std::map<Category, std::size_t> counts;
-    for (const auto* object : wq::hirc_items(bank)) {
+    for (const auto* object : wwiser::hirc_items(bank)) {
         ++counts[object_category(*object)];
     }
     for (const auto category : kCategories) {

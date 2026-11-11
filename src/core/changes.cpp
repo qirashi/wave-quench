@@ -7,8 +7,8 @@ std::vector<Issue> check_change(const Change& change, std::size_t index) {
     if (change.kind != ChangeKind::Media) {
         return issues;
     }
-    const auto before = read_wem_info(change.original);
-    const auto after = read_wem_info(change.replacement);
+    const auto before = wwiser::read_wem_info(change.original);
+    const auto after = wwiser::read_wem_info(change.replacement);
     const auto add = [&](IssueKind kind) { issues.push_back({kind, index, before, after}); };
 
     if (!after) {

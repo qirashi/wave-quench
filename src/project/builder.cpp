@@ -1,4 +1,3 @@
-#include "core/media.h"
 #include "core/music.h"
 #include "core/strings.h"
 #include "project/project_builder.h"
@@ -100,7 +99,7 @@ void ProjectBuilder::collect() {
 void ProjectBuilder::for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const {
     const wwiser::Hierarchy& hierarchy = workspace_.hierarchy();
     for (const wwiser::Root* bank : workspace_.roots()) {
-        for (const wwiser::Object* item : hirc_items(*bank)) {
+        for (const wwiser::Object* item : wwiser::hirc_items(*bank)) {
             const auto id = wwiser::Hierarchy::id(*item);
             // An object in several banks is exported once, from the first.
             if (id && hierarchy.object(*id) == item) {

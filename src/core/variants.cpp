@@ -1,13 +1,13 @@
 #include "core/variants.h"
 
 #include "core/bank_view.h"
-#include "core/media.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
 #include <wwiser/finder.h>
 #include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
+#include <wwiser/value.h>
 #include <wwiser/writer.h>
 
 #include <algorithm>
@@ -21,7 +21,6 @@ namespace wq {
 namespace {
 
 constexpr std::int64_t kIdMask = 0x3FFFFFFF;
-constexpr std::int64_t kPrefetchBit = 0x02;     // uSourceBits/bPrefetch
 constexpr std::int64_t kDefaultWeight = 50000;  // a playlist item without a neighbour to copy
 constexpr double kWeightScale = 1000;           // "weight" keeps the weight Wwise shows * 1000
 constexpr double kMaxWeight = 100;
@@ -33,7 +32,7 @@ std::vector<std::int64_t> child_ids(const wwiser::Object& container) {
 
 std::unordered_map<std::int64_t, const wwiser::Object*> objects_by_id(const wwiser::Root& bank) {
     std::unordered_map<std::int64_t, const wwiser::Object*> objects;
-    for (const auto* object : hirc_items(bank)) {
+    for (const auto* object : wwiser::hirc_items(bank)) {
         if (const auto id = wwiser::Hierarchy::id(*object)) {
             objects.emplace(*id, object);
         }
@@ -173,16 +172,6 @@ void set_field(wwiser::Object& object, std::string_view name, std::int64_t value
     }
 }
 
-// AkBank::AKBKSourceType (wwiser::media_storage): the order changed after v89.
-std::int64_t stream_type(std::uint32_t version, VariantStorage storage) {
-    switch (storage) {
-        case VariantStorage::Bank: return 0;
-        case VariantStorage::Prefetch: return version <= 89 ? 2 : 1;
-        case VariantStorage::Streamed: return version <= 89 ? 1 : 2;
-    }
-    return 0;
-}
-
 // The copy plays its own .wem. The bank keeps the whole file or its start
 // (uInMemoryMediaSize); a streamed one has the size of the whole file, the
 // game reads it from the package.
@@ -191,22 +180,16 @@ void play_new_media(wwiser::Object& sound, const NewVariant& variant) {
     if (!source) {
         throw wwiser::Error(std::format("{} has no source", *wwiser::Hierarchy::id(sound)));
     }
-    const bool prefetch = variant.storage == VariantStorage::Prefetch;
-    set_field(*source, "StreamType", stream_type(sound.root().version(), variant.storage));
-    set_field(*source, "sourceID", variant.media);
-    set_field(*source, "uFileID", variant.media);  // older banks
-    set_field(*source, "uInMemoryMediaSize", static_cast<std::int64_t>(prefetch ? variant.prefetch : variant.wem.size()));
-    if (wwiser::Field* bits = wwiser::find_field(*source, "uSourceBits"); bits && !prefetch) {
-        bits->set_value(bits->int_value() & ~kPrefetchBit);
-    }
+    const bool prefetch = variant.storage == wwiser::MediaStorage::Prefetch;
+    wwiser::set_source_media(*source, variant.media, variant.storage, prefetch ? variant.prefetch : variant.wem.size());
 }
 
 // The .wem the bank keeps for the new sound.
 std::span<const std::uint8_t> bank_part(const NewVariant& variant) {
     switch (variant.storage) {
-        case VariantStorage::Bank: return variant.wem;
-        case VariantStorage::Prefetch: return variant.wem.first(std::min(variant.prefetch, variant.wem.size()));
-        case VariantStorage::Streamed: return {};
+        case wwiser::MediaStorage::Bank: return variant.wem;
+        case wwiser::MediaStorage::Prefetch: return variant.wem.first(std::min(variant.prefetch, variant.wem.size()));
+        case wwiser::MediaStorage::Streamed: return {};
     }
     return {};
 }
@@ -229,7 +212,7 @@ std::vector<std::int64_t> source_ids(const wwiser::Object& object) {
 }
 
 bool played_in(const wwiser::Root& bank, std::int64_t media) {
-    return std::ranges::any_of(hirc_items(bank), [media](const wwiser::Object* object) {
+    return std::ranges::any_of(wwiser::hirc_items(bank), [media](const wwiser::Object* object) {
         const auto ids = source_ids(*object);
         return std::ranges::find(ids, media) != ids.end();
     });
@@ -263,17 +246,9 @@ std::optional<ContainerKind> container_kind(const wwiser::Object& object) {
     return std::nullopt;
 }
 
-VariantStorage storage_of(const wwiser::Object& sound) {
+wwiser::MediaStorage storage_of(const wwiser::Object& sound) {
     const auto sources = wwiser::Hierarchy::sources(sound);
-    if (sources.empty()) {
-        return VariantStorage::Bank;
-    }
-    switch (sources.front().storage) {
-        case wwiser::MediaStorage::Bank: return VariantStorage::Bank;
-        case wwiser::MediaStorage::Prefetch: return VariantStorage::Prefetch;
-        case wwiser::MediaStorage::Streamed: return VariantStorage::Streamed;
-    }
-    return VariantStorage::Bank;
+    return sources.empty() ? wwiser::MediaStorage::Bank : sources.front().storage;
 }
 
 bool takes_sounds(const wwiser::Object& object) {
@@ -336,7 +311,7 @@ std::vector<PlaylistWeight> playlist_weights(const wwiser::Object& container) {
         if (!field) {
             continue;
         }
-        const double stored = field_number(*field).value_or(0);
+        const double stored = wwiser::as_number(field->value()).value_or(0);
         weights.push_back({item.integer_or("ulPlayID", 0), field, scaled ? stored / kWeightScale : stored});
     }
     return weights;
@@ -354,7 +329,7 @@ wwiser::FieldValue weight_value(const wwiser::Field& field, double weight) {
     return static_cast<std::int64_t>(stored);
 }
 
-std::optional<FieldEdit> weight_flag_edit(const wwiser::Object& container) {
+std::optional<wwiser::FieldEdit> weight_flag_edit(const wwiser::Object& container) {
     const auto weights = playlist_weights(container);
     if (weights.empty()) {
         return std::nullopt;
@@ -374,15 +349,15 @@ std::optional<FieldEdit> weight_flag_edit(const wwiser::Object& container) {
         return std::nullopt;
     }
     if (std::holds_alternative<std::uint64_t>(bits->value())) {
-        return FieldEdit{bits, static_cast<std::uint64_t>(wanted)};
+        return wwiser::FieldEdit{bits, static_cast<std::uint64_t>(wanted)};
     }
-    return FieldEdit{bits, wanted};
+    return wwiser::FieldEdit{bits, wanted};
 }
 
 std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> banks) {
     std::unordered_set<std::int64_t> ids;
     for (const auto* bank : banks) {
-        for (const auto* object : hirc_items(*bank)) {
+        for (const auto* object : wwiser::hirc_items(*bank)) {
             if (const auto id = wwiser::Hierarchy::id(*object)) {
                 ids.insert(*id);
             }
@@ -390,7 +365,7 @@ std::unordered_set<std::int64_t> used_ids(std::span<const wwiser::Root* const> b
                 ids.insert(media);
             }
         }
-        for (const auto& entry : bank_media_entries(*bank)) {
+        for (const auto& entry : wwiser::bank_media(*bank)) {
             ids.insert(entry.id);
         }
     }
@@ -472,14 +447,14 @@ RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container_
         }
     }
 
-    wq::drop_references(*work, sound_id, [container_id](std::int64_t object) { return object == container_id; });
+    wwiser::drop_references(*work, sound_id, [container_id](std::int64_t object) { return object == container_id; });
     RemovedVariant result;
     if (drop_references) {
         const auto outside = [&removed](std::int64_t object) {
             return std::ranges::find(removed, object) == removed.end();
         };
         for (const auto id : removed) {
-            const auto dropped = wq::drop_references(*work, id, outside);
+            const auto dropped = wwiser::drop_references(*work, id, outside);
             result.references.insert(result.references.end(), dropped.begin(), dropped.end());
         }
     }

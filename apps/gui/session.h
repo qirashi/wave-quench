@@ -3,6 +3,7 @@
 #include "core/workspace.h"
 
 #include <wwiser/log.h>
+#include <wwiser/references.h>
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -64,7 +65,7 @@ public:
     // `dropped` gets the references of other objects removed with it.
     std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                           bool drop_references,
-                                          std::vector<wq::DroppedReference>* dropped = nullptr);
+                                          std::vector<wwiser::DroppedReference>* dropped = nullptr);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
     wq::SaveReport save(const wq::SaveOptions& options);

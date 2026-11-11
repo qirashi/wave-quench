@@ -3,13 +3,15 @@
 #include "core/files.h"
 
 #include "core/media.h"
-#include "core/music_length.h"
 #include "core/node_text.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
+#include <wwiser/hierarchy.h>
+#include <wwiser/music_length.h>
 #include <wwiser/parser.h>
 #include <wwiser/reader.h>
+#include <wwiser/wem.h>
 #include <wwiser/writer.h>
 
 #include <algorithm>
@@ -33,8 +35,8 @@ bool location_less(const MediaLocation& a, const MediaLocation& b) {
     return std::tuple(a.file.kind, a.file.index, a.language) < std::tuple(b.file.kind, b.file.index, b.language);
 }
 
-std::optional<BankMediaEntry> find_entry(const wwiser::Root& bank, std::int64_t id) {
-    for (const auto& entry : bank_media_entries(bank)) {
+std::optional<wwiser::BankMedia> find_entry(const wwiser::Root& bank, std::int64_t id) {
+    for (const auto& entry : wwiser::bank_media(bank)) {
         if (entry.id == id) {
             return entry;
         }
@@ -120,8 +122,8 @@ std::vector<T> kept_items(std::vector<T> items, const std::vector<std::optional<
 NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::Names& names) {
     NameCoverage coverage;
     for (const auto* bank : banks) {
-        for (const auto* item : hirc_items(*bank)) {
-            const auto* field = id_field(*item);
+        for (const auto* item : wwiser::hirc_items(*bank)) {
+            const auto* field = wwiser::Hierarchy::id_field(*item);
             const auto id = field ? wwiser::as_int(field->value()) : std::nullopt;
             if (!id) {
                 continue;
@@ -371,7 +373,7 @@ std::vector<MediaLocation> Workspace::file_media(FileRef file) const {
         case FileKind::Bank: {
             const auto& root = *banks_.at(file.index).root;
             const auto prefetched = prefetched_media(root);
-            for (const auto& entry : bank_media_entries(root)) {
+            for (const auto& entry : wwiser::bank_media(root)) {
                 locations.push_back({file, entry.id, 0, entry.size, prefetched.contains(entry.id)});
             }
             break;
@@ -430,7 +432,7 @@ std::vector<std::uint8_t> Workspace::media_bytes(const MediaLocation& location) 
             if (!entry) {
                 throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
             }
-            const auto bytes = bank_media_bytes(root, *entry);
+            const auto bytes = wwiser::media_bytes(root, *entry);
             return {bytes.begin(), bytes.end()};
         }
         case FileKind::Package: {
@@ -484,7 +486,7 @@ std::vector<std::uint8_t> Workspace::stored_part(const MediaLocation& location,
             size = change.original.size();
         }
     }
-    if (const auto info = read_wem_info(data)) {
+    if (const auto info = wwiser::read_wem_info(data)) {
         size = std::max(size, info->data_offset);
     }
     size = std::min(size, data.size());
@@ -592,12 +594,12 @@ std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> 
 }
 
 void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem) {
-    const auto info = read_wem_info(wem);
+    const auto info = wwiser::read_wem_info(wem);
     if (!info || !info->samples || info->sample_rate == 0) {
         return;
     }
     const double duration_ms = static_cast<double>(*info->samples) * 1000.0 / info->sample_rate;
-    const auto edits = music_length_edits(roots(), id, duration_ms);
+    const auto edits = wwiser::music_length_edits(roots(), id, duration_ms);
     for (const auto& edit : edits) {
         // The workspace owns the banks; the edits only point into them.
         record_field(const_cast<wwiser::Field&>(*edit.field), edit.value, id);
@@ -920,7 +922,7 @@ std::size_t Workspace::prefetch_size(const wwiser::Object& like, std::span<const
             }
         }
     }
-    if (const auto info = read_wem_info(wem)) {
+    if (const auto info = wwiser::read_wem_info(wem)) {
         size = std::max(size, info->data_offset);
     }
     return std::min(size, wem.size());
@@ -962,11 +964,11 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     variant.media = free_id(used, seed + "/media");
     variant.storage = options.storage;
     variant.switch_id = options.switch_id;
-    const bool in_package = options.storage != VariantStorage::Bank;
+    const bool in_package = options.storage != wwiser::MediaStorage::Bank;
     if (in_package && !options.package) {
         throw wwiser::Error("a streamed sound needs a package to stream from");
     }
-    if (options.storage == VariantStorage::Prefetch) {
+    if (options.storage == wwiser::MediaStorage::Prefetch) {
         variant.prefetch = prefetch_size(like, wem);
     }
 
@@ -991,7 +993,7 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     return variant.sound;
 }
 
-std::vector<DroppedReference> Workspace::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+std::vector<wwiser::DroppedReference> Workspace::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                        bool drop_references) {
     const auto bank = bank_of(container);
     if (bank_of(sound) != bank) {
@@ -1010,14 +1012,14 @@ std::vector<DroppedReference> Workspace::remove_variant(const wwiser::Object& co
     change.dropped = removed.references;
     replace_bank(bank, std::move(removed.bank), std::move(change));
     const auto changed = std::ranges::count_if(
-        removed.references, [](const DroppedReference& reference) { return reference.fix != ReferenceFix::Kept; });
+        removed.references, [](const wwiser::DroppedReference& reference) { return reference.fix != wwiser::ReferenceFix::Kept; });
     log(LogLevel::Info, std::format("{}: sound {} removed from {}, other references removed: {}",
                                     file_name({FileKind::Bank, bank}), sound_id, container_id, changed));
     return removed.references;
 }
 
-std::vector<Reference> Workspace::references(std::int64_t id) const {
-    return wq::references(roots(), id);
+std::vector<wwiser::Reference> Workspace::references(std::int64_t id) const {
+    return wwiser::references(roots(), id);
 }
 
 // ---------------------------------------------------------------- banks in packages

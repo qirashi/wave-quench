@@ -10,6 +10,8 @@
 #include "core/node_text.h"
 #include "core/variants.h"
 
+#include <wwiser/hierarchy.h>
+
 #include <QFileInfo>
 #include <QFont>
 #include <QMimeData>
@@ -25,10 +27,10 @@ QColor kind_color(const wq::EventNode& node) {
         return colors::muted();
     }
     const std::string_view name = node.object->name();
-    if (is_event(*node.object)) {
+    if (wwiser::Hierarchy::is_event(*node.object)) {
         return colors::event();
     }
-    if (is_action(*node.object)) {
+    if (wwiser::Hierarchy::is_action(*node.object)) {
         return colors::action();
     }
     if (name == "CAkSound" || name == "CAkMusicTrack") {
@@ -260,7 +262,7 @@ QVariant ObjectTreeModel::foreground(Item& item, int column) const {
     if (column == Name && node.media && changed(item)) {
         return colors::modified();
     }
-    if (column == Name && !node.media && !is_action(*node.object) &&
+    if (column == Name && !node.media && !wwiser::Hierarchy::is_action(*node.object) &&
         wq::object_name(*node.object).empty()) {
         return colors::muted();
     }

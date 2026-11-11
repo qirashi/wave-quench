@@ -4,6 +4,8 @@
 #include "core/media_names.h"
 #include "core/parallel.h"
 
+#include <wwiser/bank_edit.h>
+
 #include <algorithm>
 #include <format>
 #include <mutex>
@@ -53,7 +55,7 @@ std::vector<MediaJob> bank_media_jobs(const Workspace& workspace, std::span<cons
         }
         const fs::path folder = workspace.banks()[*index].input.file.stem();
         std::unordered_set<std::int64_t> seen;
-        for (const auto& entry : bank_media_entries(*bank)) {
+        for (const auto& entry : wwiser::bank_media(*bank)) {
             if (seen.insert(entry.id).second) {
                 jobs.push_back({folder, entry.id, std::nullopt});
             }

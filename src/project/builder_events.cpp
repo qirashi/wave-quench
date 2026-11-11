@@ -1,4 +1,3 @@
-#include "core/media.h"
 #include "core/strings.h"
 #include "project/project_builder.h"
 
@@ -428,7 +427,7 @@ std::vector<std::int64_t> ProjectBuilder::bank_inclusions(const wwiser::Root& ba
     std::unordered_set<std::int64_t> reached;
     std::vector<std::int64_t> stack;
     std::vector<std::int64_t> in_bank;
-    for (const wwiser::Object* item : hirc_items(bank)) {
+    for (const wwiser::Object* item : wwiser::hirc_items(bank)) {
         const std::int64_t id = id_of(*item);
         if (item->name() == "CAkEvent") {
             if (events_ids_.contains(id)) {

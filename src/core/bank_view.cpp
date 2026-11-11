@@ -3,9 +3,7 @@
 #include <wwiser/format.h>
 #include <wwiser/value.h>
 
-#include <bit>
 #include <format>
-#include <variant>
 
 namespace wq {
 
@@ -70,7 +68,7 @@ std::optional<std::int64_t> NodeView::integer(std::string_view name, int nth) co
 
 std::optional<double> NodeView::number(std::string_view name, int nth) const {
     const wwiser::Field* found = field(name, nth);
-    return found ? field_number(*found) : std::nullopt;
+    return found ? wwiser::as_number(found->value()) : std::nullopt;
 }
 
 std::int64_t NodeView::integer_or(std::string_view name, std::int64_t fallback, int nth) const {
@@ -79,6 +77,11 @@ std::int64_t NodeView::integer_or(std::string_view name, std::int64_t fallback, 
 
 double NodeView::number_or(std::string_view name, double fallback, int nth) const {
     return number(name, nth).value_or(fallback);
+}
+
+std::uint32_t NodeView::union_bits(std::string_view name) const {
+    const wwiser::Field* found = field(name);
+    return found ? wwiser::union_bits(found->value()) : 0;
 }
 
 std::int64_t NodeView::bits(std::string_view name, unsigned shift, std::int64_t mask, int nth) const {
@@ -100,22 +103,8 @@ std::vector<std::int64_t> NodeView::integers(std::string_view name) const {
     return result;
 }
 
-std::optional<double> field_number(const wwiser::Field& field) {
-    const wwiser::FieldValue& value = field.value();
-    if (const auto* real = std::get_if<double>(&value)) {
-        return *real;
-    }
-    if (const auto* signed_value = std::get_if<std::int64_t>(&value)) {
-        return static_cast<double>(*signed_value);
-    }
-    if (const auto* unsigned_value = std::get_if<std::uint64_t>(&value)) {
-        return static_cast<double>(*unsigned_value);
-    }
-    return std::nullopt;
-}
-
 std::string lut_name(const wwiser::Field* field, std::int64_t id, const wwiser::LutFormatter& fallback) {
-    const auto* table = field ? dynamic_cast<const wwiser::LutFormatter*>(field->formatter()) : nullptr;
+    const auto* table = field && field->formatter() ? field->formatter()->lookup_table() : nullptr;
     const auto name = (table ? *table : fallback).find(id);
     return name ? std::string(*name) : std::format("0x{:X}", id);
 }
@@ -141,26 +130,9 @@ std::vector<BankProp> bank_props(const NodeView& params) {
         if (!id || !value) {
             continue;
         }
-        props.push_back({prop_name(item, *id), *value, union_bits(item.field("pValue"))});
+        props.push_back({prop_name(item, *id), *value, item.union_bits("pValue")});
     }
     return props;
-}
-
-std::uint32_t union_bits(const wwiser::Field* field) {
-    if (!field) {
-        return 0;
-    }
-    const wwiser::FieldValue& value = field->value();
-    if (const auto* real = std::get_if<double>(&value)) {
-        return std::bit_cast<std::uint32_t>(static_cast<float>(*real));
-    }
-    if (const auto* signed_value = std::get_if<std::int64_t>(&value)) {
-        return static_cast<std::uint32_t>(*signed_value);
-    }
-    if (const auto* unsigned_value = std::get_if<std::uint64_t>(&value)) {
-        return static_cast<std::uint32_t>(*unsigned_value);
-    }
-    return 0;
 }
 
 std::vector<BankRange> bank_ranges(const NodeView& params) {
@@ -175,7 +147,7 @@ std::vector<BankRange> bank_ranges(const NodeView& params) {
             continue;
         }
         ranges.push_back({prop_name(item, *id), item.number_or("min", 0), item.number_or("max", 0),
-                          union_bits(item.field("min")), union_bits(item.field("max"))});
+                          item.union_bits("min"), item.union_bits("max")});
     }
     return ranges;
 }

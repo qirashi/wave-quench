@@ -12,12 +12,6 @@
 
 namespace wq {
 
-// Direct field of a node, or nullptr.
-const wwiser::Field* direct_field(const wwiser::Node& node, std::string_view name);
-
-// ulID / ulStateID of a HIRC object.
-const wwiser::Field* id_field(const wwiser::Object& object);
-
 // Name of an id from the loaded names: hashname, else guidname, else the
 // object path or file path. Empty when unknown.
 std::string id_name(const wwiser::Field& field);

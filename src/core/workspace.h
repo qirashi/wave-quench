@@ -9,6 +9,7 @@
 #include <wwiser/names.h>
 #include <wwiser/node.h>
 #include <wwiser/package.h>
+#include <wwiser/references.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -159,7 +160,7 @@ public:
     // Returns the id of the new sound.
     struct VariantOptions {
         std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
-        VariantStorage storage = VariantStorage::Bank;
+        wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;
         std::optional<std::size_t> package;  // Prefetch, Streamed: index in packages()
     };
     std::int64_t add_variant(const wwiser::Object& container, const wwiser::Object& like,
@@ -170,12 +171,12 @@ public:
     // named like the bank.
     std::optional<std::size_t> stream_package(const wwiser::Object& like) const;
     // With `drop_references` the other objects of the bank lose their
-    // references to it (wq::drop_references): returned. A streamed .wem
+    // references to it (wwiser::drop_references): returned. A streamed .wem
     // stays in its package: other banks may play it.
-    std::vector<DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
+    std::vector<wwiser::DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                  bool drop_references);
     // Objects of the open banks that refer to `id`.
-    std::vector<Reference> references(std::int64_t id) const;
+    std::vector<wwiser::Reference> references(std::int64_t id) const;
 
     const std::vector<Change>& changes() const noexcept { return changes_; }
     // The later change to revert first, if there is one: a structure change

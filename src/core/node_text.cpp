@@ -1,5 +1,7 @@
 #include "core/node_text.h"
 
+#include <wwiser/finder.h>
+#include <wwiser/hierarchy.h>
 #include <wwiser/value.h>
 
 #include <array>
@@ -29,22 +31,6 @@ std::string bracket_text(std::string_view text) {
 
 }  // namespace
 
-const wwiser::Field* direct_field(const wwiser::Node& node, std::string_view name) {
-    for (const auto& child : node.children()) {
-        if (child->kind() == wwiser::NodeKind::Field && child->name() == name) {
-            return static_cast<const wwiser::Field*>(child.get());
-        }
-    }
-    return nullptr;
-}
-
-const wwiser::Field* id_field(const wwiser::Object& object) {
-    if (const auto* field = direct_field(object, "ulID")) {
-        return field;
-    }
-    return direct_field(object, "ulStateID");
-}
-
 std::string id_name(const wwiser::Field& field) {
     if (field.type() != wwiser::FieldType::Sid && field.type() != wwiser::FieldType::Tid) {
         return {};
@@ -59,7 +45,7 @@ std::string id_name(const wwiser::Field& field) {
 }
 
 std::string object_name(const wwiser::Object& object) {
-    const auto* field = id_field(object);
+    const auto* field = wwiser::Hierarchy::id_field(object);
     return field ? id_name(*field) : std::string{};
 }
 
@@ -79,14 +65,14 @@ std::string field_text(const wwiser::Field& field) {
 }
 
 std::string action_type(const wwiser::Object& action) {
-    const auto* field = direct_field(action, "ulActionType");
+    const auto* field = wwiser::direct_field(action, "ulActionType");
     return field ? bracket_text(field_text(*field)) : std::string{};
 }
 
 std::string effect_plugin(const wwiser::Object& effect) {
     for (const auto& child : effect.children()) {
         if (child->kind() == wwiser::NodeKind::Object && child->name() == "FxBaseInitialValues") {
-            const auto* field = direct_field(*child, "fxID");
+            const auto* field = wwiser::direct_field(*child, "fxID");
             return field ? bracket_text(field_text(*field)) : std::string{};
         }
     }

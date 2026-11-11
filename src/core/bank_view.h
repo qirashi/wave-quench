@@ -17,12 +17,6 @@
 
 namespace wq {
 
-// A field and the value it should have.
-struct FieldEdit {
-    const wwiser::Field* field = nullptr;
-    wwiser::FieldValue value;
-};
-
 class NodeView {
 public:
     NodeView() = default;
@@ -42,6 +36,8 @@ public:
     std::optional<double> number(std::string_view name, int nth = 0) const;
     std::int64_t integer_or(std::string_view name, std::int64_t fallback, int nth = 0) const;
     double number_or(std::string_view name, double fallback, int nth = 0) const;
+    // The 32 bits of an AkPropValue union field (wwiser::union_bits), 0 if it is missing.
+    std::uint32_t union_bits(std::string_view name) const;
     // (value >> shift) & mask of an integer field, 0 if it is missing.
     std::int64_t bits(std::string_view name, unsigned shift, std::int64_t mask = 1, int nth = 0) const;
     bool flag(std::string_view name, unsigned bit, int nth = 0) const { return bits(name, bit, 1, nth) != 0; }
@@ -77,18 +73,10 @@ struct BankRange {
     std::uint32_t max_bits = 0;
 };
 
-// The 32 bits of an AkPropValue union as the bank stores them. The parser
-// reads the union as an int or a float by its value, so an int prop with a
-// negative or big value (an id) comes as a float.
-std::uint32_t union_bits(const wwiser::Field* field);
-
 // An int prop (DelayTime, TransitionTime in ms...) whatever way it was read.
 inline std::int32_t union_int(std::uint32_t bits) noexcept { return static_cast<std::int32_t>(bits); }
 
 std::vector<BankRange> bank_ranges(const NodeView& params);
-
-// Number stored in a field, int or float.
-std::optional<double> field_number(const wwiser::Field& field);
 
 // Name of `id` in the table the parser gave `field` (modulators and objects
 // use different tables for the same field), else in `fallback`; "0x.." if none.

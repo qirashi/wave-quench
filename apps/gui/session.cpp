@@ -6,6 +6,8 @@
 
 #include "core/name_bases.h"
 
+#include <wwiser/hierarchy.h>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -308,7 +310,7 @@ std::optional<QString> Session::add_variant(const wwiser::Object& container, con
 
 std::optional<QString> Session::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                bool drop_references,
-                                               std::vector<wq::DroppedReference>* dropped) {
+                                               std::vector<wwiser::DroppedReference>* dropped) {
     const auto id = wwiser::Hierarchy::id(container).value_or(0);
     return edit_structure([&] {
         auto removed = workspace_.remove_variant(container, sound, drop_references);

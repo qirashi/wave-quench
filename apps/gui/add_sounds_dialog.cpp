@@ -12,6 +12,7 @@
 #include "core/variants.h"
 
 #include <wwiser/finder.h>
+#include <wwiser/hierarchy.h>
 
 #include <QComboBox>
 #include <QDialog>
@@ -40,13 +41,13 @@ QString kind_hint(wq::ContainerKind kind) {
     return {};
 }
 
-QString storage_hint(wq::VariantStorage storage) {
+QString storage_hint(wwiser::MediaStorage storage) {
     switch (storage) {
-        case wq::VariantStorage::Bank:
+        case wwiser::MediaStorage::Bank:
             return tx(Text::AddSoundsTheSoundIsLoadedWithThe);
-        case wq::VariantStorage::Prefetch:
+        case wwiser::MediaStorage::Prefetch:
             return tx(Text::AddSoundsHowTheGameStoresMostSounds);
-        case wq::VariantStorage::Streamed:
+        case wwiser::MediaStorage::Streamed:
             return tx(Text::AddSoundsTheSoundIsReadFromThe);
     }
     return {};
@@ -130,8 +131,8 @@ public:
         if (switches_ && switches_->currentData().isValid()) {
             result.options.switch_id = switches_->currentData().toLongLong();
         }
-        result.options.storage = static_cast<wq::VariantStorage>(storage_->currentData().toInt());
-        if (result.options.storage != wq::VariantStorage::Bank) {
+        result.options.storage = static_cast<wwiser::MediaStorage>(storage_->currentData().toInt());
+        if (result.options.storage != wwiser::MediaStorage::Bank) {
             result.options.package = package_;
         }
         return result;
@@ -178,12 +179,12 @@ private:
         package_ = workspace.stream_package(like);
         const QString package =
             package_ ? qs(workspace.packages()[*package_].input.file.filename()) : tx(Text::AddSoundsThePackageIsNotOpen);
-        storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wq::VariantStorage::Bank));
+        storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wwiser::MediaStorage::Bank));
         storage_->addItem(tx(Text::AddSoundsStartInTheBankTheWhole).arg(package),
-                          static_cast<int>(wq::VariantStorage::Prefetch));
-        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wq::VariantStorage::Streamed));
+                          static_cast<int>(wwiser::MediaStorage::Prefetch));
+        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wwiser::MediaStorage::Streamed));
         const auto like_storage = wq::storage_of(like);
-        if (package_ && like_storage != wq::VariantStorage::Bank) {
+        if (package_ && like_storage != wwiser::MediaStorage::Bank) {
             storage_->setCurrentIndex(storage_->findData(static_cast<int>(like_storage)));
         }
         if (!package_) {
@@ -198,7 +199,7 @@ private:
 
     void update_storage_hint() {
         if (storage_hint_) {
-            storage_hint_->setText(storage_hint(static_cast<wq::VariantStorage>(storage_->currentData().toInt())));
+            storage_hint_->setText(storage_hint(static_cast<wwiser::MediaStorage>(storage_->currentData().toInt())));
         }
     }
 

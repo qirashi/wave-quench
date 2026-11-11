@@ -11,6 +11,9 @@
 
 #include "core/node_text.h"
 
+#include <wwiser/hierarchy.h>
+#include <wwiser/references.h>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -52,7 +55,7 @@ QString field_owner(const wwiser::Field& field) {
         if (up->kind() == wwiser::NodeKind::Object &&
             (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
             const auto& object = static_cast<const wwiser::Object&>(*up);
-            const auto* id = wq::id_field(object);
+            const auto* id = wwiser::Hierarchy::id_field(object);
             return id ? QStringLiteral("%1 %2").arg(qs(wq::object_kind(object)),
                                                     qs(wwiser::python_str(id->value())))
                       : qs(object.name());
@@ -80,8 +83,8 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
         case wq::StructureEdit::VariantRemoved: {
             QString text =
                 tx(Text::CommonRemovedFromContainer).arg(change.object).arg(change.container);
-            const auto dropped = std::ranges::count_if(change.dropped, [](const wq::DroppedReference& reference) {
-                return reference.fix != wq::ReferenceFix::Kept;
+            const auto dropped = std::ranges::count_if(change.dropped, [](const wwiser::DroppedReference& reference) {
+                return reference.fix != wwiser::ReferenceFix::Kept;
             });
             if (dropped > 0) {
                 text += tx(Text::ChangesReferencesToItRemoved).arg(dropped);

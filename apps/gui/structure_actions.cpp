@@ -8,8 +8,10 @@
 #include "qt_text.h"
 #include "session.h"
 
-#include "core/media.h"
 #include "core/variants.h"
+
+#include <wwiser/hierarchy.h>
+#include <wwiser/references.h>
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -29,7 +31,7 @@ constexpr int kListedReferences = 8;
 // The object of that id in that bank: the hierarchy keeps one per id, of the
 // bank loaded first.
 const wwiser::Object* find_in_bank(const wwiser::Root& bank, std::int64_t id) {
-    for (const auto* object : wq::hirc_items(bank)) {
+    for (const auto* object : wwiser::hirc_items(bank)) {
         if (wwiser::Hierarchy::id(*object) == id) {
             return object;
         }
@@ -42,13 +44,13 @@ const wwiser::Root* bank_at(const Session& session, std::size_t index) {
     return index < banks.size() ? banks[index].root.get() : nullptr;
 }
 
-QString reference_line(const wq::Reference& reference) {
+QString reference_line(const wwiser::Reference& reference) {
     return QStringLiteral("• %1 (%2, %3)")
         .arg(object_title(*reference.object), qs(reference.field->name()), qs(reference.object->root().filename()));
 }
 
 // One per line; the rest counted.
-QString references_text(const std::vector<wq::Reference>& references) {
+QString references_text(const std::vector<wwiser::Reference>& references) {
     QStringList lines;
     for (const auto& reference : references) {
         if (lines.size() == kListedReferences) {
@@ -62,9 +64,9 @@ QString references_text(const std::vector<wq::Reference>& references) {
 
 // References to the child and its descendants from outside of them, but the
 // container's own lists of the child.
-std::vector<wq::Reference> outside_references(const Session& session, const wwiser::Object& container,
+std::vector<wwiser::Reference> outside_references(const Session& session, const wwiser::Object& container,
                                                    std::span<const std::int64_t> removed) {
-    std::vector<wq::Reference> found;
+    std::vector<wwiser::Reference> found;
     const auto inside = [&removed](const wwiser::Object& object) {
         return std::ranges::find(removed, wwiser::Hierarchy::id(object).value_or(0)) != removed.end();
     };
@@ -79,16 +81,16 @@ std::vector<wq::Reference> outside_references(const Session& session, const wwis
     return found;
 }
 
-QString dropped_summary(const std::vector<wq::DroppedReference>& dropped) {
-    const auto count = [&dropped](wq::ReferenceFix fix) {
+QString dropped_summary(const std::vector<wwiser::DroppedReference>& dropped) {
+    const auto count = [&dropped](wwiser::ReferenceFix fix) {
         return std::ranges::count_if(dropped, [fix](const auto& reference) { return reference.fix == fix; });
     };
-    const auto kept = count(wq::ReferenceFix::Kept);
+    const auto kept = count(wwiser::ReferenceFix::Kept);
     const auto removed = static_cast<std::ptrdiff_t>(dropped.size()) - kept;
     QString text = tx(Text::StructureReferencesRemovedActionsEventEntries)
                        .arg(removed)
-                       .arg(count(wq::ReferenceFix::Action))
-                       .arg(count(wq::ReferenceFix::EventAction));
+                       .arg(count(wwiser::ReferenceFix::Action))
+                       .arg(count(wwiser::ReferenceFix::EventAction));
     if (kept > 0) {
         text += tx(Text::StructureReferencesLeft).arg(kept);
     }
@@ -171,7 +173,7 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
     const auto removed = wq::subtree(child.root(), id);
     const auto others = outside_references(session, *container, removed);
     const bool in_bank = std::ranges::any_of(
-        others, [&child](const wq::Reference& reference) { return &reference.object->root() == &child.root(); });
+        others, [&child](const wwiser::Reference& reference) { return &reference.object->root() == &child.root(); });
 
     QString text = tx(Text::StructureRemoveQuestion).arg(object_title(child), object_title(*container));
     if (removed.size() > 1) {
@@ -195,7 +197,7 @@ void remove_sound(QWidget* parent, Session& session, const wwiser::Object& child
         return;
     }
     const auto container_id = wwiser::Hierarchy::id(*container).value_or(0);
-    std::vector<wq::DroppedReference> dropped;
+    std::vector<wwiser::DroppedReference> dropped;
     if (const auto error = session.remove_variant(*container, child, in_bank && drop.isChecked(), &dropped)) {
         QMessageBox::warning(parent, title, *error);
         return;

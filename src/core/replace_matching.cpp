@@ -4,6 +4,7 @@
 #include "core/node_text.h"
 #include "core/strings.h"
 
+#include <wwiser/hierarchy.h>
 #include <wwiser/parser.h>
 
 #include <algorithm>

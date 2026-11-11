@@ -7,6 +7,7 @@
 
 #include "core/node_text.h"
 
+#include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
 #include <vector>
@@ -180,7 +181,7 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
             }
             if (node.kind() == NodeKind::Object) {
                 const auto& object = static_cast<const wwiser::Object&>(node);
-                if (const auto* id = wq::id_field(object)) {
+                if (const auto* id = wwiser::Hierarchy::id_field(object)) {
                     return value_text(*id);
                 }
             }

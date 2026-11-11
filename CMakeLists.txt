@@ -92,8 +92,6 @@ add_library(wavequench_core STATIC
     src/core/modulators.h
     src/core/music.cpp
     src/core/music.h
-    src/core/music_length.cpp
-    src/core/music_length.h
     src/core/name_bases.cpp
     src/core/name_bases.h
     src/core/node_text.cpp
@@ -104,8 +102,6 @@ add_library(wavequench_core STATIC
     src/core/paths.h
     src/core/plugin_layouts.cpp
     src/core/plugin_layouts.h
-    src/core/references.cpp
-    src/core/references.h
     src/core/replace_matching.cpp
     src/core/replace_matching.h
     src/core/rtpc.cpp
@@ -115,8 +111,6 @@ add_library(wavequench_core STATIC
     src/core/strings.h
     src/core/variants.cpp
     src/core/variants.h
-    src/core/wem_info.cpp
-    src/core/wem_info.h
     src/core/workspace.cpp
     src/core/workspace.h
 )
@@ -204,8 +198,6 @@ add_library(wavequench_project STATIC
     src/project/curves.h
     src/project/guid.cpp
     src/project/guid.h
-    src/project/hash_name.cpp
-    src/project/hash_name.h
     src/project/project_builder.h
     src/project/project_export.cpp
     src/project/project_export.h

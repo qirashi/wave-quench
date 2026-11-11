@@ -1,10 +1,9 @@
-#include "core/media.h"
 #include "core/paths.h"
-#include "core/wem_info.h"
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
 #include <wwiser/hierarchy.h>
+#include <wwiser/wem.h>
 
 #include <algorithm>
 #include <bit>
@@ -301,7 +300,7 @@ void ProjectBuilder::collect_voices() {
     for (const wwiser::Root* bank : workspace_.roots()) {
         const std::string bank_language = language_name(*bank);
         const std::string fallback = bank_language == "SFX" ? std::string(kFallbackLanguage) : bank_language;
-        for (const wwiser::Object* item : hirc_items(*bank)) {
+        for (const wwiser::Object* item : wwiser::hirc_items(*bank)) {
             if (item->name() != "CAkSound") {
                 continue;
             }
@@ -807,7 +806,7 @@ std::optional<std::int64_t> ProjectBuilder::prefetch_ms(const NodeView& source, 
         return std::nullopt;
     }
     const std::vector<std::uint8_t> bytes = workspace_.media_bytes(*copy);
-    const auto info = read_wem_info(bytes);
+    const auto info = wwiser::read_wem_info(bytes);
     if (!info || info->bytes_per_second == 0 || *in_memory <= static_cast<std::int64_t>(info->data_offset)) {
         return std::nullopt;
     }
@@ -820,7 +819,7 @@ std::optional<double> ProjectBuilder::media_duration_ms(std::int64_t media_id) c
     if (!copy || copy->prefetch) {
         return std::nullopt;
     }
-    const auto info = read_wem_info(workspace_.media_bytes(*copy));
+    const auto info = wwiser::read_wem_info(workspace_.media_bytes(*copy));
     if (!info || !info->exact_length()) {
         return std::nullopt;
     }

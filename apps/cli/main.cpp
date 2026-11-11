@@ -27,7 +27,6 @@
 #include "core/node_text.h"
 #include "core/replace_matching.h"
 #include "core/variants.h"
-#include "core/wem_info.h"
 #include "core/workspace.h"
 
 #include "audio/batch_convert.h"
@@ -40,7 +39,10 @@
 #include "project/project_export.h"
 
 #include <wwiser/errors.h>
+#include <wwiser/hierarchy.h>
 #include <wwiser/parser.h>
+#include <wwiser/references.h>
+#include <wwiser/wem.h>
 #include <wwiser/xml_dumper.h>
 
 #include <charconv>
@@ -303,7 +305,7 @@ wq::Workspace open_workspace(const Options& options) {
 }
 
 std::string wem_text(std::span<const std::uint8_t> bytes) {
-    const auto info = wq::read_wem_info(bytes);
+    const auto info = wwiser::read_wem_info(bytes);
     if (!info) {
         return "not a RIFF .wem";
     }
@@ -363,7 +365,7 @@ std::string node_line(const wq::Workspace& workspace, const wq::EventNode& node)
                            places.empty() ? "(not loaded)" : places);
     }
     const auto& object = *node.object;
-    const auto* id = wq::id_field(object);
+    const auto* id = wwiser::Hierarchy::id_field(object);
     const auto name = wq::object_name(object);
     const auto action = wq::action_type(object);
     return std::format("{}{} {}{}", wq::object_kind(object), action.empty() ? "" : " " + action,
@@ -573,9 +575,9 @@ wq::Workspace::VariantOptions variant_options(const wq::Workspace& workspace, co
     result.switch_id = options.switch_id;
     if (options.stream) {
         // as the copied sound streams, or only from the package if it is kept in the bank
-        result.storage = wq::storage_of(like) == wq::VariantStorage::Prefetch
-                             ? wq::VariantStorage::Prefetch
-                             : wq::VariantStorage::Streamed;
+        result.storage = wq::storage_of(like) == wwiser::MediaStorage::Prefetch
+                             ? wwiser::MediaStorage::Prefetch
+                             : wwiser::MediaStorage::Streamed;
         result.package = workspace.stream_package(like);
         if (!result.package) {
             throw wwiser::Error(std::format("no package is loaded to stream {} from", *wwiser::Hierarchy::id(like)));
@@ -584,9 +586,9 @@ wq::Workspace::VariantOptions variant_options(const wq::Workspace& workspace, co
     return result;
 }
 
-void print_dropped(std::span<const wq::DroppedReference> dropped) {
+void print_dropped(std::span<const wwiser::DroppedReference> dropped) {
     for (const auto& reference : dropped) {
-        const bool kept = reference.fix == wq::ReferenceFix::Kept;
+        const bool kept = reference.fix == wwiser::ReferenceFix::Kept;
         std::cout << std::format("  {} {} ({})\n", kept ? "kept in" : "removed from", reference.object,
                                  reference.field);
     }
