@@ -110,5 +110,6 @@ Wwise с программой не поставляется и для её ра�
 - [aoTuV](https://github.com/AO-Yumi/vorbis_aotuv) (Aoyumi, на основе libvorbis) и [libogg](https://github.com/xiph/ogg) (Xiph.Org) — кодирование и декодирование Vorbis (BSD).
 - [miniaudio](https://github.com/mackron/miniaudio) (David Reid) — вывод звука (public domain / MIT-0).
 - [LAME](https://lame.sourceforge.io/) 3.100 — кодирование MP3 (LGPL, отдельной DLL `libmp3lame.dll`).
+- [Codicons](https://github.com/microsoft/vscode-codicons) 0.0.45 (Microsoft) — иконки меню и панели инструментов (CC BY 4.0).
 
-Они подключены как submodule (LAME — файлами официального архива в `external/lame`); лицензии кладутся в `release\licenses`.
+Они подключены как submodule (LAME — файлами официального архива в `external/lame`, Codicons — нужными иконками в `resources/codicons`); лицензии кладутся в `release\licenses`.

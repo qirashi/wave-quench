@@ -357,6 +357,13 @@ qt_add_resources(wavequench "app_assets"
     FILES resources/icon/WaveQuench.ico
           resources/checkbox/checked.png resources/checkbox/checked@2x.png
           resources/checkbox/unchecked.png resources/checkbox/unchecked@2x.png)
+# Menu and toolbar icons: Codicons (CC BY 4.0), see resources/codicons/SOURCE.md.
+file(GLOB WAVEQUENCH_CODICONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/codicons/*.svg")
+qt_add_resources(wavequench "codicons"
+    PREFIX "/app"
+    BASE resources
+    FILES ${WAVEQUENCH_CODICONS})
+install(FILES resources/codicons/LICENSE DESTINATION "licenses" RENAME "codicons.txt")
 
 # Qt's own texts in Russian (standard buttons, menus of text fields); ours
 # are in src/i18n.

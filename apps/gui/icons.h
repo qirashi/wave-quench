@@ -31,9 +31,9 @@
 
 namespace wq::gui::icons
 {
-// Line icons drawn from built-in SVG snippets, tinted with the current
-// palette's text color at paint time, so they follow light/dark theme
-// switches automatically.
+// Codicons from the resources (menus, toolbar) and our own line icons for the
+// rest (kinds of objects, the player), tinted with the current palette's text
+// color at paint time, so they follow light/dark theme switches automatically.
 QIcon get(const QString &name);
 // The same in a color of its own (kinds of objects); disabled ones still fade.
 QIcon get(const QString &name, const QColor &color);

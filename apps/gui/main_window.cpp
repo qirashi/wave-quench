@@ -172,7 +172,7 @@ void MainWindow::create_actions() {
     set_button_tip(open_folder_action_, tx(Text::MainOpenSoundFolderTip));
     connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_sound_folder);
 
-    add_banks_action_ = new QAction(icons::get(QStringLiteral("add")), tx(Text::MainAddBanks), this);
+    add_banks_action_ = new QAction(icons::get(QStringLiteral("add-file")), tx(Text::MainAddBanks), this);
     add_banks_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
     set_button_tip(add_banks_action_, tx(Text::MainAddBanksTip));
     connect(add_banks_action_, &QAction::triggered, this, &MainWindow::add_banks);

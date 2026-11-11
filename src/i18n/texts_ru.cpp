@@ -62,7 +62,9 @@ constexpr Entry kRussian[] = {
      "Модификация звуковых банков игр (.bnk, .pck).<br><br>Основана на <a "
      "href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>Звук: <a "
      "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
-     "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>Qt %1 (GNU LGPL v3). Лицензии — в "
+     "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>Иконки: <a "
+     "href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>Qt %1 "
+     "(GNU LGPL v3). Лицензии — в "
      "папке licenses."},
 
     // Main window, menus, status bar

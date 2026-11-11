@@ -26,6 +26,7 @@
 #include "icons.h"
 
 #include <QApplication>
+#include <QFile>
 #include <QHash>
 #include <QIconEngine>
 #include <QPainter>
@@ -34,33 +35,55 @@
 #include <QPixmapCache>
 #include <QSvgRenderer>
 
+#include <algorithm>
+
 namespace wq::gui::icons
 {
 namespace
 {
-// 24x24 stroke icons. `%1` is replaced with the stroke color.
+// Codicons (resources/codicons, CC BY 4.0): filled outlines on a 16x16 pixel
+// grid. Our name -> the file name of the Codicon.
+const QHash<QString, QString> &codicons()
+{
+    static const QHash<QString, QString> table = {
+        {QStringLiteral("open"), QStringLiteral("folder-opened")},
+        {QStringLiteral("add-file"), QStringLiteral("new-file")},
+        {QStringLiteral("open-folder"), QStringLiteral("new-folder")},
+        {QStringLiteral("folder"), QStringLiteral("folder")},
+        {QStringLiteral("save"), QStringLiteral("save")},
+        {QStringLiteral("save-as"), QStringLiteral("save-as")},
+        {QStringLiteral("extract"), QStringLiteral("download")},
+        {QStringLiteral("close"), QStringLiteral("close")},
+        {QStringLiteral("exit"), QStringLiteral("sign-out")},
+        {QStringLiteral("dump"), QStringLiteral("file-code")},
+        {QStringLiteral("undo"), QStringLiteral("discard")},
+        {QStringLiteral("redo"), QStringLiteral("redo")},
+        {QStringLiteral("replace"), QStringLiteral("arrow-swap")},
+        {QStringLiteral("search"), QStringLiteral("search")},
+        {QStringLiteral("encode"), QStringLiteral("music")},
+        {QStringLiteral("events"), QStringLiteral("symbol-event")},
+        {QStringLiteral("package"), QStringLiteral("package")},
+        {QStringLiteral("fit"), QStringLiteral("screen-normal")},
+        {QStringLiteral("theme"), QStringLiteral("color-mode")},
+        {QStringLiteral("language"), QStringLiteral("globe")},
+        {QStringLiteral("info"), QStringLiteral("info")},
+        {QStringLiteral("library"), QStringLiteral("library")},
+        {QStringLiteral("delete"), QStringLiteral("trash")},
+        {QStringLiteral("add"), QStringLiteral("add")},
+        {QStringLiteral("log"), QStringLiteral("output")},
+        {QStringLiteral("changes"), QStringLiteral("edit")},
+        {QStringLiteral("up"), QStringLiteral("arrow-up")},
+        {QStringLiteral("expand-all"), QStringLiteral("expand-all")},
+        {QStringLiteral("collapse-all"), QStringLiteral("collapse-all")},
+    };
+    return table;
+}
+
+// 24x24 stroke icons for what Codicons have no match for (kinds of objects,
+// the player). `%1` is replaced with the stroke color.
 const QHash<QString, const char *> &shapes()
 {
     static const QHash<QString, const char *> table = {
-        {QStringLiteral("open"), R"(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1"/><path d="M3 7v11a2 2 0 0 0 2 2h12.5a2 2 0 0 0 1.9-1.4L22 12H7.5a2 2 0 0 0-1.9 1.4L3 20"/>)"},
-        {QStringLiteral("save"),
-         R"(<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3"/><path d="M7 21v-7h10v7"/>)"},
-        {QStringLiteral("save-as"),
-         R"(<path d="M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l3 3v5"/><path d="M7 3v5h8V3"/><path d="M7 21v-6h5"/><path d="M18.5 14.5v7"/><path d="M15 18h7"/>)"},
-        {QStringLiteral("exit"),
-         R"(<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>)"},
-        {QStringLiteral("language"),
-         R"(<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9s1.3-6.5 3.8-9z"/>)"},
-        {QStringLiteral("theme"), R"(<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="%1"/>)"},
-        {QStringLiteral("library"), R"(<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/>)"},
-        {QStringLiteral("encode"),
-         R"(<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7"/><path d="M18 14.5l3 3-3 3"/>)"},
-        {QStringLiteral("close"), R"(<path d="M6 6l12 12"/><path d="M18 6L6 18"/>)"},
-        {QStringLiteral("add"), R"(<path d="M12 5v14"/><path d="M5 12h14"/>)"},
-        {QStringLiteral("delete"),
-         R"(<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>)"},
-        {QStringLiteral("undo"), R"(<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>)"},
-        {QStringLiteral("redo"), R"(<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>)"},
         {QStringLiteral("rotate-left"),
          R"(<rect x="4" y="10" width="10" height="10" rx="1.5"/><path d="M9 4.5h5.5a5 5 0 0 1 5 5V13"/><path d="M11.5 2l-2.5 2.5 2.5 2.5"/>)"},
         {QStringLiteral("rotate-right"),
@@ -69,38 +92,16 @@ const QHash<QString, const char *> &shapes()
          R"(<path d="M3 7l6 5-6 5z"/><path d="M21 7l-6 5 6 5z"/><path d="M12 3v2"/><path d="M12 9.5v2"/><path d="M12 16v2"/><path d="M12 21v.01"/>)"},
         {QStringLiteral("flip-vertical"),
          R"(<path d="M7 3l5 6 5-6z"/><path d="M7 21l5-6 5 6z"/><path d="M3 12h2"/><path d="M9.5 12h2"/><path d="M16 12h2"/><path d="M21 12h.01"/>)"},
-        {QStringLiteral("fit"),
-         R"(<path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8"/><path d="M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8"/><path d="M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16"/><path d="M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16"/><rect x="7.5" y="7.5" width="9" height="9" rx="1"/>)"},
-        {QStringLiteral("info"), R"(<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5h.01"/>)"},
         // Wave Quench
         {QStringLiteral("logo"),
          R"(<path d="M3 12h2"/><path d="M7 8v8"/><path d="M11 4v16"/><path d="M15 7v10"/><path d="M19 10v4"/><path d="M21 12h.01"/>)"},
-        {QStringLiteral("open-folder"),
-         R"(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6"/><path d="M9 14h6"/>)"},
-        {QStringLiteral("events"), R"(<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>)"},
         {QStringLiteral("tree"),
          R"(<rect x="3" y="3" width="6" height="5" rx="1"/><rect x="13" y="10" width="8" height="4" rx="1"/><rect x="13" y="17" width="8" height="4" rx="1"/><path d="M6 8v11h7"/><path d="M6 12h7"/>)"},
-        {QStringLiteral("package"),
-         R"(<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/>)"},
-        {QStringLiteral("changes"),
-         R"(<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6"/>)"},
-        {QStringLiteral("extract"),
-         R"(<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>)"},
-        {QStringLiteral("replace"),
-         R"(<path d="M4 9h13"/><path d="M14 5l4 4-4 4"/><path d="M20 15H7"/><path d="M10 11l-4 4 4 4"/>)"},
-        {QStringLiteral("dump"),
-         R"(<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M10 12l-2 2.5 2 2.5"/><path d="M14 12l2 2.5-2 2.5"/>)"},
-        {QStringLiteral("search"), R"(<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>)"},
         {QStringLiteral("play"), R"(<path d="M8 5.5v13l10.5-6.5z" fill="%1"/>)"},
         {QStringLiteral("stop"), R"(<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="%1"/>)"},
         {QStringLiteral("loop"),
          R"(<path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/>)"},
-        {QStringLiteral("up"), R"(<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>)"},
-        {QStringLiteral("expand-all"), R"(<path d="M7 6l5 5 5-5"/><path d="M7 13l5 5 5-5"/>)"},
-        {QStringLiteral("collapse-all"), R"(<path d="M7 11l5-5 5 5"/><path d="M7 18l5-5 5 5"/>)"},
         // kinds of bank objects
-        {QStringLiteral("folder"),
-         R"(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>)"},
         {QStringLiteral("action"), R"(<path d="M4 12h11"/><path d="M11 7l5 5-5 5"/><path d="M20 5v14"/>)"},
         {QStringLiteral("random"),
          R"(<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01"/><path d="M15 15h.01"/><path d="M15 9h.01"/><path d="M9 15h.01"/><path d="M12 12h.01"/>)"},
@@ -131,20 +132,59 @@ const QHash<QString, const char *> &shapes()
          R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 10l4 4"/><path d="M20 10l-4 4"/>)"},
         {QStringLiteral("pause"),
          R"(<rect x="6.5" y="5.5" width="3.5" height="13" rx="1" fill="%1"/><rect x="14" y="5.5" width="3.5" height="13" rx="1" fill="%1"/>)"},
-        {QStringLiteral("log"), R"(<path d="M8 6h12"/><path d="M8 12h12"/><path d="M8 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>)"},
     };
     return table;
 }
 
-QByteArray svgFor(const QString &name, const QColor &color)
+QByteArray codiconSvg(const QString &file, const QColor &color)
 {
-    const char *shape = shapes().value(name, shapes().value(QStringLiteral("info")));
+    QFile source(QStringLiteral(":/app/codicons/%1.svg").arg(file));
+    if (!source.open(QIODevice::ReadOnly))
+    {
+        qWarning("icons: no Codicon %s", qPrintable(file));
+        return {};
+    }
+    const QByteArray fill = QStringLiteral(R"(fill="%1" opacity="%2")")
+                                .arg(color.name(QColor::HexRgb), QString::number(color.alphaF()))
+                                .toUtf8();
+    return source.readAll().replace(QByteArrayLiteral("fill=\"currentColor\""), fill);
+}
+
+QByteArray strokeSvg(const char *shape, const QColor &color)
+{
     const QString colorName = color.name(QColor::HexRgb);
     const QString body = QString::fromUtf8(shape).replace(QLatin1StringView("%1"), colorName);
     return QStringLiteral(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%1" )"
                           R"(opacity="%2" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">%3</svg>)")
         .arg(colorName, QString::number(color.alphaF()), body)
         .toUtf8();
+}
+
+// Where to draw a Codicon inside a square of `side` device pixels. Their
+// lines sit on whole pixels of the 16 px grid and blur when scaled by a
+// fraction: 16-23 px get them at 1:1 in the middle, 32 and 48 px at 2:1
+// and 3:1, other sizes simply fill the square.
+QRectF codiconPlace(int side)
+{
+    const bool onGrid = (side >= 16 && side < 24) || side == 32 || side == 48;
+    if (!onGrid)
+    {
+        return QRectF(0, 0, side, side);
+    }
+    const int box = 16 * std::max(1, side / 16);
+    const int offset = (side - box) / 2;
+    return QRectF(offset, offset, box, box);
+}
+
+// The Codicon to draw: the mapped one, none for our own 24-grid shapes, and
+// "info" for unknown names.
+QString codiconFor(const QString &name)
+{
+    if (const auto found = codicons().constFind(name); found != codicons().cend())
+    {
+        return found.value();
+    }
+    return shapes().contains(name) ? QString() : QStringLiteral("info");
 }
 
 class SvgIconEngine : public QIconEngine
@@ -209,16 +249,23 @@ private:
             return pixmap;
         }
 
-        pixmap = QPixmap(size * dpr);
-        pixmap.setDevicePixelRatio(dpr);
+        // Painted in device pixels, so Codicons land on whole pixels.
+        const QSize device = (QSizeF(size) * dpr).toSize();
+        pixmap = QPixmap(device);
         pixmap.fill(Qt::transparent);
-        QSvgRenderer renderer(svgFor(m_name, color));
+        const int side = qMin(device.width(), device.height());
+        const QPointF corner((device.width() - side) / 2, (device.height() - side) / 2);
+        const QString codicon = codiconFor(m_name);
+        const QRectF target = codicon.isEmpty() ? QRectF(0, 0, side, side) : codiconPlace(side);
+        const QByteArray svg =
+            codicon.isEmpty() ? strokeSvg(shapes().value(m_name), color) : codiconSvg(codicon, color);
+
+        QSvgRenderer renderer(svg);
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
-        const int side = qMin(size.width(), size.height());
-        const QRectF target((size.width() - side) / 2.0, (size.height() - side) / 2.0, side, side);
-        renderer.render(&painter, target);
+        renderer.render(&painter, target.translated(corner));
         painter.end();
+        pixmap.setDevicePixelRatio(dpr);
 
         QPixmapCache::insert(cacheKey, pixmap);
         return pixmap;
