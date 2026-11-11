@@ -62,6 +62,7 @@ private:
     void create_actions();
     void create_menus(QMenuBar* menu_bar);
     void create_file_menu(QMenuBar* menu_bar);
+    void create_project_menu(QMenu* export_menu);
     void create_edit_menu(QMenuBar* menu_bar);
     void create_view_menu(QMenuBar* menu_bar);
     void create_settings_menu(QMenuBar* menu_bar);
@@ -133,7 +134,6 @@ private:
     QAction* undo_action_ = nullptr;
     QAction* find_action_ = nullptr;
     QAction* dump_action_ = nullptr;
-    QAction* project_action_ = nullptr;
     QAction* converter_action_ = nullptr;
     QPointer<SoundConverter> converter_;
     QAction* name_bases_action_ = nullptr;

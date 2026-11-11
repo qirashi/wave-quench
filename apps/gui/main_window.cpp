@@ -87,6 +87,16 @@ QToolButton* close_button(QDockWidget* dock) {
     return close;
 }
 
+// The buttons of the toolbar show only their icons: the tip names the command
+// and its keys before what it does.
+void set_button_tip(QAction* action, const QString& tip) {
+    QString name = action->text();
+    name.remove(QLatin1Char('&')).remove(QChar(0x2026));
+    const QString keys = action->shortcut().toString(QKeySequence::NativeText);
+    const QString head = keys.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, keys);
+    action->setToolTip(head + QLatin1Char('\n') + tip);
+}
+
 // The head of a widget's card: its name and the close button. The free space
 // drags the widget out (QDockWidget gets the mouse events the label ignores).
 QFrame* dock_title(QDockWidget* dock) {
@@ -159,22 +169,22 @@ MainWindow::~MainWindow() = default;
 void MainWindow::create_actions() {
     open_folder_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenSoundFolder), this);
     open_folder_action_->setShortcut(QKeySequence::Open);
-    open_folder_action_->setToolTip(tx(Text::MainOpenSoundFolderTip));
+    set_button_tip(open_folder_action_, tx(Text::MainOpenSoundFolderTip));
     connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_sound_folder);
 
     add_banks_action_ = new QAction(icons::get(QStringLiteral("add")), tx(Text::MainAddBanks), this);
     add_banks_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    add_banks_action_->setToolTip(tx(Text::MainAddBanksTip));
+    set_button_tip(add_banks_action_, tx(Text::MainAddBanksTip));
     connect(add_banks_action_, &QAction::triggered, this, &MainWindow::add_banks);
 
     add_folders_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tx(Text::MainAddFolders), this);
     add_folders_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_O));
-    add_folders_action_->setToolTip(tx(Text::MainAddFoldersTip));
+    set_button_tip(add_folders_action_, tx(Text::MainAddFoldersTip));
     connect(add_folders_action_, &QAction::triggered, this, &MainWindow::add_folders);
 
     save_action_ = new QAction(icons::get(QStringLiteral("save")), tx(Text::MainSave), this);
     save_action_->setShortcut(QKeySequence::Save);
-    save_action_->setToolTip(tx(Text::MainWritesTheChangedFilesAsChosen));
+    set_button_tip(save_action_, tx(Text::MainWritesTheChangedFilesAsChosen));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
     close_selected_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseSelected), this);
@@ -190,11 +200,6 @@ void MainWindow::create_actions() {
     extract_action_->setToolTip(tx(Text::MainAllSoundsOfTheOpenFiles));
     connect(extract_action_, &QAction::triggered, this,
             [this] { media_actions::extract_everything(this, *session_); });
-
-    project_action_ = new QAction(icons::get(QStringLiteral("package")), tx(Text::MainExportProject), this);
-    project_action_->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
-    connect(project_action_, &QAction::triggered, this,
-            [this] { project_actions::export_project(this, *session_); });
 
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
     dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
@@ -257,7 +262,7 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(save_action_);
     QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
     export_menu->addAction(extract_action_);
-    export_menu->addAction(project_action_);
+    create_project_menu(export_menu);
     export_menu->addSeparator();
     export_menu->addAction(dump_action_);
     menu->addSeparator();
@@ -265,6 +270,16 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(close_all_action_);
     menu->addSeparator();
     menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
+}
+
+// A project for each version of Wwise it can be written for.
+void MainWindow::create_project_menu(QMenu* export_menu) {
+    QMenu* menu = export_menu->addMenu(icons::get(QStringLiteral("package")), tx(Text::MainExportProject));
+    menu->menuAction()->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
+    for (const auto version : wq::project::project_versions()) {
+        const QString name = QStringLiteral("Wwise %1…").arg(qs(wq::project::version_name(version)));
+        menu->addAction(name, this, [this, version] { project_actions::export_project(this, *session_, version); });
+    }
 }
 
 // Changes to the open files.
@@ -287,6 +302,10 @@ void MainWindow::create_view_menu(QMenuBar* menu_bar) {
         menu->addAction(action);
         addAction(action);
     }
+    QAction* toolbar = toolbar_->toggleViewAction();
+    toolbar->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number)));
+    menu->addAction(toolbar);
+    addAction(toolbar);
     menu->addSeparator();
     menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::reset_layout);
 }
@@ -376,16 +395,17 @@ void MainWindow::show_name_bases() {
     name_bases_->activateWindow();
 }
 
+// Icons only; it is dragged to any side of the window or out of it.
 void MainWindow::create_toolbar() {
     toolbar_ = new QToolBar(tx(Text::MainToolbar), this);
     toolbar_->setObjectName(QStringLiteral("mainToolBar"));
-    toolbar_->setMovable(false);
     toolbar_->setIconSize(QSize(18, 18));
-    toolbar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toolbar_->toggleViewAction()->setEnabled(false);
+    toolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     toolbar_->addAction(open_folder_action_);
+    toolbar_->addSeparator();
     toolbar_->addAction(add_banks_action_);
     toolbar_->addAction(add_folders_action_);
+    toolbar_->addSeparator();
     toolbar_->addAction(save_action_);
     toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
     addToolBar(Qt::TopToolBarArea, toolbar_);
@@ -502,6 +522,10 @@ void MainWindow::watch_layout() {
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
         connect(dock, &QDockWidget::visibilityChanged, this, changed);
     }
+    toolbar_->installEventFilter(this);
+    connect(toolbar_, &QToolBar::topLevelChanged, this, changed);
+    connect(toolbar_, &QToolBar::orientationChanged, this, changed);
+    connect(toolbar_, &QToolBar::visibilityChanged, this, changed);
 }
 
 void MainWindow::save_layout() {
@@ -524,6 +548,9 @@ void MainWindow::default_layout() {
         dock->setFloating(false);
         dock->show();
     }
+    removeToolBar(toolbar_);  // docked again if it floats
+    addToolBar(Qt::TopToolBarArea, toolbar_);
+    toolbar_->show();
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, notes_dock_);
@@ -664,6 +691,7 @@ void MainWindow::update_title() {
 
     const auto files = workspace.saved_files().size();
     save_action_->setText(!workspace.unsaved() || files == 0 ? tx(Text::MainSave) : tx(Text::MainSaveCount).arg(files));
+    set_button_tip(save_action_, tx(Text::MainWritesTheChangedFilesAsChosen));
     const QString name = QGuiApplication::applicationDisplayName();
     setWindowTitle(workspace.unsaved() ? name + QStringLiteral("  •") : name);
 

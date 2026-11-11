@@ -1352,6 +1352,7 @@ QString cardStyle(const QColor &window, bool dark, const QColor &accent)
                           "#primaryButton:hover { background: %6; }\n"
                           "#primaryButton:pressed { background: %4; }\n"
                           "#primaryButton:disabled { background: transparent; border-color: %4; color: palette(mid); }\n"
+                          "QToolBar #primaryButton { padding: 3px; }\n"
                           "QSlider#volume { width: 22px; }\n"
                           "QSlider#volume::groove:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"
                           "QSlider#volume::sub-page:vertical { background: palette(base); width: 8px; border-radius: 4px; }\n"

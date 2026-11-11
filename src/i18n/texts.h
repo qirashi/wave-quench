@@ -670,7 +670,6 @@ enum class Text : std::uint16_t {
     ProjectExportWritten,
     ProjectExporting,
     ProjectFolderForTheProject,
-    ProjectWwiseVersion,
     ProjectFolderIsNotEmptyCreateThe,
     ProjectOpenBanksAndTheirPckPackages,
     ProjectSoundsContainersEventsDialogue6Busses,
