@@ -530,7 +530,7 @@ constexpr Entry kEnglish[] = {
     {Text::MediaReplacedWemOfS, "Replaced %1 .wem of %2 (%3 s)"},
     {Text::MediaReplacingWem, "Replacing .wem"},
     {Text::MediaReplacingWemId, "Replacing %1.wem"},
-    {Text::MediaSoundsHaveOnlyTheStartThe, "%1 sounds have only the start the bank holds: open their .pck"},
+    {Text::MediaSoundsHaveOnlyTheStartThe, "%1 sounds have only the start the bank holds: open their .pck or .wem"},
     {Text::MediaSoundsNotFoundTheyAreIn, "%1 sounds not found: they are in files that aren’t open (.pck or .wem)"},
     {Text::MediaSoundsProgress, "Sounds: %1 of %2"},
     {Text::MediaSoundsWemAllFiles, "Sounds (%1);;Wwise sound (*.wem);;All files (*)"},
@@ -539,7 +539,7 @@ constexpr Entry kEnglish[] = {
     {Text::MediaWemHasTheStartOfThe,
      "%1.wem: %2 has the start of the new sound of the same length, the whole sound is in %3"},
     {Text::MediaWemHoldsOnlyTheStartOf,
-     "%1.wem: %2 holds only the start of the sound and the streamed copy isn’t open: open the .pck, "
+     "%1.wem: %2 holds only the start of the sound and the streamed copy isn’t open: open the .pck or .wem, "
      "or only the start will play in the game"},
     {Text::MediaWemIsNotInTheOpen, "%1.wem is not in the open files"},
     {Text::MediaWemNotExtracted, "%1.wem not extracted: %2"},
@@ -558,10 +558,10 @@ constexpr Entry kEnglish[] = {
     {Text::ReplaceFolderForExampleTheVariantsOfA,
      "For example, the variants of a random container: all become this sound"},
     {Text::ReplaceFolderForOfThemThePckIs,
-     "For %1 of them the .pck is not open: only the start will play in the game. Open the package."},
+     "For %1 of them the .pck or .wem is not open: only the start will play in the game. Open them."},
     {Text::ReplaceFolderForWemTheBankHoldsOnly,
      "For %1 .wem the bank holds only the start (prefetch): in the bank it is replaced with the start "
-     "of the new sound of the same length, the whole sound goes to the copy in the .pck."},
+     "of the new sound of the same length, the whole sound goes to the streamed copy (.pck or .wem)."},
     {Text::ReplaceFolderIfAnEventOrSoundHas, "If an event or sound has several .wem, replace all of them"},
     {Text::ReplaceFolderItsWemIsNotOpenOpen, "%1its .wem is not open: open its .pck or .wem"},
     {Text::ReplaceFolderMore, "%1 more"},
@@ -807,7 +807,7 @@ constexpr Entry kEnglish[] = {
      "Effects of plug-in %1 not carried over: the plug-in’s parameters are unknown (slots)"},
     {Text::ExportPluginSourceNotCarried, "Plug-in source %1 not carried over, the sound has no source (sounds)"},
     {Text::ExportPrefetchOnly,
-     "Only the start of the .wem from the bank is open (no .pck), the WAV is shorter than the "
+     "Only the start of the .wem from the bank is open (no .pck or .wem), the WAV is shorter than the "
      "original: %1"},
     {Text::ExportPropertyNotCarried, "Property %1 not carried over (objects)"},
     {Text::ExportRandomizerNotCarried, "The randomizer of property %1 is not carried over"},
