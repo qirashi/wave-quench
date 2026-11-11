@@ -110,6 +110,21 @@ target_compile_definitions(wavequench_miniaudio PUBLIC
     MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE)
 target_compile_options(wavequench_miniaudio PRIVATE /W0)
 
+# LAME 3.100: MP3 encoding in memory. Its own DLL, as the LGPL asks. The
+# release's configMS.h is its config.h for MSVC (SSE on x64).
+set(LAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/lame")
+file(GLOB lame_sources "${LAME_DIR}/libmp3lame/*.c" "${LAME_DIR}/libmp3lame/vector/*.c")
+configure_file("${LAME_DIR}/configMS.h" "${CMAKE_BINARY_DIR}/lame/config.h" COPYONLY)
+add_library(wavequench_lame SHARED ${lame_sources})
+set_target_properties(wavequench_lame PROPERTIES OUTPUT_NAME "libmp3lame" WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(wavequench_lame
+    PUBLIC "${LAME_DIR}/include"
+    PRIVATE "${LAME_DIR}/libmp3lame" "${CMAKE_BINARY_DIR}/lame")
+target_compile_definitions(wavequench_lame PRIVATE HAVE_CONFIG_H _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wavequench_lame PRIVATE /W0)
+install(FILES "$<TARGET_FILE:wavequench_lame>" DESTINATION ".")  # the DLL, not its import library
+install(FILES "${LAME_DIR}/COPYING" DESTINATION "licenses" RENAME "lame.txt")
+
 # The DLLs next to a program after its build, and in the installed folder with
 # their licenses.
 function(wavequench_add_codec_dlls target)

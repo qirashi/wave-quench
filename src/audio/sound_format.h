@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/mp3_encoder.h"
 #include "audio/pcm.h"
 
 #include <cstdint>
@@ -8,26 +9,31 @@
 #include <string_view>
 #include <vector>
 
-// The usual sound formats a sound is written in: WAV, FLAC, Ogg Vorbis, with
-// the sample rate and channels kept or changed.
+// The formats a sound is written in: WAV, FLAC, Ogg Vorbis, a new .wem
+// (Wwise Vorbis) and MP3, with the sample rate and channels kept or changed.
 
 namespace wq::audio {
 
-enum class SoundFormat : std::uint8_t { Wav, Flac, Ogg };
+// The numbers are kept in the settings of the GUI: new formats go last.
+enum class SoundFormat : std::uint8_t { Wav, Flac, Ogg, Wem, Mp3 };
 
 struct EncodeSettings {
     SoundFormat format = SoundFormat::Wav;
     int bits = 16;            // WAV: 16, 24 or 32 (float); FLAC: 16 or 24
-    float quality = 6.0f;     // Ogg Vorbis, from -1 to 10 as in oggenc
+    float quality = 6.0f;     // Ogg Vorbis from -1 to 10 as in oggenc; .wem 0..10 whole, as in Wwise
+    Mp3Settings mp3;
     int sample_rate = 0;      // 0: the source's
     int channels = 0;         // 0: the source's
 };
 
-// "wav", "flac", "ogg".
+// "wav", "flac", "ogg", "wem", "mp3".
 std::string_view extension(SoundFormat format) noexcept;
 
 // By the extension, any case, with or without the dot.
 std::optional<SoundFormat> parse_sound_format(std::string_view text);
+
+// Ogg Vorbis 6 as oggenc; .wem 7, the quality of most of the games' sounds.
+float default_quality(SoundFormat format) noexcept;
 
 // Throws std::invalid_argument with what is wrong.
 void validate(const EncodeSettings& settings);

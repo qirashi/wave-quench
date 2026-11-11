@@ -4,9 +4,13 @@
 #include "audio/flac_encoder.h"
 #include "audio/ogg_vorbis.h"
 #include "audio/wav_file.h"
+#include "audio/wem_encoder.h"
 #include "core/strings.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace wq::audio {
@@ -23,6 +27,46 @@ WavSample wav_sample(int bits) {
     }
 }
 
+// A .wem keeps the source's rate within what Wwise's Vorbis takes, as Wwise
+// itself does with a higher one.
+int target_rate(const EncodeSettings& settings, int source_rate) {
+    if (settings.sample_rate > 0) {
+        return settings.sample_rate;
+    }
+    if (settings.format == SoundFormat::Wem) {
+        return std::clamp(source_rate, kMinWemSampleRate, kMaxWemSampleRate);
+    }
+    return source_rate;
+}
+
+void check_mono_or_stereo(const EncodeSettings& settings, const char* format) {
+    if (settings.channels > 2) {
+        throw std::invalid_argument(std::string(format) + " is mono or stereo");
+    }
+}
+
+void validate_wem(const EncodeSettings& settings) {
+    if (!(settings.quality >= kMinWemQuality && settings.quality <= kMaxWemQuality) ||
+        settings.quality != std::floor(settings.quality)) {
+        throw std::invalid_argument("the .wem quality is a whole number from 0 to 10, as in Wwise");
+    }
+    if (settings.sample_rate != 0 &&
+        (settings.sample_rate < kMinWemSampleRate || settings.sample_rate > kMaxWemSampleRate)) {
+        throw std::invalid_argument("a .wem is from 8000 to 48000 Hz (0 keeps the source's)");
+    }
+    check_mono_or_stereo(settings, "a .wem");
+}
+
+void validate_mp3(const EncodeSettings& settings) {
+    if (settings.mp3.bitrate < 0 || settings.mp3.bitrate > 320) {
+        throw std::invalid_argument("the MP3 bitrate is up to 320 kbps (0: variable)");
+    }
+    if (settings.mp3.vbr < 0 || settings.mp3.vbr > 9) {
+        throw std::invalid_argument("the MP3 VBR quality is from 0 (best) to 9");
+    }
+    check_mono_or_stereo(settings, "MP3");
+}
+
 }  // namespace
 
 std::string_view extension(SoundFormat format) noexcept {
@@ -30,8 +74,16 @@ std::string_view extension(SoundFormat format) noexcept {
         case SoundFormat::Wav: return "wav";
         case SoundFormat::Flac: return "flac";
         case SoundFormat::Ogg: return "ogg";
+        case SoundFormat::Wem: return "wem";
+        case SoundFormat::Mp3: return "mp3";
     }
     return {};
+}
+
+float default_quality(SoundFormat format) noexcept {
+    constexpr float kOgg = 6.0f;
+    constexpr float kWem = 7.0f;
+    return format == SoundFormat::Wem ? kWem : kOgg;
 }
 
 std::optional<SoundFormat> parse_sound_format(std::string_view text) {
@@ -39,7 +91,7 @@ std::optional<SoundFormat> parse_sound_format(std::string_view text) {
         text.remove_prefix(1);
     }
     const std::string lower = lowercase(text);
-    for (const auto format : {SoundFormat::Wav, SoundFormat::Flac, SoundFormat::Ogg}) {
+    for (const auto format : {SoundFormat::Wav, SoundFormat::Flac, SoundFormat::Ogg, SoundFormat::Wem, SoundFormat::Mp3}) {
         if (lower == extension(format)) {
             return format;
         }
@@ -64,6 +116,8 @@ void validate(const EncodeSettings& settings) {
                 throw std::invalid_argument("Ogg Vorbis quality is from -1 to 10");
             }
             break;
+        case SoundFormat::Wem: validate_wem(settings); break;
+        case SoundFormat::Mp3: validate_mp3(settings); break;
     }
     if (settings.sample_rate < 0 || settings.sample_rate > kMaxSampleRate) {
         throw std::invalid_argument("the sample rate is from 1 to 384000 Hz (0 keeps the source's)");
@@ -76,12 +130,14 @@ void validate(const EncodeSettings& settings) {
 std::vector<std::uint8_t> encode_sound(const Pcm& pcm, const EncodeSettings& settings) {
     validate(settings);
     const int channels = settings.channels > 0 ? settings.channels : pcm.channels;
-    const int rate = settings.sample_rate > 0 ? settings.sample_rate : pcm.sample_rate;
+    const int rate = target_rate(settings, pcm.sample_rate);
     const Pcm sound = channels == pcm.channels && rate == pcm.sample_rate ? pcm : with_format(pcm, channels, rate);
     switch (settings.format) {
         case SoundFormat::Wav: return wav_file(sound, wav_sample(settings.bits));
         case SoundFormat::Flac: return flac_file(sound, settings.bits);
         case SoundFormat::Ogg: return ogg_vorbis_file(sound, settings.quality);
+        case SoundFormat::Wem: return encode_wem(sound, static_cast<int>(settings.quality));
+        case SoundFormat::Mp3: return mp3_file(sound, settings.mp3);
     }
     throw std::invalid_argument("unknown sound format");
 }

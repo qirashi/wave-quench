@@ -1,7 +1,7 @@
 // WaveQuenchCLI: the command line side of Wave Quench.
 //   WaveQuenchCLI info    <files...>
 //   WaveQuenchCLI events  <files...>
-//   WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]
+//   WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names] [encoding]
 //   WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>
 //   WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
 //   WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...
@@ -10,9 +10,10 @@
 //   WaveQuenchCLI dump    <files...> -o <file.xml>
 //   WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]
 //   WaveQuenchCLI project <files...> -o <folder> [--wwise <version>]
-//   WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]
+//   WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3 [encoding]
 //                  [--top-only] [--skip-existing]
-// Encoding: --bits 16|24|32, --quality -1..10 (Ogg), --rate <Hz>, --channels <n>.
+// Encoding: --bits 16|24|32, --quality -1..10 (Ogg; .wem 0..10), --bitrate <kbps> or --vbr 0..9 (MP3),
+// --rate <Hz>, --channels <n>.
 // Files are banks, packages, loose .wem or folders with them. A sound that
 // isn't a .wem (WAV, Ogg, FLAC, MP3...) is encoded like the original. With
 // --folder each sound finds its .wem by its name (core/replace_matching.h):
@@ -91,6 +92,8 @@ struct Options {
     bool skip_existing = false;
     std::optional<int> bits;
     std::optional<float> quality;
+    std::optional<int> bitrate;  // MP3: constant
+    std::optional<int> vbr;      // MP3: variable, LAME's -V
     int rate = 0;
     int channels = 0;
 };
@@ -99,7 +102,8 @@ int usage() {
     std::cerr << "usage:\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
-                 "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg] [--names] [encoding]\n"
+                 "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
+                 "                 [encoding]   (--format wem: the .wem as it is)\n"
                  "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
                  "  WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
                  "  WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
@@ -110,12 +114,15 @@ int usage() {
                  "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
                  "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2]   (a Wwise project)\n"
-                 "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg [encoding]\n"
-                 "                 [--top-only] [--skip-existing]\n"
+                 "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
+                 "                 [encoding] [--top-only] [--skip-existing]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
                  "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
-                 "          --rate <Hz>, --channels <n>; without them the source's\n"
+                 "          --quality 0..10 (.wem, whole, as in Wwise; default 7),\n"
+                 "          --bitrate <kbps> (MP3 constant, up to 320) or --vbr 0..9 (MP3 variable,\n"
+                 "          0 best, default 2), --rate <Hz>, --channels <n>; without them the source's\n"
+                 "convert --format wem: a new Wwise Vorbis .wem, mono or stereo, 8000-48000 Hz\n"
                  "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\" or \"<sound>\" find their .wem;\n"
                  "          --every-wem: a name of several .wem (variations) replaces all of them\n"
@@ -178,6 +185,10 @@ bool parse_number_option(const std::string& arg, const std::string& value, Optio
     }
     if (arg == "--bits") {
         options.bits = *number;
+    } else if (arg == "--bitrate") {
+        options.bitrate = *number;
+    } else if (arg == "--vbr") {
+        options.vbr = *number;
     } else if (arg == "--rate") {
         options.rate = *number;
     } else {
@@ -238,7 +249,9 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.every_wem = true;
         } else if (arg == "--format" && has_value) {
             options.format = path_to_utf8(args[++i]);
-        } else if ((arg == "--bits" || arg == "--quality" || arg == "--rate" || arg == "--channels") && has_value) {
+        } else if ((arg == "--bits" || arg == "--quality" || arg == "--bitrate" || arg == "--vbr" || arg == "--rate" ||
+                    arg == "--channels") &&
+                   has_value) {
             if (!parse_number_option(arg, path_to_utf8(args[++i]), options)) {
                 return std::nullopt;
             }
@@ -392,23 +405,30 @@ int events(const wq::Workspace& workspace) {
     return 0;
 }
 
-// The settings of --format and the encoding options; none for "wem".
-std::optional<wq::audio::EncodeSettings> encode_settings(const Options& options) {
-    if (options.format.empty() || options.format == "wem") {
-        return std::nullopt;
-    }
+// The settings of --format and the encoding options.
+wq::audio::EncodeSettings sound_settings(const Options& options) {
     const auto format = wq::audio::parse_sound_format(options.format);
     if (!format) {
-        throw std::invalid_argument("unknown --format " + options.format + ": wav, flac or ogg");
+        throw std::invalid_argument("unknown --format " + options.format + ": wav, flac, ogg, wem or mp3");
     }
     wq::audio::EncodeSettings settings;
     settings.format = *format;
     settings.bits = options.bits.value_or(16);
-    settings.quality = options.quality.value_or(settings.quality);
+    settings.quality = options.quality.value_or(wq::audio::default_quality(*format));
+    settings.mp3.bitrate = options.bitrate.value_or(0);
+    settings.mp3.vbr = options.vbr.value_or(settings.mp3.vbr);
     settings.sample_rate = options.rate;
     settings.channels = options.channels;
     wq::audio::validate(settings);
     return settings;
+}
+
+// extract: none for "wem", the .wem as it is.
+std::optional<wq::audio::EncodeSettings> encode_settings(const Options& options) {
+    if (options.format.empty() || options.format == "wem") {
+        return std::nullopt;
+    }
+    return sound_settings(options);
 }
 
 // Prints "done/total" now and then on one line.
@@ -751,16 +771,16 @@ int project(const wq::Workspace& workspace, const Options& options) {
 
 // Sound files into another format; no banks needed.
 int convert(const Options& options) {
-    if (options.output.empty() || options.format.empty() || options.format == "wem") {
+    if (options.output.empty() || options.format.empty()) {
         return usage();
     }
-    const auto settings = encode_settings(options);
-    const auto jobs = wq::audio::plan_inputs(options.inputs, options.output, settings->format, !options.top_only);
+    const auto settings = sound_settings(options);
+    const auto jobs = wq::audio::plan_inputs(options.inputs, options.output, settings.format, !options.top_only);
     if (jobs.empty()) {
         std::cerr << "no sound files\n";
         return 1;
     }
-    const auto report = wq::audio::convert_files(jobs, *settings, !options.skip_existing, console_progress());
+    const auto report = wq::audio::convert_files(jobs, settings, !options.skip_existing, console_progress());
     for (const auto& failure : report.failures) {
         std::cerr << std::format("error: {}: {}\n", path_to_utf8(failure.source), failure.error);
     }

@@ -135,7 +135,7 @@ target_link_libraries(wavequench_i18n PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
-# .wem Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis).
+# .wem Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis, MP3 with LAME).
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
 add_library(wavequench_audio STATIC
@@ -154,6 +154,8 @@ add_library(wavequench_audio STATIC
     src/audio/media_export.h
     src/audio/mixdown.cpp
     src/audio/mixdown.h
+    src/audio/mp3_encoder.cpp
+    src/audio/mp3_encoder.h
     src/audio/ogg_vorbis.cpp
     src/audio/ogg_vorbis.h
     src/audio/pcm.cpp
@@ -169,6 +171,8 @@ add_library(wavequench_audio STATIC
     src/audio/wav_file.cpp
     src/audio/wav_file.h
     src/audio/wem_codebooks.h
+    src/audio/wem_decoder_memory.cpp
+    src/audio/wem_decoder_memory.h
     src/audio/wem_encoder.cpp
     src/audio/wem_encoder.h
     src/audio/wem_setup.cpp
@@ -179,7 +183,8 @@ add_library(wavequench_audio STATIC
 target_include_directories(wavequench_audio PUBLIC src)
 target_link_libraries(wavequench_audio
     PUBLIC wavequench_core
-    PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wem_codebooks wavequench_miniaudio wavequench_warnings)
+    PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wem_codebooks wavequench_miniaudio wavequench_lame
+            wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_cli: the command line tool, WaveQuenchCLI.exe.

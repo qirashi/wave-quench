@@ -11,12 +11,27 @@
 // rate, channels and Vorbis setup, so the game decodes it as the original.
 // .wem Vorbis is encoded with aoTuV, whose codebooks are those of .wem; the
 // quality is the one whose setup is the original's (0.7 in the game's files).
+// Without an original, a .wem is made as Wwise makes it at a given quality.
 
 namespace wq::audio {
 
 // Throws std::runtime_error if the original isn't .wem Vorbis or no
 // quality gives its setup.
 std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm);
+
+// What a new .wem without an original can be: the range of Wwise's Vorbis.
+constexpr int kMinWemSampleRate = 8000;
+constexpr int kMaxWemSampleRate = 48000;
+constexpr int kMinWemQuality = 0;
+constexpr int kMaxWemQuality = 10;
+
+// A .wem Vorbis as Wwise makes it with `quality` 0..10 of its Vorbis
+// conversion settings (aoTuV at quality / 10, the decoder memory Wwise gives
+// that setup, a seek table every 16384 frames). The sound is mono or stereo
+// at 8000–48000 Hz. Throws std::invalid_argument if it isn't, or if the
+// decoder memory of that setup isn't known (mono at quality 0 and 1 from
+// 26 kHz up).
+std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality);
 
 // Any sound file the decoder reads (WAV, Ogg, FLAC, MP3...), converted to the
 // original's channels and rate and encoded like it. `name` gives the format

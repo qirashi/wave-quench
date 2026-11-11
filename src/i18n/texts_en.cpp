@@ -608,12 +608,23 @@ constexpr Entry kEnglish[] = {
     {Text::EncodeFLACLosslessHalfTheSizeOf, "FLAC — lossless, half the size of WAV"},
     {Text::EncodeFormat, "Format:"},
     {Text::EncodeMono, "Mono"},
+    {Text::EncodeMp3Bitrate, "Bitrate:"},
+    {Text::EncodeMp3BitrateTip,
+     "A variable bitrate (VBR) gives the same quality in less space: V0 is the best, V2 the usual choice. "
+     "A constant one is for programs that need it."},
+    {Text::EncodeMp3Constant, "%1 kbps, constant"},
+    {Text::EncodeMp3Lossy, "MP3 — lossy"},
+    {Text::EncodeMp3Variable, "VBR V%1 (about %2 kbps)"},
     {Text::EncodeOggVorbisLossy, "Ogg Vorbis — lossy"},
     {Text::EncodeQuality, "Quality:"},
     {Text::EncodeSampleRate, "Sample rate:"},
     {Text::EncodeStereo, "Stereo"},
     {Text::EncodeWAV, "WAV"},
     {Text::EncodeWEMAsItIsNotRe, "WEM — as it is, not re-encoded"},
+    {Text::EncodeWemQualityTip,
+     "As Quality in Wwise's Vorbis conversion settings, 0 to 10. Most of the games' sounds have 7, "
+     "4–9 occur. Mono or stereo; 8000–48000 Hz (above it 48000, as in Wwise)."},
+    {Text::EncodeWemWwiseVorbis, "WEM — Wwise Vorbis for the game"},
 
     // Sound converter
     {Text::ConverterAndMoreWithErrors, "…and %1 more with errors"},

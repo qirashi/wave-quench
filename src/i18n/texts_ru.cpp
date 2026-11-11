@@ -601,12 +601,23 @@ constexpr Entry kRussian[] = {
     {Text::EncodeFLACLosslessHalfTheSizeOf, "FLAC — без потерь, вдвое меньше WAV"},
     {Text::EncodeFormat, "Формат:"},
     {Text::EncodeMono, "Моно"},
+    {Text::EncodeMp3Bitrate, "Битрейт:"},
+    {Text::EncodeMp3BitrateTip,
+     "Переменный битрейт (VBR) даёт то же качество при меньшем размере: V0 — лучшее, V2 — обычный выбор. "
+     "Постоянный — для программ, которым он нужен."},
+    {Text::EncodeMp3Constant, "%1 кбит/с, постоянный"},
+    {Text::EncodeMp3Lossy, "MP3 — с потерями"},
+    {Text::EncodeMp3Variable, "VBR V%1 (около %2 кбит/с)"},
     {Text::EncodeOggVorbisLossy, "Ogg Vorbis — с потерями"},
     {Text::EncodeQuality, "Качество:"},
     {Text::EncodeSampleRate, "Частота:"},
     {Text::EncodeStereo, "Стерео"},
     {Text::EncodeWAV, "WAV"},
     {Text::EncodeWEMAsItIsNotRe, "WEM — как есть, без перекодирования"},
+    {Text::EncodeWemQualityTip,
+     "Как Quality в настройках конвертации Vorbis в Wwise, от 0 до 10. У большинства звуков игр 7, "
+     "встречается 4–9. Моно, стерео; 8000–48000 Гц (выше — 48000, как в Wwise)."},
+    {Text::EncodeWemWwiseVorbis, "WEM — Wwise Vorbis для игры"},
 
     // Sound converter
     {Text::ConverterAndMoreWithErrors, "…и ещё %1 с ошибками"},
