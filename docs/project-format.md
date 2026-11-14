@@ -5,7 +5,8 @@
 ## Как проверять
 
 - Сборка: `WwiseConsole.exe generate-soundbank <wproj> --platform Windows`. Справка по готовому проекту: `WwiseConsole.exe waapi-server <wproj> --wamp-port 8095` (WAAPI; заголовок Origin сервер отвергает).
-- Пробный Wwise собирает не больше 200 медиа за раз, считая все языки (`--language` не помогает). Поэтому сверка идёт по одной банке вместе с Init.bnk, у голосовых банок — с урезанным списком включений.
+- Сверка — по одной банке вместе с Init.bnk или всей игрой за один запуск.
+- Раскладку плагина быстрее всего снимает одна проба: проект, где у каждого свойства своё значение (дробное, чтобы float не совпадали); после сборки значения ищутся в блоке CAkFxCustom (ulID = ShortID из проекта, fxID, uSize, блок).
 - Ошибка загрузки бывает только «Project contains errors»; какой `.wwu` виноват, видно с `--verbose`, дальше — делением файла пополам.
 - Схема: `Authoring/Data/Schemas/ObjectDataSchema.97.xsd`, свойства классов с типами и умолчаниями: `Authoring/Data/WObjects/WObjects.xml`. Эти файлы в репозиторий не копируются, берутся только имена и типы.
 
@@ -36,7 +37,11 @@
 - **Wwise Silence.** `<SourcePlugin PluginName="Wwise Silence" CompanyID="0" PluginID="101" ShortID=<id CAkFxCustom>>`, свойства Real32 Length / LengthMin / LengthMax, `<Language>SFX</Language>`. sourceID звука в банке указывает на CAkFxCustom.
 - **Wwise Audio Input** (PluginID 200): свойство Real32 `AudioInputGain` (по умолчанию −12 дБ) ↔ `fGain` в AkFXSrcAudioInputParams.
 - **Другие источники-плагины** — тот же `<SourcePlugin>`, параметры в блоке CAkFxCustom по той же таблице, что у эффектов (`src/core/plugin_layouts.cpp`), сняты сборкой с одним изменённым свойством: Sine (16 байт), Tone Generator (69 байт; WaveGain первым, StopFreq сразу после StartFreq), Synth One (48 байт; bool там 0x00/0xFF, Transpose — int32 со знаком). RTPC на свойствах источника — `<RTPCList>` внутри свойства SourcePlugin, как у эффектов. Проверено на собственном проекте (в игре таких нет): 5 звуков и 5 CAkFxCustom совпали.
-- **SoundSeed Air Wind/Woosh** без лицензии Wwise не собирает, в их блоке ещё и кривые — параметры остаются по умолчанию, в отчёте заметка.
+- **SoundSeed Air Wind/Woosh** — параметры пока по умолчанию, в отчёте заметка. Проба в 2019.2.14 (автоматизация выключена, дефлекторов нет) дала начало блока:
+  - общее: f32 Duration (в проекте Real64), f32 DurationRandom, u16 ChannelMask (у Woosh в проекте int32, в блоке тоже 2 байта), f32 MinDistance, AttenuationRollOff, VelocityDynamicRange, PlaybackRate;
+  - Wind (97 байт): с 26-го байта группы по 9 байт — f32 значение, f32 Random, байт (видимо, Automate) — для AverageVelocity, Direction, Variability, Gustiness, FrequencyScale, QFactorScale, GainOffset; затем 2 нулевых байта, f32 MaxDistance, 2 нулевых байта;
+  - Woosh (83 байта): u16 (NoiseColor?), f32 SpeedPointTimeRandom, f32 SpeedPointSpeedRandom, байты 01 01 00 (DistanceAttenuation, Oversampling, Anchor — не различены), затем такие же группы по 9 байт для Speed, FrequencyScale, QFactorScale, GainOffset; в конце FF FF и 6 нулевых байт;
+  - не снято: кривые автоматизации (при Automate), дефлекторы (QFactor, Frequency, Gain, PanX/Y), точки пути Woosh, целые и флаги.
 - **Исключения «все, кроме».** Действие «… All» (ActionType 3, 8, 10 и т. д.) с дочерними `<ChildrenList><EventActionException Name="" ID=GUID>` со ссылкой `<Reference Name="Target">` на объект или шину; ShortID у исключения нет. В банке это ExceptParams/listElementException (ulID, bIsBus), тип действия остаётся «_ALL» (например 0x0104 Stop_ALL), исключения только в списке; типы «_ALL_Except» (младший байт 8/9) Wwise 2019.2 не пишет. Класс в WObjects называется ActionException, элемент в XSD — EventActionException.
 
 ## Контейнеры
@@ -101,15 +106,15 @@
 - **Параметры плагина** в банке — блок значений как есть (float32, uint32 или байт) в постоянном порядке, без пересчёта. Порядок, кодировка, умолчания и номера свойств найдены сборкой эффектов с одним изменённым свойством (таблица — `src/core/plugin_layouts.cpp`): Gain, Meter, Parametric EQ, Stereo Delay, RoomVerb, Flanger, Compressor, Peak Limiter, Tremolo. Свойства, равные умолчанию, не пишутся. Порядок в блоке не всегда совпадает с номерами свойств (AudioEnginePropertyID): у Stereo Delay, RoomVerb и Meter он свой.
   - Банки «Мира танков» добавили ещё шесть, снятых так же: Delay (18 байт), Expander (22), Matrix Reverb (29), Guitar Distortion (126), Pitch Shifter (38), Harmonizer (68). У Matrix Reverb в конце uint32 DelayLengthsMode; при режиме «свои длины» (1) за ним идут NumberOfDelays float — DelayTime1…, и блок длиннее (в игре такого нет).
 - **Сторонние плагины** — те же атрибуты с CompanyID компании (McDSP 256, iZotope 259).
-  - McDSP FutzBox (139 байт) Wwise без лицензии не собирает. Размер ровно по 40 свойствам (bool — байт, остальные — 4 байта), а порядок — как в описании плагина McDSPFutzBox.xml, не по номерам свойств: только так значения игры осмысленны (включатели 0/1, частоты, умолчания Gate на местах).
+  - McDSP FutzBox (139 байт): 40 свойств (bool — байт, остальные — 4 байта) в порядке описания плагина McDSPFutzBox.xml, не по номерам свойств.
 - Источники-плагины 0xC90002 и 0xCA0012 в банках «Мира танков» — не из Wwise и не из таблиц wwiser (блок параметров пустой или 4 нулевых байта). Это собственные плагины игры; в проект они не переносятся.
 - **Meter**: игровой параметр вывода — `<PluginData><GameParameter Name ID/></PluginData>` после StateInfo; в банке это uint32 в конце блока.
 - Список propertyValues эффекта (свойства с RTPC и состояниями) Wwise пишет сам.
-- **Convolution Reverb, McDSP ML1, iZotope Trash Multiband Distortion** Wwise без лицензии не собирает (2019.2.9 и 2019.2.14: «No license for … plug-in»), так что раскладка выведена, а не снята сборкой:
-  - Convolution (56 байт): имена полей блока в SDK совпадают со свойствами плагина (fPreDelay → PreDelay…), последнее значение — InputThreshold (−60 по умолчанию, как в игре), AlgoTypeSelect — uint32. Все значения в игре — по умолчанию.
-  - ML1 (20 байт) и Trash MBD (152 байта): размер блока ровно по числу свойств, порядок — по номерам свойств; значения игры ложатся в диапазоны (Trash 0..1, Overdrive 0..10, Type — целые), Type и Mode — uint32.
+- **Convolution Reverb, McDSP ML1, McDSP FutzBox, iZotope Trash Multiband Distortion.** Раскладку подтвердил проект, где у каждого свойства своё значение (Wwise 2019.2.14, 14.11.2026):
+  - Convolution (56 байт): PreDelay, FrontRearDelay, StereoWidth, InputCenterLevel, InputLFELevel, InputStereoWidth, FrontLevel, RearLevel, CenterLevel, LFELevel, DryLevel, WetLevel, AlgoTypeSelect (uint32), InputThreshold. Все значения в игре — по умолчанию.
+  - ML1 (20 байт) и Trash MBD (152 байта): порядок — по номерам свойств, Type и Mode — uint32.
   - Импульсная характеристика Convolution — медиа эффекта (в игре лежит в engine.bnk), уже обработанное Wwise: блоки по 1024, FFT 2048, свой заголовок. WAV из неё не восстановить, а в проекте она — `<PluginMediaSource>` с WAV в Originals/Plugins. Эффект пишется без неё, в отчёте заметка.
-  - Wwise 2019.2.9 без плагина Convolution открывает такой проект с предупреждением `EffectPluginNotInstalled`; неизвестные имена свойств Wwise пропускает молча, так что загрузка без предупреждений имён не подтверждает.
+  - Wwise 2019.2.9 без плагина Convolution открывает такой проект с предупреждением `EffectPluginNotInstalled`; неизвестные имена свойств Wwise пропускает молча, так что загрузка без предупреждений имён не подтверждает — подтверждает только сборка.
 
 ## Действия
 
@@ -207,6 +212,10 @@
 - `ObsOccCurve CurveXType="Obstruction|Occlusion" CurveYType="Volume|LPF|HPF"`. Внутри `<PlatformCurve Platform="Linked" EnableCurve>` лежит обычный `<Curve>`. Flags кривой: 3 у громкости, 1 у фильтров (без +65536), точки и дБ — как у RTPC.
 - У игры свои кривые: Obstruction Volume и LPF включены (от 0 до 5 ровно, к 100 — тишина и LPF 100), все Occlusion выключены. Экспорт Init.bnk и сборка в Wwise 2019.2.9 дают ENVS байт в байт.
 - Акустические текстуры Reflect (ulNumTextures в STMG) не переносятся. В игре их 0.
+
+## Устройства вывода
+
+- `<AudioDevice Name ID PluginName CompanyID PluginID PluginType="7">` в Audio Devices. В Init.bnk Блица их четыре: No Output (181), два System (174) и Wwise Motion (507, fxID 0x01FB0007, в игре `Default_Motion_Device`). После сборки ID и fxID всех четырёх совпадают.
 
 ## Мастер-шина
 

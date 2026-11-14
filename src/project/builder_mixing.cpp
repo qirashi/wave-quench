@@ -60,11 +60,12 @@ std::string_view codec_plugin(std::int64_t codec) {
 
 constexpr std::uint32_t kNoneState = 748895195;  // FNV of "none"
 
-// Audio device plugins every project has (fxID >> 16).
+// Audio device plugins (fxID >> 16); Wwise Motion is the game's Default_Motion_Device.
 std::string_view device_plugin(std::int64_t plugin) {
     switch (plugin) {
         case 174: return "System";
         case 181: return "No Output";
+        case 507: return "Wwise Motion";
         default: return {};
     }
 }

@@ -51,8 +51,7 @@ inline constexpr std::int64_t kPluginEffect = 3;
 
 // How the layout was found.
 enum class LayoutSource : std::uint8_t {
-    Built,    // built by the authoring tool with one property changed at a time
-    Derived,  // block size and property ids of the plugin; it needs a license to be built
+    Built,    // built by the authoring tool
     Unknown,  // the plugin is known by name only: its properties keep their defaults
 };
 

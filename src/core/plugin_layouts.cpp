@@ -293,10 +293,8 @@ constexpr PluginParam kHarmonizer[] = {
     {"SyncDry", ParamKind::Bool, ParamEncoding::U8, 1.0f, 2},
 };
 
-// ---- Effects whose layout is derived (they need a license to be built)
-
 // McDSP FutzBox: 139 bytes, the 40 properties in the order of the plugin's
-// description (not of their ids): the game's blocks read right only so.
+// description (not of their ids).
 constexpr PluginParam kMcDspFutzBox[] = {
     {"FiltersEnable", ParamKind::Bool, ParamEncoding::U8, 1.0f, 50},
     {"FiltersLPFSlope", ParamKind::Int, ParamEncoding::U32, 0.0f, 51},
@@ -340,9 +338,8 @@ constexpr PluginParam kMcDspFutzBox[] = {
     {"Balance", ParamKind::Real, ParamEncoding::F32, 100.0f, 42},
 };
 
-// Convolution Reverb: 56 bytes. Field names of the SDK block match the
-// properties; the last value (-60 in the game) is InputThreshold. The impulse
-// response is a media of the effect, already processed by the authoring tool.
+// Convolution Reverb: 56 bytes. The impulse response is a media of the effect,
+// already processed by the authoring tool.
 constexpr PluginParam kConvolutionReverb[] = {
     {"PreDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 0},
     {"FrontRearDelay", ParamKind::Real, ParamEncoding::F32, 0.0f, 1},
@@ -491,23 +488,22 @@ constexpr PluginLayout kPlugins[] = {
     {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
     {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
     {{126, 0, kPluginEffect}, "Wwise Guitar Distortion", kGuitarDistortion},
-    {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb, LayoutSource::Derived},
+    {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb},
     {{129, 0, kPluginEffect}, "Wwise Meter", kMeter},
     {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
     {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
     {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
     {{138, 0, kPluginEffect}, "Wwise Harmonizer", kHarmonizer},
     {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
-    {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1, LayoutSource::Derived},
-    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox, LayoutSource::Derived},
-    {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion,
-     LayoutSource::Derived},
+    {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox},
+    {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion},
     {{100, 0, kPluginSource}, "Wwise Sine", kSine},
     {{101, 0, kPluginSource}, "Wwise Silence", kSilence},
     {{102, 0, kPluginSource}, "Wwise Tone Generator", kToneGenerator},
     {{148, 0, kPluginSource}, "Wwise Synth One", kSynthOne},
     {{200, 0, kPluginSource}, "Wwise Audio Input", kAudioInput},
-    // Their block also holds curves; they need a license to be built.
+    // Their block also holds automation curves and deflectors: not taken yet.
     {{119, 0, kPluginSource}, "SoundSeed Air Wind", {}, LayoutSource::Unknown},
     {{120, 0, kPluginSource}, "SoundSeed Air Woosh", {}, LayoutSource::Unknown},
 };
