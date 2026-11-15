@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QShortcut>
 #include <QSlider>
 #include <QTimer>
 #include <QToolButton>
@@ -88,22 +89,20 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         return button;
     };
     stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 14);
-    play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayPauseSpaceInAList), 20);
-    loop_ = tool(QStringLiteral("loop"), tx(Text::TransportLoop), 15);
-    loop_->setCheckable(true);
-    another_ = tool(QStringLiteral("random"), tx(Text::TransportAnotherVariant), 15);
+    play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayFromTheStart), 20);
+    play_->setIcon(icons::get(QStringLiteral("play"), QColor(Qt::white)));
+    pause_ = tool(QStringLiteral("pause"), tx(Text::TransportPause), 15);
+    pause_->setCheckable(true);
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
-    make_round(loop_, QStringLiteral("roundButton"), 34);
-    make_round(another_, QStringLiteral("roundButton"), 34);
+    make_round(pause_, QStringLiteral("roundButton"), 34);
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(12);
     buttons->addStretch();
     buttons->addWidget(stop_);
     buttons->addWidget(play_);
-    buttons->addWidget(loop_);
-    buttons->addWidget(another_);
+    buttons->addWidget(pause_);
     buttons->addStretch();
 
     // What the event depends on and plays: switch and state groups, game
@@ -162,11 +161,14 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     meter_timer_->setInterval(kMeterMs);
     meter_timer_->start();
 
-    connect(play_, &QToolButton::clicked, this, &Transport::toggle);
+    // Space anywhere in the panel, as in the lists: after a switch or a
+    // slider was touched too.
+    auto* space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
+    connect(space, &QShortcut::activated, this, &Transport::stop_or_play);
+    connect(play_, &QToolButton::clicked, this, &Transport::resume_or_play);
+    connect(pause_, &QToolButton::clicked, this, &Transport::toggle_pause);
     connect(stop_, &QToolButton::clicked, &playback_, &Playback::stop);
-    connect(another_, &QToolButton::clicked, this, [this] { another_variant(false); });
     connect(repick_timer_, &QTimer::timeout, this, &Transport::repick);
-    connect(loop_, &QToolButton::toggled, &playback_, &Playback::set_loop);
     connect(original_, &QToolButton::toggled, this, &Transport::choose_original);
     connect(follow_, &QCheckBox::toggled, this, [](bool on) { settings().setValue(kFollowKey, on); });
     connect(wave_, &Waveform::seek, this, [this](double fraction) {
@@ -176,7 +178,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         if (current()) {
             playback_.seek(fraction * playback_.duration());
         } else {
-            playback_.play(chosen(), fraction * choice_->length.value_or(0.0));
+            play_at(fraction * choice_->length.value_or(0.0));
         }
     });
     connect(wave_watcher_, &QFutureWatcher<std::vector<float>>::finished, this, [this] {
@@ -239,12 +241,14 @@ void Transport::rebuild() {
     update_state();
 }
 
+// The same event picked again keeps the version listened to.
 void Transport::set_choice(Choice choice) {
+    const bool same_start = choice_ && choice.start && choice_->start == choice.start;
     choice_ = std::move(choice);
-    use_original_ = false;
+    use_original_ = same_start && use_original_ && choice_->original.has_value();
     {
         const QSignalBlocker block(original_);
-        replacement_->setChecked(true);
+        (use_original_ ? original_ : replacement_)->setChecked(true);
     }
     title_->set_full_text(choice_->title);
     subtitle_->setText(choice_->subtitle);
@@ -261,16 +265,49 @@ bool Transport::current() const {
     return choice_ && playback_.is_current(chosen().key);
 }
 
-// An event played to the end picks again, as the game does on each play.
-void Transport::toggle() {
+// Space: stops the chosen sound if it plays or is paused, else plays it
+// from the start. Something else playing gives way to it, or just stops
+// when there is nothing to play.
+void Transport::stop_or_play() {
+    if (current() || !choice_ || !choice_->playable) {
+        playback_.stop();
+        return;
+    }
+    play_from_start();
+}
+
+// An event or a container played before picks again, as the game does on
+// each new play.
+void Transport::play_from_start() {
+    if (choice_ && choice_->start && choice_->played) {
+        set_choice(pick_choice(*choice_->start));
+    }
+    play_at(0.0);
+}
+
+void Transport::play_at(double seconds) {
     if (!choice_ || !choice_->playable) {
+        playback_.stop();
         return;
     }
-    if (choice_->start && current() && playback_.finished()) {
-        another_variant(true);
+    choice_->played = true;
+    playback_.play(chosen(), seconds);
+}
+
+// The play button: a pause goes on, otherwise from the start.
+void Transport::resume_or_play() {
+    if (current() && playback_.paused()) {
+        playback_.set_paused(false);
         return;
     }
-    playback_.toggle(chosen());
+    play_from_start();
+}
+
+void Transport::toggle_pause() {
+    if (current()) {
+        playback_.set_paused(!playback_.paused());
+    }
+    update_state();  // the button stays checked only while paused
 }
 
 // The other version from the same moment, to compare them.
@@ -279,11 +316,10 @@ void Transport::choose_original(bool original) {
         return;
     }
     const bool was_current = current();
-    const double position = playback_.position();
     use_original_ = original;
     load_wave();
     if (was_current) {
-        playback_.play(chosen(), position);
+        playback_.replace(chosen(), playback_.position());
     }
     update_state();
 }
@@ -304,14 +340,13 @@ void Transport::load_wave() {
 void Transport::update_state() {
     const bool has = choice_.has_value() && choice_->playable;
     play_->setEnabled(has);
-    stop_->setEnabled(has);
+    pause_->setEnabled(current());
+    pause_->setChecked(current() && playback_.paused());
+    stop_->setEnabled(playback_.active());
     wave_->setEnabled(has);
-    another_->setEnabled(choice_ && choice_->start);
     const bool comparable = has && choice_->original.has_value();
     replacement_->setEnabled(comparable);
     original_->setEnabled(comparable);
-    play_->setIcon(icons::get(current() && playback_.playing() ? QStringLiteral("pause") : QStringLiteral("play"),
-                              QColor(Qt::white)));
     update_position(current() ? playback_.position() : 0.0);
 }
 

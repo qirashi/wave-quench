@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <exception>
 #include <stdexcept>
+#include <utility>
 #include <wwiser/wem.h>
 
 namespace wq::gui {
@@ -29,6 +30,20 @@ namespace {
 // A sound or a music track plays its own .wem; events and containers pick one.
 bool plays_itself(const wwiser::Object& object) {
     return object.name() == "CAkSound" || object.name() == "CAkMusicTrack";
+}
+
+// The same sounds the same way: the mix made for one is the other's too.
+bool same_mix(const wq::Pick& a, const wq::Pick& b) {
+    const auto loop = [](const wq::Pick& pick) {
+        return pick.loop ? std::pair{pick.loop->start, pick.loop->end} : std::pair{-1.0, -1.0};
+    };
+    const auto same_voice = [](const wq::Voice& x, const wq::Voice& y) {
+        return x.media.source_id == y.media.source_id && x.start == y.start && x.length == y.length &&
+               x.offset == y.offset && x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents &&
+               x.plays == y.plays && x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
+               x.end == y.end;
+    };
+    return loop(a) == loop(b) && std::ranges::equal(a.voices, b.voices, same_voice);
 }
 
 bool picks(const wwiser::Object& object) {
@@ -60,9 +75,20 @@ std::optional<Transport::Choice> Transport::media_choice(std::int64_t id, const 
     return choice;
 }
 
+Transport::Choice Transport::silent_choice(const wwiser::Object& object, QString subtitle) {
+    Choice choice;
+    choice.sound = {QStringLiteral("none:%1").arg(reinterpret_cast<quintptr>(&object)), {}, [] {
+                        return std::vector<std::uint8_t>{};
+                    }};
+    choice.title = object_title(object);
+    choice.subtitle = std::move(subtitle);
+    choice.playable = false;
+    return choice;
+}
+
 // What the event or container plays now, as the game would pick it, mixed
 // into one sound.
-std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& start) {
+Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
     const auto& workspace = session_.workspace();
     const wq::MediaLength length = [&workspace](std::int64_t id) -> std::optional<double> {
         const auto copy = workspace.preferred_copy(id);
@@ -85,9 +111,6 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
     for (const auto& [group, value] : pick.set.states) {
         game_.states[group] = value;
     }
-    if (pick.voices.empty() && pick.steps.empty() && pick.groups.empty() && pick.parameters.empty()) {
-        return std::nullopt;
-    }
     QString where = QStringLiteral("%1 · %2 · %3")
                         .arg(object_kind_text(start), qs(start.root().filename()),
                              tx(Text::TransportSounds).arg(pick.voices.size()));
@@ -95,13 +118,10 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
         where += QStringLiteral(" · ") + tx(Text::TransportSkippedActions).arg(pick.skipped_actions);
     }
     Choice choice;
-    choice.title = object_title(start);
-    choice.start = &start;
     if (pick.voices.empty()) {
-        choice.sound = {QStringLiteral("none"), {}, [] { return std::vector<std::uint8_t>{}; }};
-        choice.subtitle = QStringLiteral("%1 · %2").arg(where, tx(Text::TransportNothingLoadedPlays));
-        choice.playable = false;
+        choice = silent_choice(start, QStringLiteral("%1 · %2").arg(where, tx(Text::TransportNothingLoadedPlays)));
     } else {
+        choice.title = object_title(start);
         double end = 0;
         bool replaced = false;
         for (const auto& voice : pick.voices) {
@@ -116,6 +136,7 @@ std::optional<Transport::Choice> Transport::pick_choice(const wwiser::Object& st
         choice.subtitle = where;
         choice.length = end;
     }
+    choice.start = &start;
     choice.pick = std::move(pick);
     return choice;
 }
@@ -175,6 +196,11 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
                                                                          object_title(*ref.owner)));
                 }
             }
+            if (plays_itself(*target.object)) {
+                return silent_choice(*target.object,
+                                     QStringLiteral("%1 · %2").arg(object_kind_text(*target.object),
+                                                                   tx(Text::TransportNothingLoadedPlays)));
+            }
             return std::nullopt;
         }
         case Target::Kind::PackageEntry: {
@@ -211,6 +237,11 @@ bool Transport::same_choice(const Target& target) const {
     return choice_ && choice_->start && target.kind == Target::Kind::Object && choice_->start == target.object;
 }
 
+// The same .wem chosen again from another place.
+bool Transport::same_sound(const Choice& choice) const {
+    return choice_ && !choice.start && !choice_->start && choice_->sound.key == choice.sound.key;
+}
+
 void Transport::choose(const Target& target) {
     const bool playable = target.kind == Target::Kind::Media || target.kind == Target::Kind::PackageEntry ||
                           target.kind == Target::Kind::Object;
@@ -218,66 +249,63 @@ void Transport::choose(const Target& target) {
         return;
     }
     auto choice = choice_for(target);
-    if (!choice || (choice_ && !choice->start && !choice_->start && choice_->sound.key == choice->sound.key)) {
+    if (!choice || same_sound(*choice)) {
         return;
     }
     set_choice(std::move(*choice));
-    if (follow_->isChecked() && choice_->playable) {
-        playback_.play(chosen());
+    // Never two sounds at once, nor one playing that isn't shown.
+    if (follow_->isChecked()) {
+        play_from_start();
+    } else {
+        playback_.stop();
     }
 }
 
 void Transport::play(const Target& target) {
-    if (same_choice(target)) {
-        toggle();
-        return;
+    if (!same_choice(target)) {
+        auto choice = choice_for(target);
+        if (!choice) {
+            return;
+        }
+        if (!same_sound(*choice)) {
+            set_choice(std::move(*choice));
+            play_from_start();
+            return;
+        }
     }
-    auto choice = choice_for(target);
-    if (!choice) {
-        return;
-    }
-    if (choice_ && !choice->start && !choice_->start && choice_->sound.key == choice->sound.key) {
-        toggle();
-        return;
-    }
-    set_choice(std::move(*choice));
-    if (choice_->playable) {
-        playback_.play(chosen());
-    }
+    stop_or_play();
 }
 
-void Transport::another_variant(bool play) {
-    if (!choice_ || !choice_->start) {
-        return;
-    }
-    const bool was_playing = play || (current() && playback_.playing());
-    auto choice = pick_choice(*choice_->start);
-    if (!choice) {
-        return;
-    }
-    set_choice(std::move(*choice));
-    if (was_playing && choice_->playable) {
-        playback_.play(chosen());
-    }
-}
-
+// The same variants with the new game values. What plays goes on from the
+// same place with no gap, a pause stays; a value that changes nothing in the
+// mix doesn't touch it.
 void Transport::repick() {
     if (!choice_ || !choice_->start) {
         return;
     }
-    const bool was_playing = current() && playback_.playing();
-    const double position = current() ? playback_.position() : 0.0;
+    const bool was_current = current();
     const int scroll = plan_->verticalScrollBar()->value();
     memory_ = memory_before_;
     auto choice = pick_choice(*choice_->start);
-    if (!choice) {
+    const bool same = choice.playable && choice_->playable && same_mix(choice.pick, choice_->pick);
+    if (same) {
+        choice.sound = choice_->sound;
+        choice.original = choice_->original;
+        choice.length = choice_->length;
+        choice.played = choice_->played;
+    }
+    set_choice(std::move(choice));
+    plan_->verticalScrollBar()->setValue(scroll);
+    if (!was_current || same) {
         return;
     }
-    set_choice(std::move(*choice));
-    plan_->verticalScrollBar()->setValue(scroll);
-    if (was_playing && choice_->playable) {
-        playback_.play(chosen(), std::min(position, choice_->length.value_or(position)));
+    if (!choice_->playable) {
+        playback_.stop();
+        return;
     }
+    choice_->played = true;
+    const double position = playback_.position();  // after the mix is made: it played on meanwhile
+    playback_.replace(chosen(), std::min(position, choice_->length.value_or(position)));
 }
 
 void Transport::choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value) {

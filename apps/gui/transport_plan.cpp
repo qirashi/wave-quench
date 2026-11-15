@@ -160,37 +160,79 @@ QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     return row;
 }
 
-// How the sound was picked: a line for each container on the way, a switch
-// with its values to choose.
-void Transport::show_way() {
-    plan_->clear();
-    const bool shown = choice_ && choice_->start;
-    plan_->setVisible(shown);
-    if (!shown) {
-        return;
-    }
+// The switch, state and game parameter rows the pick asks for, then those
+// the event sets for the game without playing by them.
+std::vector<Transport::Control> Transport::way_controls() const {
     const auto& pick = choice_->pick;
-    for (const auto& group : pick.groups) {
-        add_row(group_row(group));
-    }
-    // What the event sets for the game without playing by it.
+    std::vector<Control> controls(pick.groups.begin(), pick.groups.end());
     const auto set_groups = [&](const auto& values, bool state) {
         for (const auto& [id, value] : values) {
             if (std::ranges::none_of(pick.groups, [&](const auto& g) { return g.state == state && g.id == id; })) {
-                add_row(group_row({state, id, value, true, {}}));
+                controls.emplace_back(wq::GroupUse{state, id, value, true, {}});
             }
         }
     };
     set_groups(pick.set.states, true);
     set_groups(pick.set.switches, false);
-    for (const auto& parameter : pick.parameters) {
-        add_row(parameter_row(parameter));
-    }
+    controls.insert(controls.end(), pick.parameters.begin(), pick.parameters.end());
     for (const auto& [id, value] : pick.set.parameters) {
         if (std::ranges::none_of(pick.parameters, [id](const auto& p) { return p.id == id; })) {
-            add_row(parameter_row({id, value, value, value, true}));
+            controls.emplace_back(wq::ParameterUse{id, value, value, value, true});
         }
     }
+    return controls;
+}
+
+// The row shown for one already shows the other: a value the user chooses is
+// in the row itself, one the event sets is not.
+bool Transport::same_control(const Control& a, const Control& b) {
+    if (const auto* x = std::get_if<wq::GroupUse>(&a)) {
+        const auto* y = std::get_if<wq::GroupUse>(&b);
+        const auto value_id = [](const wq::GroupUse::Value& value) { return value.id; };
+        return y && x->state == y->state && x->id == y->id && x->set_by_event == y->set_by_event &&
+               (!x->set_by_event || x->value == y->value) &&
+               std::ranges::equal(x->values, y->values, {}, value_id, value_id);
+    }
+    const auto& x = std::get<wq::ParameterUse>(a);
+    const auto* y = std::get_if<wq::ParameterUse>(&b);
+    return y && x.id == y->id && x.min == y->min && x.max == y->max && x.set_by_event == y->set_by_event &&
+           (!x.set_by_event || x.value == y->value);
+}
+
+QWidget* Transport::control_row(const Control& control) {
+    if (const auto* group = std::get_if<wq::GroupUse>(&control)) {
+        return group_row(*group);
+    }
+    return parameter_row(std::get<wq::ParameterUse>(control));
+}
+
+// How the sound was picked: a switch with its values to choose, a line for
+// each container on the way. Hidden when there is nothing to show. The rows
+// to choose in stay while the event picks again with the same of them: a
+// slider or a list being used isn't replaced under the mouse.
+void Transport::show_way() {
+    const wwiser::Object* start = choice_ ? choice_->start : nullptr;
+    auto controls = start ? way_controls() : std::vector<Control>{};
+    if (start == controls_start_ && std::ranges::equal(controls, controls_, same_control)) {
+        while (plan_->count() > static_cast<int>(controls.size())) {
+            delete plan_->takeItem(plan_->count() - 1);
+        }
+    } else {
+        plan_->clear();
+        for (const auto& control : controls) {
+            add_row(control_row(control));
+        }
+    }
+    controls_ = std::move(controls);
+    controls_start_ = start;
+    if (start) {
+        add_way_lines();
+    }
+    plan_->doItemsLayout();  // the rows in their places now, not over the old ones
+    plan_->setVisible(plan_->count() > 0);
+}
+
+void Transport::add_way_lines() {
     using Way = wq::PickStep::Way;
     for (const auto& step : choice_->pick.steps) {
         const QString title = object_title(*step.container);
@@ -247,6 +289,5 @@ void Transport::show_way() {
         plan_->addItem(item);
     }
 }
-
 
 }  // namespace wq::gui

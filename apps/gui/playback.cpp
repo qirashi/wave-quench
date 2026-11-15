@@ -100,13 +100,12 @@ std::optional<Playback::Sound> Playback::original_media(std::int64_t id) const {
                  }};
 }
 
-void Playback::toggle(const Sound& sound) {
-    if (!is_current(sound.key) || player_.finished()) {
-        play(sound);
+void Playback::set_paused(bool paused) {
+    if (!player_.loaded() || player_.paused() == paused) {
         return;
     }
     try {
-        player_.set_paused(!player_.paused());
+        player_.set_paused(paused);
     } catch (const std::exception& e) {
         session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(e.what())));
         stop();
@@ -120,13 +119,18 @@ void Playback::toggle(const Sound& sound) {
     emit state_changed();
 }
 
+std::unique_ptr<wq::audio::Decoder> Playback::open(const Sound& sound, double seconds) const {
+    auto decoder = std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString());
+    if (seconds > 0.0) {
+        decoder->seek(static_cast<std::int64_t>(seconds * decoder->format().sample_rate));
+    }
+    return decoder;
+}
+
 void Playback::play(const Sound& sound, double seconds) {
     stop();
     try {
-        auto decoder = std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString());
-        if (seconds > 0.0) {
-            decoder->seek(static_cast<std::int64_t>(seconds * decoder->format().sample_rate));
-        }
+        auto decoder = open(sound, seconds);
         sound_loop_ = sound.loop;
         player_.set_loop(loop_frames(decoder->format()));
         player_.play(std::move(decoder));
@@ -136,6 +140,26 @@ void Playback::play(const Sound& sound, double seconds) {
     }
     key_ = sound.key;
     timer_.start();
+    emit state_changed();
+    emit position_changed(position());
+}
+
+void Playback::replace(const Sound& sound, double seconds) {
+    if (!player_.loaded()) {
+        play(sound, seconds);
+        return;
+    }
+    try {
+        auto decoder = open(sound, seconds);
+        sound_loop_ = sound.loop;
+        const auto loop = loop_frames(decoder->format());
+        player_.replace(std::move(decoder), loop);
+    } catch (const std::exception& e) {
+        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(sound.name, qs(e.what())));
+        stop();
+        return;
+    }
+    key_ = sound.key;
     emit state_changed();
     emit position_changed(position());
 }
@@ -168,23 +192,13 @@ double Playback::duration() const {
     return format ? format->seconds() : 0.0;
 }
 
-void Playback::set_loop(bool loop) {
-    loop_ = loop;
-    if (const auto* format = player_.format()) {
-        player_.set_loop(loop_frames(*format));
-    }
-}
-
-// The loop of the sound, or the whole sound with "Loop" on.
+// The loop of the sound, if it has one.
 std::optional<wq::audio::Player::Loop> Playback::loop_frames(const wq::audio::StreamFormat& format) const {
     const auto frame = [&format](double seconds) {
         return std::clamp(static_cast<std::int64_t>(seconds * format.sample_rate), std::int64_t{0}, format.samples);
     };
     if (sound_loop_) {
         return wq::audio::Player::Loop{frame(sound_loop_->start), frame(sound_loop_->end)};
-    }
-    if (loop_ && format.samples > 0) {
-        return wq::audio::Player::Loop{0, format.samples};
     }
     return std::nullopt;
 }
@@ -197,11 +211,8 @@ wq::audio::Player::Peaks Playback::take_peaks() {
 
 void Playback::tick() {
     if (player_.finished()) {
-        if (!loop_) {
-            stop();
-            return;
-        }
-        player_.seek(0);
+        stop();
+        return;
     }
     emit position_changed(position());
 }

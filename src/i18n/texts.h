@@ -432,7 +432,6 @@ enum class Text : std::uint16_t {
     LogWarningsAndErrorsOnly,
 
     // Transport
-    TransportAnotherVariant,
     TransportClickToGoToThePlace,
     TransportGroupDefault,
     TransportGroupState,
@@ -440,13 +439,13 @@ enum class Text : std::uint16_t {
     TransportGroupSwitch,
     TransportGroupSwitchTip,
     TransportLeftAndRightChannelLevelDB,
-    TransportLoop,
     TransportMute,
     TransportNothingLoadedPlays,
     TransportOnlyTheStartIsInThe,
     TransportParameterTip,
+    TransportPause,
     TransportPlayOnSelect,
-    TransportPlayPauseSpaceInAList,
+    TransportPlayFromTheStart,
     TransportSelectASoundOrWemSpace,
     TransportSetByEvent,
     TransportSkippedActions,

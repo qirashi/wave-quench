@@ -97,8 +97,6 @@ const QHash<QString, const char*>& shapes() {
          R"(<rect x="3" y="3" width="6" height="5" rx="1"/><rect x="13" y="10" width="8" height="4" rx="1"/><rect x="13" y="17" width="8" height="4" rx="1"/><path d="M6 8v11h7"/><path d="M6 12h7"/>)"},
         {QStringLiteral("play"), R"(<path d="M8 5.5v13l10.5-6.5z" fill="%1"/>)"},
         {QStringLiteral("stop"), R"(<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="%1"/>)"},
-        {QStringLiteral("loop"),
-         R"(<path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/>)"},
         // kinds of bank objects
         {QStringLiteral("action"), R"(<path d="M4 12h11"/><path d="M11 7l5 5-5 5"/><path d="M20 5v14"/>)"},
         {QStringLiteral("random"),

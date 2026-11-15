@@ -131,6 +131,28 @@ void Player::play(std::unique_ptr<Decoder> decoder) {
     device_ = std::move(device);
 }
 
+void Player::replace(std::unique_ptr<Decoder> decoder, std::optional<Loop> loop) {
+    if (loop && loop->end <= loop->start) {
+        loop.reset();
+    }
+    loop_ = loop;
+    const auto& format = decoder->format();
+    if (!device_ || static_cast<int>(device_->device.playback.channels) != format.channels ||
+        static_cast<int>(device_->device.sampleRate) != format.sample_rate) {
+        const bool paused = device_ && device_->paused;
+        play(std::move(decoder));
+        set_paused(paused);
+        return;
+    }
+    std::unique_ptr<Decoder> old;
+    {
+        const std::lock_guard lock(device_->mutex);
+        old = std::exchange(device_->decoder, std::move(decoder));
+        device_->loop = loop;
+        device_->finished = device_->decoder->done();
+    }
+}
+
 void Player::stop() {
     device_.reset();
 }

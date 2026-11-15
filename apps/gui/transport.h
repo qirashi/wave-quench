@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include <optional>
+#include <variant>
 #include <vector>
 
 class QCheckBox;
@@ -19,10 +20,13 @@ class QToolButton;
 class QVBoxLayout;
 
 // The preview widget with its meter: the
-// sound chosen last, its wave with the position, play and stop, loop, the
-// replacement or the original, and the volume with the levels of the channels.
+// sound chosen last, its wave with the position, stop, play and pause as in
+// Wwise (Space stops, or plays from the start), the replacement or the
+// original, and the volume with the levels of the channels. Something chosen
+// with nothing to play is shown too, its buttons off.
 // An event or a container plays its sounds mixed into one, chosen as the game
-// would (wq::pick_sound): each new play picks again. Under the wave, in
+// would (wq::pick_sound): each play from the start after the first picks
+// again. Under the wave, in
 // one list: the switch and state groups and the game parameters the event
 // depends on, to choose (a change keeps the variants picked), the containers
 // on the way and the sounds with their start.
@@ -44,7 +48,8 @@ public:
     // container becomes the one to play; with "play on select" it starts at
     // once. Other things are ignored.
     void choose(const Target& target);
-    // Chooses it and plays it (Space in the lists).
+    // Space in the lists: plays it from the start, or stops it if it's the
+    // one playing.
     void play(const Target& target);
     void rebuild();  // files changed: the chosen sound is gone
 
@@ -61,20 +66,28 @@ private:
         const wwiser::Object* start = nullptr;  // the event or container it was picked from
         wq::Pick pick;
         bool playable = true;  // false: nothing loaded plays (a switch value may change it)
+        bool played = false;   // the next play from the start picks again
     };
 
     std::optional<Choice> choice_for(const Target& target);
     std::optional<Choice> media_choice(std::int64_t id, const QString& subtitle) const;
-    std::optional<Choice> pick_choice(const wwiser::Object& start);
+    Choice pick_choice(const wwiser::Object& start);
+    // Shown by its name, with nothing to play.
+    static Choice silent_choice(const wwiser::Object& object, QString subtitle);
     // The voices of the pick mixed into one sound, made when it's first played.
     Playback::Sound mix_sound(const wq::Pick& pick, bool original, int serial);
     bool same_choice(const Target& target) const;
-    // Picks again from the same event or container; keeps playing if it played.
-    void another_variant(bool play);
+    bool same_sound(const Choice& choice) const;
     // The same variants with the new game values; keeps playing from the same place.
     void repick();
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
+    // A switch, state or game parameter row of the plan.
+    using Control = std::variant<wq::GroupUse, wq::ParameterUse>;
+    std::vector<Control> way_controls() const;
+    static bool same_control(const Control& a, const Control& b);
+    QWidget* control_row(const Control& control);
     void show_way();
+    void add_way_lines();
     void add_row(QWidget* row);
     QWidget* group_row(const wq::GroupUse& group);
     QWidget* parameter_row(const wq::ParameterUse& parameter);
@@ -82,7 +95,11 @@ private:
     void set_choice(Choice choice);
     const Playback::Sound& chosen() const;
     bool current() const;
-    void toggle();
+    void stop_or_play();
+    void play_from_start();
+    void play_at(double seconds);
+    void resume_or_play();
+    void toggle_pause();
     void choose_original(bool original);
     void update_state();
     void update_position(double seconds);
@@ -100,9 +117,10 @@ private:
     QLabel* time_ = nullptr;
     QToolButton* stop_ = nullptr;
     QToolButton* play_ = nullptr;
-    QToolButton* loop_ = nullptr;
-    QToolButton* another_ = nullptr;
+    QToolButton* pause_ = nullptr;
     QListWidget* plan_ = nullptr;
+    std::vector<Control> controls_;  // the rows at the top of the plan
+    const wwiser::Object* controls_start_ = nullptr;
     QTimer* repick_timer_ = nullptr;
     int mix_serial_ = 0;
     QToolButton* replacement_ = nullptr;

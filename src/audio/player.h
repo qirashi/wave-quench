@@ -33,6 +33,10 @@ public:
         std::int64_t end = 0;
     };
     void set_loop(std::optional<Loop> loop);
+    // Goes on with this sound in place of the one loaded, with no gap and
+    // the pause kept, if the output format is the same; else as play(),
+    // paused if it was. With its own loop, as set_loop.
+    void replace(std::unique_ptr<Decoder> decoder, std::optional<Loop> loop);
 
     bool loaded() const noexcept;    // a sound is loaded, finished or not
     bool paused() const noexcept;
