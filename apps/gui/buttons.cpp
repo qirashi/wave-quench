@@ -9,6 +9,8 @@
 #include <QToolButton>
 #include <QTreeView>
 
+#include <memory>
+
 namespace wq::gui {
 namespace {
 
@@ -30,6 +32,18 @@ bool any_section_open(const QTreeView* tree) {
         }
     }
     return false;
+}
+
+QToolButton* icon_button(QWidget* parent) {
+    auto* button = new QToolButton(parent);
+    button->setAutoRaise(true);
+    button->setCursor(Qt::PointingHandCursor);
+    return button;
+}
+
+void show_fold(QToolButton* button, bool open, Text close_tip, Text open_tip) {
+    button->setIcon(icons::get(open ? QStringLiteral("collapse-all") : QStringLiteral("expand-all")));
+    button->setToolTip(tx(open ? close_tip : open_tip));
 }
 
 }  // namespace
@@ -66,13 +80,9 @@ void make_round(QToolButton* button, const QString& kind, int size) {
 }
 
 QToolButton* fold_button(QTreeView* tree, QWidget* parent) {
-    auto* button = new QToolButton(parent);
-    button->setAutoRaise(true);
-    button->setCursor(Qt::PointingHandCursor);
+    QToolButton* button = icon_button(parent);
     const auto update = [button, tree] {
-        const bool open = any_section_open(tree);
-        button->setIcon(icons::get(open ? QStringLiteral("collapse-all") : QStringLiteral("expand-all")));
-        button->setToolTip(open ? tx(Text::ButtonsCollapseAllSections) : tx(Text::ButtonsExpandAllSections));
+        show_fold(button, any_section_open(tree), Text::ButtonsCollapseAllSections, Text::ButtonsExpandAllSections);
     };
     QObject::connect(button, &QToolButton::clicked, tree, [tree, update] {
         if (any_section_open(tree)) {
@@ -90,6 +100,36 @@ QToolButton* fold_button(QTreeView* tree, QWidget* parent) {
     QObject::connect(model, &QAbstractItemModel::modelReset, button, update);
     QObject::connect(model, &QAbstractItemModel::layoutChanged, button, update);
     QObject::connect(model, &QAbstractItemModel::rowsInserted, button, update);
+    update();
+    return button;
+}
+
+QToolButton* unfold_button(QTreeView* tree, QWidget* parent) {
+    QToolButton* button = icon_button(parent);
+    // Walking every row to see if all are open is slow on a big bank: the
+    // button remembers its own expandAll() until a row is closed or the
+    // tree gets new rows.
+    auto all_open = std::make_shared<bool>(false);
+    const auto update = [button, all_open] {
+        show_fold(button, *all_open, Text::ButtonsCollapseAllRows, Text::ButtonsExpandAllRows);
+    };
+    const auto forget = [all_open, update] {
+        *all_open = false;
+        update();
+    };
+    QObject::connect(button, &QToolButton::clicked, tree, [tree, all_open, update] {
+        if (*all_open) {
+            tree->collapseAll();
+        } else {
+            tree->expandAll();
+        }
+        *all_open = !*all_open;
+        update();
+    });
+    QObject::connect(tree, &QTreeView::collapsed, button, forget);
+    QAbstractItemModel* model = tree->model();
+    QObject::connect(model, &QAbstractItemModel::modelReset, button, forget);
+    QObject::connect(model, &QAbstractItemModel::rowsInserted, button, forget);
     update();
     return button;
 }

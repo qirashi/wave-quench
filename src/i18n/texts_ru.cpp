@@ -781,6 +781,8 @@ constexpr Entry kRussian[] = {
     // Buttons
     {Text::ButtonsCollapseAllSections, "Свернуть все разделы"},
     {Text::ButtonsExpandAllSections, "Раскрыть все разделы"},
+    {Text::ButtonsCollapseAllRows, "Свернуть всё"},
+    {Text::ButtonsExpandAllRows, "Раскрыть всё"},
 
     // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "Исключение действия не найдено среди перенесённых объектов (действий)"},

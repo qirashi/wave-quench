@@ -31,4 +31,7 @@ void make_round(QToolButton* button, const QString& kind, int size);
 // open; its icon shows what the next click does.
 QToolButton* fold_button(QTreeView* tree, QWidget* parent);
 
+// Opens every row of a tree at all depths, or closes them all after that.
+QToolButton* unfold_button(QTreeView* tree, QWidget* parent);
+
 }  // namespace wq::gui

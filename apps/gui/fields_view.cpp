@@ -1,6 +1,7 @@
 #include "fields_view.h"
 
 #include "blocks.h"
+#include "buttons.h"
 #include "field_edit.h"
 #include "fields_model.h"
 #include "gui_text.h"
@@ -24,6 +25,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSplitter>
+#include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -113,8 +115,10 @@ QWidget* FieldsView::make_header() {
 
     auto* layout = new QHBoxLayout(bar);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
     layout->addWidget(search_, 1);
     layout->addWidget(found_);
+    layout->addWidget(unfold_button(tree_, bar));
 
     connect(search_, &QLineEdit::returnPressed, this, &FieldsView::find_next);
     connect(search_, &QLineEdit::textChanged, found_, &QLabel::clear);

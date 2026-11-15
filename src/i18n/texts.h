@@ -715,6 +715,8 @@ enum class Text : std::uint16_t {
     // Buttons
     ButtonsCollapseAllSections,
     ButtonsExpandAllSections,
+    ButtonsCollapseAllRows,
+    ButtonsExpandAllRows,
 
     // Project export notes (src/project)
     ExportActionExceptionNotFound,

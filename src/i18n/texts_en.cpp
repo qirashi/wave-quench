@@ -793,6 +793,8 @@ constexpr Entry kEnglish[] = {
     // Buttons
     {Text::ButtonsCollapseAllSections, "Collapse all sections"},
     {Text::ButtonsExpandAllSections, "Expand all sections"},
+    {Text::ButtonsCollapseAllRows, "Collapse all"},
+    {Text::ButtonsExpandAllRows, "Expand all"},
 
     // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "An action exception not found among the carried-over objects (actions)"},
