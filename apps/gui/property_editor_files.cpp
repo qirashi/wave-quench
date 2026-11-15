@@ -6,7 +6,7 @@
 #include "icons.h"
 #include "inspector.h"
 #include "media_actions.h"
-#include "page_tabs.h"
+#include "page_stack.h"
 #include "qt_text.h"
 #include "session.h"
 #include "structure_actions.h"
@@ -43,8 +43,6 @@ void PropertyEditor::show_media(std::int64_t id) {
     const bool changed = change != workspace.changes().end();
 
     if (!copies.empty()) {
-        connect(add_button(QStringLiteral("play"), tx(Text::PropsListen)), &QPushButton::clicked, this,
-                [this, id] { emit play_requested(Target::of_media(id)); });
         auto* replace = add_button(QStringLiteral("replace"), tx(Text::PropsReplace));
         replace->setDefault(true);
         connect(replace, &QPushButton::clicked, this, [this, id] { media_actions::replace(this, session_, id); });
@@ -90,7 +88,7 @@ void PropertyEditor::show_media(std::int64_t id) {
         }
     }
     page->add_text(tx(Text::PropsToReplaceItJustDropA), QStringLiteral("hint"));
-    add_page(tx(Text::CommonUsedIn), used_in_page(owners));
+    pages_->add(tx(Text::CommonUsedIn), [this, owners] { return used_in_page(owners); });
 }
 
 void PropertyEditor::show_media_list(const Target& target) {
@@ -239,8 +237,6 @@ void PropertyEditor::show_entry(const Target& target) {
     if (sound) {
         const auto id = static_cast<std::int64_t>(entry.id);
         const auto language_id = entry.language_id;
-        connect(add_button(QStringLiteral("play"), tx(Text::PropsListen)), &QPushButton::clicked, this,
-                [this, target] { emit play_requested(target); });
         auto* replace = add_button(QStringLiteral("replace"), tx(Text::PropsReplace));
         replace->setDefault(true);
         connect(replace, &QPushButton::clicked, this,
@@ -295,7 +291,7 @@ void PropertyEditor::show_entry(const Target& target) {
                 page->add_row(qs(owner->root().filename()), link(*owner));
             }
         }
-        add_page(tx(Text::CommonUsedIn), used_in_page(owners));
+        pages_->add(tx(Text::CommonUsedIn), [this, owners] { return used_in_page(owners); });
     }
 }
 

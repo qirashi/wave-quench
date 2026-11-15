@@ -275,7 +275,6 @@ enum class Text : std::uint16_t {
     PropsInMemoryBytes,
     PropsInitialDelayS,
     PropsLanguages,
-    PropsListen,
     PropsLoaded,
     PropsLocation,
     PropsLoops,

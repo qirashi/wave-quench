@@ -105,6 +105,7 @@ private:
     void show_event_search();
 
     Session* session_ = nullptr;
+    bool selecting_ = false;  // in select(): the views are being filled
     Playback* playback_ = nullptr;
     ExplorerView* explorer_ = nullptr;
     EventsList* events_ = nullptr;

@@ -4,12 +4,13 @@
 #include "blocks.h"
 #include "field_edit.h"
 #include "fields_view.h"
+#include "focus.h"
 #include "gui_text.h"
 #include "icons.h"
 #include "inspector.h"
 #include "layout_memory.h"
 #include "media_actions.h"
-#include "page_tabs.h"
+#include "page_stack.h"
 #include "qt_text.h"
 #include "session.h"
 #include "structure_actions.h"
@@ -24,11 +25,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollBar>
-#include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
-
-
 
 namespace wq::gui {
 namespace {
@@ -45,27 +43,27 @@ QPushButton* flat_link(const QIcon& icon, const QString& text) {
 }  // namespace
 
 PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
-    tabs_ = new PageTabs(this);
-    pages_ = new QStackedWidget(this);
+    pages_ = new PageStack(this);
     fields_ = new FieldsView(session_, this);
+    fields_->hide();
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
     layout->addWidget(make_header());
-    layout->addWidget(tabs_);
     layout->addWidget(pages_, 1);
 
-    connect(tabs_, &PageTabs::chosen, this, [this](int index) {
-        pages_->setCurrentIndex(index);
-        chosen_tab_ = tabs_->text(index);
-    });
+    connect(pages_, &PageStack::chosen, this, [this](int index) { chosen_tab_ = pages_->title(index); });
     connect(fields_, &FieldsView::navigate, this, [this](const wwiser::Object* object) {
         if (object) {
             emit navigate(Target::of_object(*object));
         }
     });
     show_target(Target{});
+}
+
+bool PropertyEditor::switching() const {
+    return pages_->switching();
 }
 
 QWidget* PropertyEditor::make_header() {
@@ -99,17 +97,11 @@ QWidget* PropertyEditor::make_header() {
 // ---------------------------------------------------------------- frame
 
 void PropertyEditor::reset() {
-    tabs_->clear();
-    while (pages_->count() > 0) {
-        QWidget* page = pages_->widget(0);
-        pages_->removeWidget(page);
-        if (page != fields_) {
-            page->deleteLater();
-        }
-    }
-    fields_->hide();
+    hold_focus(*this);  // the header buttons go too
+    pages_->clear();
     while (QLayoutItem* item = buttons_->takeAt(0)) {
         if (QWidget* widget = item->widget()) {
+            widget->hide();
             widget->deleteLater();
         }
         delete item;
@@ -138,27 +130,23 @@ Inspector* PropertyEditor::add_inspector_page(const QString& title) {
     page->setMinimumWidth(0);
     page->clear();
     page->set_columns(width() >= 960 ? 3 : width() >= 620 ? 2 : 1);
-    add_page(title, page);
+    pages_->add(title, page);
     return page;
-}
-
-void PropertyEditor::add_page(const QString& title, QWidget* page, bool aside) {
-    pages_->addWidget(page);
-    tabs_->add(title, aside);
-}
-
-void PropertyEditor::show_tab(int index) {
-    tabs_->set_current(index);
-    pages_->setCurrentIndex(index);
 }
 
 void PropertyEditor::add_fields_page(const wwiser::Node& root) {
     fields_->set_root(&root);
-    add_page(tx(Text::PropsBankFields), fields_, true);
+    pages_->add_kept(tx(Text::PropsBankFields), fields_);
 }
 
 void PropertyEditor::show_target(const Target& target) {
     target_ = target;
+    if (pages_->switching()) {
+        // Set off by the switch (an edit written as its editor closed): the
+        // pages are filled once it is over.
+        QTimer::singleShot(0, this, [this] { show_target(target_); });
+        return;
+    }
     reset();
     switch (target.kind) {
         case Target::Kind::None:
@@ -184,15 +172,14 @@ void PropertyEditor::show_target(const Target& target) {
     buttons_->addStretch(0);
     // The tab the user chose stays chosen when the next thing has it too.
     int current = 0;
-    for (int i = 0; i < tabs_->count(); ++i) {
-        if (tabs_->text(i) == chosen_tab_) {
+    for (int i = 0; i < pages_->count(); ++i) {
+        if (pages_->title(i) == chosen_tab_) {
             current = i;
         }
     }
-    tabs_->setVisible(tabs_->count() > 1);
-    show_tab(current);
+    pages_->show_page(current);
     for (int i = 0; i < pages_->count(); ++i) {
-        if (auto* page = qobject_cast<Inspector*>(pages_->widget(i))) {
+        if (auto* page = qobject_cast<Inspector*>(pages_->page(i))) {
             page->finish();
         }
     }
@@ -204,15 +191,17 @@ void PropertyEditor::rebuild() {
 }
 
 void PropertyEditor::refresh() {
+    if (pages_->switching()) {
+        QTimer::singleShot(0, this, &PropertyEditor::refresh);  // as in show_target()
+        return;
+    }
     if (target_.kind == Target::Kind::Object || target_.kind == Target::Kind::Bank) {
         fields_->refresh();
     }
-    const int tab = tabs_->current();
+    const int tab = pages_->current();
     const int scroll = current_scroll() ? current_scroll()->verticalScrollBar()->value() : 0;
     show_target(target_);
-    if (tab >= 0 && tab < tabs_->count()) {
-        show_tab(tab);
-    }
+    pages_->show_page(tab);
     // The page is made again after an edit: it stays where it was scrolled,
     // once its rows are laid out.
     if (auto* area = current_scroll()) {
@@ -222,7 +211,7 @@ void PropertyEditor::refresh() {
 
 // The bank fields keep their own place.
 QAbstractScrollArea* PropertyEditor::current_scroll() const {
-    QWidget* page = pages_->currentWidget();
+    QWidget* page = pages_->current_page();
     if (page == fields_) {
         return nullptr;
     }

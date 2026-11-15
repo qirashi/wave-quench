@@ -15,17 +15,48 @@
 #include <QCheckBox>
 #include <QListWidget>
 #include <QScrollBar>
+#include <QStringList>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <wwiser/wem.h>
 #include <algorithm>
 #include <exception>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
-#include <wwiser/wem.h>
 
 namespace wq::gui {
 
 namespace {
+
+// The voices of a pick with their .wem, mixed once: for the wave on a worker
+// thread or by the first play, whichever comes first.
+struct PickMix {
+    std::mutex mutex;
+    std::vector<wq::audio::MixVoice> voices;
+    QStringList errors;  // .wem that could not be read
+    std::vector<std::uint8_t> wav;
+
+    std::vector<std::uint8_t> wav_file(Session& session) {
+        const std::lock_guard lock(mutex);
+        if (wav.empty()) {
+            const auto made = wq::audio::mix_voices(voices);
+            for (const auto& error : errors) {
+                session.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(error));
+            }
+            for (const auto& error : made.errors) {
+                session.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
+            }
+            if (made.pcm.samples.empty()) {
+                throw std::runtime_error("no sound of the event could be decoded");
+            }
+            wav = wq::audio::wav_file(made.pcm, wq::audio::WavSample::Pcm16);
+            voices.clear();  // mixed: the .wem are not needed any more
+        }
+        return wav;
+    }
+};
 
 // A sound or a music track plays its own .wem; events and containers pick one.
 bool plays_itself(const wwiser::Object& object) {
@@ -142,34 +173,23 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
 }
 
 Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int serial) {
-    std::vector<wq::audio::MixVoice> voices;
-    std::vector<Playback::Sound> sources;
+    auto mix = std::make_shared<PickMix>();
     for (const auto& voice : pick.voices) {
         const auto id = voice.media.source_id;
-        sources.push_back(original ? playback_.original_media(id).value_or(playback_.media(id)) : playback_.media(id));
-        voices.push_back({{}, sources.back().name.toStdString(), voice.start, voice.volume_db, voice.pitch_cents,
-                          voice.offset, voice.plays, voice.fade_in, voice.fade_out, voice.end});
+        const auto source = original ? playback_.original_media(id).value_or(playback_.media(id)) : playback_.media(id);
+        try {
+            mix->voices.push_back({source.bytes(), source.name.toStdString(), voice.start, voice.volume_db,
+                                   voice.pitch_cents, voice.offset, voice.plays, voice.fade_in, voice.fade_out,
+                                   voice.end});
+        } catch (const std::exception& e) {
+            mix->errors << QStringLiteral("%1: %2").arg(source.name, qs(e.what()));
+        }
     }
-    auto cache = std::make_shared<std::vector<std::uint8_t>>();
     const QString key = QStringLiteral("mix:%1:%2").arg(serial).arg(original ? 1 : 0);
-    return {key, QStringLiteral("mix.wav"), [this, cache, voices = std::move(voices), sources = std::move(sources)] {
-                if (cache->empty()) {
-                    auto filled = voices;
-                    for (std::size_t i = 0; i < filled.size(); ++i) {
-                        filled[i].bytes = sources[i].bytes();
-                    }
-                    const auto mix = wq::audio::mix_voices(filled);
-                    for (const auto& error : mix.errors) {
-                        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
-                    }
-                    if (mix.pcm.samples.empty()) {
-                        throw std::runtime_error("no sound of the event could be decoded");
-                    }
-                    *cache = wq::audio::wav_file(mix.pcm, wq::audio::WavSample::Pcm16);
-                }
-                return *cache;
-            },
-            pick.loop};
+    Playback::Sound sound{key, QStringLiteral("mix.wav"),
+                          [mix, session = &session_] { return mix->wav_file(*session); }, pick.loop};
+    sound.any_thread = true;
+    return sound;
 }
 
 std::optional<Transport::Choice> Transport::choice_for(const Target& target) {

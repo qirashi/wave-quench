@@ -14,7 +14,6 @@ class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
 class QPushButton;
-class QStackedWidget;
 class QTreeWidget;
 
 // The selected thing in detail: a header with its
@@ -30,7 +29,7 @@ namespace wq::gui {
 
 class FieldsView;
 class Inspector;
-class PageTabs;
+class PageStack;
 class Session;
 class ValueTable;
 
@@ -43,10 +42,12 @@ public:
     void show_target(const Target& target);
     void rebuild();  // files changed: nothing selected
     void refresh();  // edits: the same thing again
+    // The pages are being switched: a selection made meanwhile was set off
+    // by it (a list given the focus chose a row), not by the user.
+    bool switching() const;
 
 signals:
     void navigate(const Target& target);
-    void play_requested(const Target& target);
 
 private:
     QWidget* make_header();
@@ -55,9 +56,6 @@ private:
     QPushButton* add_button(const QString& icon, const QString& text);
     Inspector* add_general_page();
     Inspector* add_inspector_page(const QString& title);
-    // A page set aside has its tab at the right end (the bank fields).
-    void add_page(const QString& title, QWidget* page, bool aside = false);
-    void show_tab(int index);
     QAbstractScrollArea* current_scroll() const;  // of the page shown
     void add_fields_page(const wwiser::Node& root);
 
@@ -104,8 +102,9 @@ private:
     QLabel* title_ = nullptr;
     QLabel* subtitle_ = nullptr;
     QHBoxLayout* buttons_ = nullptr;
-    PageTabs* tabs_ = nullptr;
-    QStackedWidget* pages_ = nullptr;
+    // Pages made when their tab is first shown look for what they list in
+    // all the open files ("Used in", "Game sync").
+    PageStack* pages_ = nullptr;
     FieldsView* fields_ = nullptr;
     QString chosen_tab_;  // the tab the user chose last, kept between selections
 };

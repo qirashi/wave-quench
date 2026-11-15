@@ -49,6 +49,8 @@ private:
     void expand_folders(const QModelIndex& parent);
     const Target* target_at(const QModelIndex& index) const;
     std::vector<wq::FileRef> selected_files() const;
+    bool is_file_row(const QModelIndex& index) const;
+    void limit_selection();
     void show_menu(const QPoint& at);
 
     Session& session_;

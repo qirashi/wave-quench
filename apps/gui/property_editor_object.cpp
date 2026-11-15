@@ -9,7 +9,7 @@
 #include "inspector.h"
 #include "layout_memory.h"
 #include "media_actions.h"
-#include "page_tabs.h"
+#include "page_stack.h"
 #include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
@@ -130,10 +130,6 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
                    .arg(object_kind_text(object), id ? id_text(*id) : QStringLiteral("—"), qs(object.root().filename())));
 
     const auto media = media_ids(session_.workspace().hierarchy(), object);
-    if (!media.empty()) {
-        connect(add_button(QStringLiteral("play"), tx(Text::PropsListen)), &QPushButton::clicked, this,
-                [this, &object] { emit play_requested(Target::of_object(object)); });
-    }
     if (media.size() == 1 && !wwiser::Hierarchy::sources(object).empty()) {
         add_replace_buttons(media.front());
     }
@@ -146,7 +142,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     add_structure_buttons(object);
 
     if (wq::has_object_params(object)) {
-        add_page(tx(Text::PropsGeneral), params_page(object));
+        pages_->add(tx(Text::PropsGeneral), params_page(object));
         auto* page = add_inspector_page(tx(Text::PropsTabObject));
         add_object_rows(*page, object);
         add_kind_rows(*page, object);
@@ -154,7 +150,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         if (!media.empty()) {
             add_media_rows(*page, media);
         }
-        add_page(tx(Text::PropsTabGameSync), game_sync_page(object));
+        pages_->add(tx(Text::PropsTabGameSync), [this, &object] { return game_sync_page(object); });
     } else {
         auto* page = add_general_page();
         add_object_rows(*page, object);
@@ -165,10 +161,10 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         }
     }
     if (wwiser::Hierarchy::is_event(object)) {
-        add_page(tx(Text::CommonActions), actions_page(object));
+        pages_->add(tx(Text::CommonActions), actions_page(object));
     }
     add_fields_page(object);
-    add_page(tx(Text::CommonUsedIn), used_in_page({&object}));
+    pages_->add(tx(Text::CommonUsedIn), [this, &object] { return used_in_page({&object}); });
 }
 
 // A sound with its own .wem: replaced from here as from the .wem page.

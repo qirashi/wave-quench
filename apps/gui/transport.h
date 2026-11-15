@@ -74,7 +74,8 @@ private:
     Choice pick_choice(const wwiser::Object& start);
     // Shown by its name, with nothing to play.
     static Choice silent_choice(const wwiser::Object& object, QString subtitle);
-    // The voices of the pick mixed into one sound, made when it's first played.
+    // The voices of the pick mixed into one sound. Their .wem are read now; the
+    // mix is made once, for the wave on a worker thread or by the first play.
     Playback::Sound mix_sound(const wq::Pick& pick, bool original, int serial);
     bool same_choice(const Target& target) const;
     bool same_sound(const Choice& choice) const;

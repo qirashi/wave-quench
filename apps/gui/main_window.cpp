@@ -41,6 +41,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProcess>
+#include <QScopedValueRollback>
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -158,7 +159,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(explorer_, &ExplorerView::play_requested, this, play);
     connect(events_, &EventsList::play_requested, this, play);
     connect(contents_, &ContentsView::play_requested, this, play);
-    connect(properties_, &PropertyEditor::play_requested, this, play);
 
     // After the title bar: the caption has to be gone before the geometry comes back.
     if (!restoreGeometry(settings().value(kGeometryKey).toByteArray())) {
@@ -597,7 +597,14 @@ void MainWindow::default_layout() {
 
 // ---------------------------------------------------------------- selection
 
+// A view that chooses a row of its own while the others are filled or the
+// Property Editor switches its pages (a list given the focus takes its first
+// row) selects nothing.
 void MainWindow::select(const Target& target, Origin origin) {
+    if (selecting_ || properties_->switching()) {
+        return;
+    }
+    const QScopedValueRollback guard(selecting_, true);
     properties_->show_target(target);
     if (origin != Origin::Contents) {
         contents_->show_target(target);

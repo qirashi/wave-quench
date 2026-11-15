@@ -89,6 +89,7 @@ void ExplorerView::make_tree() {
             emit selected(*target);
         }
     });
+    connect(tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ExplorerView::limit_selection);
     auto* play = new QShortcut(QKeySequence(Qt::Key_Space), tree_, nullptr, nullptr, Qt::WidgetShortcut);
     connect(play, &QShortcut::activated, this, [this] {
         if (const auto* target = target_at(tree_->currentIndex())) {
@@ -115,6 +116,41 @@ std::vector<wq::FileRef> ExplorerView::selected_files() const {
         }
     }
     return files;
+}
+
+// Files, folders of them and the loose .wem: what can be closed together.
+bool ExplorerView::is_file_row(const QModelIndex& index) const {
+    const Target* target = target_at(index);
+    if (!target) {
+        return false;
+    }
+    switch (target->kind) {
+        case Target::Kind::Folder:
+        case Target::Kind::Bank:
+        case Target::Kind::Package:
+        case Target::Kind::LooseMedia: return true;
+        default: return false;
+    }
+}
+
+// Several rows are chosen only among files, to close them: an object or a
+// part of a file is chosen alone.
+void ExplorerView::limit_selection() {
+    auto* selection = tree_->selectionModel();
+    const auto rows = selection->selectedRows();
+    if (rows.size() < 2) {
+        return;
+    }
+    const QModelIndex current = tree_->currentIndex();
+    if (!is_file_row(current)) {
+        selection->select(current, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        return;
+    }
+    for (const QModelIndex& row : rows) {
+        if (!is_file_row(row)) {
+            selection->select(row, QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
+        }
+    }
 }
 
 void ExplorerView::show_menu(const QPoint& at) {

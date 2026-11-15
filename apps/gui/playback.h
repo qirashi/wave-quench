@@ -29,6 +29,7 @@ public:
         QString name;  // "123.wem": vgmstream knows the format by it
         std::function<std::vector<std::uint8_t>()> bytes;
         std::optional<wq::LoopRegion> loop;  // seconds that repeat until stopped
+        bool any_thread = false;             // bytes() reads no open file: a worker thread may call it
     };
 
     explicit Playback(Session& session, QObject* parent = nullptr);

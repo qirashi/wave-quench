@@ -1,5 +1,6 @@
 #include "inspector.h"
 
+#include "focus.h"
 #include "gui_text.h"
 #include "style.h"
 
@@ -61,6 +62,7 @@ Inspector::Inspector(QWidget* parent) : QWidget(parent) {
 }
 
 void Inspector::clear() {
+    hold_focus(*this);
     empty_layout(*content_);  // the widgets of a group go with it
     group_ = nullptr;
     rows_ = nullptr;

@@ -289,7 +289,6 @@ constexpr Entry kRussian[] = {
     {Text::PropsInMemoryBytes, "В памяти, байт"},
     {Text::PropsInitialDelayS, "Начальная задержка, с"},
     {Text::PropsLanguages, "Языки"},
-    {Text::PropsListen, "Слушать"},
     {Text::PropsLoaded, "Загружено"},
     {Text::PropsLocation, "Где лежит"},
     {Text::PropsLoops, "Повторов"},

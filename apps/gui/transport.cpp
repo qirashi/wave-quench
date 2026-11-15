@@ -331,7 +331,20 @@ void Transport::load_wave() {
     }
     wave_key_ = chosen().key;
     try {
-        wave_watcher_->setFuture(QtConcurrent::run(wave_peaks, chosen().bytes(), chosen().name.toStdString()));
+        const auto& sound = chosen();
+        std::string name = sound.name.toStdString();
+        if (sound.any_thread) {
+            // A mix is made there too: it takes long.
+            wave_watcher_->setFuture(QtConcurrent::run([sound, name = std::move(name)] {
+                try {
+                    return wave_peaks(sound.bytes(), name);
+                } catch (const std::exception&) {
+                    return std::vector<float>{};  // reported by bytes(), and again when played
+                }
+            }));
+        } else {
+            wave_watcher_->setFuture(QtConcurrent::run(wave_peaks, sound.bytes(), std::move(name)));
+        }
     } catch (const std::exception& e) {
         subtitle_->setText(qs(e.what()));
     }

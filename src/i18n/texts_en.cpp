@@ -290,7 +290,6 @@ constexpr Entry kEnglish[] = {
     {Text::PropsInMemoryBytes, "In memory, bytes"},
     {Text::PropsInitialDelayS, "Initial delay, s"},
     {Text::PropsLanguages, "Languages"},
-    {Text::PropsListen, "Listen"},
     {Text::PropsLoaded, "Loaded"},
     {Text::PropsLocation, "Location"},
     {Text::PropsLoops, "Loops"},

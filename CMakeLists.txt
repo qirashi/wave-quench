@@ -324,6 +324,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/fields_model.h
     apps/gui/fields_view.cpp
     apps/gui/fields_view.h
+    apps/gui/focus.h
     apps/gui/gui_text.cpp
     apps/gui/gui_text.h
     apps/gui/icons.cpp
@@ -354,6 +355,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/open_dialogs.h
     apps/gui/package_model.cpp
     apps/gui/package_model.h
+    apps/gui/page_stack.cpp
+    apps/gui/page_stack.h
     apps/gui/page_tabs.cpp
     apps/gui/page_tabs.h
     apps/gui/param_names.cpp
