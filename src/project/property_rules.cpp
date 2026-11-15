@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace wq::project {
 namespace {
@@ -51,9 +52,29 @@ constexpr std::array kRules = {
     PropertyRule{"MidiVelocityOffset", "MidiVelocityOffset", Int32, false, 0, 0},
 };
 
+// AkPropID names of v146+ banks that differ from the older names used here
+// (state and RTPC parameters take AkPropIDs there too).
+constexpr std::pair<std::string_view, std::string_view> kRenamed[] = {
+    {"Positioning_CenterPercent", "CenterPCT"},
+    {"Positioning_TypeBlend", "PositioningTypeBlend"},
+    {"Positioning_Pan_X_2D", "Position_PAN_X_2D"},
+    {"Positioning_Pan_Y_2D", "Position_PAN_Y_2D"},
+    {"BypassFX", "BypassFX0"},  // the slot is in the high byte of the id: 0x30 is the first
+};
+
+std::string_view older_name(std::string_view name) {
+    for (const auto& [renamed, older] : kRenamed) {
+        if (renamed == name) {
+            return older;
+        }
+    }
+    return name;
+}
+
 }  // namespace
 
 const PropertyRule* property_rule(std::string_view bank_name) {
+    bank_name = older_name(bank_name);
     for (const PropertyRule& rule : kRules) {
         if (rule.bank == bank_name) {
             return &rule;
@@ -144,6 +165,7 @@ std::optional<ParameterProperty> parameter_property(std::string_view param) {
     if (const PropertyRule* rule = property_rule(param)) {
         return ParameterProperty{std::string(rule->project), rule->type, rule->linked, is_filter(rule->project)};
     }
+    param = older_name(param);
     for (const ExtraParameter& extra : kExtraParameters) {
         if (extra.bank == param) {
             return ParameterProperty{std::string(extra.project), extra.type, false, false};
@@ -153,6 +175,7 @@ std::optional<ParameterProperty> parameter_property(std::string_view param) {
 }
 
 std::optional<ParameterProperty> panner_parameter(std::int64_t, std::string_view param) {
+    param = older_name(param);
     if (param == "Position_PAN_X_2D") {
         return ParameterProperty{"PanX", PropType::Real64, false, false};
     }

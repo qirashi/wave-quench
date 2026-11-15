@@ -44,7 +44,8 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
             if (const auto state_object = state_ref(group.group_id, state.state_id)) {
                 XmlElement& item = custom.add("CustomState");
                 item.add(object_ref(*state_object, "StateRef"));
-                item.add(custom_state(state.values_id, states.properties, resolve).to_xml());
+                const std::string key = std::format("{}:{}:{}", out.id().text(), group.group_id, state.state_id);
+                item.add(custom_state(state, key, states.properties, resolve).to_xml());
             }
         }
     }
@@ -57,19 +58,24 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
     }
 }
 
-// <CustomState ShortID=CAkState id> with the values of the state. A property
-// the state leaves out is 0 in the bank; the authoring tool would take the default of the
-// property instead (an effect's -12 dB), so it is written as 0.
-ProjectObject ProjectBuilder::custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
-                                         const PropertyResolver& resolve) {
-    ProjectObject out("CustomState", "", Guid::from_key(std::format("custom-state:{}", values_id)),
-                    static_cast<std::uint32_t>(values_id));
-    const wwiser::Object* state = workspace_.hierarchy().object(values_id);
-    if (!state) {
+// <CustomState ShortID=CAkState id> with the values of the state. Since v146
+// the values are in the state itself and there's no CAkState id: no ShortID,
+// the GUID comes from `key` (object, group, state). A property the state leaves
+// out is 0 in the bank; the authoring tool would take the default of the property
+// instead (an effect's -12 dB), so it is written as 0.
+ProjectObject ProjectBuilder::custom_state(const StateAssignment& state, std::string_view key,
+                                         const std::vector<StateProperty>& listed, const PropertyResolver& resolve) {
+    const bool own_values = state.values_id == 0;
+    ProjectObject out("CustomState", "",
+                      Guid::from_key(own_values ? std::format("custom-state:{}", key)
+                                                : std::format("custom-state:{}", state.values_id)),
+                      own_values ? std::nullopt : std::optional(static_cast<std::uint32_t>(state.values_id)));
+    const auto values = state_values(state, workspace_.hierarchy());
+    if (!values) {
         note(Text::ExportStateValuesNotFound);
         return out;
     }
-    for (const StateValue& value : read_state_values(NodeView(state))) {
+    for (const StateValue& value : *values) {
         const std::optional<ParameterProperty> target = resolve(value.param_id, value.param);
         if (!target) {
             note(Text::ExportStateValueNotCarried, value.param);

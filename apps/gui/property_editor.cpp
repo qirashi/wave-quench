@@ -69,6 +69,7 @@ QString property_name(const QString& name) {
         {QStringLiteral("Loop"), tx(Text::PropsLoops)},
         {QStringLiteral("InitialDelay"), tx(Text::PropsInitialDelayS)},
         {QStringLiteral("CenterPCT"), tx(Text::PropsCenter)},
+        {QStringLiteral("Positioning_CenterPercent"), tx(Text::PropsCenter)},  // v146+
         {QStringLiteral("AttenuationID"), tx(Text::CommonAttenuation)},
         {QStringLiteral("Probability"), tx(Text::PropsProbability)},
     };

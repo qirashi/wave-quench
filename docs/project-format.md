@@ -94,6 +94,7 @@
   - `<StateGroupList><StateGroupInfo><StateGroupRef/>` (атрибут MusicSyncType — только у музыки);
   - `<CustomStateList><CustomState><StateRef/><CustomState Name="" ID ShortID=…><PropertyList>` — значения для состояния; ShortID = id CAkState (ulStateInstanceID), свойства атрибутом `Value`.
 - Номера свойств в StateChunk и CAkState — из таблицы параметров RTPC, не AkPropID (MakeUpGain 7, BypassFX1 → BypassEffect1).
+- С v146 (Wwise 2023.1) отдельных CAkState нет: значения лежат в самом AkState (`AkPropBundle<float,unsigned short>`), у CustomState тогда нет ShortID. Номера свойств стейтов и RTPC с v146 — AkPropID этой версии (без LFE: 1 Pitch, 2 LPF, 3 HPF, 4 BusVolume, 5 MakeUpGain); wwiser показывает их по старой таблице со сдвигом. Проверено на банках WoT PC v150 по `accumType`/`inDb`. Часть имён в этой таблице другая (`Positioning_CenterPercent`, `Positioning_TypeBlend`, `Positioning_Pan_X_2D`, `BypassFX`), экспорт сводит их к старым. Номера 0x130, 0x230 (Boolean) — по-видимому, BypassFX со слотом в старшем байте, не проверено и не переносится.
 - Список stateProps в банке Wwise сортирует сам по имени свойства Wwise; состояния без значений в банк не пишутся.
 - Свойство из StatePropertyList, которого нет в CAkState, в банке означает сдвиг 0. Wwise же, не найдя его в CustomState, берёт умолчание свойства (у Stereo Delay −12 дБ) и пишет его в банку, поэтому такие значения пишутся явно нулём.
 - У эффектов номера свойств в StateChunk и CAkState — номера свойств плагина (AudioEnginePropertyID), как и ParamID их RTPC.

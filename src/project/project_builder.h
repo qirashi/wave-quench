@@ -261,8 +261,8 @@ private:
     std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, Text what);
     void apply_states(const NodeView& chunk, ProjectObject& out);
     void apply_states(const StateChunk& states, ProjectObject& out, const PropertyResolver& resolve);
-    ProjectObject custom_state(std::int64_t values_id, const std::vector<StateProperty>& listed,
-                             const PropertyResolver& resolve);
+    ProjectObject custom_state(const StateAssignment& state, std::string_view key,
+                             const std::vector<StateProperty>& listed, const PropertyResolver& resolve);
     void apply_blend_tracks(std::int64_t id, const NodeView& initial, ProjectObject& out);
     ProjectObject blend_track(std::int64_t container, const BlendTrack& track);
     XmlElement rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags, const std::string& key,

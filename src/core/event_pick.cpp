@@ -385,11 +385,10 @@ private:
             }
             const auto value = use_group(true, group.group_id, values);
             const auto state = std::ranges::find(group.states, value.value_or(0), &StateAssignment::state_id);
-            const auto* object = state != group.states.end() ? hierarchy_.object(state->values_id) : nullptr;
-            if (!object) {
+            if (state == group.states.end()) {
                 continue;
             }
-            for (const StateValue& prop : read_state_values(NodeView(object))) {
+            for (const StateValue& prop : state_values(*state, hierarchy_).value_or(std::vector<StateValue>{})) {
                 if (volume_param(prop.param)) {
                     voice.volume_db += prop.value;
                 } else if (prop.param == "Pitch") {
