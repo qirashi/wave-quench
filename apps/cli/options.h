@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace wq::cli {
+
+// The command and its options, as the command line gives them.
+struct Options {
+    std::string command;
+    std::vector<std::filesystem::path> inputs;
+    std::filesystem::path output;
+    std::filesystem::path wem;
+    std::filesystem::path folder;  // replace: sounds matched by their names
+    bool every_wem = false;        // replace --folder: a name of several .wem replaces all
+    std::optional<std::int64_t> id;
+    // variant: the container, sounds to add and ids of sounds to remove
+    std::optional<std::int64_t> container;
+    std::vector<std::filesystem::path> add;
+    std::vector<std::int64_t> remove;
+    std::vector<std::pair<std::int64_t, double>> weights;  // sound id, weight as Wwise shows it
+    std::optional<std::int64_t> switch_id;
+    bool stream = false;
+    bool drop_references = false;
+    std::filesystem::path program_folder;
+    std::vector<std::filesystem::path> name_bases;  // --wqn
+    bool packed_banks = false;                      // the banks kept only in the packages too
+    bool linked = false;                            // the files with the streamed .wem of the banks too
+    std::optional<std::string> event;               // only the banks with such an event
+    std::string wwise;                              // project: the version of Wwise
+    // extract and convert
+    std::string format;  // "wem" or a sound format
+    bool names = false;
+    bool top_only = false;
+    bool skip_existing = false;
+    std::optional<int> bits;
+    std::optional<float> quality;
+    std::optional<int> bitrate;  // MP3: constant
+    std::optional<int> vbr;      // MP3: variable, LAME's -V
+    int rate = 0;
+    int channels = 0;
+};
+
+// Prints the usage; 1.
+int usage();
+
+// Nothing if an argument is wrong or missing.
+std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>& args);
+
+}  // namespace wq::cli

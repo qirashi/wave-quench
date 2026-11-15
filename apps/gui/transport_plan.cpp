@@ -1,0 +1,252 @@
+#include "transport.h"
+#include "transport_parts.h"
+
+#include "application.h"
+#include "buttons.h"
+#include "gui_text.h"
+#include "icons.h"
+#include "qt_text.h"
+#include "session.h"
+#include "style.h"
+
+#include "audio/decoder.h"
+#include "core/node_text.h"
+
+#include <QComboBox>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QSlider>
+#include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <algorithm>
+#include <cmath>
+
+namespace wq::gui {
+namespace {
+
+QString value_name(const wwiser::Field& field) {
+    const auto name = wq::id_name(field);
+    return name.empty() ? QStringLiteral("#%1").arg(field.int_value()) : qs(name);
+}
+
+}  // namespace
+
+
+// Name of a switch, state or game parameter from the loaded names, else "#id".
+QString Transport::id_text(std::int64_t id) const {
+    if (const auto* names = session_.workspace().names()) {
+        if (const auto* row = names->row(id)) {
+            for (const auto* name : {&row->hashname, &row->guidname, &row->objpath, &row->path}) {
+                if (*name && !(*name)->empty()) {
+                    return qs(**name);
+                }
+            }
+        }
+    }
+    return QStringLiteral("#%1").arg(id);
+}
+
+void Transport::add_row(QWidget* row) {
+    auto* item = new QListWidgetItem(plan_);
+    item->setSizeHint(QSize(0, row->sizeHint().height()));
+    // The list makes a row as wide as its widest line: kept to what is seen.
+    row->setMaximumWidth(plan_->viewport()->width());
+    plan_->setItemWidget(item, row);
+}
+
+bool Transport::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == plan_->viewport() && event->type() == QEvent::Resize) {
+        for (int i = 0; i < plan_->count(); ++i) {
+            if (QWidget* row = plan_->itemWidget(plan_->item(i))) {
+                row->setMaximumWidth(plan_->viewport()->width());
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+// A switch or state group: its values to choose, the default first.
+QWidget* Transport::group_row(const wq::GroupUse& group) {
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(2, 1, 2, 1);
+    layout->setSpacing(6);
+    const QFont small = scaled_font(font(), 0.9);
+    auto* label = new ElidedLabel(row);
+    label->setFont(small);
+    label->set_full_text(tx(group.state ? Text::TransportGroupState : Text::TransportGroupSwitch).arg(id_text(group.id)));
+    auto* values = new QComboBox(row);
+    values->setFont(small);
+    values->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    values->setMinimumContentsLength(6);
+    values->addItem(tx(Text::TransportGroupDefault));
+    for (const auto& value : group.values) {
+        QString text = id_text(value.id);
+        // Without a name the value is told by what it plays.
+        if (text.startsWith(QLatin1Char('#')) && value.plays && !wq::object_name(*value.plays).empty()) {
+            text += QStringLiteral(" · ") + object_title(*value.plays);
+        }
+        values->addItem(text, QVariant::fromValue<qlonglong>(value.id));
+    }
+    if (group.value) {
+        int index = values->findData(QVariant::fromValue<qlonglong>(*group.value));
+        if (index < 0) {
+            values->addItem(id_text(*group.value), QVariant::fromValue<qlonglong>(*group.value));
+            index = values->count() - 1;
+        }
+        values->setCurrentIndex(index);
+    }
+    const QString tip = group.set_by_event ? tx(Text::TransportSetByEvent)
+                                           : tx(group.state ? Text::TransportGroupStateTip : Text::TransportGroupSwitchTip);
+    row->setToolTip(tip);
+    values->setToolTip(tip);
+    values->setEnabled(!group.set_by_event);
+    connect(values, &QComboBox::activated, this, [this, values, state = group.state, id = group.id](int index) {
+        const QVariant data = values->itemData(index);
+        choose_group(state, id, data.isValid() ? std::optional<std::int64_t>(data.toLongLong()) : std::nullopt);
+    });
+    layout->addWidget(label, 1);
+    layout->addWidget(values, 1);
+    return row;
+}
+
+// A game parameter: a slider over the range of its curves.
+QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
+    constexpr int kSteps = 1000;
+    const double min = parameter.min;
+    const double max = parameter.max > parameter.min ? parameter.max : parameter.min + 100;
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(2, 1, 2, 1);
+    layout->setSpacing(6);
+    const QFont small = scaled_font(font(), 0.9);
+    auto* label = new ElidedLabel(row);
+    label->setFont(small);
+    label->set_full_text(id_text(parameter.id));
+    auto* slider = new QSlider(Qt::Horizontal, row);
+    slider->setRange(0, kSteps);
+    const auto position = [=](double value) {
+        return static_cast<int>(std::lround(std::clamp((value - min) / (max - min), 0.0, 1.0) * kSteps));
+    };
+    const auto value_at = [=](int step) { return min + (max - min) * step / kSteps; };
+    slider->setValue(position(parameter.value));
+    auto* value = new QLabel(QString::number(parameter.value, 'g', 4), row);
+    value->setFont(small);
+    value->setObjectName(QStringLiteral("muted"));
+    value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-0000.0")));
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    const QString tip = parameter.set_by_event
+                            ? tx(Text::TransportSetByEvent)
+                            : QStringLiteral("%1\n%2 … %3").arg(tx(Text::TransportParameterTip)).arg(min).arg(max);
+    row->setToolTip(tip);
+    slider->setToolTip(tip);
+    slider->setEnabled(!parameter.set_by_event);
+    connect(slider, &QSlider::valueChanged, this, [this, slider, value, value_at, id = parameter.id](int step) {
+        const double x = value_at(step);
+        value->setText(QString::number(x, 'g', 4));
+        game_.parameters[id] = x;
+        if (!slider->isSliderDown()) {
+            repick_timer_->start();
+        }
+    });
+    connect(slider, &QSlider::sliderReleased, repick_timer_, qOverload<>(&QTimer::start));
+    slider->setMinimumWidth(40);
+    layout->addWidget(label, 1);
+    layout->addWidget(slider, 1);
+    layout->addWidget(value);
+    return row;
+}
+
+// How the sound was picked: a line for each container on the way, a switch
+// with its values to choose.
+void Transport::show_way() {
+    plan_->clear();
+    const bool shown = choice_ && choice_->start;
+    plan_->setVisible(shown);
+    if (!shown) {
+        return;
+    }
+    const auto& pick = choice_->pick;
+    for (const auto& group : pick.groups) {
+        add_row(group_row(group));
+    }
+    // What the event sets for the game without playing by it.
+    const auto set_groups = [&](const auto& values, bool state) {
+        for (const auto& [id, value] : values) {
+            if (std::ranges::none_of(pick.groups, [&](const auto& g) { return g.state == state && g.id == id; })) {
+                add_row(group_row({state, id, value, true, {}}));
+            }
+        }
+    };
+    set_groups(pick.set.states, true);
+    set_groups(pick.set.switches, false);
+    for (const auto& parameter : pick.parameters) {
+        add_row(parameter_row(parameter));
+    }
+    for (const auto& [id, value] : pick.set.parameters) {
+        if (std::ranges::none_of(pick.parameters, [id](const auto& p) { return p.id == id; })) {
+            add_row(parameter_row({id, value, value, value, true}));
+        }
+    }
+    using Way = wq::PickStep::Way;
+    for (const auto& step : choice_->pick.steps) {
+        const QString title = object_title(*step.container);
+        if (step.way != Way::Switch) {
+            const Text text = step.way == Way::Random       ? Text::TransportStepRandom
+                              : step.way == Way::Shuffle    ? Text::TransportStepShuffle
+                              : step.way == Way::Sequence   ? Text::TransportStepSequence
+                              : step.way == Way::Continuous ? Text::TransportStepContinuous
+                              : step.way == Way::Together   ? Text::TransportStepTogether
+                                                            : Text::TransportStepBlend;
+            const bool counted = step.way == Way::Continuous || step.way == Way::Together || step.way == Way::Blend;
+            auto* item = new QListWidgetItem(object_icon(*step.container),
+                                             tx(text).arg(title).arg(counted ? step.index : step.index + 1).arg(step.count));
+            item->setForeground(colors::muted());
+            plan_->addItem(item);
+            continue;
+        }
+        // The value is chosen in its group above; here what this container plays.
+        QString value = step.index < step.values.size() ? value_name(*step.values[step.index]) : id_text(step.value);
+        if (value.startsWith(QLatin1Char('#'))) {
+            value = id_text(step.value);
+        }
+        if (step.index >= step.values.size()) {
+            value = tx(Text::TransportSwitchPlaysNothing).arg(value);
+        }
+        auto* item = new QListWidgetItem(object_icon(*step.container), tx(Text::TransportSwitchValue).arg(title, value));
+        item->setForeground(colors::muted());
+        plan_->addItem(item);
+    }
+    auto voices = choice_->pick.voices;
+    std::ranges::stable_sort(voices, {}, &wq::Voice::start);
+    for (const auto& voice : voices) {
+        QStringList parts{tx(Text::TransportVoice)
+                              .arg(time_text(voice.start))
+                              .arg(voice.media.source_id)
+                              .arg(object_title(*voice.sound))};
+        if (std::abs(voice.volume_db) >= 0.05) {
+            parts << tx(Text::TransportVoiceVolume).arg(QString::number(voice.volume_db, 'f', 1));
+        }
+        if (std::abs(voice.pitch_cents) >= 0.5) {
+            parts << tx(Text::TransportVoicePitch).arg(std::lround(voice.pitch_cents));
+        }
+        if (voice.infinite) {
+            parts << tx(Text::TransportVoiceLoopsForever);
+        } else if (voice.plays > 1) {
+            parts << tx(Text::TransportVoiceLoops).arg(voice.plays);
+        }
+        if (voice.fade_in > 0) {
+            parts << tx(Text::TransportVoiceFadeIn).arg(QString::number(voice.fade_in, 'f', 2));
+        }
+        const QString text = parts.join(QStringLiteral(" · "));
+        auto* item = new QListWidgetItem(media_icon(), text);
+        item->setToolTip(text);
+        plan_->addItem(item);
+    }
+}
+
+
+}  // namespace wq::gui

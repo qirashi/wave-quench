@@ -27,8 +27,7 @@ class QMainWindow;
 class QMenuBar;
 class QWidget;
 
-namespace wq::gui
-{
+namespace wq::gui {
 // Replaces the system caption of the window with a title bar of its own: the
 // window icon and the menu bar (if any) on the left, the title in the middle
 // and the window buttons on the right. The system frame stays around the other sides, so the window
@@ -37,11 +36,11 @@ namespace wq::gui
 //
 // Call it before the saved geometry is restored: the caption has to be gone by
 // then, or the window would shift by its height on every launch.
-void installTitleBar(QMainWindow *window, QMenuBar *menuBar = nullptr);
+void install_title_bar(QMainWindow* window, QMenuBar* menu_bar = nullptr);
 
 // The same for a dialog, with the close button alone. The bar it returns goes on
 // top of the dialog's layout, without margins. When the dialog's title is what its
 // "titleLead" property holds, a space and a name, the lead is shown in gray. The
 // property is set before the title.
-QWidget *installTitleBar(QDialog *dialog);
-} // namespace wq::gui
+QWidget* install_title_bar(QDialog* dialog);
+}  // namespace wq::gui

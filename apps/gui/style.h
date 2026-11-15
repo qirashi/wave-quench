@@ -20,7 +20,6 @@
  *    distribution.
  */
 
-
 // The look of Texture Core (nvtt-converter), shared with it: Style.cpp there
 // is the original of style.cpp here.
 
@@ -31,24 +30,22 @@
 
 class QApplication;
 
-namespace wq::gui
-{
+namespace wq::gui {
 // Sets up the look of the application:
 // - Fusion with Telegram-style scroll bars: the bars of a scroll area lie over
 //   its contents instead of taking room beside them, show up while the area is
 //   scrolled or hovered and fade away a second later;
 // - animated mouse wheel scrolling in every scroll area that scrolls per pixel;
 // - rounded, translucent menus with check boxes drawn like everywhere else.
-void installStyle(QApplication &app);
+void install_style(QApplication& app);
 
 // Applies the palette and style sheet of the dark ("Dark Modern") or the light
-// theme. `systemAccent` takes the selection and accent colors from Windows
+// theme. `system_accent` takes the selection and accent colors from Windows
 // (and follows them when they change) instead of our blue.
-void applyColorScheme(bool dark, bool systemAccent);
+void apply_color_scheme(bool dark, bool system_accent);
 
 // Colors of the marks in the views, in a shade for the scheme in use.
-namespace colors
-{
+namespace colors {
 QColor text();
 QColor muted();     // secondary text: types, offsets, banks
 QColor modified();  // edited files, fields and .wem
@@ -58,7 +55,7 @@ QColor event();     // kinds of the events tree
 QColor action();
 QColor container();
 QColor sound();
-} // namespace colors
+}  // namespace colors
 
-QFont monoFont();
-} // namespace wq::gui
+QFont mono_font();
+}  // namespace wq::gui

@@ -137,7 +137,7 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
         }
     }
     if (role == Qt::FontRole && (index.column() == Id || index.column() == Offset || index.column() == Size)) {
-        return monoFont();
+        return mono_font();
     }
     if (role == Qt::TextAlignmentRole && (index.column() == Size || index.column() == Offset)) {
         return QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter);

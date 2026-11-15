@@ -1,0 +1,285 @@
+// Workspace: finding, reading and replacing the copies of a .wem.
+
+#include "core/workspace.h"
+
+#include "core/files.h"
+#include "core/media.h"
+
+#include <wwiser/bank_edit.h>
+#include <wwiser/errors.h>
+#include <wwiser/music_length.h>
+#include <wwiser/wem.h>
+
+#include <algorithm>
+#include <format>
+#include <tuple>
+#include <utility>
+
+namespace wq {
+namespace {
+
+using wwiser::LogLevel;
+
+bool same_copy(const MediaLocation& a, const MediaLocation& b) {
+    return a.file == b.file && a.id == b.id && a.language == b.language;
+}
+
+bool location_less(const MediaLocation& a, const MediaLocation& b) {
+    return std::tuple(a.file.kind, a.file.index, a.language) < std::tuple(b.file.kind, b.file.index, b.language);
+}
+
+std::optional<wwiser::BankMedia> find_entry(const wwiser::Root& bank, std::int64_t id) {
+    for (const auto& entry : wwiser::bank_media(bank)) {
+        if (entry.id == id) {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+
+std::vector<MediaLocation> Workspace::file_media(FileRef file) const {
+    std::vector<MediaLocation> locations;
+    switch (file.kind) {
+        case FileKind::Bank: {
+            const auto& root = *banks_.at(file.index).root;
+            const auto prefetched = prefetched_media(root);
+            for (const auto& entry : wwiser::bank_media(root)) {
+                locations.push_back({file, entry.id, 0, entry.size, prefetched.contains(entry.id)});
+            }
+            break;
+        }
+        case FileKind::Package:
+            for (const auto& entry : packages_.at(file.index).package->entries(wwiser::PackageTable::Sounds)) {
+                locations.push_back({file, static_cast<std::int64_t>(entry.id), entry.language_id,
+                                     static_cast<std::size_t>(entry.size), false});
+            }
+            break;
+        case FileKind::Media: {
+            const auto& media = media_.at(file.index);
+            const auto size = media.replacement ? media.replacement->size() : media.size;
+            locations.push_back({file, media.id, 0, static_cast<std::size_t>(size), false});
+            break;
+        }
+    }
+    return locations;
+}
+
+std::vector<MediaLocation> Workspace::locate_media(std::int64_t id) const {
+    std::vector<MediaLocation> locations;
+    const auto [first, last] = media_index_.equal_range(id);
+    for (auto it = first; it != last; ++it) {
+        locations.push_back(it->second);
+    }
+    std::ranges::sort(locations, location_less);
+    return locations;
+}
+
+std::optional<MediaLocation> Workspace::preferred_copy(std::int64_t id) const {
+    const auto copies = locate_media(id);
+    const auto whole = std::ranges::find_if(copies, [](const MediaLocation& copy) { return !copy.prefetch; });
+    if (whole != copies.end()) {
+        return *whole;
+    }
+    return copies.empty() ? std::nullopt : std::optional(copies.front());
+}
+
+std::vector<const wwiser::Object*> Workspace::media_owners(std::int64_t id) const {
+    std::vector<const wwiser::Object*> owners;
+    const auto [first, last] = media_owners_.equal_range(id);
+    for (auto it = first; it != last; ++it) {
+        if (std::ranges::find(owners, it->second) == owners.end()) {
+            owners.push_back(it->second);
+        }
+    }
+    return owners;
+}
+
+std::vector<std::uint8_t> Workspace::media_bytes(const MediaLocation& location) const {
+    switch (location.file.kind) {
+        case FileKind::Bank: {
+            const auto& root = *banks_.at(location.file.index).root;
+            const auto entry = find_entry(root, location.id);
+            if (!entry) {
+                throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
+            }
+            const auto bytes = wwiser::media_bytes(root, *entry);
+            return {bytes.begin(), bytes.end()};
+        }
+        case FileKind::Package: {
+            const auto& package = *packages_.at(location.file.index).package;
+            const auto* entry = package.find(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(location.id),
+                                             location.language);
+            if (!entry) {
+                throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
+            }
+            return package.bytes(*entry);
+        }
+        case FileKind::Media: break;
+    }
+    const auto& media = media_.at(location.file.index);
+    return media.replacement ? *media.replacement : read_bytes(media.input.file);
+}
+
+std::string Workspace::language_name(FileRef package, std::uint32_t language) const {
+    if (package.kind != FileKind::Package) {
+        return {};
+    }
+    const auto& languages = packages_.at(package.index).package->languages();
+    const auto it = languages.find(language);
+    return it != languages.end() ? it->second : std::to_string(language);
+}
+
+std::string Workspace::location_name(const MediaLocation& location) const {
+    std::string name = file_name(location.file);
+    if (location.file.kind == FileKind::Package) {
+        const auto language = language_name(location.file, location.language);
+        if (language != "sfx") {
+            name += " · " + language;
+        }
+    }
+    return name;
+}
+
+// ---------------------------------------------------------------- editing
+
+std::vector<std::uint8_t> Workspace::stored_part(const MediaLocation& location,
+                                                 std::span<const std::uint8_t> data) const {
+    if (!location.prefetch) {
+        return {data.begin(), data.end()};
+    }
+    // The bank keeps as much of the new file as it kept of the old one, and
+    // at least its whole header.
+    std::size_t size = location.size;
+    for (const auto& change : changes_) {
+        if (change.kind == ChangeKind::Media && same_copy(change.location, location)) {
+            size = change.original.size();
+        }
+    }
+    if (const auto info = wwiser::read_wem_info(data)) {
+        size = std::max(size, info->data_offset);
+    }
+    size = std::min(size, data.size());
+    return {data.begin(), data.begin() + static_cast<std::ptrdiff_t>(size)};
+}
+
+void Workspace::apply_media(const MediaLocation& location, std::span<const std::uint8_t> data) {
+    switch (location.file.kind) {
+        case FileKind::Bank:
+            if (!wwiser::replace_media(*banks_.at(location.file.index).root, location.id, data)) {
+                throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
+            }
+            return;
+        case FileKind::Package:
+            if (!packages_.at(location.file.index)
+                     .package->replace(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(location.id),
+                                       {data.begin(), data.end()}, location.language)) {
+                throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
+            }
+            return;
+        case FileKind::Media:
+            media_.at(location.file.index).replacement = std::vector<std::uint8_t>(data.begin(), data.end());
+            return;
+    }
+}
+
+void Workspace::record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
+                             std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,
+                             const std::filesystem::path& source) {
+    const bool unchanged = std::ranges::equal(stored, original);
+    const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
+        return change.kind == ChangeKind::Media && same_copy(change.location, location);
+    });
+    if (existing != changes_.end()) {
+        if (unchanged) {
+            changes_.erase(existing);
+        } else {
+            existing->replacement = std::move(replacement);
+            existing->source = source;
+        }
+        return;
+    }
+    if (unchanged) {
+        return;
+    }
+    Change change;
+    change.kind = ChangeKind::Media;
+    change.file = location.file;
+    change.location = location;
+    change.source = source;
+    change.original = std::move(original);
+    change.replacement = std::move(replacement);
+    changes_.push_back(std::move(change));
+}
+
+void Workspace::replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
+                             const std::filesystem::path& source) {
+    const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
+        return change.kind == ChangeKind::Media && same_copy(change.location, location);
+    });
+    auto original = existing != changes_.end() ? existing->original : media_bytes(location);
+    const auto stored = stored_part(location, data);
+    apply_media(location, stored);
+    record_media(location, std::move(original), stored, std::move(data), source);
+    unsaved_ = true;
+    log(LogLevel::Info, std::format("{}.wem replaced in {}", location.id, location_name(location)));
+}
+
+std::size_t Workspace::replace_copies(MediaReplacement replacement) {
+    std::size_t count = 0;
+    for (const auto& location : locate_media(replacement.id)) {
+        const bool other_language = replacement.language && location.file.kind == FileKind::Package &&
+                                    location.language != *replacement.language;
+        if (!other_language) {
+            replace_copy(location, replacement.data, replacement.source);
+            ++count;
+        }
+    }
+    if (count > 0) {
+        fit_music_length(replacement.id, replacement.data);
+    }
+    return count;
+}
+
+std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> replacements) {
+    std::vector<std::size_t> counts;
+    counts.reserve(replacements.size());
+    try {
+        for (auto& replacement : replacements) {
+            counts.push_back(replace_copies(std::move(replacement)));
+        }
+    } catch (...) {
+        reindex();  // the copies replaced so far stay, with their changes
+        throw;
+    }
+    reindex();
+    return counts;
+}
+
+std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> data,
+                                     const std::filesystem::path& source, std::optional<std::uint32_t> language) {
+    std::vector<MediaReplacement> replacements;
+    replacements.push_back({id, std::move(data), source, language});
+    return replace_media(std::move(replacements)).front();
+}
+
+void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem) {
+    const auto info = wwiser::read_wem_info(wem);
+    if (!info || !info->samples || info->sample_rate == 0) {
+        return;
+    }
+    const double duration_ms = static_cast<double>(*info->samples) * 1000.0 / info->sample_rate;
+    const auto edits = wwiser::music_length_edits(roots(), id, duration_ms);
+    for (const auto& edit : edits) {
+        // The workspace owns the banks; the edits only point into them.
+        record_field(const_cast<wwiser::Field&>(*edit.field), edit.value, id);
+    }
+    if (!edits.empty()) {
+        log(LogLevel::Info, std::format("{}.wem: music length {:.3f} ms ({} fields)", id, duration_ms, edits.size()));
+    }
+}
+
+
+}  // namespace wq

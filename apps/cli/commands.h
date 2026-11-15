@@ -1,0 +1,23 @@
+#pragma once
+
+// The commands of WaveQuenchCLI, a file each; main.cpp runs them.
+
+#include "options.h"
+
+#include "core/workspace.h"
+
+namespace wq::cli {
+
+int info(const wq::Workspace& workspace);
+int events(const wq::Workspace& workspace);
+int find(const Options& options);
+int extract(const wq::Workspace& workspace, const Options& options);
+int replace(wq::Workspace& workspace, const Options& options);
+int variant(wq::Workspace& workspace, const Options& options);
+int encode(const wq::Workspace& workspace, const Options& options);
+int dump(const wq::Workspace& workspace, const Options& options);
+int wav(const wq::Workspace& workspace, const Options& options);
+int project(const wq::Workspace& workspace, const Options& options);
+int convert(const Options& options);
+
+}  // namespace wq::cli

@@ -78,13 +78,16 @@ add_library(wavequench_core STATIC
     src/core/effects.h
     src/core/event_groups.cpp
     src/core/event_groups.h
+    src/core/event_index.cpp
     src/core/event_pick.cpp
     src/core/event_pick.h
+    src/core/event_pick_containers.cpp
+    src/core/event_pick_music.cpp
+    src/core/event_picker.h
     src/core/event_tree.cpp
     src/core/event_tree.h
     src/core/files.cpp
     src/core/files.h
-    src/core/event_index.cpp
     src/core/linked_files.cpp
     src/core/linked_files.h
     src/core/loader.cpp
@@ -118,6 +121,10 @@ add_library(wavequench_core STATIC
     src/core/variants.h
     src/core/workspace.cpp
     src/core/workspace.h
+    src/core/workspace_changes.cpp
+    src/core/workspace_media.cpp
+    src/core/workspace_save.cpp
+    src/core/workspace_structure.cpp
 )
 target_include_directories(wavequench_core PUBLIC src)
 target_link_libraries(wavequench_core PUBLIC wwiser::wwiser PRIVATE wavequench_warnings)
@@ -198,11 +205,14 @@ target_link_libraries(wavequench_audio
 add_library(wavequench_project STATIC
     src/project/builder.cpp
     src/project/builder_audio.cpp
+    src/project/builder_audio_settings.cpp
+    src/project/builder_containers.cpp
     src/project/builder_effects.cpp
     src/project/builder_events.cpp
     src/project/builder_mixing.cpp
     src/project/builder_music.cpp
     src/project/builder_rtpc.cpp
+    src/project/builder_sounds.cpp
     src/project/builder_states.cpp
     src/project/curves.cpp
     src/project/curves.h
@@ -224,7 +234,25 @@ add_library(wavequench_project STATIC
 target_include_directories(wavequench_project PUBLIC src)
 target_link_libraries(wavequench_project PUBLIC wavequench_core wavequench_i18n PRIVATE wavequench_audio wavequench_warnings)
 
-add_executable(wavequench_cli apps/cli/main.cpp)
+add_executable(wavequench_cli
+    apps/cli/commands.h
+    apps/cli/common.cpp
+    apps/cli/common.h
+    apps/cli/convert.cpp
+    apps/cli/dump.cpp
+    apps/cli/encode.cpp
+    apps/cli/events.cpp
+    apps/cli/extract.cpp
+    apps/cli/find.cpp
+    apps/cli/info.cpp
+    apps/cli/main.cpp
+    apps/cli/options.cpp
+    apps/cli/options.h
+    apps/cli/project.cpp
+    apps/cli/replace.cpp
+    apps/cli/variant.cpp
+    apps/cli/wav.cpp
+)
 set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
 target_link_libraries(wavequench_cli PRIVATE wavequench_core wavequench_audio wavequench_project wavequench_warnings)
 wavequench_add_version_info(wavequench_cli "Wave Quench - sound banks from the command line")
@@ -261,6 +289,9 @@ qt_add_executable(wavequench WIN32
     apps/gui/add_sounds_dialog.h
     apps/gui/application.cpp
     apps/gui/application.h
+    apps/gui/application_style.cpp
+    apps/gui/application_style.h
+    apps/gui/application_style_draw.cpp
     apps/gui/blocks.h
     apps/gui/busy_bar.h
     apps/gui/buttons.cpp
@@ -273,6 +304,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/contents_view.h
     apps/gui/encode_settings.cpp
     apps/gui/encode_settings.h
+    apps/gui/event_search_dialog.cpp
+    apps/gui/event_search_dialog.h
     apps/gui/events_list.cpp
     apps/gui/events_list.h
     apps/gui/explorer_filter.cpp
@@ -305,24 +338,18 @@ qt_add_executable(wavequench WIN32
     apps/gui/main_window.h
     apps/gui/media_actions.cpp
     apps/gui/media_actions.h
-    apps/gui/structure_actions.cpp
-    apps/gui/structure_actions.h
-    apps/gui/replace_folder_dialog.cpp
-    apps/gui/replace_folder_dialog.h
-    apps/gui/name_base_store.cpp
-    apps/gui/name_base_store.h
-    apps/gui/event_search_dialog.cpp
-    apps/gui/event_search_dialog.h
-    apps/gui/name_bases_dialog.cpp
-    apps/gui/name_bases_dialog.h
-    apps/gui/open_dialogs.cpp
-    apps/gui/open_dialogs.h
     apps/gui/media_list_model.cpp
     apps/gui/media_list_model.h
+    apps/gui/name_base_store.cpp
+    apps/gui/name_base_store.h
+    apps/gui/name_bases_dialog.cpp
+    apps/gui/name_bases_dialog.h
     apps/gui/object_kinds.cpp
     apps/gui/object_kinds.h
     apps/gui/object_tree_model.cpp
     apps/gui/object_tree_model.h
+    apps/gui/open_dialogs.cpp
+    apps/gui/open_dialogs.h
     apps/gui/package_model.cpp
     apps/gui/package_model.h
     apps/gui/page_tabs.cpp
@@ -335,18 +362,35 @@ qt_add_executable(wavequench WIN32
     apps/gui/project_actions.h
     apps/gui/property_editor.cpp
     apps/gui/property_editor.h
+    apps/gui/property_editor_files.cpp
+    apps/gui/property_editor_object.cpp
     apps/gui/qt_text.h
+    apps/gui/replace_folder_dialog.cpp
+    apps/gui/replace_folder_dialog.h
+    apps/gui/scroll_bars.cpp
+    apps/gui/scroll_bars.h
     apps/gui/session.cpp
     apps/gui/session.h
     apps/gui/sound_converter.cpp
     apps/gui/sound_converter.h
+    apps/gui/structure_actions.cpp
+    apps/gui/structure_actions.h
     apps/gui/style.cpp
     apps/gui/style.h
+    apps/gui/style_filter.cpp
+    apps/gui/style_filter.h
+    apps/gui/style_parts.h
+    apps/gui/style_sheets.cpp
+    apps/gui/style_sheets.h
     apps/gui/target.h
     apps/gui/title_bar.cpp
     apps/gui/title_bar.h
     apps/gui/transport.cpp
     apps/gui/transport.h
+    apps/gui/transport_choice.cpp
+    apps/gui/transport_parts.cpp
+    apps/gui/transport_parts.h
+    apps/gui/transport_plan.cpp
 )
 set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
 target_include_directories(wavequench PRIVATE apps/gui)

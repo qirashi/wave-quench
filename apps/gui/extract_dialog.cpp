@@ -98,7 +98,7 @@ std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent
     auto* outer = new QVBoxLayout(&dialog);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
-    outer->addWidget(installTitleBar(&dialog));
+    outer->addWidget(install_title_bar(&dialog));
     outer->addLayout(content);
     dialog.resize(560, dialog.sizeHint().height());
     remember_geometry(&dialog, QStringLiteral("extract"));

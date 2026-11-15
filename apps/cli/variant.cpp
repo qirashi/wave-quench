@@ -1,0 +1,109 @@
+// WaveQuenchCLI variant: sounds added to a container, removed from it, and their weights.
+
+#include "commands.h"
+#include "common.h"
+
+#include "core/files.h"
+#include "core/node_text.h"
+#include "core/variants.h"
+
+#include "audio/replacement.h"
+
+#include <wwiser/errors.h>
+#include <wwiser/hierarchy.h>
+#include <wwiser/parser.h>
+#include <wwiser/references.h>
+
+#include <format>
+#include <iostream>
+#include <span>
+#include <utility>
+
+namespace wq::cli {
+
+using wwiser::path_to_utf8;
+
+namespace {
+
+// Where added sounds go: the switch, the bank or the package.
+wq::Workspace::VariantOptions variant_options(const wq::Workspace& workspace, const Options& options,
+                                                   const wwiser::Object& like) {
+    wq::Workspace::VariantOptions result;
+    result.switch_id = options.switch_id;
+    if (options.stream) {
+        // as the copied sound streams, or only from the package if it is kept in the bank
+        result.storage = wq::storage_of(like) == wwiser::MediaStorage::Prefetch
+                             ? wwiser::MediaStorage::Prefetch
+                             : wwiser::MediaStorage::Streamed;
+        result.package = workspace.stream_package(like);
+        if (!result.package) {
+            throw wwiser::Error(std::format("no package is loaded to stream {} from", *wwiser::Hierarchy::id(like)));
+        }
+    }
+    return result;
+}
+
+void print_dropped(std::span<const wwiser::DroppedReference> dropped) {
+    for (const auto& reference : dropped) {
+        const bool kept = reference.fix == wwiser::ReferenceFix::Kept;
+        std::cout << std::format("  {} {} ({})\n", kept ? "kept in" : "removed from", reference.object,
+                                 reference.field);
+    }
+}
+
+}  // namespace
+
+// Sounds added to a Random/Sequence, Switch or Blend container, and sounds
+// removed from it.
+int variant(wq::Workspace& workspace, const Options& options) {
+    if (options.output.empty() || !options.container ||
+        (options.add.empty() && options.remove.empty() && options.weights.empty())) {
+        return usage();
+    }
+    const auto container = [&]() -> const wwiser::Object& {
+        const auto* object = workspace.hierarchy().object(*options.container);
+        if (!object || !wq::takes_sounds(*object)) {
+            throw wwiser::Error(
+                std::format("{} isn't a loaded Random/Sequence, Switch or Blend container", *options.container));
+        }
+        return *object;
+    };
+    for (const auto& sound : options.add) {
+        const auto* like = wq::variant_template(container());
+        if (!like) {
+            throw wwiser::Error(std::format("{} has no sound to copy", *options.container));
+        }
+        const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
+        auto data = wq::audio::replacement_wem(workspace, media, wq::read_bytes(sound), sound);
+        std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
+        const auto id =
+            workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
+        std::cout << std::format("added sound {} (like {})\n", id, *wwiser::Hierarchy::id(*like));
+    }
+    for (const auto id : options.remove) {
+        const auto* sound = workspace.hierarchy().object(id);
+        if (!sound) {
+            throw wwiser::Error(std::format("{} isn't loaded", id));
+        }
+        if (!options.drop_references) {
+            for (const auto& reference : workspace.references(id)) {
+                const auto owner = wwiser::Hierarchy::id(*reference.object).value_or(0);
+                if (owner != *options.container) {
+                    std::cerr << std::format("warning: {} {} refers to {} ({})\n",
+                                             wq::object_kind(*reference.object), owner, id,
+                                             reference.field->name());
+                }
+            }
+        }
+        const auto dropped = workspace.remove_variant(container(), *sound, options.drop_references);
+        std::cout << std::format("removed sound {}\n", id);
+        print_dropped(dropped);
+    }
+    for (const auto& [sound, weight] : options.weights) {
+        workspace.set_weight(container(), sound, weight);
+        std::cout << std::format("weight of {}: {}\n", sound, weight);
+    }
+    return save_changes(workspace, options);
+}
+
+}  // namespace wq::cli

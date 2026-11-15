@@ -34,40 +34,34 @@
 #include <cmath>
 #include <numbers>
 
-namespace wq::gui
-{
+namespace wq::gui {
 // Work without a known end: a stretch of the accent gliding along a thin track.
 // QProgressBar's own busy mode jumps in blocks under the style sheet.
-class BusyBar : public QProgressBar
-{
+class BusyBar : public QProgressBar {
 public:
-    explicit BusyBar(QWidget *parent) : QProgressBar(parent)
-    {
+    explicit BusyBar(QWidget* parent) : QProgressBar(parent) {
         setRange(0, 0);
         setTextVisible(false);
         setFixedSize(96, 14);
-        m_frames.setInterval(16);
-        connect(&m_frames, &QTimer::timeout, this, qOverload<>(&QWidget::update));
+        frames_.setInterval(16);
+        connect(&frames_, &QTimer::timeout, this, qOverload<>(&QWidget::update));
     }
 
 protected:
-    void showEvent(QShowEvent *event) override
-    {
+    void showEvent(QShowEvent* event) override {
         QProgressBar::showEvent(event);
-        m_clock.start();
-        m_frames.start();
+        clock_.start();
+        frames_.start();
     }
 
-    void hideEvent(QHideEvent *event) override
-    {
+    void hideEvent(QHideEvent* event) override {
         QProgressBar::hideEvent(event);
-        m_frames.stop();
+        frames_.stop();
     }
 
-    void paintEvent(QPaintEvent *) override
-    {
+    void paintEvent(QPaintEvent*) override {
         constexpr qreal kThickness = 4.0;
-        constexpr double kSweep = 1400.0; // ms from one end to the other
+        constexpr double kSweep = 1400.0;  // ms from one end to the other
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const QRectF track(0.0, (height() - kThickness) / 2.0, width(), kThickness);
@@ -78,7 +72,7 @@ protected:
         painter.fillPath(rounded, groove);
 
         // Slow at the ends, quick in the middle.
-        const double t = std::fmod(m_clock.elapsed() / kSweep, 1.0);
+        const double t = std::fmod(clock_.elapsed() / kSweep, 1.0);
         const double eased = (1.0 - std::cos(t * std::numbers::pi)) / 2.0;
         const qreal length = track.width() * 0.4;
         const qreal left = track.left() - length + eased * (track.width() + length);
@@ -88,7 +82,7 @@ protected:
     }
 
 private:
-    QTimer m_frames;
-    QElapsedTimer m_clock;
+    QTimer frames_;
+    QElapsedTimer clock_;
 };
-} // namespace wq::gui
+}  // namespace wq::gui

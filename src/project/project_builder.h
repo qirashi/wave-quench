@@ -56,6 +56,13 @@ inline void set_int(ProjectObject& out, std::string name, PropType type, std::in
 inline void set_real(ProjectObject& out, std::string name, double value, bool linked = false) {
     out.set(std::move(name), PropType::Real64, value, linked);
 }
+// A random offset (Randomizer) of a property; a missing property gets `value`.
+void set_random(ProjectObject& out, const std::string& name, PropType type, PropValue value, double min, double max);
+
+// Subfields of a bit field ("uBitsPositioning/ePannerType").
+inline NodeView bit_fields(const NodeView& owner, std::string_view field, int nth = 0) {
+    return NodeView(owner.field(field, nth));
+}
 
 // CAkMusicTrack, CAkMusicSegment, CAkMusicRanSeqCntr, CAkMusicSwitchCntr.
 bool is_music_type(std::string_view type);

@@ -45,7 +45,7 @@ LogView::LogView(QWidget* parent) : QWidget(parent) {
 
     text_ = new QPlainTextEdit(this);
     text_->setReadOnly(true);
-    text_->setFont(monoFont());
+    text_->setFont(mono_font());
     text_->setMaximumBlockCount(kMaxEntries);
     text_->setFrameShape(QFrame::NoFrame);
 

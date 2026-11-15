@@ -1,0 +1,210 @@
+#include "options.h"
+
+#include <wwiser/parser.h>
+
+#include <charconv>
+#include <cstdint>
+#include <filesystem>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace wq::cli {
+
+using wwiser::path_to_utf8;
+
+int usage() {
+    std::cerr << "usage:\n"
+                 "  WaveQuenchCLI info    <files...>\n"
+                 "  WaveQuenchCLI events  <files...>\n"
+                 "  WaveQuenchCLI find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
+                 "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
+                 "                 [encoding]   (--format wem: the .wem as it is)\n"
+                 "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
+                 "  WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
+                 "                 [--weight <sound id>=<weight>]... -o <folder> [--switch <id>] [--stream]\n"
+                 "                 [--drop-references]\n"
+                 "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
+                 "  WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
+                 "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
+                 "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
+                 "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2]   (a Wwise project)\n"
+                 "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
+                 "                 [encoding] [--top-only] [--skip-existing]\n"
+                 "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
+                 "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
+                 "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
+                 "          --quality 0..10 (.wem, whole, as in Wwise; default 7),\n"
+                 "          --bitrate <kbps> (MP3 constant, up to 320) or --vbr 0..9 (MP3 variable,\n"
+                 "          0 best, default 2), --rate <Hz>, --channels <n>; without them the source's\n"
+                 "convert --format wem: a new Wwise Vorbis .wem, mono or stereo, 8000-48000 Hz\n"
+                 "extract --names: files \"<sound or event name> [<id>]\" instead of \"<id>\"\n"
+                 "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\" or \"<sound>\" find their .wem;\n"
+                 "          --every-wem: a name of several .wem (variations) replaces all of them\n"
+                 "variant --switch: the switch that plays the added sounds (Switch containers);\n"
+                 "          --stream: their .wem in the package of the copied sound (its start\n"
+                 "          also in the bank if the copied sound keeps one there);\n"
+                 "          --drop-references: removed sounds leave actions, events and other lists;\n"
+                 "          --weight: the share of plays of a sound in Random mode, 0.001..100 as in Wwise\n"
+                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n"
+                 "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
+                 "          of such a bank is saved into its .pck\n"
+                 "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
+                 "          that hold the streamed .wem of the banks\n"
+                 "--event <text>: of the folders, only the banks with an event whose name has the text\n"
+                 "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n";
+    return 2;
+}
+
+namespace {
+
+std::optional<std::int64_t> parse_id(const std::string& text) {
+    std::uint32_t id = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return id;
+}
+
+// "123456=25": a sound and its weight.
+std::optional<std::pair<std::int64_t, double>> parse_weight(const std::string& text) {
+    const auto equals = text.find('=');
+    if (equals == std::string::npos) {
+        return std::nullopt;
+    }
+    const auto id = parse_id(text.substr(0, equals));
+    double weight = 0;
+    const char* first = text.data() + equals + 1;
+    const char* last = text.data() + text.size();
+    const auto [end, error] = std::from_chars(first, last, weight);
+    if (!id || error != std::errc{} || end != last) {
+        return std::nullopt;
+    }
+    return std::pair(*id, weight);
+}
+
+template <class Number>
+std::optional<Number> parse_number(const std::string& text) {
+    Number value{};
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// The options with a number; false if the value isn't one.
+bool parse_number_option(const std::string& arg, const std::string& value, Options& options) {
+    if (arg == "--quality") {
+        options.quality = parse_number<float>(value);
+        return options.quality.has_value();
+    }
+    const auto number = parse_number<int>(value);
+    if (!number) {
+        return false;
+    }
+    if (arg == "--bits") {
+        options.bits = *number;
+    } else if (arg == "--bitrate") {
+        options.bitrate = *number;
+    } else if (arg == "--vbr") {
+        options.vbr = *number;
+    } else if (arg == "--rate") {
+        options.rate = *number;
+    } else {
+        options.channels = *number;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>& args) {
+    if (args.empty()) {
+        return std::nullopt;
+    }
+    Options options;
+    options.command = path_to_utf8(args[0]);
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string arg = path_to_utf8(args[i]);
+        const bool has_value = i + 1 < args.size();
+        if (arg == "-o" && has_value) {
+            options.output = args[++i];
+        } else if (arg == "--wem" && has_value) {
+            options.wem = args[++i];
+        } else if (arg == "--id" && has_value) {
+            options.id = parse_id(path_to_utf8(args[++i]));
+            if (!options.id) {
+                return std::nullopt;
+            }
+        } else if (arg == "--container" && has_value) {
+            options.container = parse_id(path_to_utf8(args[++i]));
+            if (!options.container) {
+                return std::nullopt;
+            }
+        } else if (arg == "--switch" && has_value) {
+            options.switch_id = parse_id(path_to_utf8(args[++i]));
+            if (!options.switch_id) {
+                return std::nullopt;
+            }
+        } else if (arg == "--stream") {
+            options.stream = true;
+        } else if (arg == "--drop-references") {
+            options.drop_references = true;
+        } else if (arg == "--add" && has_value) {
+            options.add.push_back(args[++i]);
+        } else if (arg == "--remove" && has_value) {
+            const auto id = parse_id(path_to_utf8(args[++i]));
+            if (!id) {
+                return std::nullopt;
+            }
+            options.remove.push_back(*id);
+        } else if (arg == "--weight" && has_value) {
+            const auto weight = parse_weight(path_to_utf8(args[++i]));
+            if (!weight) {
+                return std::nullopt;
+            }
+            options.weights.push_back(*weight);
+        } else if (arg == "--folder" && has_value) {
+            options.folder = args[++i];
+        } else if (arg == "--every-wem") {
+            options.every_wem = true;
+        } else if (arg == "--format" && has_value) {
+            options.format = path_to_utf8(args[++i]);
+        } else if ((arg == "--bits" || arg == "--quality" || arg == "--bitrate" || arg == "--vbr" || arg == "--rate" ||
+                    arg == "--channels") &&
+                   has_value) {
+            if (!parse_number_option(arg, path_to_utf8(args[++i]), options)) {
+                return std::nullopt;
+            }
+        } else if (arg == "--wqn" && has_value) {
+            options.name_bases.push_back(args[++i]);
+        } else if (arg == "--wwise" && has_value) {
+            options.wwise = path_to_utf8(args[++i]);
+        } else if (arg == "--packed-banks") {
+            options.packed_banks = true;
+        } else if (arg == "--linked") {
+            options.linked = true;
+        } else if (arg == "--event" && has_value) {
+            options.event = path_to_utf8(args[++i]);
+        } else if (arg == "--names") {
+            options.names = true;
+        } else if (arg == "--top-only") {
+            options.top_only = true;
+        } else if (arg == "--skip-existing") {
+            options.skip_existing = true;
+        } else {
+            options.inputs.push_back(args[i]);
+        }
+    }
+    if (options.inputs.empty()) {
+        return std::nullopt;
+    }
+    return options;
+}
+
+}  // namespace wq::cli

@@ -39,16 +39,14 @@
 
 #include <algorithm>
 
-namespace wq::gui
-{
-namespace
-{
+namespace wq::gui {
+namespace {
 constexpr int kBarHeight = 30;
 constexpr int kButtonWidth = 46;
 constexpr int kIconSize = 24;
 constexpr int kCaptionHeight = 22;
 constexpr int kCaptionGap = 16;
-const char *const kTitleLeadProperty = "titleLead";
+const char* const kTitleLeadProperty = "titleLead";
 
 // Segoe Fluent Icons / Segoe MDL2 Assets glyphs.
 constexpr char16_t kMinimizeGlyph = 0xE921;
@@ -59,83 +57,77 @@ constexpr char16_t kCloseGlyph = 0xE8BB;
 // Half-transparent gray reads on both themes. The colors of the caption come
 // from the application style sheet (Style.cpp): the one of a widget would win
 // over it whatever the selector.
-const auto kStyleSheet =
-    QStringLiteral("#titleBarCaption { border-radius: 4px; padding: 0px 7px; }\n"
-                   "#titleBarButton, #titleBarCloseButton { font-size: 10px; border: none; border-radius: 0px;"
-                   " background: transparent; }\n"
-                   "#titleBarButton:hover { background: rgba(128, 128, 128, 50); }\n"
-                   "#titleBarButton:pressed { background: rgba(128, 128, 128, 80); }\n"
-                   "#titleBarCloseButton:hover { background: #c42b1c; color: white; }\n"
-                   "#titleBarCloseButton:pressed { background: #b22a1b; color: white; }\n"
-                   "#titleBarMenu { background: transparent; spacing: 0px; }\n"
-                   "#titleBarMenu::item { padding: 4px 9px; border-radius: 4px; background: transparent; }\n"
-                   "#titleBarMenu::item:selected { background: rgba(128, 128, 128, 50); }\n"
-                   "#titleBarMenu::item:pressed { background: rgba(128, 128, 128, 80); }\n");
+const auto kStyleSheet = QStringLiteral(
+    "#titleBarCaption { border-radius: 4px; padding: 0px 7px; }\n"
+    "#titleBarButton, #titleBarCloseButton { font-size: 10px; border: none; border-radius: 0px;"
+    " background: transparent; }\n"
+    "#titleBarButton:hover { background: rgba(128, 128, 128, 50); }\n"
+    "#titleBarButton:pressed { background: rgba(128, 128, 128, 80); }\n"
+    "#titleBarCloseButton:hover { background: #c42b1c; color: white; }\n"
+    "#titleBarCloseButton:pressed { background: #b22a1b; color: white; }\n"
+    "#titleBarMenu { background: transparent; spacing: 0px; }\n"
+    "#titleBarMenu::item { padding: 4px 9px; border-radius: 4px; background: transparent; }\n"
+    "#titleBarMenu::item:selected { background: rgba(128, 128, 128, 50); }\n"
+    "#titleBarMenu::item:pressed { background: rgba(128, 128, 128, 80); }\n");
 
-class TitleBar : public QObject, public QAbstractNativeEventFilter
-{
+class TitleBar : public QObject, public QAbstractNativeEventFilter {
 public:
-    TitleBar(QWidget *window, QMenuBar *menuBar) : QObject(window), m_window(window), m_menuBar(menuBar)
-    {
+    TitleBar(QWidget* window, QMenuBar* menu_bar) : QObject(window), window_(window), menu_bar_(menu_bar) {
         // A main window has its bar in place of the menu bar, a dialog in its layout.
-        auto *mainWindow = qobject_cast<QMainWindow *>(window);
+        auto* main_window = qobject_cast<QMainWindow*>(window);
 
-        m_bar = new QWidget(window);
-        m_bar->setObjectName(QStringLiteral("titleBar"));
-        m_bar->setFixedHeight(kBarHeight);
-        m_bar->setAutoFillBackground(true);
-        m_bar->setBackgroundRole(QPalette::Window);
-        m_bar->setStyleSheet(kStyleSheet);
+        bar_ = new QWidget(window);
+        bar_->setObjectName(QStringLiteral("titleBar"));
+        bar_->setFixedHeight(kBarHeight);
+        bar_->setAutoFillBackground(true);
+        bar_->setBackgroundRole(QPalette::Window);
+        bar_->setStyleSheet(kStyleSheet);
 
-        auto *layout = new QHBoxLayout(m_bar);
+        auto* layout = new QHBoxLayout(bar_);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
 
-        m_icon = new QLabel(m_bar);
-        m_icon->setContentsMargins(8, 0, 6, 0);
-        updateIcon();
-        layout->addWidget(m_icon);
+        icon_ = new QLabel(bar_);
+        icon_->setContentsMargins(8, 0, 6, 0);
+        update_icon();
+        layout->addWidget(icon_);
         // Only as wide as its menus, so the rest of the bar still drags the window.
-        if (m_menuBar != nullptr)
-        {
-            m_menuBar->setParent(m_bar);
-            m_menuBar->setObjectName(QStringLiteral("titleBarMenu"));
-            m_menuBar->setNativeMenuBar(false);
-            m_menuBar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-            layout->addWidget(m_menuBar, 0, Qt::AlignVCenter);
+        if (menu_bar_ != nullptr) {
+            menu_bar_->setParent(bar_);
+            menu_bar_->setObjectName(QStringLiteral("titleBarMenu"));
+            menu_bar_->setNativeMenuBar(false);
+            menu_bar_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+            layout->addWidget(menu_bar_, 0, Qt::AlignVCenter);
         }
         layout->addStretch();
 
-        m_buttons = new QWidget(m_bar);
-        auto *buttonsLayout = new QHBoxLayout(m_buttons);
-        buttonsLayout->setContentsMargins(0, 0, 0, 0);
-        buttonsLayout->setSpacing(0);
-        if (mainWindow != nullptr)
-        {
-            QToolButton *minimize = createButton(kMinimizeGlyph, "titleBarButton");
-            m_maximize = createButton(kMaximizeGlyph, "titleBarButton");
-            buttonsLayout->addWidget(minimize);
-            buttonsLayout->addWidget(m_maximize);
+        buttons_ = new QWidget(bar_);
+        auto* buttons_layout = new QHBoxLayout(buttons_);
+        buttons_layout->setContentsMargins(0, 0, 0, 0);
+        buttons_layout->setSpacing(0);
+        if (main_window != nullptr) {
+            QToolButton* minimize = create_button(kMinimizeGlyph, "titleBarButton");
+            maximize_ = create_button(kMaximizeGlyph, "titleBarButton");
+            buttons_layout->addWidget(minimize);
+            buttons_layout->addWidget(maximize_);
             connect(minimize, &QToolButton::clicked, window, &QWidget::showMinimized);
-            connect(m_maximize, &QToolButton::clicked, window, [this] {
-                m_window->isMaximized() ? m_window->showNormal() : m_window->showMaximized();
-            });
+            connect(maximize_, &QToolButton::clicked, window,
+                    [this] { window_->isMaximized() ? window_->showNormal() : window_->showMaximized(); });
         }
-        QToolButton *close = createButton(kCloseGlyph, "titleBarCloseButton");
-        buttonsLayout->addWidget(close);
-        layout->addWidget(m_buttons);
+        QToolButton* close = create_button(kCloseGlyph, "titleBarCloseButton");
+        buttons_layout->addWidget(close);
+        layout->addWidget(buttons_);
 
         connect(close, &QToolButton::clicked, window, &QWidget::close);
 
-        // Not in the layout: it's centered over the whole bar (see placeCaption).
-        m_caption = new QLabel(m_bar);
-        m_caption->setObjectName(QStringLiteral("titleBarCaption"));
-        m_caption->setTextFormat(Qt::RichText);
-        updateCaption();
+        // Not in the layout: it's centered over the whole bar (see place_caption).
+        caption_ = new QLabel(bar_);
+        caption_->setObjectName(QStringLiteral("titleBarCaption"));
+        caption_->setTextFormat(Qt::RichText);
+        update_caption();
 
-        if (mainWindow != nullptr)
-        {
-            mainWindow->setMenuWidget(m_bar);
+        if (main_window != nullptr) {
+            main_window->setMenuWidget(bar_);
         }
 
         // The native window of a main window is created right away, so that it has
@@ -143,125 +135,106 @@ public:
         // it's shown (WinIdChange): asked for beforehand with winId(), it would make Qt
         // turn every child of the dialog's parent native, the title bar of the main
         // window among them, which then took the presses that drag the main window.
-        if (mainWindow != nullptr)
-        {
-            mainWindow->winId();
+        if (main_window != nullptr) {
+            main_window->winId();
         }
-        if (m_window->internalWinId() != 0)
-        {
-            bindNativeWindow();
+        if (window_->internalWinId() != 0) {
+            bind_native_window();
         }
 
-        m_bar->installEventFilter(this);
+        bar_->installEventFilter(this);
         window->installEventFilter(this);
         qApp->installNativeEventFilter(this);
     }
 
     ~TitleBar() override { qApp->removeNativeEventFilter(this); }
 
-    QWidget *bar() const { return m_bar; }
+    QWidget* bar() const { return bar_; }
 
 protected:
-    bool eventFilter(QObject *object, QEvent *event) override
-    {
+    bool eventFilter(QObject* object, QEvent* event) override {
         const QEvent::Type type = event->type();
-        if (object == m_window)
-        {
-            switch (type)
-            {
+        if (object == window_) {
+            switch (type) {
                 case QEvent::WinIdChange:
-                    if (m_window->internalWinId() != 0)
-                    {
-                        bindNativeWindow();
+                    if (window_->internalWinId() != 0) {
+                        bind_native_window();
                     }
                     break;
                 case QEvent::WindowIconChange:
-                case QEvent::ApplicationWindowIconChange: updateIcon(); break;
-                case QEvent::WindowTitleChange: updateCaption(); break;
+                case QEvent::ApplicationWindowIconChange: update_icon(); break;
+                case QEvent::WindowTitleChange: update_caption(); break;
                 case QEvent::WindowStateChange:
-                    if (m_maximize != nullptr)
-                    {
-                        m_maximize->setText(QChar(m_window->isMaximized() ? kRestoreGlyph : kMaximizeGlyph));
+                    if (maximize_ != nullptr) {
+                        maximize_->setText(QChar(window_->isMaximized() ? kRestoreGlyph : kMaximizeGlyph));
                     }
-                    updateHiddenTop();
+                    update_hidden_top();
                     break;
                 case QEvent::Resize:
-                case QEvent::Show: updateHiddenTop(); break;
+                case QEvent::Show: update_hidden_top(); break;
                 default: break;
             }
-        }
-        else if (object == m_bar && (type == QEvent::Resize || type == QEvent::Show))
-        {
-            placeCaption();
+        } else if (object == bar_ && (type == QEvent::Resize || type == QEvent::Show)) {
+            place_caption();
         }
         return QObject::eventFilter(object, event);
     }
 
 public:
-    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override
-    {
-        if (eventType != "windows_generic_MSG")
-        {
+    bool nativeEventFilter(const QByteArray& event_type, void* message, qintptr* result) override {
+        if (event_type != "windows_generic_MSG") {
             return false;
         }
-        const MSG *msg = static_cast<const MSG *>(message);
-        if (msg->message != WM_NCHITTEST || msg->hwnd != m_hwnd)
-        {
+        const MSG* msg = static_cast<const MSG*>(message);
+        if (msg->message != WM_NCHITTEST || msg->hwnd != hwnd_) {
             return false;
         }
 
         // The side and bottom frames are still there, invisible, and resize
         // the window as usual.
         const LRESULT hit = ::DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam);
-        if (hit != HTCLIENT)
-        {
+        if (hit != HTCLIENT) {
             *result = hit;
             return true;
         }
 
         POINT point = {GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
-        ::ScreenToClient(m_hwnd, &point);
+        ::ScreenToClient(hwnd_, &point);
 
         // The top frame went away with the caption, so its strip is cut out
         // of the client area.
-        if (!::IsZoomed(m_hwnd) && !m_window->isFullScreen())
-        {
-            const int border = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, ::GetDpiForWindow(m_hwnd));
-            if (point.y < border)
-            {
+        if (!::IsZoomed(hwnd_) && !window_->isFullScreen()) {
+            const int border = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, ::GetDpiForWindow(hwnd_));
+            if (point.y < border) {
                 RECT client = {};
-                ::GetClientRect(m_hwnd, &client);
+                ::GetClientRect(hwnd_, &client);
                 const int corner = 2 * border;
                 *result = point.x < corner ? HTTOPLEFT : (point.x >= client.right - corner ? HTTOPRIGHT : HTTOP);
                 return true;
             }
         }
 
-        const qreal ratio = m_window->devicePixelRatioF();
-        const QPoint position = m_bar->mapFrom(m_window, QPoint(qRound(point.x / ratio), qRound(point.y / ratio)));
-        if (!m_bar->isVisible() || !m_bar->rect().contains(position))
-        {
+        const qreal ratio = window_->devicePixelRatioF();
+        const QPoint position = bar_->mapFrom(window_, QPoint(qRound(point.x / ratio), qRound(point.y / ratio)));
+        if (!bar_->isVisible() || !bar_->rect().contains(position)) {
             return false;
         }
-        QWidget *child = m_bar->childAt(position);
-        if (child == m_icon)
-        {
+        QWidget* child = bar_->childAt(position);
+        if (child == icon_) {
             *result = HTSYSMENU;
             return true;
         }
-        if (child == nullptr || child == m_caption)
-        {
+        if (child == nullptr || child == caption_) {
             *result = HTCAPTION;
             return true;
         }
-        return false; // the window buttons
+        return false;  // the window buttons
     }
 
 private:
-    QToolButton *createButton(char16_t glyph, const char *objectName)
-    {
-        auto *button = new QToolButton(m_buttons);
-        button->setObjectName(QString::fromLatin1(objectName));
+    QToolButton* create_button(char16_t glyph, const char* object_name) {
+        auto* button = new QToolButton(buttons_);
+        button->setObjectName(QString::fromLatin1(object_name));
         QFont font = button->font();
         font.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
         button->setFont(font);
@@ -271,16 +244,14 @@ private:
         return button;
     }
 
-    void updateIcon() { m_icon->setPixmap(m_window->windowIcon().pixmap(kIconSize, kIconSize)); }
+    void update_icon() { icon_->setPixmap(window_->windowIcon().pixmap(kIconSize, kIconSize)); }
 
-    void updateCaption() { placeCaption(); }
+    void update_caption() { place_caption(); }
 
     // What stands in the title after its lead, with the lead before it in gray.
-    QString captionText(const QString &name) const
-    {
-        const QString lead = m_window->property(kTitleLeadProperty).toString();
-        if (lead.isEmpty())
-        {
+    QString caption_text(const QString& name) const {
+        const QString lead = window_->property(kTitleLeadProperty).toString();
+        if (lead.isEmpty()) {
             return name.toHtmlEscaped();
         }
         return QStringLiteral("<span style=\"color: #8c8c8c\">%1</span>&nbsp;%2")
@@ -290,107 +261,92 @@ private:
     // In the middle of the bar, or as close to it as the icon, the menus and the
     // buttons let it be. The title of a dialog names a file and may be any length:
     // it's cut in the middle to fit, so that the extension stays.
-    void placeCaption()
-    {
-        const int leftEdge = m_menuBar != nullptr ? m_menuBar->geometry().right() : m_icon->geometry().right();
-        const QString lead = m_window->property(kTitleLeadProperty).toString();
-        const QString name = m_window->windowTitle().mid(lead.isEmpty() ? 0 : lead.size() + 1);
-        m_caption->setText(captionText(name));
-        const int excess =
-            m_caption->sizeHint().width() - (m_buttons->geometry().left() - leftEdge - 2 * kCaptionGap);
-        if (excess > 0 && qobject_cast<QDialog *>(m_window) != nullptr)
-        {
-            const QFontMetrics metrics = m_caption->fontMetrics();
-            m_caption->setText(captionText(
+    void place_caption() {
+        const int left_edge = menu_bar_ != nullptr ? menu_bar_->geometry().right() : icon_->geometry().right();
+        const QString lead = window_->property(kTitleLeadProperty).toString();
+        const QString name = window_->windowTitle().mid(lead.isEmpty() ? 0 : lead.size() + 1);
+        caption_->setText(caption_text(name));
+        const int excess = caption_->sizeHint().width() - (buttons_->geometry().left() - left_edge - 2 * kCaptionGap);
+        if (excess > 0 && qobject_cast<QDialog*>(window_) != nullptr) {
+            const QFontMetrics metrics = caption_->fontMetrics();
+            caption_->setText(caption_text(
                 metrics.elidedText(name, Qt::ElideMiddle, std::max(0, metrics.horizontalAdvance(name) - excess))));
         }
-        const QSize size(m_caption->sizeHint().width(), kCaptionHeight);
-        const int rightEdge = m_buttons->geometry().left() - kCaptionGap;
-        const int left = std::max(std::min((m_bar->width() - size.width()) / 2, rightEdge - size.width()),
-                                  leftEdge + kCaptionGap);
-        m_caption->setGeometry(QRect(QPoint(left, (m_bar->height() - size.height()) / 2), size));
-        m_caption->setVisible(left + size.width() <= rightEdge);
+        const QSize size(caption_->sizeHint().width(), kCaptionHeight);
+        const int right_edge = buttons_->geometry().left() - kCaptionGap;
+        const int left =
+            std::max(std::min((bar_->width() - size.width()) / 2, right_edge - size.width()), left_edge + kCaptionGap);
+        caption_->setGeometry(QRect(QPoint(left, (bar_->height() - size.height()) / 2), size));
+        caption_->setVisible(left + size.width() <= right_edge);
     }
 
-    void bindNativeWindow()
-    {
-        m_hwnd = reinterpret_cast<HWND>(m_window->internalWinId());
-        m_normalStyle = static_cast<DWORD>(::GetWindowLongPtrW(m_hwnd, GWL_STYLE));
-        m_normalExStyle = static_cast<DWORD>(::GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE));
-        disconnect(m_screenChanged);
-        m_screenChanged = connect(m_window->windowHandle(), &QWindow::screenChanged, this, [this] {
-            updateFrame();
-        });
-        updateFrame();
+    void bind_native_window() {
+        hwnd_ = reinterpret_cast<HWND>(window_->internalWinId());
+        normal_style_ = static_cast<DWORD>(::GetWindowLongPtrW(hwnd_, GWL_STYLE));
+        normal_ex_style_ = static_cast<DWORD>(::GetWindowLongPtrW(hwnd_, GWL_EXSTYLE));
+        disconnect(screen_changed_);
+        screen_changed_ = connect(window_->windowHandle(), &QWindow::screenChanged, this, [this] { update_frame(); });
+        update_frame();
     }
 
     // Custom margins of the Qt window take the caption and the top frame out
     // of the non-client area. They're given to Qt rather than applied in
     // WM_NCCALCSIZE, since Qt adds them to the frame margins it maps the window
     // geometry with.
-    void updateFrame()
-    {
-        auto *native = m_window->windowHandle()->nativeInterface<QNativeInterface::Private::QWindowsWindow>();
-        if (native == nullptr)
-        {
+    void update_frame() {
+        auto* native = window_->windowHandle()->nativeInterface<QNativeInterface::Private::QWindowsWindow>();
+        if (native == nullptr) {
             return;
         }
         RECT frame = {};
-        ::AdjustWindowRectExForDpi(&frame, m_normalStyle, FALSE, m_normalExStyle, ::GetDpiForWindow(m_hwnd));
+        ::AdjustWindowRectExForDpi(&frame, normal_style_, FALSE, normal_ex_style_, ::GetDpiForWindow(hwnd_));
         native->setCustomMargins(QMargins(0, frame.top, 0, 0));
-        updateHiddenTop();
+        update_hidden_top();
     }
 
     // A maximized window hangs over the edges of the screen by its frame, so
     // the top of the client area may be out of sight.
-    void updateHiddenTop()
-    {
-        if (m_hwnd == nullptr)
-        {
+    void update_hidden_top() {
+        if (hwnd_ == nullptr) {
             return;
         }
         POINT origin = {0, 0};
-        ::ClientToScreen(m_hwnd, &origin);
-        LONG visibleTop = 0;
-        if (::IsZoomed(m_hwnd))
-        {
+        ::ClientToScreen(hwnd_, &origin);
+        LONG visible_top = 0;
+        if (::IsZoomed(hwnd_)) {
             MONITORINFO monitor = {};
             monitor.cbSize = sizeof(monitor);
-            ::GetMonitorInfoW(::MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
-            visibleTop = monitor.rcWork.top;
-        }
-        else
-        {
+            ::GetMonitorInfoW(::MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor);
+            visible_top = monitor.rcWork.top;
+        } else {
             RECT rect = {};
-            ::GetWindowRect(m_hwnd, &rect);
-            visibleTop = rect.top;
+            ::GetWindowRect(hwnd_, &rect);
+            visible_top = rect.top;
         }
-        const int hidden = std::max(0, static_cast<int>(visibleTop - origin.y));
-        m_window->setContentsMargins(0, qRound(hidden / m_window->devicePixelRatioF()), 0, 0);
+        const int hidden = std::max(0, static_cast<int>(visible_top - origin.y));
+        window_->setContentsMargins(0, qRound(hidden / window_->devicePixelRatioF()), 0, 0);
     }
 
-    QWidget *m_window;
-    QMenuBar *m_menuBar;
-    QWidget *m_bar = nullptr;
-    QLabel *m_icon = nullptr;
-    QLabel *m_caption = nullptr;
-    QWidget *m_buttons = nullptr;
-    QToolButton *m_maximize = nullptr;
+    QWidget* window_;
+    QMenuBar* menu_bar_;
+    QWidget* bar_ = nullptr;
+    QLabel* icon_ = nullptr;
+    QLabel* caption_ = nullptr;
+    QWidget* buttons_ = nullptr;
+    QToolButton* maximize_ = nullptr;
 
-    HWND m_hwnd = nullptr;
-    DWORD m_normalStyle = 0;
-    DWORD m_normalExStyle = 0;
-    QMetaObject::Connection m_screenChanged;
+    HWND hwnd_ = nullptr;
+    DWORD normal_style_ = 0;
+    DWORD normal_ex_style_ = 0;
+    QMetaObject::Connection screen_changed_;
 };
-} // namespace
+}  // namespace
 
-void installTitleBar(QMainWindow *window, QMenuBar *menuBar)
-{
-    new TitleBar(window, menuBar);
+void install_title_bar(QMainWindow* window, QMenuBar* menu_bar) {
+    new TitleBar(window, menu_bar);
 }
 
-QWidget *installTitleBar(QDialog *dialog)
-{
+QWidget* install_title_bar(QDialog* dialog) {
     return (new TitleBar(dialog, nullptr))->bar();
 }
-} // namespace wq::gui
+}  // namespace wq::gui

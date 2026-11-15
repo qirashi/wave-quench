@@ -135,7 +135,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     create_docks();
     create_menus(menu_bar);
-    installTitleBar(this, menu_bar);
+    install_title_bar(this, menu_bar);
     create_status_bar();
 
     connect(session_, &Session::message, log_, &LogView::add);

@@ -83,7 +83,7 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
                 return colors::modified();
             }
             return index.column() == Size || index.column() == Location ? QVariant(colors::muted()) : QVariant();
-        case Qt::FontRole: return index.column() == Id || index.column() == Size ? QVariant(monoFont()) : QVariant();
+        case Qt::FontRole: return index.column() == Id || index.column() == Size ? QVariant(mono_font()) : QVariant();
         case Qt::TextAlignmentRole:
             return index.column() == Size ? QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter) : QVariant();
         default: return {};

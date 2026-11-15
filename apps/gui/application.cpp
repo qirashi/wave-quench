@@ -86,17 +86,17 @@ void initialize_application(QApplication& app) {
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     install_qt_texts(app);
 
-    installStyle(app);
+    install_style(app);
     // Qt may tell of the request only later, so it isn't asked what's chosen. It
     // resets the palette when the scheme changes, so ours goes back on afterwards.
     const QString chosen = theme();
     request_color_scheme(chosen);
-    applyColorScheme(chosen == QLatin1StringView("dark") ||
+    apply_color_scheme(chosen == QLatin1StringView("dark") ||
                          (chosen != QLatin1StringView("light") &&
                           QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark),
                      true);
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme scheme) {
-        QTimer::singleShot(0, qApp, [scheme] { applyColorScheme(scheme == Qt::ColorScheme::Dark, true); });
+        QTimer::singleShot(0, qApp, [scheme] { apply_color_scheme(scheme == Qt::ColorScheme::Dark, true); });
     });
 
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/icon/WaveQuench.ico")));

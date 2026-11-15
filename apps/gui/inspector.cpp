@@ -133,7 +133,7 @@ QLabel* Inspector::add_row(const QString& label, const QString& value, bool mono
     name->setObjectName(QStringLiteral("muted"));
     auto* text = selectable(value, body_);
     if (mono) {
-        text->setFont(monoFont());
+        text->setFont(mono_font());
     }
     rows()->addRow(name, text);
     return text;

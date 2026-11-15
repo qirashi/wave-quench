@@ -29,25 +29,22 @@
 #include <QIcon>
 #include <QString>
 
-namespace wq::gui::icons
-{
+namespace wq::gui::icons {
 // Codicons from the resources (menus, toolbar) and our own line icons for the
 // rest (kinds of objects, the player), tinted with the current palette's text
 // color at paint time, so they follow light/dark theme switches automatically.
-QIcon get(const QString &name);
+QIcon get(const QString& name);
 // The same in a color of its own (kinds of objects); disabled ones still fade.
-QIcon get(const QString &name, const QColor &color);
+QIcon get(const QString& name, const QColor& color);
 
 // The icon of a kind of file: "library" for banks, "package", "logo" for .wem.
-inline QString file_icon(int kind)
-{
+inline QString file_icon(int kind) {
     static const QString names[] = {QStringLiteral("library"), QStringLiteral("package"), QStringLiteral("logo")};
     return kind >= 0 && kind < 3 ? names[kind] : QStringLiteral("info");
 }
 
 template <class Kind>
-QString file_icon(Kind kind)
-{
+QString file_icon(Kind kind) {
     return file_icon(static_cast<int>(kind));
 }
-} // namespace wq::gui::icons
+}  // namespace wq::gui::icons

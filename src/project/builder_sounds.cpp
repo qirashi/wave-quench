@@ -1,0 +1,197 @@
+#include "core/paths.h"
+#include "project/project_builder.h"
+
+#include <wwiser/hierarchy.h>
+#include <wwiser/wem.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <format>
+#include <utility>
+
+// The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
+// Sounds and their sources: .wem in each language and source plugins.
+
+namespace wq::project {
+
+void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out) {
+    const std::vector<wwiser::MediaRef> sources = wwiser::Hierarchy::sources(obj);
+    if (sources.empty()) {
+        add_plugin_source(initial, out);
+        add_active_sources(out);
+        return;
+    }
+    const wwiser::MediaRef& source = sources.front();
+    apply_media_settings(source, out);
+
+    const std::int64_t sound_id = id_of(obj);
+    // A voice has a source per language, each one active in its language.
+    const std::string& bank = obj.root().bank_name();
+    if (source.language_specific) {
+        set_flag(out, "IsVoice", true);
+        if (const auto voices = voices_.find(sound_id); voices != voices_.end()) {
+            for (const VoiceSource& voice : voices->second) {
+                add_source(out, {sound_id, voice.media_id, voice.language, bank, voice.volume_offset});
+            }
+            if (voices->second.size() < model_.languages.size()) {
+                note(Text::ExportVoicesMissingLanguages);
+            }
+        }
+    } else {
+        add_source(out, {sound_id, source.source_id, "SFX", bank});
+    }
+    add_active_sources(out);
+}
+
+void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, ProjectObject& out) {
+    const std::int64_t codec = source.plugin_id >> 16;
+    if (codec != 4) {  // Vorbis is the default conversion
+        if (const auto ref = conversion_ref(codec)) {
+            set_flag(out, "OverrideConversion", true);
+            out.reference("Conversion", *ref);
+        }
+    }
+    if (source.storage != wwiser::MediaStorage::Bank) {
+        set_flag(out, "IsStreamingEnabled", true, true);
+    }
+    const NodeView bits(NodeView(source.source).object("AkMediaInformation").field("uSourceBits"));
+    if (bits.integer_or("bNonCachable", 0) != 0) {
+        set_flag(out, "IsNonCachable", true, true);
+    }
+    if (source.storage == wwiser::MediaStorage::Prefetch) {
+        set_flag(out, "IsZeroLantency", true, true);
+        if (const auto ms = prefetch_ms(NodeView(source.source), source.source_id); ms && *ms != 100) {
+            set_int(out, "PreFetchLength", PropType::Int16, *ms, true);
+        }
+    }
+}
+
+void ProjectBuilder::add_active_sources(ProjectObject& sound) {
+    if (sound.children().empty()) {
+        return;
+    }
+    XmlElement& active = sound.section("ActiveSourceList");
+    for (const ProjectObject& child : sound.children()) {
+        XmlElement& ref = active.add(object_ref({child.name(), child.id(), std::nullopt}, "ActiveSource"));
+        ref.attr("Platform", "Linked");
+    }
+}
+
+// A sound playing a plugin (silence, tone...) instead of a .wem: the bank
+// source names the CAkFxCustom with the plugin parameters; its id is kept as
+// the ShortID of the SourcePlugin.
+void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& sound) {
+    const NodeView data = initial.object("AkBankSourceData");
+    const std::int64_t plugin_id = data.integer_or("ulPluginID", 0);
+    const PluginLayout* plugin = plugin_layout(plugin_id);
+    if (plugin == nullptr || plugin->id.type != kPluginSource) {
+        note(Text::ExportPluginSourceNotCarried, std::format("{:#010x}", plugin_id));
+        return;
+    }
+    const std::int64_t fx_id = data.object("AkMediaInformation").integer_or("sourceID", 0);
+    ProjectObject source("SourcePlugin", std::string(plugin->name),
+                       Guid::from_key(std::format("plugin-source:{}", fx_id)), static_cast<std::uint32_t>(fx_id));
+    source.attr("PluginName", std::string(plugin->name));
+    source.attr("CompanyID", std::to_string(plugin->id.company));
+    source.attr("PluginID", std::to_string(plugin->id.number));
+    const auto effect = effects_.find(fx_id);
+    if (plugin->source == LayoutSource::Unknown) {
+        note(Text::ExportSourceLayoutUnknown, plugin->name);
+    } else if (effect == effects_.end()) {
+        note(Text::ExportSourceParamsNotFound, plugin->name);
+    } else if (const auto values = decode_params(*plugin, effect->second.params)) {
+        apply_plugin_values(effect->second, *plugin, *values, source);
+    } else {
+        note(Text::ExportSourceParamsSize, plugin->name);
+    }
+    source.inner("Language").text("SFX");
+    sound.add_child(std::move(source));
+}
+
+void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
+    const std::int64_t media_id = spec.media_id;
+    const std::string& language = spec.language;
+    // One WAV per .wem and language, in the folder of the first bank using it.
+    const std::string& folder = media_folder_.try_emplace(media_id, spec.bank_folder).first->second;
+    const std::string file = std::format("{}.wav", media_id);
+
+    // A music track has several sources: the key also names the .wem.
+    const std::string key = spec.music ? std::format("source:{}:{}:{}:{}", spec.sound_id, language, media_id, spec.copy)
+                                       : std::format("source:{}:{}", spec.sound_id, language);
+    const std::string name =
+        spec.copy == 0 ? std::to_string(media_id) : std::format("{}_{}", media_id, spec.copy + 1);
+    ProjectObject source("AudioFileSource", name, Guid::from_key(key));
+    if (spec.volume_offset != 0) {
+        source.set("VolumeOffset", PropType::Real64, spec.volume_offset, true);
+    }
+    source.inner("Language").text(language);
+    source.inner("AudioFile").text(folder + "\\" + file);
+    source.inner("MediaIDList").add("MediaID").attr("ID", std::to_string(media_id));
+    sound.add_child(std::move(source));
+
+    const std::filesystem::path relative = language == "SFX"
+                                               ? std::filesystem::path("SFX") / folder / file
+                                               : std::filesystem::path("Voices") / language / folder / file;
+    const bool known = std::ranges::any_of(model_.audio, [&](const AudioFileJob& job) {
+        return job.media_id == media_id && job.language == language;
+    });
+    if (known) {
+        return;
+    }
+    std::optional<MediaLocation> best;
+    for (const MediaLocation& location : workspace_.locate_media(media_id)) {
+        if (language != "SFX" && media_language(location) != language) {
+            continue;
+        }
+        if (!best || (best->prefetch && !location.prefetch)) {
+            best = location;
+        }
+    }
+    model_.audio.push_back({media_id, language, relative, best});
+}
+
+std::vector<std::string> ProjectBuilder::voice_languages(std::int64_t media_id, const std::string& fallback) const {
+    std::vector<std::string> languages;
+    for (const MediaLocation& location : workspace_.locate_media(media_id)) {
+        std::string language = media_language(location);
+        if (language != "SFX" && std::ranges::find(languages, language) == languages.end()) {
+            languages.push_back(std::move(language));
+        }
+    }
+    if (languages.empty()) {
+        languages.push_back(fallback);
+    }
+    return languages;
+}
+
+std::optional<std::int64_t> ProjectBuilder::prefetch_ms(const NodeView& source, std::int64_t media_id) const {
+    const auto in_memory = source.object("AkMediaInformation").integer("uInMemoryMediaSize");
+    const auto copy = workspace_.preferred_copy(media_id);
+    if (!in_memory || !copy || copy->prefetch) {
+        return std::nullopt;
+    }
+    const std::vector<std::uint8_t> bytes = workspace_.media_bytes(*copy);
+    const auto info = wwiser::read_wem_info(bytes);
+    if (!info || info->bytes_per_second == 0 || *in_memory <= static_cast<std::int64_t>(info->data_offset)) {
+        return std::nullopt;
+    }
+    const double audio_bytes = static_cast<double>(*in_memory - static_cast<std::int64_t>(info->data_offset));
+    return static_cast<std::int64_t>(std::ceil(audio_bytes * 1000.0 / info->bytes_per_second));
+}
+
+std::optional<double> ProjectBuilder::media_duration_ms(std::int64_t media_id) const {
+    const auto copy = workspace_.preferred_copy(media_id);
+    if (!copy || copy->prefetch) {
+        return std::nullopt;
+    }
+    const auto info = wwiser::read_wem_info(workspace_.media_bytes(*copy));
+    if (!info || !info->exact_length()) {
+        return std::nullopt;
+    }
+    const auto seconds = info->seconds();
+    return seconds ? std::optional(*seconds * 1000.0) : std::nullopt;
+}
+
+
+}  // namespace wq::project

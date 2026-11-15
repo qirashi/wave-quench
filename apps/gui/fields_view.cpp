@@ -260,7 +260,7 @@ void FieldsView::show_field(wwiser::Field& field) {
         inspector_->add_section(tx(Text::FieldsChange));
         auto* editor = new QWidget;
         auto* input = new QLineEdit(edit_text(field.value()), editor);
-        input->setFont(monoFont());
+        input->setFont(mono_font());
         auto* apply_button = new QPushButton(tx(Text::FieldsApply), editor);
         apply_button->setDefault(true);
         auto* reset_button = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::FieldsReset), editor);

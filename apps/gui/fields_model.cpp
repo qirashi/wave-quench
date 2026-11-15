@@ -222,7 +222,7 @@ QVariant FieldsModel::data(const QModelIndex& index, int role) const {
         case Qt::ForegroundRole: return foreground(*item, index.column());
         case Qt::FontRole:
             if (index.column() == Offset || index.column() == Value) {
-                return monoFont();
+                return mono_font();
             }
             return {};
         case Qt::ToolTipRole: return index.column() == Value ? display(*item, Value) : QVariant();

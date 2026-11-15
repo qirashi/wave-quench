@@ -1,0 +1,269 @@
+// Workspace: the banks kept in packages, and saving.
+
+#include "core/workspace.h"
+
+#include "core/files.h"
+
+#include <wwiser/errors.h>
+#include <wwiser/parser.h>
+#include <wwiser/reader.h>
+#include <wwiser/writer.h>
+
+#include <algorithm>
+#include <exception>
+#include <format>
+#include <string_view>
+#include <utility>
+
+namespace wq {
+namespace {
+
+using wwiser::LogLevel;
+using wwiser::path_to_utf8;
+
+// A name usable as a file name: the characters Windows forbids become "_".
+std::string file_safe(std::string name) {
+    for (char& c : name) {
+        if (std::string_view(R"(<>:"/\|?*)").find(c) != std::string_view::npos ||
+            static_cast<unsigned char>(c) < 0x20) {
+            c = '_';
+        }
+    }
+    return name;
+}
+
+// A path below `base`, or nothing if it isn't there.
+std::optional<std::filesystem::path> relative_below(const std::filesystem::path& file,
+                                                    const std::filesystem::path& base) {
+    const auto relative = file.lexically_relative(base);
+    if (relative.empty() || *relative.begin() == "..") {
+        return std::nullopt;
+    }
+    return relative;
+}
+}  // namespace
+
+
+std::vector<FileRef> Workspace::bank_packages(std::size_t bank) const {
+    std::vector<FileRef> files;
+    for (const auto& packed : packed_banks_) {
+        const FileRef file{FileKind::Package, packed.package};
+        if (packed.bank == bank && std::ranges::find(files, file) == files.end()) {
+            files.push_back(file);
+        }
+    }
+    return files;
+}
+
+std::optional<std::size_t> Workspace::packed_bank(std::size_t package, const wwiser::PackageEntry& entry) const {
+    for (const auto& packed : packed_banks_) {
+        if (packed.package == package && packed.language == entry.language_id &&
+            banks_.at(packed.bank).root->id() == static_cast<std::int64_t>(entry.id)) {
+            return packed.bank;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Workspace::packed_copy_changed(std::size_t package, const wwiser::PackageEntry& entry) const {
+    const auto bank = packed_bank(package, entry);
+    return bank && bank_changed(*bank);
+}
+
+std::optional<std::size_t> Workspace::home_package(std::size_t bank) const {
+    if (!banks_.at(bank).in_package) {
+        return std::nullopt;
+    }
+    const auto packed = std::ranges::find(packed_banks_, bank, &PackedBank::bank);
+    return packed != packed_banks_.end() ? std::optional(packed->package) : std::nullopt;
+}
+
+std::optional<PackedBankInput> Workspace::packed_bank_input(std::size_t package,
+                                                            const wwiser::PackageEntry& entry) const {
+    if (packed_bank(package, entry)) {
+        return std::nullopt;
+    }
+    const auto& file = packages_.at(package);
+    std::string name = std::to_string(entry.id);
+    if (names_) {
+        if (const auto* row = names_->row(static_cast<std::int64_t>(entry.id)); row && row->hashname) {
+            name = file_safe(*row->hashname);
+        }
+    }
+    // Language banks lie in the folder of their language.
+    auto folder = file.input.file.parent_path();
+    const auto language = language_name({FileKind::Package, package}, entry.language_id);
+    if (!language.empty() && language != "sfx" && path_to_utf8(folder.filename()) != language) {
+        folder /= wwiser::utf8_to_path(language);
+    }
+    PackedBankInput input;
+    input.input = {folder / wwiser::utf8_to_path(name + ".bnk"), file.input.base, FileKind::Bank,
+                   file.input.in_folder};
+    input.slot = {package, entry.language_id};
+    input.bytes = file.package->bytes(entry);
+    return input;
+}
+
+// ---------------------------------------------------------------- saving
+
+std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& options) const {
+    const auto& source = input(file);
+    if (options.target == SaveTarget::InPlace) {
+        return source.file;
+    }
+    if (options.keep_structure) {
+        if (const auto relative = relative_below(source.file, source.base)) {
+            return options.folder / *relative;
+        }
+    }
+    return options.folder / source.file.filename();
+}
+
+void Workspace::write_file(FileRef file, const std::filesystem::path& out) {
+    switch (file.kind) {
+        case FileKind::Bank:
+            wwiser::write_bank_file(*banks_.at(file.index).root, out);
+            return;
+        case FileKind::Package:
+            packages_.at(file.index).package->save(out);
+            return;
+        case FileKind::Media: {
+            const auto& media = media_.at(file.index);
+            if (media.replacement) {
+                write_bytes(out, *media.replacement);
+            }
+            return;
+        }
+    }
+}
+
+std::optional<std::string> Workspace::verify_file(FileRef file, const std::filesystem::path& out) const {
+    switch (file.kind) {
+        case FileKind::Bank: {
+            const auto& root = *banks_.at(file.index).root;
+            // The copy lies elsewhere: an encrypted bank is read with its own key.
+            wwiser::ParseOptions options;
+            if (const auto key = root.reader().xorpad(); !key.empty()) {
+                options.xorpad.emplace(key.begin(), key.end());
+            }
+            const auto again = wwiser::parse_bank_file(out, options);
+            if (again->error_count() > root.error_count()) {
+                return std::format("{} errors after reading it again", again->error_count());
+            }
+            return std::nullopt;
+        }
+        case FileKind::Package: {
+            const auto again = wwiser::Package::read_entries(out);
+            if (again.size() != packages_.at(file.index).package->entries().size()) {
+                return "other entries after reading it again";
+            }
+            return std::nullopt;
+        }
+        case FileKind::Media: break;
+    }
+    const auto& media = media_.at(file.index);
+    if (media.replacement && std::filesystem::file_size(out) != media.replacement->size()) {
+        return "other size after writing";
+    }
+    return std::nullopt;
+}
+
+// The game's packages hold a copy of their loose bank; the bank file read
+// from disk tells it is the same bank. The banks opened from a package keep
+// their entry.
+void Workspace::find_packed_banks() {
+    std::erase_if(packed_banks_, [this](const PackedBank& packed) { return !banks_.at(packed.bank).in_package; });
+    for (std::size_t b = 0; b < banks_.size(); ++b) {
+        const auto id = banks_[b].root->id();
+        if (!id || banks_[b].in_package) {
+            continue;
+        }
+        std::optional<std::vector<std::uint8_t>> loose;  // read for the first package with that id
+        for (std::size_t p = 0; p < packages_.size(); ++p) {
+            const auto& package = *packages_[p].package;
+            for (const auto& entry : package.entries(wwiser::PackageTable::Banks)) {
+                if (static_cast<std::int64_t>(entry.id) != *id || packed_bank(p, entry)) {
+                    continue;  // another bank, or one opened from this entry
+                }
+                if (!loose) {
+                    loose = read_bytes(banks_[b].input.file);
+                }
+                if (std::ranges::equal(package.bytes(entry), *loose)) {
+                    packed_banks_.push_back({b, p, entry.language_id});
+                }
+            }
+        }
+    }
+}
+
+// Each package copy as its bank is now; the packages that changed.
+std::vector<FileRef> Workspace::update_packed_banks() {
+    std::vector<FileRef> updated;
+    for (const auto& packed : packed_banks_) {
+        const auto& root = *banks_.at(packed.bank).root;
+        auto& package = *packages_.at(packed.package).package;
+        const auto* entry = package.find(wwiser::PackageTable::Banks, static_cast<std::uint64_t>(*root.id()),
+                                         packed.language);
+        auto bytes = wwiser::write_bank(root);
+        if (!entry || std::ranges::equal(package.bytes(*entry), bytes)) {
+            continue;
+        }
+        package.replace(wwiser::PackageTable::Banks, entry->id, std::move(bytes), packed.language);
+        const FileRef file{FileKind::Package, packed.package};
+        if (std::ranges::find(updated, file) == updated.end()) {
+            updated.push_back(file);
+        }
+        log(LogLevel::Info, std::format("{}: its copy in {} updated", root.filename(), file_name(file)));
+    }
+    return updated;
+}
+
+std::vector<FileRef> Workspace::files_to_save() {
+    auto files = saved_files();
+    for (const FileRef package : update_packed_banks()) {
+        if (std::ranges::find(files, package) == files.end()) {
+            files.push_back(package);
+        }
+    }
+    return files;
+}
+
+SaveReport Workspace::save(const SaveOptions& options) {
+    SaveReport report;
+    for (const FileRef file : files_to_save()) {
+        const auto out = output_path(file, options);
+        try {
+            if (options.target == SaveTarget::InPlace) {
+                auto backup = out;
+                backup += ".bak";
+                if (!std::filesystem::exists(backup)) {
+                    std::filesystem::copy_file(out, backup);
+                }
+            } else if (out.has_parent_path()) {
+                std::filesystem::create_directories(out.parent_path());
+            }
+            write_file(file, out);
+            report.written.push_back(out);
+            if (options.verify) {
+                if (const auto problem = verify_file(file, out)) {
+                    report.errors.push_back(std::format("{}: {}", path_to_utf8(out), *problem));
+                }
+            }
+            log(LogLevel::Info, std::format("written {}", path_to_utf8(out)));
+        } catch (const std::exception& e) {
+            report.errors.push_back(std::format("{}: {}", path_to_utf8(out), e.what()));
+        }
+    }
+    for (const auto& error : report.errors) {
+        log(LogLevel::Error, error);
+    }
+    if (report.errors.empty()) {
+        unsaved_ = false;
+        if (options.target == SaveTarget::InPlace) {
+            changes_.clear();  // the files on disk are the new originals, their .bak the old ones
+        }
+    }
+    return report;
+}
+
+}  // namespace wq

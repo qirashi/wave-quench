@@ -305,7 +305,7 @@ QVariant ObjectTreeModel::data(const QModelIndex& index, int role) const {
             return entry.node.media ? media_icon() : object_icon(*entry.node.object);
         case Qt::FontRole: {
             if (index.column() == Id || index.column() == Size) {
-                return monoFont();
+                return mono_font();
             }
             if (index.column() == Name && entry.node.media && changed(entry)) {
                 QFont font;

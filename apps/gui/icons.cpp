@@ -37,14 +37,11 @@
 
 #include <algorithm>
 
-namespace wq::gui::icons
-{
-namespace
-{
+namespace wq::gui::icons {
+namespace {
 // Codicons (resources/codicons, CC BY 4.0): filled outlines on a 16x16 pixel
 // grid. Our name -> the file name of the Codicon.
-const QHash<QString, QString> &codicons()
-{
+const QHash<QString, QString>& codicons() {
     static const QHash<QString, QString> table = {
         {QStringLiteral("open"), QStringLiteral("folder-opened")},
         {QStringLiteral("add-file"), QStringLiteral("new-file")},
@@ -83,9 +80,8 @@ const QHash<QString, QString> &codicons()
 
 // 24x24 stroke icons for what Codicons have no match for (kinds of objects,
 // the player). `%1` is replaced with the stroke color.
-const QHash<QString, const char *> &shapes()
-{
-    static const QHash<QString, const char *> table = {
+const QHash<QString, const char*>& shapes() {
+    static const QHash<QString, const char*> table = {
         {QStringLiteral("rotate-left"),
          R"(<rect x="4" y="10" width="10" height="10" rx="1.5"/><path d="M9 4.5h5.5a5 5 0 0 1 5 5V13"/><path d="M11.5 2l-2.5 2.5 2.5 2.5"/>)"},
         {QStringLiteral("rotate-right"),
@@ -114,7 +110,8 @@ const QHash<QString, const char *> &shapes()
         {QStringLiteral("blend"), R"(<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>)"},
         {QStringLiteral("mixer"),
          R"(<path d="M6 4v16"/><path d="M12 4v16"/><path d="M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="7" width="4" height="3" rx="1"/><rect x="16" y="11" width="4" height="3" rx="1"/>)"},
-        {QStringLiteral("sound"), R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>)"},
+        {QStringLiteral("sound"),
+         R"(<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>)"},
         {QStringLiteral("music"),
          R"(<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>)"},
         {QStringLiteral("music-segment"),
@@ -138,11 +135,9 @@ const QHash<QString, const char *> &shapes()
     return table;
 }
 
-QByteArray codiconSvg(const QString &file, const QColor &color)
-{
+QByteArray codicon_svg(const QString& file, const QColor& color) {
     QFile source(QStringLiteral(":/app/codicons/%1.svg").arg(file));
-    if (!source.open(QIODevice::ReadOnly))
-    {
+    if (!source.open(QIODevice::ReadOnly)) {
         qWarning("icons: no Codicon %s", qPrintable(file));
         return {};
     }
@@ -152,13 +147,12 @@ QByteArray codiconSvg(const QString &file, const QColor &color)
     return source.readAll().replace(QByteArrayLiteral("fill=\"currentColor\""), fill);
 }
 
-QByteArray strokeSvg(const char *shape, const QColor &color)
-{
-    const QString colorName = color.name(QColor::HexRgb);
-    const QString body = QString::fromUtf8(shape).replace(QLatin1StringView("%1"), colorName);
+QByteArray stroke_svg(const char* shape, const QColor& color) {
+    const QString color_name = color.name(QColor::HexRgb);
+    const QString body = QString::fromUtf8(shape).replace(QLatin1StringView("%1"), color_name);
     return QStringLiteral(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%1" )"
                           R"(opacity="%2" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">%3</svg>)")
-        .arg(colorName, QString::number(color.alphaF()), body)
+        .arg(color_name, QString::number(color.alphaF()), body)
         .toUtf8();
 }
 
@@ -166,11 +160,9 @@ QByteArray strokeSvg(const char *shape, const QColor &color)
 // lines sit on whole pixels of the 16 px grid and blur when scaled by a
 // fraction: 16-23 px get them at 1:1 in the middle, 32 and 48 px at 2:1
 // and 3:1, other sizes simply fill the square.
-QRectF codiconPlace(int side)
-{
-    const bool onGrid = (side >= 16 && side < 24) || side == 32 || side == 48;
-    if (!onGrid)
-    {
+QRectF codicon_place(int side) {
+    const bool on_grid = (side >= 16 && side < 24) || side == 32 || side == 48;
+    if (!on_grid) {
         return QRectF(0, 0, side, side);
     }
     const int box = 16 * std::max(1, side / 16);
@@ -180,74 +172,62 @@ QRectF codiconPlace(int side)
 
 // The Codicon to draw: the mapped one, none for our own 24-grid shapes, and
 // "info" for unknown names.
-QString codiconFor(const QString &name)
-{
-    if (const auto found = codicons().constFind(name); found != codicons().cend())
-    {
+QString codicon_for(const QString& name) {
+    if (const auto found = codicons().constFind(name); found != codicons().cend()) {
         return found.value();
     }
     return shapes().contains(name) ? QString() : QStringLiteral("info");
 }
 
-class SvgIconEngine : public QIconEngine
-{
+class SvgIconEngine : public QIconEngine {
 public:
-    explicit SvgIconEngine(const QString &name, const QColor &color = {}) : m_name(name), m_color(color) {}
+    explicit SvgIconEngine(const QString& name, const QColor& color = {}) : name_(name), color_(color) {}
 
-    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
-    {
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
         const qreal dpr = painter->device() != nullptr ? painter->device()->devicePixelRatioF() : 1.0;
         painter->drawPixmap(rect, render(rect.size(), dpr, mode, state));
     }
 
-    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
-    {
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
         return render(size, 1.0, mode, state);
     }
 
-    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
-    {
+    QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state, qreal scale) override {
         return render(size, scale, mode, state);
     }
 
-    QIconEngine *clone() const override { return new SvgIconEngine(m_name, m_color); }
+    QIconEngine* clone() const override { return new SvgIconEngine(name_, color_); }
 
     QString key() const override { return QStringLiteral("wq-svg"); }
 
     bool isNull() override { return false; }
 
 private:
-    QColor colorFor(QIcon::Mode mode) const
-    {
+    QColor color_for(QIcon::Mode mode) const {
         const QPalette palette = QApplication::palette();
-        if (mode == QIcon::Disabled)
-        {
+        if (mode == QIcon::Disabled) {
             QColor color = palette.color(QPalette::Disabled, QPalette::ButtonText);
             color.setAlphaF(color.alphaF() * 0.45f);
             return color;
         }
-        if (m_color.isValid())
-        {
-            return m_color;
+        if (color_.isValid()) {
+            return color_;
         }
-        if (mode == QIcon::Selected)
-        {
+        if (mode == QIcon::Selected) {
             return palette.color(QPalette::Active, QPalette::HighlightedText);
         }
         return palette.color(QPalette::Active, QPalette::ButtonText);
     }
 
-    QPixmap render(const QSize &size, qreal dpr, QIcon::Mode mode, QIcon::State) const
-    {
-        const QColor color = colorFor(mode);
-        const QString cacheKey = QStringLiteral("wq-icon:%1:%2:%3x%4@%5")
-                                     .arg(m_name, color.name(QColor::HexArgb))
-                                     .arg(size.width())
-                                     .arg(size.height())
-                                     .arg(dpr);
+    QPixmap render(const QSize& size, qreal dpr, QIcon::Mode mode, QIcon::State) const {
+        const QColor color = color_for(mode);
+        const QString cache_key = QStringLiteral("wq-icon:%1:%2:%3x%4@%5")
+                                      .arg(name_, color.name(QColor::HexArgb))
+                                      .arg(size.width())
+                                      .arg(size.height())
+                                      .arg(dpr);
         QPixmap pixmap;
-        if (QPixmapCache::find(cacheKey, &pixmap))
-        {
+        if (QPixmapCache::find(cache_key, &pixmap)) {
             return pixmap;
         }
 
@@ -257,10 +237,10 @@ private:
         pixmap.fill(Qt::transparent);
         const int side = qMin(device.width(), device.height());
         const QPointF corner((device.width() - side) / 2, (device.height() - side) / 2);
-        const QString codicon = codiconFor(m_name);
-        const QRectF target = codicon.isEmpty() ? QRectF(0, 0, side, side) : codiconPlace(side);
+        const QString codicon = codicon_for(name_);
+        const QRectF target = codicon.isEmpty() ? QRectF(0, 0, side, side) : codicon_place(side);
         const QByteArray svg =
-            codicon.isEmpty() ? strokeSvg(shapes().value(m_name), color) : codiconSvg(codicon, color);
+            codicon.isEmpty() ? stroke_svg(shapes().value(name_), color) : codicon_svg(codicon, color);
 
         QSvgRenderer renderer(svg);
         QPainter painter(&pixmap);
@@ -269,22 +249,20 @@ private:
         painter.end();
         pixmap.setDevicePixelRatio(dpr);
 
-        QPixmapCache::insert(cacheKey, pixmap);
+        QPixmapCache::insert(cache_key, pixmap);
         return pixmap;
     }
 
-    QString m_name;
-    QColor m_color; // none: the text color of the palette
+    QString name_;
+    QColor color_;  // none: the text color of the palette
 };
-} // namespace
+}  // namespace
 
-QIcon get(const QString &name)
-{
+QIcon get(const QString& name) {
     return QIcon(new SvgIconEngine(name));
 }
 
-QIcon get(const QString &name, const QColor &color)
-{
+QIcon get(const QString& name, const QColor& color) {
     return QIcon(new SvgIconEngine(name, color));
 }
-} // namespace wq::gui::icons
+}  // namespace wq::gui::icons

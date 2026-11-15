@@ -1,0 +1,223 @@
+#include "common.h"
+
+#include "core/linked_files.h"
+#include "core/loader.h"
+
+#include <wwiser/parser.h>
+#include <wwiser/wem.h>
+
+#include <algorithm>
+#include <format>
+#include <iostream>
+#include <iterator>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace wq::cli {
+
+using wwiser::path_to_utf8;
+
+namespace {
+
+std::string file_list(std::span<const wq::InputFile> files) {
+    std::string list;
+    for (const auto& file : files) {
+        list += (list.empty() ? "" : ", ") + path_to_utf8(file.file.filename());
+    }
+    return list;
+}
+
+// The files to open: with --event, of each folder only the banks with
+// such an event, and the packed banks among them to open after.
+std::vector<wq::InputFile> chosen_inputs(const Options& options, std::vector<wq::PackedBankRef>& packed) {
+    if (!options.event) {
+        return wq::collect_inputs(options.inputs);
+    }
+    std::vector<wq::InputFile> inputs;
+    for (const auto& path : options.inputs) {
+        if (!std::filesystem::is_directory(path)) {
+            std::ranges::move(wq::collect_inputs(std::span(&path, 1)), std::back_inserter(inputs));
+            continue;
+        }
+        const auto index = event_index(path);
+        const auto hits = index.find(*options.event, SIZE_MAX);
+        auto opening = index.opening(hits);
+        if (opening.missing != 0) {
+            std::cerr << std::format("warning: {} banks with the event are neither on disk nor in a package\n",
+                                     opening.missing);
+        }
+        std::cerr << std::format("{} events found, opening {}\n", hits.size(), file_list(opening.inputs));
+        std::ranges::move(opening.inputs, std::back_inserter(inputs));
+        std::ranges::move(opening.packed, std::back_inserter(packed));
+    }
+    return inputs;
+}
+
+}  // namespace
+
+void print_log(wwiser::LogLevel level, std::string_view message) {
+    if (level >= wwiser::LogLevel::Warning) {
+        std::cerr << (level == wwiser::LogLevel::Error ? "error: " : "warning: ") << message << '\n';
+    }
+}
+
+void use_names(wq::Workspace& workspace, const wq::NameSet& names) {
+    const auto coverage = wq::name_coverage(workspace.roots(), *names.names);
+    workspace.set_names(names.names, coverage);
+}
+
+
+// The files next to the new banks with their streamed .wem: opened with
+// --linked, else named in a note.
+void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, bool open) {
+    const auto linked = wq::find_linked_files(workspace, banks, print_log);
+    if (linked.empty()) {
+        return;
+    }
+    if (open) {
+        workspace.add(wq::load_inputs(linked.inputs(), print_log));
+        return;
+    }
+    std::string files = file_list(linked.packages);
+    if (!linked.media.empty()) {
+        files += std::format("{}{} loose .wem", files.empty() ? "" : ", ", linked.media.size());
+    }
+    std::cerr << std::format("note: {} of the {} streamed .wem the open files lack lie next to the banks: {} "
+                             "(--linked opens them)\n",
+                             linked.found, linked.missing, files);
+}
+
+// "A_Car_Hands_SteerAngle [1660413049]  AB_Car.bnk", "... (in ambient.pck)".
+std::string hit_line(const wq::EventIndex& index, std::size_t hit) {
+    const auto& event = index.events()[hit];
+    const auto& bank = index.banks()[event.bank];
+    auto line = std::format("{} [{}]  {}", event.name, event.id,
+                            path_to_utf8(bank.file.lexically_relative(index.folder())));
+    if (!bank.exists) {
+        line += bank.package.empty() ? " (no file)" : std::format(" (in {})", path_to_utf8(bank.package.filename()));
+    }
+    return line;
+}
+
+wq::EventIndex event_index(const std::filesystem::path& folder) {
+    auto index = wq::EventIndex::build(folder, print_log);
+    std::cerr << std::format("{}: {} events in {} banks, from {} reports\n", path_to_utf8(folder),
+                             index.events().size(), index.banks().size(), index.reports());
+    return index;
+}
+
+wq::Workspace open_workspace(const Options& options) {
+    wq::Workspace workspace(print_log);
+    std::vector<wq::PackedBankRef> packed_refs;
+    const auto inputs = chosen_inputs(options, packed_refs);
+    auto banks = workspace.add(wq::load_inputs(inputs, print_log));
+    if (const auto packed = wq::packed_inputs(workspace, packed_refs); !packed.empty()) {
+        const auto before = workspace.banks().size();
+        workspace.add(wq::load_packed_banks(packed, print_log));
+        for (auto i = before; i < workspace.banks().size(); ++i) {
+            banks.push_back(i);
+        }
+    }
+    open_linked(workspace, banks, options.linked);
+
+    wq::NameSources sources;
+    sources.lists.push_back(options.program_folder / "wwnames.txt");
+    sources.database = wq::load_name_db(options.program_folder / "wwnames.db3", print_log);
+    sources.bases = options.name_bases;
+    sources.package_folders = workspace.package_folders();
+    auto names = wq::load_names(workspace.roots(), sources, print_log);
+    use_names(workspace, names);
+    if (options.packed_banks) {
+        // Named by the names found so far; their objects are named after.
+        std::vector<wq::PackedBankInput> packed;
+        for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
+            for (auto& input : workspace.packed_bank_inputs(i)) {
+                packed.push_back(std::move(input));
+            }
+        }
+        if (!packed.empty()) {
+            const auto before = workspace.banks().size();
+            workspace.add(wq::load_packed_banks(packed, print_log));
+            const auto roots = workspace.roots();
+            wq::add_names(names, std::span(roots).subspan(before), sources, print_log);
+            use_names(workspace, names);
+        }
+    }
+    return workspace;
+}
+
+std::string wem_text(std::span<const std::uint8_t> bytes) {
+    const auto info = wwiser::read_wem_info(bytes);
+    if (!info) {
+        return "not a RIFF .wem";
+    }
+    const auto seconds = info->seconds();
+    return std::format("{}, {} ch, {} Hz{}", info->codec(), info->channels, info->sample_rate,
+                       seconds ? std::format(", {}{:.2f} s", info->exact_length() ? "" : "~", *seconds) : "");
+}
+
+std::string issue_text(const wq::Issue& issue) {
+    switch (issue.kind) {
+        case wq::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
+        case wq::IssueKind::CodecChanged:
+            return std::format("codec {} instead of {}", issue.after->codec(), issue.before->codec());
+        case wq::IssueKind::ChannelsChanged:
+            return std::format("{} channels instead of {}", issue.after->channels, issue.before->channels);
+        case wq::IssueKind::SampleRateChanged:
+            return std::format("{} Hz instead of {}", issue.after->sample_rate, issue.before->sample_rate);
+        case wq::IssueKind::StreamedPartMissing:
+            return "the bank keeps only the start of this .wem: load the .pck or .wem with the rest too";
+        case wq::IssueKind::FirstStreamedInBank:
+            return "the first streamed sound of its bank: a game that opens packages by SoundbanksInfo "
+                   "may not open one for this bank, keep the sound in the bank if it stays silent";
+    }
+    return {};
+}
+
+// The settings of --format and the encoding options.
+wq::audio::EncodeSettings sound_settings(const Options& options) {
+    const auto format = wq::audio::parse_sound_format(options.format);
+    if (!format) {
+        throw std::invalid_argument("unknown --format " + options.format + ": wav, flac, ogg, wem or mp3");
+    }
+    wq::audio::EncodeSettings settings;
+    settings.format = *format;
+    settings.bits = options.bits.value_or(16);
+    settings.quality = options.quality.value_or(wq::audio::default_quality(*format));
+    settings.mp3.bitrate = options.bitrate.value_or(0);
+    settings.mp3.vbr = options.vbr.value_or(settings.mp3.vbr);
+    settings.sample_rate = options.rate;
+    settings.channels = options.channels;
+    wq::audio::validate(settings);
+    return settings;
+}
+
+// Prints "done/total" now and then on one line.
+wq::audio::ConvertProgress console_progress() {
+    return [](std::size_t done, std::size_t total) {
+        if (done == total || done % 50 == 0) {
+            std::cerr << std::format("\r{}/{}", done, total) << (done == total ? "\n" : "") << std::flush;
+        }
+    };
+}
+
+int save_changes(wq::Workspace& workspace, const Options& options) {
+    for (const auto& issue : workspace.check()) {
+        const auto& change = workspace.changes().at(issue.change);
+        const auto media = change.kind == wq::ChangeKind::Structure ? change.media : change.location.id;
+        std::cerr << std::format("warning: {}.wem: {}\n", media, issue_text(issue));
+    }
+    wq::SaveOptions save;
+    save.folder = options.output;
+    const auto report = workspace.save(save);
+    for (const auto& file : report.written) {
+        std::cout << "written " << path_to_utf8(file) << '\n';
+    }
+    return report.errors.empty() ? 0 : 1;
+}
+
+
+}  // namespace wq::cli
