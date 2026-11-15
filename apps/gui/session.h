@@ -1,5 +1,8 @@
 #pragma once
 
+#include "core/event_index.h"
+#include "core/linked_files.h"
+#include "core/loader.h"
 #include "core/workspace.h"
 
 #include <wwiser/log.h>
@@ -37,6 +40,11 @@ public:
 
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
+    // Files found for the open banks (linked_files_found); queued the same way.
+    void open_linked(const wq::LinkedFiles& linked);
+    // The files of an event search (wq::EventIndex::opening), then the banks
+    // kept in the packages among them; queued the same way.
+    void open_found(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankRef> packed);
     // Banks kept in a package (wq::Workspace::packed_bank_input); refused
     // while a load is running.
     void open_packed_banks(std::size_t package, std::span<const wwiser::PackageEntry> entries);
@@ -75,15 +83,20 @@ public:
 signals:
     void busy_changed(bool busy);
     void files_changed();    // files were added, closed or parsed again: rebuild the views
+    // After a load: files next to the new banks with their streamed .wem
+    // (wq::find_linked_files), to offer to open.
+    void linked_files_found(const wq::LinkedFiles& linked);
     void focus(std::int64_t object);  // after a structure edit: the object to show
     void content_changed();  // an edit, a revert or a save: refresh them
     void message(wwiser::LogLevel level, const QString& text);
 
 private:
-    void start_load(const QStringList& paths);
+    void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
     void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void finish_load();
+    void find_linked(std::span<const std::size_t> banks);
     void start_queued();
+    void open_pending_packed();
     wwiser::Logger thread_logger();
     bool refuse_while_busy();
     // `edit` returns the id of the object to show after it.
@@ -91,9 +104,12 @@ private:
     std::optional<QString> edit_structure(Edit edit);
 
     wq::Workspace workspace_;
+    wq::NameSet names_;  // the names of the open banks, added to as more open
     std::shared_ptr<const wwiser::NameDb> name_db_;
     bool name_db_loaded_ = false;
     QStringList queued_;
+    std::vector<wq::InputFile> queued_inputs_;
+    std::vector<wq::PackedBankRef> pending_packed_;  // opened once their packages are
     bool names_queued_ = false;
     std::unordered_set<std::uint32_t> hashed_ids_;
     std::unique_ptr<QFutureWatcher<std::shared_ptr<LoadJob>>> watcher_;

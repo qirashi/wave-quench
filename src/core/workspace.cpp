@@ -149,29 +149,30 @@ void Workspace::log(LogLevel level, std::string_view message) const {
     }
 }
 
-bool Workspace::is_open(const std::filesystem::path& file) const {
-    std::error_code error;
-    for (const auto& path : files()) {
-        if (std::filesystem::equivalent(path, file, error)) {
-            return true;
-        }
+std::unordered_set<std::string> Workspace::open_files() const {
+    std::unordered_set<std::string> keys;
+    for (const auto& file : files()) {
+        keys.insert(file_key(file));
     }
-    return false;
+    return keys;
 }
 
-void Workspace::add(LoadBatch batch) {
-    const auto skip = [this](const InputFile& input) {
-        if (!is_open(input.file)) {
+std::vector<std::size_t> Workspace::add(LoadBatch batch) {
+    auto open = open_files();
+    const auto skip = [this, &open](const InputFile& input) {
+        if (open.insert(file_key(input.file)).second) {
             return false;
         }
         log(LogLevel::Info, std::format("{}: already open", path_to_utf8(input.file.filename())));
         return true;
     };
+    std::vector<std::size_t> added;
     for (auto& bank : batch.banks) {
         if (bank.packed) {
             add_home_bank(std::move(bank));
         } else if (!skip(bank.input)) {
             bank.root->set_names(names_);
+            added.push_back(banks_.size());
             banks_.push_back({std::move(bank.input), std::move(bank.root)});
         }
     }
@@ -187,6 +188,7 @@ void Workspace::add(LoadBatch batch) {
     }
     find_packed_banks();
     reindex();
+    return added;
 }
 
 // A bank read from a package entry: the entry is its file.
@@ -442,8 +444,7 @@ std::vector<std::uint8_t> Workspace::media_bytes(const MediaLocation& location) 
             if (!entry) {
                 throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
             }
-            const auto bytes = package.bytes(*entry);
-            return {bytes.begin(), bytes.end()};
+            return package.bytes(*entry);
         }
         case FileKind::Media: break;
     }
@@ -1080,8 +1081,7 @@ std::optional<PackedBankInput> Workspace::packed_bank_input(std::size_t package,
     input.input = {folder / wwiser::utf8_to_path(name + ".bnk"), file.input.base, FileKind::Bank,
                    file.input.in_folder};
     input.slot = {package, entry.language_id};
-    const auto bytes = file.package->bytes(entry);
-    input.bytes.assign(bytes.begin(), bytes.end());
+    input.bytes = file.package->bytes(entry);
     return input;
 }
 
@@ -1100,7 +1100,7 @@ std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& op
     return options.folder / source.file.filename();
 }
 
-void Workspace::write_file(FileRef file, const std::filesystem::path& out) const {
+void Workspace::write_file(FileRef file, const std::filesystem::path& out) {
     switch (file.kind) {
         case FileKind::Bank:
             wwiser::write_bank_file(*banks_.at(file.index).root, out);
@@ -1134,8 +1134,8 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
             return std::nullopt;
         }
         case FileKind::Package: {
-            const auto again = wwiser::Package::load(out);
-            if (again.entries().size() != packages_.at(file.index).package->entries().size()) {
+            const auto again = wwiser::Package::read_entries(out);
+            if (again.size() != packages_.at(file.index).package->entries().size()) {
                 return "other entries after reading it again";
             }
             return std::nullopt;

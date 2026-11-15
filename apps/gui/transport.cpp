@@ -588,8 +588,7 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
             Choice choice;
             choice.sound = {QStringLiteral("pck:%1:%2:%3").arg(package).arg(entry.language_id).arg(entry.id),
                             QStringLiteral("%1.wem").arg(entry.id), [&workspace, package, entry] {
-                                const auto bytes = workspace.packages().at(package).package->bytes(entry);
-                                return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
+                                return workspace.packages().at(package).package->bytes(entry);
                             }};
             choice.title = QStringLiteral("%1.wem").arg(entry.id);
             choice.subtitle = QStringLiteral("%1 · %2").arg(qs(file.input.file.filename()),

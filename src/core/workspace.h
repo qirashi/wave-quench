@@ -18,6 +18,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // Everything opened in a session: banks, packages and loose .wem, the links
@@ -67,7 +68,8 @@ public:
     explicit Workspace(wwiser::Logger logger = {});
 
     // Adds loaded files. Files that are already open are skipped and logged.
-    void add(LoadBatch batch);
+    // Returns the indices of the banks added with files of their own.
+    std::vector<std::size_t> add(LoadBatch batch);
     void clear();
     // Some of the files; the others keep their changes. The saved changes
     // of the closed files go with them; unsaved ones keep a file open: a
@@ -88,6 +90,8 @@ public:
     const std::vector<MediaFile>& media_files() const noexcept { return media_; }
     std::vector<const wwiser::Root*> roots() const;
     std::vector<std::filesystem::path> files() const;
+    // file_key of each of files().
+    std::unordered_set<std::string> open_files() const;
 
     const InputFile& input(FileRef file) const;
     std::string file_name(FileRef file) const;
@@ -207,7 +211,6 @@ public:
 private:
     void reindex();
     void log(wwiser::LogLevel level, std::string_view message) const;
-    bool is_open(const std::filesystem::path& file) const;
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
     void replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
                       const std::filesystem::path& source);
@@ -229,7 +232,7 @@ private:
     void record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
                       std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,
                       const std::filesystem::path& source);
-    void write_file(FileRef file, const std::filesystem::path& out) const;
+    void write_file(FileRef file, const std::filesystem::path& out);
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
     void find_packed_banks();
     std::vector<FileRef> with_home_banks(std::span<const FileRef> files) const;

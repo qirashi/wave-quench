@@ -2,6 +2,7 @@
 
 #include "core/files.h"
 #include "core/name_bases.h"
+#include "core/parallel.h"
 #include "core/strings.h"
 
 #include <wwiser/parser.h>
@@ -13,6 +14,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -74,6 +76,56 @@ void log(const wwiser::Logger& logger, wwiser::LogLevel level, std::string_view 
     }
 }
 
+// A logger that several threads can call at once.
+wwiser::Logger serialized(const wwiser::Logger& logger) {
+    if (!logger) {
+        return {};
+    }
+    auto mutex = std::make_shared<std::mutex>();
+    return [logger, mutex](wwiser::LogLevel level, std::string_view message) {
+        const std::scoped_lock lock(*mutex);
+        logger(level, message);
+    };
+}
+
+void append(LoadBatch& batch, LoadBatch part) {
+    std::ranges::move(part.banks, std::back_inserter(batch.banks));
+    std::ranges::move(part.packages, std::back_inserter(batch.packages));
+    std::ranges::move(part.media, std::back_inserter(batch.media));
+    batch.failed += part.failed;
+}
+
+const std::filesystem::path& file_of(const InputFile& input) {
+    return input.file;
+}
+
+const std::filesystem::path& file_of(const PackedBankInput& input) {
+    return input.input.file;
+}
+
+// load(input, batch, logger) for every input on all cores; the batches are
+// joined in the order of the inputs.
+template <class Input, class Load>
+LoadBatch load_all(std::span<const Input> inputs, const Load& load, const wwiser::Logger& logger) {
+    const auto safe_logger = serialized(logger);
+    std::vector<LoadBatch> parts(inputs.size());
+    parallel_for(inputs.size(), [&](std::size_t i) {
+        try {
+            load(inputs[i], parts[i], safe_logger);
+        } catch (const std::exception& e) {
+            parts[i] = {};
+            parts[i].failed = 1;
+            log(safe_logger, wwiser::LogLevel::Error,
+                std::format("{}: {}", wwiser::path_to_utf8(file_of(inputs[i]).filename()), e.what()));
+        }
+    });
+    LoadBatch batch;
+    for (auto& part : parts) {
+        append(batch, std::move(part));
+    }
+    return batch;
+}
+
 void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& logger) {
     switch (input.kind) {
         case FileKind::Bank:
@@ -81,7 +133,7 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
             break;
         case FileKind::Package:
             batch.packages.push_back(
-                {input, std::make_unique<wwiser::Package>(wwiser::Package::load(input.file))});
+                {input, std::make_unique<wwiser::Package>(wwiser::Package::open(input.file))});
             break;
         case FileKind::Media:
             batch.media.push_back({input, media_id(input.file).value_or(0), std::filesystem::file_size(input.file)});
@@ -89,31 +141,45 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
     }
 }
 
-// SoundbanksInfo.json/.xml in the folders of the banks and packages and one
-// level up (the banks of a language lie in a subfolder), each existing file once.
+// Big games have hundreds of MB of SoundbanksInfo: its .xml names what its
+// .json does and reads twice as slow. SoundbanksInfo is read even next to
+// the banks with a report of their own: only it names the states and game
+// parameters of the whole game.
+constexpr wwiser::CompanionFiles kCompanionFiles{.json_over_xml = true};
+
+bool is_file(const std::filesystem::path& file) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(file, error);
+}
+
+// SoundbanksInfo.json of a folder, else its .xml.
+std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder) {
+    for (const char* name : {"SoundbanksInfo.json", "SoundbanksInfo.xml"}) {
+        if (is_file(folder / name)) {
+            return folder / name;
+        }
+    }
+    return std::nullopt;
+}
+
+// SoundbanksInfo in the folders of the banks and packages and one level up
+// (the banks of a language lie in a subfolder), each file once.
 std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks,
                                                          std::span<const std::filesystem::path> package_folders) {
-    std::vector<std::filesystem::path> files;
-    const auto add = [&files](const std::filesystem::path& file) {
-        std::error_code error;
-        if (!std::filesystem::is_regular_file(file, error)) {
-            return;
-        }
-        const auto normal = std::filesystem::weakly_canonical(file, error);
-        const auto& key = error ? file : normal;
-        if (std::ranges::find(files, key) == files.end()) {
-            files.push_back(key);
-        }
-    };
     std::vector<std::filesystem::path> folders;
     for (const wwiser::Root* bank : banks) {
         folders.push_back(wwiser::utf8_to_path(bank->path()));
     }
     folders.insert(folders.end(), package_folders.begin(), package_folders.end());
+    std::vector<std::filesystem::path> files;
+    std::vector<std::string> keys;
     for (const auto& folder : folders) {
         for (const auto& dir : {folder, folder.parent_path()}) {
-            add(dir / "SoundbanksInfo.json");
-            add(dir / "SoundbanksInfo.xml");
+            const auto file = soundbanks_info(dir);
+            if (file && std::ranges::find(keys, file_key(*file)) == keys.end()) {
+                keys.push_back(file_key(*file));
+                files.push_back(*file);
+            }
         }
     }
     return files;
@@ -160,10 +226,16 @@ std::size_t add_names_without_ids(wwiser::Names& names, const std::filesystem::p
     return added;
 }
 
+// The files of `scanned` are skipped, the others are added to it.
 void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Root* const> banks,
                                std::span<const std::filesystem::path> package_folders,
-                               const wwiser::Logger& logger) {
+                               std::vector<std::string>& scanned, const wwiser::Logger& logger) {
     for (const auto& file : soundbanks_info_files(banks, package_folders)) {
+        const auto key = file_key(file);
+        if (std::ranges::find(scanned, key) != scanned.end()) {
+            continue;
+        }
+        scanned.push_back(key);
         try {
             const std::size_t added = add_names_without_ids(names, file);
             log(logger, wwiser::LogLevel::Info,
@@ -191,7 +263,27 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
     }
 }
 
+// The names of `banks` added to `set`: their companion files, the lists and
+// SoundbanksInfo for names without ids.
+void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, const NameSources& sources,
+                    const wwiser::Logger& logger) {
+    set.names->load_for_banks(banks, sources.lists, kCompanionFiles);
+    add_soundbanks_info_names(*set.names, banks, sources.package_folders, set.scanned, logger);
+}
+
 }  // namespace
+
+std::string file_key(const std::filesystem::path& file) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(file, error);
+    auto normal = (error ? file : absolute).lexically_normal();
+    const std::string key = wwiser::path_to_utf8(normal.make_preferred());
+#ifdef _WIN32
+    return lowercase(key);  // Windows paths ignore case
+#else
+    return key;
+#endif
+}
 
 std::optional<FileKind> file_kind(const std::filesystem::path& file) {
     const std::string extension = lower_extension(file);
@@ -220,33 +312,17 @@ std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> pat
 }
 
 LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger) {
-    LoadBatch batch;
-    for (const InputFile& input : inputs) {
-        try {
-            load_input(input, batch, logger);
-        } catch (const std::exception& e) {
-            ++batch.failed;
-            log(logger, wwiser::LogLevel::Error,
-                std::format("{}: {}", wwiser::path_to_utf8(input.file.filename()), e.what()));
-        }
-    }
-    return batch;
+    return load_all(inputs, load_input, logger);
 }
 
 LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger) {
-    LoadBatch batch;
-    for (const PackedBankInput& input : inputs) {
+    const auto load = [](const PackedBankInput& input, LoadBatch& batch, const wwiser::Logger& safe_logger) {
         const auto& file = input.input.file;
-        try {
-            auto root = wwiser::parse_bank(input.bytes, wwiser::path_to_utf8(file.filename()),
-                                           wwiser::path_to_utf8(file.parent_path()), bank_options(file), logger);
-            batch.banks.push_back({input.input, std::move(root), input.slot});
-        } catch (const std::exception& e) {
-            ++batch.failed;
-            log(logger, wwiser::LogLevel::Error, std::format("{}: {}", wwiser::path_to_utf8(file.filename()), e.what()));
-        }
-    }
-    return batch;
+        auto root = wwiser::parse_bank(input.bytes, wwiser::path_to_utf8(file.filename()),
+                                       wwiser::path_to_utf8(file.parent_path()), bank_options(file), safe_logger);
+        batch.banks.push_back({input.input, std::move(root), input.slot});
+    };
+    return load_all(inputs, load, logger);
 }
 
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger) {
@@ -266,16 +342,25 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
     }
 }
 
-std::shared_ptr<wwiser::Names> load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
-                                          const wwiser::Logger& logger) {
-    auto names = std::make_shared<wwiser::Names>(logger);
-    names->set_database(sources.database);
-    names->load_for_banks(banks, sources.lists);
-    add_soundbanks_info_names(*names, banks, sources.package_folders, logger);
+NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
+                   const wwiser::Logger& logger) {
+    NameSet set{std::make_shared<wwiser::Names>(logger), {}};
+    set.names->set_database(sources.database);
+    set.names->set_unescape_json(true);  // file paths as the .xml has them
+    add_bank_names(set, banks, sources, logger);
     for (const auto& base : sources.bases) {
-        add_base_names(*names, base, logger);
+        add_base_names(*set.names, base, logger);
     }
-    return names;
+    return set;
+}
+
+NameSet NameSet::copy() const {
+    return {names ? std::make_shared<wwiser::Names>(*names) : nullptr, scanned};
+}
+
+void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
+               const wwiser::Logger& logger) {
+    add_bank_names(set, added, sources, logger);
 }
 
 }  // namespace wq

@@ -12,6 +12,7 @@
 #include "layout_memory.h"
 #include "log_view.h"
 #include "media_actions.h"
+#include "event_search_dialog.h"
 #include "name_bases_dialog.h"
 #include "open_dialogs.h"
 #include "playback.h"
@@ -51,6 +52,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -141,6 +143,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(session_, &Session::content_changed, this, &MainWindow::content_changed);
     connect(session_, &Session::focus, this, &MainWindow::focus);
     connect(session_, &Session::busy_changed, this, &MainWindow::busy_changed);
+    // asked after the load is done: the views first show what it opened
+    connect(session_, &Session::linked_files_found, this, [this](const wq::LinkedFiles& linked) {
+        QTimer::singleShot(0, this, [this, linked] { offer_linked_files(linked); });
+    });
 
     connect(explorer_, &ExplorerView::selected, this, [this](const Target& t) { select(t, Origin::Explorer); });
     connect(events_, &EventsList::selected, this, [this](const Target& t) { select(t, Origin::Events); });
@@ -224,6 +230,10 @@ void MainWindow::create_actions() {
     converter_action_->setToolTip(tx(Text::MainTheSoundsOfAFolderTo));
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
+    event_search_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::EventSearchMenu), this);
+    event_search_action_->setToolTip(tx(Text::EventSearchMenuTip));
+    connect(event_search_action_, &QAction::triggered, this, &MainWindow::show_event_search);
+
     name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tx(Text::MainNameBases), this);
     name_bases_action_->setToolTip(tx(Text::MainWqnFilesNamesOfEventsSwitches));
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
@@ -258,6 +268,7 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(open_folder_action_);
     menu->addAction(add_banks_action_);
     menu->addAction(add_folders_action_);
+    menu->addAction(event_search_action_);
     menu->addSeparator();
     menu->addAction(save_action_);
     QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
@@ -384,6 +395,28 @@ void MainWindow::show_converter() {
     converter_->show();
     converter_->raise();
     converter_->activateWindow();
+}
+
+// The folder the open files came from, else the game folder opened last.
+void MainWindow::show_event_search() {
+    QString folder;
+    const auto& workspace = session_->workspace();
+    if (!workspace.empty()) {
+        const auto& input = !workspace.banks().empty()      ? workspace.banks().front().input
+                            : !workspace.packages().empty() ? workspace.packages().front().input
+                                                            : workspace.media_files().front().input;
+        folder = qs(input.in_folder ? input.base : input.file.parent_path());
+    } else {
+        folder = last_folder(kSoundFolder);
+    }
+    if (!event_search_) {
+        event_search_ = new EventSearchDialog(*session_, folder, this);
+    } else {
+        event_search_->set_folder(folder);
+    }
+    event_search_->show();
+    event_search_->raise();
+    event_search_->activateWindow();
 }
 
 void MainWindow::show_name_bases() {
@@ -672,6 +705,33 @@ void MainWindow::busy_changed(bool busy) {
     busy_bar_->setVisible(busy);
     update_status();
     update_actions();
+}
+
+// The packages and loose .wem next to new banks that hold their streamed .wem.
+void MainWindow::offer_linked_files(const wq::LinkedFiles& linked) {
+    constexpr std::size_t kListedPackages = 8;
+    QStringList lines;
+    for (std::size_t i = 0; i < std::min(linked.packages.size(), kListedPackages); ++i) {
+        lines += QStringLiteral("• ") + qs(linked.packages[i].file.filename());
+    }
+    if (linked.packages.size() > kListedPackages) {
+        lines += QStringLiteral("• ") + tx(Text::SessionLinkedMore).arg(linked.packages.size() - kListedPackages);
+    }
+    if (!linked.media.empty()) {
+        lines += QStringLiteral("• ") + tx(Text::SessionLinkedLooseWem).arg(linked.media.size());
+    }
+    QMessageBox box(QMessageBox::Question, tx(Text::SessionLinkedTitle),
+                    tx(Text::SessionLinkedFound).arg(linked.missing).arg(linked.found) + QStringLiteral("\n\n") +
+                        lines.join(QLatin1Char('\n')),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setInformativeText(tx(Text::SessionLinkedQuestion));
+    box.button(QMessageBox::Yes)->setText(tx(Text::SessionLinkedOpen));
+    box.button(QMessageBox::No)->setText(tx(Text::SessionLinkedSkip));
+    box.setDefaultButton(QMessageBox::Yes);
+    if (box.exec() == QMessageBox::Yes) {
+        session_->open_linked(linked);
+    }
 }
 
 // What can't run while files load, or has nothing to work on.

@@ -15,7 +15,9 @@
 #include <QPointer>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <exception>
+#include <iterator>
 #include <vector>
 
 namespace wq::gui {
@@ -23,7 +25,7 @@ namespace wq::gui {
 // What the worker produces: the new files and names for all banks.
 struct LoadJob {
     wq::LoadBatch batch;
-    std::shared_ptr<wwiser::Names> names;
+    wq::NameSet names;
     wq::NameCoverage coverage;
     std::shared_ptr<const wwiser::NameDb> name_db;
     std::unordered_set<std::uint32_t> hashed_ids;
@@ -81,6 +83,37 @@ void Session::open(const QStringList& paths) {
     start_load(paths);
 }
 
+void Session::open_linked(const wq::LinkedFiles& linked) {
+    auto inputs = linked.inputs();
+    if (busy()) {
+        std::ranges::move(inputs, std::back_inserter(queued_inputs_));
+        return;
+    }
+    start_load({}, std::move(inputs));
+}
+
+void Session::open_found(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankRef> packed) {
+    std::ranges::move(packed, std::back_inserter(pending_packed_));
+    if (busy()) {
+        std::ranges::move(inputs, std::back_inserter(queued_inputs_));
+        return;
+    }
+    if (inputs.empty()) {
+        open_pending_packed();
+        return;
+    }
+    start_load({}, std::move(inputs));
+}
+
+// The banks of pending_packed_ whose package is open now; the others are
+// dropped: their package didn't load.
+void Session::open_pending_packed() {
+    auto inputs = wq::packed_inputs(workspace_, std::exchange(pending_packed_, {}));
+    if (!inputs.empty()) {
+        start_job({}, std::move(inputs));
+    }
+}
+
 void Session::open_packed_banks(std::size_t package, std::span<const wwiser::PackageEntry> entries) {
     if (refuse_while_busy()) {
         return;
@@ -99,12 +132,13 @@ void Session::open_packed_banks(std::size_t package, std::span<const wwiser::Pac
     start_job({}, std::move(inputs));
 }
 
-void Session::start_load(const QStringList& paths) {
+void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more) {
     std::vector<std::filesystem::path> files;
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));
     }
     auto inputs = wq::collect_inputs(files);
+    std::ranges::move(more, std::back_inserter(inputs));
     if (inputs.empty()) {
         log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
         return;
@@ -124,6 +158,8 @@ void Session::reload_names() {
     start_job({});
 }
 
+// New files get their names added to a copy of the names in use: only their
+// own companion files are read. A reload of the names reads everything.
 void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed) {
     names_queued_ = false;
     const auto existing = workspace_.roots();
@@ -132,14 +168,18 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
     const auto name_db = name_db_;
     const bool load_db = !name_db_loaded_;
     name_db_loaded_ = true;
+    const bool names_only = inputs.empty() && packed.empty();
+    // copied here: the views look names up meanwhile, and lookups add names
+    auto names = names_only ? wq::NameSet{} : names_.copy();
 
     watcher_ = std::make_unique<QFutureWatcher<std::shared_ptr<LoadJob>>>();
     connect(watcher_.get(), &QFutureWatcherBase::finished, this, &Session::finish_load);
     auto bases = enabled_base_files();
     watcher_->setFuture(QtConcurrent::run([inputs = std::move(inputs), packed = std::move(packed), existing,
-                                           package_folders, logger, name_db, load_db, bases = std::move(bases)] {
+                                           package_folders, logger, name_db, load_db, bases = std::move(bases),
+                                           names = std::move(names), names_only]() mutable {
         auto job = std::make_shared<LoadJob>();
-        job->names_only = inputs.empty() && packed.empty();
+        job->names_only = names_only;
         job->batch = wq::load_inputs(inputs, logger);
         auto from_packages = wq::load_packed_banks(packed, logger);
         for (auto& bank : from_packages.banks) {
@@ -148,10 +188,12 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
         job->batch.failed += from_packages.failed;
         job->name_db = load_db ? wq::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
 
-        std::vector<const wwiser::Root*> banks = existing;
+        std::vector<const wwiser::Root*> added;
         for (const auto& bank : job->batch.banks) {
-            banks.push_back(bank.root.get());
+            added.push_back(bank.root.get());
         }
+        std::vector<const wwiser::Root*> banks = existing;
+        banks.insert(banks.end(), added.begin(), added.end());
         wq::NameSources sources;
         sources.lists.push_back(program_folder() / "wwnames.txt");
         sources.database = job->name_db;
@@ -160,8 +202,13 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
         for (const auto& package : job->batch.packages) {
             sources.package_folders.push_back(package.input.file.parent_path());
         }
-        job->names = wq::load_names(banks, sources, logger);
-        job->coverage = wq::name_coverage(banks, *job->names);
+        if (names.names) {
+            wq::add_names(names, added, sources, logger);
+            job->names = std::move(names);
+        } else {
+            job->names = wq::load_names(banks, sources, logger);
+        }
+        job->coverage = wq::name_coverage(banks, *job->names.names);
         job->hashed_ids = wq::hashed_ids(banks);
         return job;
     }));
@@ -173,8 +220,9 @@ void Session::finish_load() {
     watcher_.reset();
     name_db_ = job->name_db;
     hashed_ids_ = std::move(job->hashed_ids);
+    names_ = std::move(job->names);
     if (job->names_only) {
-        workspace_.set_names(job->names, job->coverage);
+        workspace_.set_names(names_.names, job->coverage);
         log(wwiser::LogLevel::Info,
             tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
         emit files_changed();
@@ -185,8 +233,8 @@ void Session::finish_load() {
     const auto packages = job->batch.packages.size();
     const auto media = job->batch.media.size();
     const auto failed = job->batch.failed;
-    workspace_.add(std::move(job->batch));
-    workspace_.set_names(job->names, job->coverage);
+    const auto added = workspace_.add(std::move(job->batch));
+    workspace_.set_names(names_.names, job->coverage);
 
     QString summary = tx(Text::SessionLoadedBanksPackagesWem).arg(banks).arg(packages).arg(media);
     if (failed != 0) {
@@ -194,14 +242,30 @@ void Session::finish_load() {
     }
     log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
     emit files_changed();
+    find_linked(added);
     start_queued();
+}
+
+void Session::find_linked(std::span<const std::size_t> banks) {
+    if (banks.empty()) {
+        return;
+    }
+    const auto linked = wq::find_linked_files(workspace_, banks, thread_logger());
+    if (!linked.empty()) {
+        emit linked_files_found(linked);
+    } else if (linked.missing != 0) {
+        log(wwiser::LogLevel::Info, tx(Text::SessionLinkedNotFound).arg(linked.missing));
+    }
 }
 
 // A load picks the bases that are on when it starts: a reload of the names
 // waits only if no load follows.
 void Session::start_queued() {
-    if (!queued_.isEmpty()) {
-        start_load(std::exchange(queued_, {}));
+    if (!queued_.isEmpty() || !queued_inputs_.empty()) {
+        start_load(std::exchange(queued_, {}), std::exchange(queued_inputs_, {}));
+    }
+    if (!busy() && !pending_packed_.empty()) {
+        open_pending_packed();
     }
     if (!busy() && names_queued_) {
         reload_names();
@@ -216,6 +280,7 @@ void Session::close_all() {
         return;
     }
     workspace_.clear();
+    names_ = {};
     hashed_ids_.clear();
     emit files_changed();
 }
@@ -232,6 +297,9 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         return qs(e.what());
+    }
+    if (workspace_.empty()) {
+        names_ = {};
     }
     hashed_ids_ = wq::hashed_ids(workspace_.roots());
     emit files_changed();

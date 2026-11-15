@@ -1,6 +1,7 @@
 // WaveQuenchCLI: the command line side of Wave Quench.
 //   WaveQuenchCLI info    <files...>
 //   WaveQuenchCLI events  <files...>
+//   WaveQuenchCLI find    <folders...> --event <text>
 //   WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names] [encoding]
 //   WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>
 //   WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]
@@ -20,10 +21,16 @@
 // "<id>", "<name> [<id>]", an event or a sound. Names are
 // loaded from the files next to the banks and wwnames.db3 next to WaveQuenchCLI;
 // --wqn <file.wqn> (may repeat) adds a name base, for every command;
-// --packed-banks opens the banks a package keeps without a .bnk next to it.
+// --packed-banks opens the banks a package keeps without a .bnk next to it;
+// --linked opens the .pck and <id>.wem next to the banks that hold their
+// streamed .wem (core/linked_files.h), else a note names them.
+// --event <text> opens of the folders only the banks with such an event, by
+// their SoundbanksInfo reports (core/event_index.h); find lists them.
 
+#include "core/event_index.h"
 #include "core/event_tree.h"
 #include "core/files.h"
+#include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/node_text.h"
 #include "core/replace_matching.h"
@@ -47,11 +54,13 @@
 #include <wwiser/xml_dumper.h>
 
 #include <charconv>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -84,6 +93,8 @@ struct Options {
     std::filesystem::path program_folder;
     std::vector<std::filesystem::path> name_bases;  // --wqn
     bool packed_banks = false;                      // the banks kept only in the packages too
+    bool linked = false;                            // the files with the streamed .wem of the banks too
+    std::optional<std::string> event;               // only the banks with such an event
     std::string wwise;                              // project: the version of Wwise
     // extract and convert
     std::string format;  // "wem" or a sound format
@@ -102,6 +113,7 @@ int usage() {
     std::cerr << "usage:\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
+                 "  WaveQuenchCLI find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
                  "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
                  "                 [encoding]   (--format wem: the .wem as it is)\n"
                  "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
@@ -133,7 +145,11 @@ int usage() {
                  "          --weight: the share of plays of a sound in Random mode, 0.001..100 as in Wwise\n"
                  "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n"
                  "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
-                 "          of such a bank is saved into its .pck\n";
+                 "          of such a bank is saved into its .pck\n"
+                 "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
+                 "          that hold the streamed .wem of the banks\n"
+                 "--event <text>: of the folders, only the banks with an event whose name has the text\n"
+                 "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n";
     return 2;
 }
 
@@ -261,6 +277,10 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.wwise = path_to_utf8(args[++i]);
         } else if (arg == "--packed-banks") {
             options.packed_banks = true;
+        } else if (arg == "--linked") {
+            options.linked = true;
+        } else if (arg == "--event" && has_value) {
+            options.event = path_to_utf8(args[++i]);
         } else if (arg == "--names") {
             options.names = true;
         } else if (arg == "--top-only") {
@@ -283,24 +303,125 @@ void print_log(wwiser::LogLevel level, std::string_view message) {
     }
 }
 
-void load_names(wq::Workspace& workspace, wq::NameSources sources) {
-    sources.package_folders = workspace.package_folders();
-    const auto roots = workspace.roots();
-    auto names = wq::load_names(roots, sources, print_log);
-    const auto coverage = wq::name_coverage(roots, *names);
-    workspace.set_names(std::move(names), coverage);
+void use_names(wq::Workspace& workspace, const wq::NameSet& names) {
+    const auto coverage = wq::name_coverage(workspace.roots(), *names.names);
+    workspace.set_names(names.names, coverage);
+}
+
+std::string file_list(std::span<const wq::InputFile> files) {
+    std::string list;
+    for (const auto& file : files) {
+        list += (list.empty() ? "" : ", ") + path_to_utf8(file.file.filename());
+    }
+    return list;
+}
+
+// The files next to the new banks with their streamed .wem: opened with
+// --linked, else named in a note.
+void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, bool open) {
+    const auto linked = wq::find_linked_files(workspace, banks, print_log);
+    if (linked.empty()) {
+        return;
+    }
+    if (open) {
+        workspace.add(wq::load_inputs(linked.inputs(), print_log));
+        return;
+    }
+    std::string files = file_list(linked.packages);
+    if (!linked.media.empty()) {
+        files += std::format("{}{} loose .wem", files.empty() ? "" : ", ", linked.media.size());
+    }
+    std::cerr << std::format("note: {} of the {} streamed .wem the open files lack lie next to the banks: {} "
+                             "(--linked opens them)\n",
+                             linked.found, linked.missing, files);
+}
+
+// "A_Car_Hands_SteerAngle [1660413049]  AB_Car.bnk", "... (in ambient.pck)".
+std::string hit_line(const wq::EventIndex& index, std::size_t hit) {
+    const auto& event = index.events()[hit];
+    const auto& bank = index.banks()[event.bank];
+    auto line = std::format("{} [{}]  {}", event.name, event.id,
+                            path_to_utf8(bank.file.lexically_relative(index.folder())));
+    if (!bank.exists) {
+        line += bank.package.empty() ? " (no file)" : std::format(" (in {})", path_to_utf8(bank.package.filename()));
+    }
+    return line;
+}
+
+wq::EventIndex event_index(const std::filesystem::path& folder) {
+    auto index = wq::EventIndex::build(folder, print_log);
+    std::cerr << std::format("{}: {} events in {} banks, from {} reports\n", path_to_utf8(folder),
+                             index.events().size(), index.banks().size(), index.reports());
+    return index;
+}
+
+int find(const Options& options) {
+    if (!options.event) {
+        return usage();
+    }
+    std::size_t total = 0;
+    for (const auto& path : options.inputs) {
+        const auto index = event_index(std::filesystem::is_directory(path) ? path : path.parent_path());
+        const auto hits = index.find(*options.event, SIZE_MAX);
+        for (const auto hit : hits) {
+            std::cout << hit_line(index, hit) << '\n';
+        }
+        total += hits.size();
+        if (const auto absent = index.find(*options.event, SIZE_MAX, true).size() - hits.size(); absent != 0) {
+            std::cerr << std::format("{} more in banks the folder doesn't have (other languages?)\n", absent);
+        }
+    }
+    std::cout << std::format("{} found\n", total);
+    return total == 0 ? 1 : 0;
+}
+
+// The files to open: with --event, of each folder only the banks with
+// such an event, and the packed banks among them to open after.
+std::vector<wq::InputFile> chosen_inputs(const Options& options, std::vector<wq::PackedBankRef>& packed) {
+    if (!options.event) {
+        return wq::collect_inputs(options.inputs);
+    }
+    std::vector<wq::InputFile> inputs;
+    for (const auto& path : options.inputs) {
+        if (!std::filesystem::is_directory(path)) {
+            std::ranges::move(wq::collect_inputs(std::span(&path, 1)), std::back_inserter(inputs));
+            continue;
+        }
+        const auto index = event_index(path);
+        const auto hits = index.find(*options.event, SIZE_MAX);
+        auto opening = index.opening(hits);
+        if (opening.missing != 0) {
+            std::cerr << std::format("warning: {} banks with the event are neither on disk nor in a package\n",
+                                     opening.missing);
+        }
+        std::cerr << std::format("{} events found, opening {}\n", hits.size(), file_list(opening.inputs));
+        std::ranges::move(opening.inputs, std::back_inserter(inputs));
+        std::ranges::move(opening.packed, std::back_inserter(packed));
+    }
+    return inputs;
 }
 
 wq::Workspace open_workspace(const Options& options) {
     wq::Workspace workspace(print_log);
-    const auto inputs = wq::collect_inputs(options.inputs);
-    workspace.add(wq::load_inputs(inputs, print_log));
+    std::vector<wq::PackedBankRef> packed_refs;
+    const auto inputs = chosen_inputs(options, packed_refs);
+    auto banks = workspace.add(wq::load_inputs(inputs, print_log));
+    if (const auto packed = wq::packed_inputs(workspace, packed_refs); !packed.empty()) {
+        const auto before = workspace.banks().size();
+        workspace.add(wq::load_packed_banks(packed, print_log));
+        for (auto i = before; i < workspace.banks().size(); ++i) {
+            banks.push_back(i);
+        }
+    }
+    open_linked(workspace, banks, options.linked);
 
     wq::NameSources sources;
     sources.lists.push_back(options.program_folder / "wwnames.txt");
     sources.database = wq::load_name_db(options.program_folder / "wwnames.db3", print_log);
     sources.bases = options.name_bases;
-    load_names(workspace, sources);
+    sources.package_folders = workspace.package_folders();
+    auto names = wq::load_names(workspace.roots(), sources, print_log);
+    use_names(workspace, names);
     if (options.packed_banks) {
         // Named by the names found so far; their objects are named after.
         std::vector<wq::PackedBankInput> packed;
@@ -310,8 +431,11 @@ wq::Workspace open_workspace(const Options& options) {
             }
         }
         if (!packed.empty()) {
+            const auto before = workspace.banks().size();
             workspace.add(wq::load_packed_banks(packed, print_log));
-            load_names(workspace, sources);
+            const auto roots = workspace.roots();
+            wq::add_names(names, std::span(roots).subspan(before), sources, print_log);
+            use_names(workspace, names);
         }
     }
     return workspace;
@@ -792,6 +916,9 @@ int convert(const Options& options) {
 int run(Options& options) {
     if (options.command == "convert") {
         return convert(options);
+    }
+    if (options.command == "find") {
+        return find(options);
     }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "variant" && options.command != "encode" &&

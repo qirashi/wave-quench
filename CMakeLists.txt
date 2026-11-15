@@ -82,6 +82,9 @@ add_library(wavequench_core STATIC
     src/core/event_tree.h
     src/core/files.cpp
     src/core/files.h
+    src/core/event_index.cpp
+    src/core/linked_files.cpp
+    src/core/linked_files.h
     src/core/loader.cpp
     src/core/loader.h
     src/core/media.cpp
@@ -304,6 +307,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/replace_folder_dialog.h
     apps/gui/name_base_store.cpp
     apps/gui/name_base_store.h
+    apps/gui/event_search_dialog.cpp
+    apps/gui/event_search_dialog.h
     apps/gui/name_bases_dialog.cpp
     apps/gui/name_bases_dialog.h
     apps/gui/open_dialogs.cpp

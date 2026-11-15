@@ -23,6 +23,10 @@ class QToolButton;
 // (one widget, two tabs) and the transport on the right. The title bar with the menus, the tool bar
 // and the status bar are Texture Core's.
 
+namespace wq {
+struct LinkedFiles;
+}  // namespace wq
+
 namespace wq::gui {
 
 class BusyBar;
@@ -34,6 +38,7 @@ class LogView;
 class Playback;
 class PropertyEditor;
 class Session;
+class EventSearchDialog;
 class NameBasesDialog;
 class SoundConverter;
 class Transport;
@@ -81,6 +86,7 @@ private:
     void content_changed();
     void focus(std::int64_t id);
     void busy_changed(bool busy);
+    void offer_linked_files(const wq::LinkedFiles& linked);
     void update_title();
     void update_status();
     void update_actions();
@@ -96,6 +102,7 @@ private:
     void change_language(const QString& code);
     void restart();
     void show_name_bases();
+    void show_event_search();
 
     Session* session_ = nullptr;
     Playback* playback_ = nullptr;
@@ -133,11 +140,13 @@ private:
     QAction* batch_replace_action_ = nullptr;
     QAction* undo_action_ = nullptr;
     QAction* find_action_ = nullptr;
+    QAction* event_search_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* converter_action_ = nullptr;
     QPointer<SoundConverter> converter_;
     QAction* name_bases_action_ = nullptr;
     QPointer<NameBasesDialog> name_bases_;
+    QPointer<EventSearchDialog> event_search_;  // kept: it keeps the index of its folder
 };
 
 }  // namespace wq::gui
