@@ -441,6 +441,9 @@ constexpr Entry kRussian[] = {
     {Text::ChangesTheBankHoldsOnlyTheStart,
      "%1: банк хранит только начало звука, остальное — в потоковом файле. Откройте .pck или .wem с "
      "ним, иначе мод будет неполным"},
+    {Text::ChangesFirstStreamedInBank,
+     "%1: первый потоковый звук банка %2. Игра, которая открывает пакеты по SoundbanksInfo, может не "
+     "открыть пакет этого банка, и звук будет молчать. Тогда оставьте звук в банке"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "Копия %1 обновится при сохранении"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 записывается в пакет"},
     {Text::ChangesThePackageHoldsACopyOf,

@@ -84,6 +84,7 @@ enum class IssueKind : std::uint8_t {
     ChannelsChanged,
     SampleRateChanged,
     StreamedPartMissing,  // a prefetched start was replaced, but no streamed copy is loaded
+    FirstStreamedInBank,  // a streamed sound added to a bank that streamed nothing before
 };
 
 struct Issue {

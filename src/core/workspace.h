@@ -228,6 +228,7 @@ private:
     void replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change);
     std::size_t bank_of(const wwiser::Object& object) const;
     bool bank_changed(std::size_t bank) const;
+    bool first_streamed_in_bank(const Change& change) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
                       std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,

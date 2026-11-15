@@ -462,6 +462,9 @@ std::string issue_text(const wq::Issue& issue) {
             return std::format("{} Hz instead of {}", issue.after->sample_rate, issue.before->sample_rate);
         case wq::IssueKind::StreamedPartMissing:
             return "the bank keeps only the start of this .wem: load the .pck or .wem with the rest too";
+        case wq::IssueKind::FirstStreamedInBank:
+            return "the first streamed sound of its bank: a game that opens packages by SoundbanksInfo "
+                   "may not open one for this bank, keep the sound in the bank if it stays silent";
     }
     return {};
 }
@@ -668,8 +671,9 @@ std::string copies_text(const wq::Workspace& workspace, std::int64_t id) {
 
 int save_changes(wq::Workspace& workspace, const Options& options) {
     for (const auto& issue : workspace.check()) {
-        std::cerr << std::format("warning: {}.wem: {}\n", workspace.changes().at(issue.change).location.id,
-                                 issue_text(issue));
+        const auto& change = workspace.changes().at(issue.change);
+        const auto media = change.kind == wq::ChangeKind::Structure ? change.media : change.location.id;
+        std::cerr << std::format("warning: {}.wem: {}\n", media, issue_text(issue));
     }
     wq::SaveOptions save;
     save.folder = options.output;

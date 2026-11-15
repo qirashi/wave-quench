@@ -444,6 +444,9 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesTheBankHoldsOnlyTheStart,
      "%1: the bank holds only the start of the sound, the rest is in a streamed file. Open the .pck "
      "or .wem with it, or the mod will be incomplete"},
+    {Text::ChangesFirstStreamedInBank,
+     "%1: the first streamed sound of %2. A game that opens packages by SoundbanksInfo may not open one "
+     "for this bank, and the sound will be silent. If so, keep it in the bank"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "The copy of %1 is updated on saving"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 is written into the package"},
     {Text::ChangesThePackageHoldsACopyOf,

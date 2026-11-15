@@ -416,6 +416,7 @@ enum class Text : std::uint16_t {
     ChangesSelectTheModFolder,
     ChangesSomeNewFilesAreNotWem,
     ChangesTheBankHoldsOnlyTheStart,
+    ChangesFirstStreamedInBank,
     ChangesTheCopyOfIsUpdatedOn,
     ChangesBankIsWrittenIntoThePackage,
     ChangesThePackageHoldsACopyOf,

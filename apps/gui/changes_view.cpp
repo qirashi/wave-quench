@@ -139,6 +139,9 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
         case wq::IssueKind::StreamedPartMissing:
             return tx(Text::ChangesTheBankHoldsOnlyTheStart)
                 .arg(wem);
+        case wq::IssueKind::FirstStreamedInBank:
+            return tx(Text::ChangesFirstStreamedInBank)
+                .arg(QStringLiteral("%1.wem").arg(change.media), qs(workspace.file_name(change.file)));
     }
     return {};
 }

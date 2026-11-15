@@ -852,8 +852,26 @@ std::vector<Issue> Workspace::check() const {
                 issues.push_back({IssueKind::StreamedPartMissing, i, std::nullopt, std::nullopt});
             }
         }
+        if (first_streamed_in_bank(changes_[i])) {
+            issues.push_back({IssueKind::FirstStreamedInBank, i, std::nullopt, std::nullopt});
+        }
     }
     return issues;
+}
+
+// A streamed sound added to a bank whose loaded version streamed nothing.
+// A game that opens the package of a bank only when SoundbanksInfo lists
+// streamed files for it won't open one here, and the sound stays silent.
+bool Workspace::first_streamed_in_bank(const Change& change) const {
+    if (change.kind != ChangeKind::Structure || change.structure != StructureEdit::VariantAdded ||
+        !change.added_media) {
+        return false;
+    }
+    // the first structure change of the bank keeps the bank as it was loaded
+    const auto first = std::ranges::find_if(changes_, [&change](const Change& other) {
+        return other.kind == ChangeKind::Structure && other.file == change.file;
+    });
+    return first->bank_before && streamed_media(*first->bank_before).empty();
 }
 
 // ---------------------------------------------------------------- structure
