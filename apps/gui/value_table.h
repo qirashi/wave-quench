@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/object_params.h"
+
 #include <wwiser/node.h>
 
 #include <QStringList>
@@ -7,8 +9,8 @@
 
 // A table of values under group titles, as FMOD shows the properties of a
 // sound: the name, then values in columns. A cell with a field of the bank
-// is edited in place (double click or F2) and written through the session;
-// the others are text.
+// is edited in place (double click or F2; a flag by its check box, a bus
+// from the loaded ones) and written through the session; the others are text.
 
 namespace wq::gui {
 
@@ -24,12 +26,14 @@ public:
     QTreeWidgetItem* add_group(const QString& title);
     QTreeWidgetItem* add_row(QTreeWidgetItem* parent, const QString& name, const QString& tooltip = {});
     // The value of the field, its meaning when it has one; edited in place
-    // when it is stored in the bank.
-    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field);
+    // when it is stored in the bank. `ref`: the field names a bus.
+    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::ParamRef ref = wq::ParamRef::None);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
     void finish();  // groups unfolded, group titles across the row
 
 private:
+    void toggle_flag(QTreeWidgetItem* row, int column);
+
     Session& session_;
 };
 

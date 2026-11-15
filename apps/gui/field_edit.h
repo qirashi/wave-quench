@@ -22,7 +22,8 @@ inline wwiser::Field* as_field(const wwiser::Node* node) {
                : nullptr;
 }
 
-// Stored in the bank and not a size the writer computes.
+// Stored in the bank, or bits of a value that is, and not a size the
+// writer computes.
 bool editable(const wwiser::Field& field);
 
 // The current value as an editor shows it.

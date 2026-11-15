@@ -58,9 +58,14 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
             group = table->add_group(group_title(param.group));
             current = param.group;
         }
-        auto* row = table->add_row(group, param_label(param.name), qs(param.name));
+        QString label = param_label(param.name);
+        if (param.nth > 0) {
+            label = label.contains(QLatin1String("%1")) ? label.arg(param.nth)
+                                                        : QStringLiteral("%1 %2").arg(label).arg(param.nth);
+        }
+        auto* row = table->add_row(group, label, qs(param.name));
         if (param.value) {
-            table->set_field(row, 1, *param.value);
+            table->set_field(row, 1, *param.value, param.ref);
         } else if (param.fallback) {
             table->set_text(row, 1, number_text(*param.fallback), true);
             row->setToolTip(1, tx(Text::PropsNotInBankDefault));
@@ -122,7 +127,11 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
                 const auto& value = (*values)[i];
                 auto* row = table.add_row(group_row, i == 0 ? name : QString());
                 table.set_text(row, 1, param_label(value.param));
-                table.set_text(row, 2, number_text(value.value));
+                if (value.field) {
+                    table.set_field(row, 2, *value.field);
+                } else {
+                    table.set_text(row, 2, number_text(value.value));
+                }
             }
         }
     }

@@ -380,7 +380,10 @@ constexpr Entry kRussian[] = {
     {Text::PropsXMLDump, "Дамп XML…"},
 
     // Object parameters (property editor tables)
+    {Text::ParamsAuxSend, "Aux-посыл %1"},
+    {Text::ParamsClickToToggle, "Щелчок по галочке — изменить"},
     {Text::ParamsDistanceAttenuation, "Затухание по расстоянию"},
+    {Text::ParamsDoubleClickToChooseBus, "Двойной щелчок или F2 — выбрать из загруженных шин"},
     {Text::ParamsDoubleClickToEdit, "Двойной щелчок или F2 — изменить, Enter — записать"},
     {Text::ParamsEffectCount, "Эффектов"},
     {Text::ParamsGameAuxSendVolume, "Игровые aux-посылы, дБ"},
@@ -405,12 +408,14 @@ constexpr Entry kRussian[] = {
     {Text::ParamsOwnInstanceLimit, "Свой лимит экземпляров"},
     {Text::ParamsOwnPositioning, "Своё позиционирование"},
     {Text::ParamsOwnPriority, "Свой приоритет"},
+    {Text::ParamsOwnReflectionsBus, "Своя шина отражений"},
     {Text::ParamsOwnVirtualVoices, "Свои настройки виртуальных голосов"},
     {Text::ParamsPanner, "Панорама"},
     {Text::ParamsPlaybackSpeed, "Скорость воспроизведения"},
     {Text::ParamsPosition3D, "Позиция 3D"},
     {Text::ParamsPrefetch, "Начало в банке (prefetch)"},
     {Text::ParamsPriorityByDistance, "Приоритет по расстоянию"},
+    {Text::ParamsReflectionsBus, "Шина отражений"},
     {Text::ParamsUseVirtualVoice, "При лимите делать виртуальным"},
 
     // Bank fields

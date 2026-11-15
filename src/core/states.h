@@ -32,6 +32,7 @@ struct StateValue {
     std::int64_t param_id = 0;
     std::string param;
     double value = 0;
+    const wwiser::Field* field = nullptr;  // pValue, edited in place
 };
 
 struct StateAssignment {

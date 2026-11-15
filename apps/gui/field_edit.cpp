@@ -7,7 +7,12 @@
 namespace wq::gui {
 
 bool editable(const wwiser::Field& field) {
-    return field.physical() && field.type() != wwiser::FieldType::Gap && !field.is_size();
+    if (!field.physical()) {
+        // bits of a stored value: the library sets them in it
+        const auto* owner = as_field(field.parent());
+        return owner && owner->physical() && editable(*owner);
+    }
+    return field.type() != wwiser::FieldType::Gap && !field.is_size();
 }
 
 QString edit_text(const wwiser::FieldValue& value) {

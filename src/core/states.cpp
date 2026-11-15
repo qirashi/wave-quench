@@ -15,7 +15,7 @@ std::vector<StateValue> bundle_values(const NodeView& owner) {
     for (const NodeView& bundle : owner.items()) {
         for (const NodeView& prop : bundle.list("pProps").items()) {
             const std::int64_t id = prop.integer_or("pID", 0);
-            values.push_back({id, parameter_name(prop, id), prop.number_or("pValue", 0)});
+            values.push_back({id, parameter_name(prop, id), prop.number_or("pValue", 0), prop.field("pValue")});
         }
     }
     return values;

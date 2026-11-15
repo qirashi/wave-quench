@@ -359,7 +359,10 @@ enum class Text : std::uint16_t {
     PropsXMLDump,
 
     // Object parameters (property editor tables)
+    ParamsAuxSend,
+    ParamsClickToToggle,
     ParamsDistanceAttenuation,
+    ParamsDoubleClickToChooseBus,
     ParamsDoubleClickToEdit,
     ParamsEffectCount,
     ParamsGameAuxSendVolume,
@@ -384,12 +387,14 @@ enum class Text : std::uint16_t {
     ParamsOwnInstanceLimit,
     ParamsOwnPositioning,
     ParamsOwnPriority,
+    ParamsOwnReflectionsBus,
     ParamsOwnVirtualVoices,
     ParamsPanner,
     ParamsPlaybackSpeed,
     ParamsPosition3D,
     ParamsPrefetch,
     ParamsPriorityByDistance,
+    ParamsReflectionsBus,
     ParamsUseVirtualVoice,
 
     // Bank fields

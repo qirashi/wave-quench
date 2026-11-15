@@ -26,6 +26,13 @@ enum class ParamGroup : std::uint8_t {
     Other,
 };
 
+// What a field refers to, so it is chosen from a list.
+enum class ParamRef : std::uint8_t {
+    None,
+    Bus,     // any bus: the output bus, the parent of a bus
+    AuxBus,  // an aux bus: user sends, reflections
+};
+
 struct ObjectParam {
     ParamGroup group = ParamGroup::Other;
     std::string name;                      // the AkPropID ("Volume") or the field ("bKillNewest")
@@ -34,6 +41,8 @@ struct ObjectParam {
     const wwiser::Field* min = nullptr;    // the randomizer range of a property
     const wwiser::Field* max = nullptr;
     std::optional<double> fallback;  // Wwise's default of a property the bank leaves out
+    ParamRef ref = ParamRef::None;
+    int nth = 0;  // of a field the bank repeats (auxID 1-4); 0 if it is one
 };
 
 // Audio objects (NodeBaseParams) and buses; not events, actions, states...

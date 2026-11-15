@@ -384,7 +384,10 @@ constexpr Entry kEnglish[] = {
     {Text::PropsXMLDump, "XML dump…"},
 
     // Object parameters (property editor tables)
+    {Text::ParamsAuxSend, "Aux send %1"},
+    {Text::ParamsClickToToggle, "Click the check box to change"},
     {Text::ParamsDistanceAttenuation, "Distance attenuation"},
+    {Text::ParamsDoubleClickToChooseBus, "Double-click or F2 to choose from the loaded buses"},
     {Text::ParamsDoubleClickToEdit, "Double-click or F2 to edit, Enter to write"},
     {Text::ParamsEffectCount, "Effects"},
     {Text::ParamsGameAuxSendVolume, "Game aux sends, dB"},
@@ -409,12 +412,14 @@ constexpr Entry kEnglish[] = {
     {Text::ParamsOwnInstanceLimit, "Own instance limit"},
     {Text::ParamsOwnPositioning, "Own positioning"},
     {Text::ParamsOwnPriority, "Own priority"},
+    {Text::ParamsOwnReflectionsBus, "Own reflections bus"},
     {Text::ParamsOwnVirtualVoices, "Own virtual voice settings"},
     {Text::ParamsPanner, "Panner"},
     {Text::ParamsPlaybackSpeed, "Playback speed"},
     {Text::ParamsPosition3D, "3D position"},
     {Text::ParamsPrefetch, "Start in the bank (prefetch)"},
     {Text::ParamsPriorityByDistance, "Priority by distance"},
+    {Text::ParamsReflectionsBus, "Reflections bus"},
     {Text::ParamsUseVirtualVoice, "At the limit, go virtual"},
 
     // Bank fields

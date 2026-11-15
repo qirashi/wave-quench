@@ -21,6 +21,8 @@ struct ParamInfo {
     bool property;
     Shown shown = Shown::InBank;
     double fallback = 0;
+    ParamRef ref = ParamRef::None;
+    bool repeated = false;  // every field of the name, numbered
 };
 
 using enum ParamGroup;
@@ -77,7 +79,7 @@ constexpr auto kParams = std::to_array<ParamInfo>({
     {"eVirtualQueueBehavior", Optimization, false},
     {"bIsVVoicesOptOverrideParent", Optimization, false},
 
-    {"OverrideBusId", Routing, false},
+    {"OverrideBusId", Routing, false, Shown::InBank, 0, ParamRef::Bus},
     {"OutputBusVolume", Routing, true},
     {"OutputBusLPF", Routing, true},
     {"OutputBusHPF", Routing, true},
@@ -86,8 +88,9 @@ constexpr auto kParams = std::to_array<ParamInfo>({
     {"GameAuxSendHPF", Routing, true},
     {"bOverrideUserAuxSends", Routing, false},
     {"bHasAux", Routing, false},
+    {"auxID", Routing, false, Shown::InBank, 0, ParamRef::AuxBus, true},
     {"bOverrideReflectionsAuxBus", Routing, false},
-    {"reflectionsAuxBus", Routing, false},
+    {"reflectionsAuxBus", Routing, false, Shown::InBank, 0, ParamRef::AuxBus},
     {"ReflectionBusVolume", Routing, true},
     {"bIsOverrideParentFX", Routing, false},
     {"uNumFx", Routing, false},
@@ -222,6 +225,22 @@ bool shown_without_value(Shown shown, const wwiser::Object& object) {
     return false;
 }
 
+// The field of a row, or each of them numbered.
+void add_fields(std::vector<ObjectParam>& params, const wwiser::Object& object, const ParamInfo& info) {
+    std::vector<const wwiser::Field*> fields;
+    if (info.repeated) {
+        fields = wwiser::find_fields(object, info.name);
+    } else if (const auto* field = wwiser::find_field(object, info.name)) {
+        fields.push_back(field);
+    }
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        ObjectParam param{info.group, std::string(info.name), false, fields[i]};
+        param.ref = info.ref;
+        param.nth = info.repeated ? static_cast<int>(i) + 1 : 0;
+        params.push_back(std::move(param));
+    }
+}
+
 }  // namespace
 
 bool has_object_params(const wwiser::Object& object) {
@@ -236,9 +255,7 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     }
     for (const ParamInfo& info : kParams) {
         if (!info.property) {
-            if (const auto* field = wwiser::find_field(object, info.name)) {
-                params.push_back({info.group, std::string(info.name), false, field});
-            }
+            add_fields(params, object, info);
             continue;
         }
         const auto fallback = shown_without_value(info.shown, object) ? std::optional(info.fallback) : std::nullopt;
