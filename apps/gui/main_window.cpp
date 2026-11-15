@@ -153,6 +153,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(contents_, &ContentsView::selected, this, [this](const Target& t) { select(t, Origin::Contents); });
     connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
+    connect(changes_, &ChangesView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
     const auto play = [this](const Target& t) { transport_->play(t); };
     connect(explorer_, &ExplorerView::play_requested, this, play);
     connect(events_, &EventsList::play_requested, this, play);

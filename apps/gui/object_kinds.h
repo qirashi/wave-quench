@@ -41,6 +41,8 @@ QString object_kind_text(const wwiser::Object& object);
 // Its name, else "#<id>", else its kind.
 QString object_title(const wwiser::Object& object);
 std::optional<std::int64_t> object_id(const wwiser::Object& object);
+// A switch, state, game parameter... by the loaded names, else "#<id>".
+QString named_id(const wwiser::Names* names, std::int64_t id);
 
 // The .wem the object plays, directly or through its children; each once.
 std::vector<std::int64_t> media_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object);

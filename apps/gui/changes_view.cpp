@@ -33,6 +33,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 
 namespace wq::gui {
 namespace {
@@ -48,20 +49,75 @@ QLabel* section(const QString& text) {
     return label;
 }
 
-// The HIRC object (or chunk) a field belongs to, for the description.
-QString field_owner(const wwiser::Field& field) {
+constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
+
+// The HIRC object (or chunk) a field belongs to.
+const wwiser::Object* field_owner(const wwiser::Field& field) {
     for (const wwiser::Node* up = field.parent(); up; up = up->parent()) {
         const auto* parent = up->parent();
         if (up->kind() == wwiser::NodeKind::Object &&
             (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
-            const auto& object = static_cast<const wwiser::Object&>(*up);
-            const auto* id = wwiser::Hierarchy::id_field(object);
-            return id ? QStringLiteral("%1 %2").arg(qs(wq::object_kind(object)),
-                                                    qs(wwiser::python_str(id->value())))
-                      : qs(object.name());
+            return static_cast<const wwiser::Object*>(up);
         }
     }
-    return {};
+    return nullptr;
+}
+
+QString owner_text(const wwiser::Object* object) {
+    if (!object) {
+        return {};
+    }
+    const auto* id = wwiser::Hierarchy::id_field(*object);
+    return id ? QStringLiteral("%1 %2").arg(qs(wq::object_kind(*object)), qs(wwiser::python_str(id->value())))
+              : qs(object->name());
+}
+
+// The object with this id in the bank as it is now: a structure change parses
+// the bank again, the fields of the changes before it stay in the old tree.
+const wwiser::Object* bank_object(const wq::Workspace& workspace, wq::FileRef file, std::int64_t id) {
+    if (file.kind != wq::FileKind::Bank) {
+        return nullptr;
+    }
+    for (const auto* object : wwiser::hirc_items(*workspace.banks()[file.index].root)) {
+        if (wwiser::Hierarchy::id(*object) == id) {
+            return object;
+        }
+    }
+    return nullptr;
+}
+
+std::optional<Target> bank_target(const wq::Workspace& workspace, wq::FileRef file) {
+    if (file.kind != wq::FileKind::Bank) {
+        return std::nullopt;
+    }
+    Target target;
+    target.kind = Target::Kind::Bank;
+    target.bank = workspace.banks()[file.index].root.get();
+    return target;
+}
+
+// What a change edited: the object of a field (its bank for a chunk field),
+// the sound added or the container it was removed from, the replaced .wem.
+std::optional<Target> change_target(const wq::Workspace& workspace, const wq::Change& change) {
+    const wwiser::Object* object = nullptr;
+    switch (change.kind) {
+        case wq::ChangeKind::Media: return Target::of_media(change.location.id);
+        case wq::ChangeKind::Field: {
+            const auto* owner = field_owner(*change.field);
+            const auto id = owner ? wwiser::Hierarchy::id(*owner) : std::nullopt;
+            object = id ? bank_object(workspace, change.file, *id) : nullptr;
+            break;
+        }
+        case wq::ChangeKind::Structure:
+            if (change.structure == wq::StructureEdit::VariantAdded) {
+                object = bank_object(workspace, change.file, change.object);
+            }
+            if (!object) {
+                object = bank_object(workspace, change.file, change.container);
+            }
+            break;
+    }
+    return object ? Target::of_object(*object) : bank_target(workspace, change.file);
 }
 
 QString structure_text(const wq::Workspace& workspace, const wq::Change& change) {
@@ -101,8 +157,8 @@ QString change_text(const wq::Workspace& workspace, const wq::Change& change) {
     }
     if (change.kind == wq::ChangeKind::Field) {
         return QStringLiteral("%1 · %2: %3 → %4")
-            .arg(field_owner(*change.field), qs(change.field->name()), qs(wwiser::python_str(change.original_value)),
-                 qs(wwiser::python_str(change.value)));
+            .arg(owner_text(field_owner(*change.field)), qs(change.field->name()),
+                 qs(wwiser::python_str(change.original_value)), qs(wwiser::python_str(change.value)));
     }
     QString text = tx(Text::ChangesWemReplaced)
                        .arg(change.location.id)
@@ -173,7 +229,8 @@ QWidget* ChangesView::make_list() {
     changes_->header()->setSectionResizeMode(1, QHeaderView::Fixed);
     changes_->setColumnWidth(1, 110);
     changes_->setRootIsDecorated(true);
-    changes_->setSelectionMode(QAbstractItemView::NoSelection);
+    changes_->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(changes_, &QTreeWidget::itemClicked, this, &ChangesView::show_change);
 
     issues_ = new QListWidget(panel);
     issues_->setWordWrap(true);
@@ -304,6 +361,17 @@ wq::SaveOptions ChangesView::options() const {
     return options;
 }
 
+void ChangesView::show_change(const QTreeWidgetItem* item) {
+    const QVariant index = item->data(0, kChangeRole);
+    const auto& workspace = session_.workspace();
+    if (!index.isValid() || index.value<std::size_t>() >= workspace.changes().size()) {
+        return;
+    }
+    if (const auto target = change_target(workspace, workspace.changes()[index.value<std::size_t>()])) {
+        emit selected(*target);
+    }
+}
+
 void ChangesView::refresh() {
     fill_changes();
     fill_issues();
@@ -330,6 +398,7 @@ void ChangesView::fill_changes() {
             auto* item = new QTreeWidgetItem(group);
             item->setText(0, change_text(workspace, changes[i]));
             item->setToolTip(0, qs(changes[i].source));
+            item->setData(0, kChangeRole, QVariant::fromValue(i));
             auto* revert = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::ChangesRevert));
             if (const auto blocker = workspace.revert_blocker(i)) {
                 // A structure change keeps the tree of the edits before it.

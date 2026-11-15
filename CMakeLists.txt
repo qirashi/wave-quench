@@ -104,6 +104,8 @@ add_library(wavequench_core STATIC
     src/core/name_bases.h
     src/core/node_text.cpp
     src/core/node_text.h
+    src/core/object_params.cpp
+    src/core/object_params.h
     src/core/parallel.cpp
     src/core/parallel.h
     src/core/paths.cpp
@@ -354,6 +356,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/package_model.h
     apps/gui/page_tabs.cpp
     apps/gui/page_tabs.h
+    apps/gui/param_names.cpp
+    apps/gui/param_names.h
     apps/gui/playback.cpp
     apps/gui/playback.h
     apps/gui/progress_window.cpp
@@ -364,6 +368,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/property_editor.h
     apps/gui/property_editor_files.cpp
     apps/gui/property_editor_object.cpp
+    apps/gui/property_editor_params.cpp
     apps/gui/qt_text.h
     apps/gui/replace_folder_dialog.cpp
     apps/gui/replace_folder_dialog.h
@@ -391,6 +396,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/transport_parts.cpp
     apps/gui/transport_parts.h
     apps/gui/transport_plan.cpp
+    apps/gui/value_table.cpp
+    apps/gui/value_table.h
 )
 set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
 target_include_directories(wavequench PRIVATE apps/gui)

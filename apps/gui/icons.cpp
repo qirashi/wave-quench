@@ -120,6 +120,9 @@ const QHash<QString, const char*>& shapes() {
          R"(<circle cx="5" cy="5.5" r="2.5"/><circle cx="5" cy="18.5" r="2.5"/><path d="M5 8v8"/><path d="M7.5 5.5H10"/><path d="M15 18V7l6-1.5v10"/><circle cx="13" cy="18" r="2"/><circle cx="19" cy="15.5" r="2"/>)"},
         {QStringLiteral("bus"),
          R"(<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 15v-3"/><path d="M12 15V9"/><path d="M16.5 15v-5"/>)"},
+        // the bus with a send leaving it
+        {QStringLiteral("aux-bus"),
+         R"(<rect x="3" y="8" width="13" height="12" rx="2"/><path d="M7 16v-3"/><path d="M11.5 16v-5"/><path d="M14 10l7-7"/><path d="M15.5 3H21v5.5"/>)"},
         {QStringLiteral("state"), R"(<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>)"},
         {QStringLiteral("object"), R"(<rect x="5" y="5" width="14" height="14" rx="2.5"/>)"},
         {QStringLiteral("wem"), R"(<path d="M3 12h2l2-6 3 12 3-9 2 6 2-3h4"/>)"},

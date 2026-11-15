@@ -1,0 +1,44 @@
+#pragma once
+
+#include <wwiser/node.h>
+
+#include <QStringList>
+#include <QTreeWidget>
+
+// A table of values under group titles, as FMOD shows the properties of a
+// sound: the name, then values in columns. A cell with a field of the bank
+// is edited in place (double click or F2) and written through the session;
+// the others are text.
+
+namespace wq::gui {
+
+class Session;
+
+class ValueTable final : public QTreeWidget {
+    Q_OBJECT
+
+public:
+    // `columns` names the place where the user's column widths are kept.
+    ValueTable(Session& session, const QStringList& headers, const QString& columns, QWidget* parent = nullptr);
+
+    QTreeWidgetItem* add_group(const QString& title);
+    QTreeWidgetItem* add_row(QTreeWidgetItem* parent, const QString& name, const QString& tooltip = {});
+    // The value of the field, its meaning when it has one; edited in place
+    // when it is stored in the bank.
+    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field);
+    void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
+    void finish();  // groups unfolded, group titles across the row
+
+private:
+    Session& session_;
+};
+
+// The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");
+// empty if the value has none.
+QString field_meaning(const wwiser::Field& field);
+
+// The value of a field as the tables show it: "yes" or "no" for a flag, the
+// meaning when it has one, else the number without ".0".
+QString value_text(const wwiser::Field& field);
+
+}  // namespace wq::gui

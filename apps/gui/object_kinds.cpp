@@ -9,6 +9,7 @@
 
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
+#include <wwiser/names.h>
 
 #include <algorithm>
 #include <string_view>
@@ -137,6 +138,9 @@ QIcon object_icon(const wwiser::Object& object) {
     if (name == "CAkActorMixer"sv) {
         return icons::get(QStringLiteral("mixer"), colors::container());
     }
+    if (name == "CAkAuxBus"sv) {
+        return icons::get(QStringLiteral("aux-bus"), colors::action());
+    }
     if (object_category(object) == Category::Buses) {
         return icons::get(QStringLiteral("bus"), colors::action());
     }
@@ -144,6 +148,17 @@ QIcon object_icon(const wwiser::Object& object) {
         return icons::get(QStringLiteral("state"), colors::muted());
     }
     return icons::get(QStringLiteral("object"), colors::muted());
+}
+
+QString named_id(const wwiser::Names* names, std::int64_t id) {
+    if (const auto* row = names ? names->row(id) : nullptr) {
+        for (const auto* name : {&row->hashname, &row->guidname, &row->objpath, &row->path}) {
+            if (*name && !(*name)->empty()) {
+                return qs(**name);
+            }
+        }
+    }
+    return QStringLiteral("#%1").arg(id);
 }
 
 QString object_kind_text(const wwiser::Object& object) {

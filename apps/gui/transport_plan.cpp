@@ -34,19 +34,8 @@ QString value_name(const wwiser::Field& field) {
 
 }  // namespace
 
-
-// Name of a switch, state or game parameter from the loaded names, else "#id".
 QString Transport::id_text(std::int64_t id) const {
-    if (const auto* names = session_.workspace().names()) {
-        if (const auto* row = names->row(id)) {
-            for (const auto* name : {&row->hashname, &row->guidname, &row->objpath, &row->path}) {
-                if (*name && !(*name)->empty()) {
-                    return qs(**name);
-                }
-            }
-        }
-    }
-    return QStringLiteral("#%1").arg(id);
+    return named_id(session_.workspace().names(), id);
 }
 
 void Transport::add_row(QWidget* row) {

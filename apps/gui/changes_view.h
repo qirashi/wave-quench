@@ -1,5 +1,7 @@
 #pragma once
 
+#include "target.h"
+
 #include "core/changes.h"
 
 #include <QWidget>
@@ -37,10 +39,14 @@ public:
     // Saves with the options of this screen; asks for the mod folder if none is set.
     bool save();
 
+signals:
+    void selected(const Target& target);  // a change clicked: what it edited
+
 private:
     QWidget* make_list();
     QWidget* make_options();
     void fill_changes();
+    void show_change(const QTreeWidgetItem* item);
     void fill_issues();
     bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
     int add_new_media(QTreeWidgetItem* group, wq::FileRef package);

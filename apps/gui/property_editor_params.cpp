@@ -1,0 +1,159 @@
+#include "property_editor.h"
+
+#include "blocks.h"
+#include "gui_text.h"
+#include "param_names.h"
+#include "qt_text.h"
+#include "session.h"
+#include "value_table.h"
+
+#include "core/object_params.h"
+#include "core/rtpc.h"
+#include "core/states.h"
+
+#include <wwiser/finder.h>
+#include <wwiser/hierarchy.h>
+
+#include <QStringList>
+
+#include <optional>
+
+// The tables of an audio object or a bus: its settings by group (General)
+// and what states and game parameters change in it (Game sync).
+
+namespace wq::gui {
+namespace {
+
+QString number_text(double value) {
+    return QString::number(value, 'g', 7);
+}
+
+QString shape_name(wq::CurveShape shape) {
+    switch (shape) {
+        case wq::CurveShape::Log3: return QStringLiteral("Log3");
+        case wq::CurveShape::Sine: return QStringLiteral("Sine");
+        case wq::CurveShape::Log1: return QStringLiteral("Log1");
+        case wq::CurveShape::InvSCurve: return QStringLiteral("InvSCurve");
+        case wq::CurveShape::Linear: return QStringLiteral("Linear");
+        case wq::CurveShape::SCurve: return QStringLiteral("SCurve");
+        case wq::CurveShape::Exp1: return QStringLiteral("Exp1");
+        case wq::CurveShape::SineRecip: return QStringLiteral("SineRecip");
+        case wq::CurveShape::Exp3: return QStringLiteral("Exp3");
+        case wq::CurveShape::Constant: return QStringLiteral("Constant");
+    }
+    return {};
+}
+
+}  // namespace
+
+QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
+    auto* table = new ValueTable(session_,
+                                 {tx(Text::PropsColumnParameter), tx(Text::PropsColumnValue),
+                                  tx(Text::PropsColumnRandomFrom), tx(Text::PropsColumnRandomTo)},
+                                 QStringLiteral("params-table"), this);
+    QTreeWidgetItem* group = nullptr;
+    std::optional<wq::ParamGroup> current;
+    for (const auto& param : wq::object_params(object)) {
+        if (param.group != current) {
+            group = table->add_group(group_title(param.group));
+            current = param.group;
+        }
+        auto* row = table->add_row(group, param_label(param.name), qs(param.name));
+        if (param.value) {
+            table->set_field(row, 1, *param.value);
+        } else if (param.fallback) {
+            table->set_text(row, 1, number_text(*param.fallback), true);
+            row->setToolTip(1, tx(Text::PropsNotInBankDefault));
+        }
+        if (param.min) {
+            table->set_field(row, 2, *param.min);
+        }
+        if (param.max) {
+            table->set_field(row, 3, *param.max);
+        }
+    }
+    table->finish();
+    return list_block(table, this);
+}
+
+QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object) {
+    auto* table =
+        new ValueTable(session_, {tx(Text::PropsColumnName), tx(Text::PropsProperty), tx(Text::PropsColumnValue)},
+                       QStringLiteral("game-sync-table"), this);
+    add_state_rows(*table, object);
+    add_rtpc_rows(*table, object);
+    if (table->topLevelItemCount() == 0) {
+        auto* row = table->add_row(nullptr, tx(Text::PropsNoGameSync));
+        row->setFirstColumnSpanned(true);
+    }
+    table->finish();
+    return list_block(table, this);
+}
+
+// Per state group: the properties its states change, then each state with
+// its values (up to v145 they are in a CAkState, since v146 in the object).
+void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& object) {
+    const auto* chunk = wwiser::find_object(object, "StateChunk");
+    const auto states = chunk ? wq::read_state_chunk(wq::NodeView(chunk)) : wq::StateChunk{};
+    if (states.groups.empty()) {
+        return;
+    }
+    const auto& workspace = session_.workspace();
+    QStringList changed;
+    for (const auto& property : states.properties) {
+        changed << param_label(property.param);
+    }
+    auto* title = table.add_group(tx(Text::PropsStatesTitle));
+    for (const auto& group : states.groups) {
+        auto* group_row = table.add_row(title, named_id(workspace.names(), group.group_id));
+        group_row->setExpanded(true);
+        table.set_text(group_row, 1, changed.join(QStringLiteral(", ")), true);
+        for (const auto& state : group.states) {
+            const QString name = named_id(workspace.names(), state.state_id);
+            const auto values = wq::state_values(state, workspace.hierarchy());
+            if (!values || values->empty()) {
+                auto* row = table.add_row(group_row, name);
+                table.set_text(row, 1,
+                               values ? QStringLiteral("—") : tx(Text::PropsStateValuesNotLoaded).arg(state.values_id),
+                               true);
+                continue;
+            }
+            for (std::size_t i = 0; i < values->size(); ++i) {
+                const auto& value = (*values)[i];
+                auto* row = table.add_row(group_row, i == 0 ? name : QString());
+                table.set_text(row, 1, param_label(value.param));
+                table.set_text(row, 2, number_text(value.value));
+            }
+        }
+    }
+}
+
+// Each RTPC: what drives it and the property, then the points of its curve
+// (x of the game parameter, the shape from it, y in property units).
+void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& object) {
+    const auto* initial = wwiser::find_object(object, "InitialRTPC");
+    const auto rtpcs = initial ? wq::read_rtpcs(wq::NodeView(initial)) : std::vector<wq::Rtpc>{};
+    if (rtpcs.empty()) {
+        return;
+    }
+    const auto& workspace = session_.workspace();
+    auto* title = table.add_group(tx(Text::PropsGameParametersRtpc));
+    for (const auto& rtpc : rtpcs) {
+        QString control = named_id(workspace.names(), rtpc.control_id);
+        if (rtpc.source == wq::RtpcSource::Modulator) {
+            if (const auto* modulator = workspace.hierarchy().object(rtpc.control_id)) {
+                control = object_title(*modulator);
+            }
+            control = tx(Text::PropsModulator).arg(control);
+        }
+        auto* row = table.add_row(title, control);
+        table.set_text(row, 1, param_label(rtpc.param));
+        for (const auto& point : rtpc.curve.points) {
+            auto* point_row = table.add_row(row, QStringLiteral("x = %1").arg(number_text(point.x)));
+            table.set_text(point_row, 1, shape_name(point.shape), true);
+            table.set_text(point_row, 2, number_text(point.y));
+        }
+    }
+}
+
+}  // namespace wq::gui

@@ -10,13 +10,16 @@
 #include "layout_memory.h"
 #include "media_actions.h"
 #include "page_tabs.h"
+#include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
 #include "structure_actions.h"
 #include "style.h"
+#include "value_table.h"
 
 #include "core/bank_view.h"
 #include "core/node_text.h"
+#include "core/object_params.h"
 #include "core/variants.h"
 
 #include <wwiser/finder.h>
@@ -32,7 +35,6 @@
 
 #include <algorithm>
 #include <exception>
-#include <map>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -41,38 +43,6 @@ namespace wq::gui {
 namespace {
 
 constexpr int kTargetRole = Qt::UserRole + 1;  // the object of a row, as quintptr
-
-// "0x00 [Random]" -> "Random"; the text itself when it has no brackets.
-QString meaning(const wwiser::Field& field) {
-    const QString text = qs(wq::field_text(field));
-    const auto open = text.indexOf(QLatin1Char('['));
-    const auto close = text.lastIndexOf(QLatin1Char(']'));
-    return open >= 0 && close > open ? text.mid(open + 1, close - open - 1) : QString();
-}
-
-// Readable names of the properties of AkPropBundle.
-QString property_name(const QString& name) {
-    static const std::map<QString, QString> names{
-        {QStringLiteral("Volume"), tx(Text::PropsVolumeDB)},
-        {QStringLiteral("Pitch"), tx(Text::PropsPitchCents)},
-        {QStringLiteral("LPF"), tx(Text::PropsLowPass)},
-        {QStringLiteral("HPF"), tx(Text::PropsHighPass)},
-        {QStringLiteral("BusVolume"), tx(Text::PropsBusVolumeDB)},
-        {QStringLiteral("MakeUpGain"), tx(Text::PropsMakeUpGainDB)},
-        {QStringLiteral("Priority"), tx(Text::PropsPriority)},
-        {QStringLiteral("PriorityDistanceOffset"), tx(Text::PropsPriorityOffset)},
-        {QStringLiteral("DelayTime"), tx(Text::PropsDelayMs)},
-        {QStringLiteral("TransitionTime"), tx(Text::PropsTransitionMs)},
-        {QStringLiteral("Loop"), tx(Text::PropsLoops)},
-        {QStringLiteral("InitialDelay"), tx(Text::PropsInitialDelayS)},
-        {QStringLiteral("CenterPCT"), tx(Text::PropsCenter)},
-        {QStringLiteral("Positioning_CenterPercent"), tx(Text::PropsCenter)},  // v146+
-        {QStringLiteral("AttenuationID"), tx(Text::CommonAttenuation)},
-        {QStringLiteral("Probability"), tx(Text::PropsProbability)},
-    };
-    const auto found = names.find(name);
-    return found != names.end() ? found->second : name;
-}
 
 // The property items (AkPropBundle) of an object, depth first.
 void collect_props(const wwiser::Node& node, std::vector<const wwiser::Object*>& out) {
@@ -175,12 +145,24 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     }
     add_structure_buttons(object);
 
-    auto* page = add_general_page();
-    add_object_rows(*page, object);
-    add_props(*page, object);
-    add_kind_rows(*page, object);
-    if (!media.empty()) {
-        add_media_rows(*page, media);
+    if (wq::has_object_params(object)) {
+        add_page(tx(Text::PropsGeneral), params_page(object));
+        auto* page = add_inspector_page(tx(Text::PropsTabObject));
+        add_object_rows(*page, object);
+        add_kind_rows(*page, object);
+        add_music_rows(*page, object);
+        if (!media.empty()) {
+            add_media_rows(*page, media);
+        }
+        add_page(tx(Text::PropsTabGameSync), game_sync_page(object));
+    } else {
+        auto* page = add_general_page();
+        add_object_rows(*page, object);
+        add_props(*page, object);
+        add_kind_rows(*page, object);
+        if (!media.empty()) {
+            add_media_rows(*page, media);
+        }
     }
     if (wwiser::Hierarchy::is_event(object)) {
         add_page(tx(Text::CommonActions), actions_page(object));
@@ -352,7 +334,7 @@ void PropertyEditor::add_props(Inspector& page, const wwiser::Object& object) {
     }
     for (const auto* prop : props) {
         const auto* id = wwiser::direct_field(*prop, "pID");
-        const QString name = id ? property_name(meaning(*id)) : tx(Text::PropsProperty);
+        const QString name = id ? param_label(field_meaning(*id).toStdString()) : tx(Text::PropsProperty);
         if (auto* value = as_field(wwiser::direct_field(*prop, "pValue"))) {
             page.add_row(name, field_editor(*value));
             continue;
@@ -395,13 +377,11 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         page.add_text(tx(Text::PropsAllSoundsOfABlendContainer),
                       QStringLiteral("hint"));
     } else if (kind == "CAkSound") {
+        // the codec and storage are in the General table
         page.add_section(tx(Text::PropsSource));
-        add_field_row(page, tx(Text::CommonCodec), object, "ulPluginID");
-        add_field_row(page, tx(Text::PropsStorage), object, "StreamType");
         if (const auto* source = gui::find_field(object, "sourceID")) {
             page.add_row(tx(Text::CommonWemColumn), media_link(wwiser::as_int(source->value()).value_or(0)));
         }
-        add_field_row(page, tx(Text::PropsInMemoryBytes), object, "uInMemoryMediaSize");
     } else if (wwiser::Hierarchy::is_action(object)) {
         page.add_section(tx(Text::CommonAction));
         add_field_row(page, tx(Text::CommonType), object, "ulActionType");
@@ -411,12 +391,27 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
             add_field_row(page, tx(Text::PropsTarget), object, "idExt");
         }
     }
-    if (gui::find_field(object, "u16MaxNumInstance")) {
-        page.add_section(tx(Text::PropsLimits));
-        add_field_row(page, tx(Text::PropsMaxInstances0NoLimit), object, "u16MaxNumInstance");
-        add_field_row(page, tx(Text::PropsBelowVolumeThreshold), object, "eBelowThresholdBehavior");
-        add_field_row(page, tx(Text::PropsVirtualVoiceQueue), object, "eVirtualQueueBehavior");
+}
+
+// Interactive music: the grid of a segment or container, a track's type.
+void PropertyEditor::add_music_rows(Inspector& page, const wwiser::Object& object) {
+    if (!object.name().starts_with("CAkMusic")) {
+        return;
     }
+    page.add_section(tx(Text::PropsMusic));
+    add_field_row(page, tx(Text::PropsTrackType), object, "eTrackType");
+    add_field_row(page, tx(Text::PropsDurationMs), object, "fDuration");
+    add_field_row(page, tx(Text::PropsTempoBpm), object, "fTempo");
+    const auto* beats = gui::find_field(object, "uTimeSigNumBeatsBar");
+    const auto* beat = gui::find_field(object, "uTimeSigBeatValue");
+    if (beats && beat) {
+        page.add_row(tx(Text::PropsTimeSignature),
+                     QStringLiteral("%1/%2").arg(beats->int_value()).arg(beat->int_value()));
+    }
+    add_field_row(page, tx(Text::PropsGridPeriodMs), object, "fGridPeriod");
+    add_field_row(page, tx(Text::PropsGridOffsetMs), object, "fGridOffset");
+    add_field_row(page, tx(Text::PropsMarkers), object, "ulNumMarkers");
+    add_field_row(page, tx(Text::PropsTransitionRules), object, "numRules");
 }
 
 void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media) {
@@ -447,10 +442,7 @@ QWidget* PropertyEditor::field_editor(wwiser::Field& field) {
     auto* layout = new QHBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
-    QString note = meaning(field);
-    if (const auto name = wq::id_name(field); !name.empty()) {
-        note = qs(name);
-    }
+    const QString note = field_meaning(field);
     if (editable(field)) {
         auto* input = new QLineEdit(edit_text(field.value()), box);
         input->setFont(mono_font());

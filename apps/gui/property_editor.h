@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
 class QPushButton;
@@ -18,7 +19,10 @@ class QTreeWidget;
 
 // The selected thing in detail: a header with its
 // icon, name and kind, buttons for what can be done with it, and tabs:
-// - General: readable fields, edited in place;
+// - General: readable fields, edited in place; for an audio object or a bus
+//   a table of its settings by group;
+// - Object: what its kind has (variants, switches, music grid), its parent
+//   and children; Game sync: states and RTPCs;
 // - Bank fields: every field as wwiser reads it, with the bytes;
 // - Actions of an event; Used in: parents and the events that play it.
 
@@ -28,6 +32,7 @@ class FieldsView;
 class Inspector;
 class PageTabs;
 class Session;
+class ValueTable;
 
 class PropertyEditor final : public QWidget {
     Q_OBJECT
@@ -49,9 +54,11 @@ private:
     void set_header(const QIcon& icon, const QString& title, const QString& subtitle);
     QPushButton* add_button(const QString& icon, const QString& text);
     Inspector* add_general_page();
+    Inspector* add_inspector_page(const QString& title);
     // A page set aside has its tab at the right end (the bank fields).
     void add_page(const QString& title, QWidget* page, bool aside = false);
     void show_tab(int index);
+    QAbstractScrollArea* current_scroll() const;  // of the page shown
     void add_fields_page(const wwiser::Node& root);
 
     void show_empty(const QString& text);
@@ -66,6 +73,12 @@ private:
     void add_object_rows(Inspector& page, const wwiser::Object& object);
     void add_props(Inspector& page, const wwiser::Object& object);
     void add_kind_rows(Inspector& page, const wwiser::Object& object);
+    void add_music_rows(Inspector& page, const wwiser::Object& object);
+    // property_editor_params.cpp
+    QWidget* params_page(const wwiser::Object& object);
+    QWidget* game_sync_page(const wwiser::Object& object);
+    void add_state_rows(ValueTable& table, const wwiser::Object& object);
+    void add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
     void add_structure_buttons(const wwiser::Object& object);
     void add_replace_buttons(std::int64_t media);
     QString child_label(const wwiser::Object& child) const;

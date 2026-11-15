@@ -19,10 +19,13 @@
 
 #include <wwiser/hierarchy.h>
 
+#include <QAbstractScrollArea>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 
@@ -127,11 +130,15 @@ QPushButton* PropertyEditor::add_button(const QString& icon, const QString& text
 }
 
 Inspector* PropertyEditor::add_general_page() {
+    return add_inspector_page(tx(Text::PropsGeneral));
+}
+
+Inspector* PropertyEditor::add_inspector_page(const QString& title) {
     auto* page = new Inspector(this);
     page->setMinimumWidth(0);
     page->clear();
     page->set_columns(width() >= 960 ? 3 : width() >= 620 ? 2 : 1);
-    add_page(tx(Text::PropsGeneral), page);
+    add_page(title, page);
     return page;
 }
 
@@ -201,10 +208,28 @@ void PropertyEditor::refresh() {
         fields_->refresh();
     }
     const int tab = tabs_->current();
+    const int scroll = current_scroll() ? current_scroll()->verticalScrollBar()->value() : 0;
     show_target(target_);
     if (tab >= 0 && tab < tabs_->count()) {
         show_tab(tab);
     }
+    // The page is made again after an edit: it stays where it was scrolled,
+    // once its rows are laid out.
+    if (auto* area = current_scroll()) {
+        QTimer::singleShot(0, area, [area, scroll] { area->verticalScrollBar()->setValue(scroll); });
+    }
+}
+
+// The bank fields keep their own place.
+QAbstractScrollArea* PropertyEditor::current_scroll() const {
+    QWidget* page = pages_->currentWidget();
+    if (page == fields_) {
+        return nullptr;
+    }
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(page)) {
+        return area;
+    }
+    return page ? page->findChild<QAbstractScrollArea*>() : nullptr;
 }
 
 void PropertyEditor::show_empty(const QString& text) {
