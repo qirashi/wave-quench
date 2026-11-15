@@ -74,12 +74,20 @@ QString colorName(const QColor &color)
     return color.name(QColor::HexRgb);
 }
 
-// Fields (combo boxes and buttons) and the tabs: the radius of their corners.
+// Fields (combo boxes and buttons): the radius of their corners.
 constexpr int kFieldRadius = 4;
-// The space around the name of a tab (Fusion's is 24) and the width of the
-// arrows that scroll the tabs.
-constexpr int kTabHorizontalSpace = 16;
+// A tab is a pill: the space around its name (Fusion's is 24), the height it
+// adds to Fusion's and how far the pill keeps from the tab's edges. The
+// width of the arrows that scroll the tabs.
+constexpr int kTabHorizontalSpace = 26;
+constexpr int kTabExtraHeight = 8;
+constexpr qreal kTabPillInsetX = 2.0;
+constexpr qreal kTabPillInsetY = 3.0;
 constexpr int kTabScrollButtonWidth = 20;
+// A checked pill (a tab, a chip, a segment): the accent at this alpha.
+constexpr int kPillCheckedAlpha = 70;
+// The names of the tabs that are neither current nor hovered: their alpha.
+constexpr int kTabFadedAlpha = 150;
 // An item of the list of a combo box: its selection is inset from the sides and
 // rounded after the items of a menu, and it is lower than the one Fusion gives it.
 constexpr int kComboItemInset = 2;
@@ -107,6 +115,18 @@ QColor mix(const QColor &from, const QColor &to, int alpha)
         return (a * (255 - alpha) + b * alpha + 127) / 255;
     };
     return QColor(channel(from.red(), to.red()), channel(from.green(), to.green()), channel(from.blue(), to.blue()));
+}
+
+// A pill under the cursor: a tab, a chip, a segment.
+QColor pillHoverFill(const QColor &window, bool dark)
+{
+    return dark ? window.lighter(122) : window.darker(107);
+}
+
+// The outline of a pill that isn't checked: a tab, a chip, a segmented track.
+QColor pillLine(const QColor &window, bool dark)
+{
+    return dark ? window.lighter(135) : window.darker(118);
 }
 
 // Combo boxes and buttons, after the combo boxes of the Dark Modern theme of TArc.
@@ -430,13 +450,14 @@ public:
                 break;
             // The outline of a default button is drawn with the button.
             case PE_FrameDefaultButton: return;
-            case PE_FrameTabBarBase: drawTabBarBase(option, painter); return;
+            // The tabs are pills: no line under them.
+            case PE_FrameTabBarBase: return;
             // The style sheet draws a tool button with an arrow through
             // QWindowsStyle, which asks for its panel and arrow here.
             case PE_PanelButtonTool:
                 if (tabScrollBar(widget) != nullptr)
                 {
-                    drawTabScrollPanel(option, painter, widget);
+                    drawTabScrollPanel(option, painter);
                     return;
                 }
                 break;
@@ -505,7 +526,7 @@ public:
         {
             QStyleOptionTab faded(*tab);
             QColor text = faded.palette.color(QPalette::WindowText);
-            text.setAlpha(150);
+            text.setAlpha(kTabFadedAlpha);
             faded.palette.setColor(QPalette::WindowText, text);
             QProxyStyle::drawControl(element, &faded, painter, widget);
             return;
@@ -635,15 +656,19 @@ public:
         {
             return kComboListVerticalMargin;
         }
-        // Fusion lowers the names of the tabs that aren't current; the underline tells them apart instead.
+        // Fusion lowers the names of the tabs that aren't current; the pill tells them apart instead.
         if (metric == PM_TabBarTabShiftVertical || metric == PM_TabBarTabShiftHorizontal)
         {
             return 0;
         }
-        // Tabs a little more compact than Fusion's, so more of them fit.
+        // Room for the pill around the name.
         if (metric == PM_TabBarTabHSpace)
         {
             return kTabHorizontalSpace;
+        }
+        if (metric == PM_TabBarTabVSpace)
+        {
+            return QProxyStyle::pixelMetric(metric, option, widget) + kTabExtraHeight;
         }
         if (metric == PM_TabBarScrollButtonWidth)
         {
@@ -885,53 +910,36 @@ private:
                shape == QTabBar::RoundedSouth || shape == QTabBar::TriangularSouth;
     }
 
-    // The current tab is an outlined card, rounded on the side away from the
-    // pages, open towards them and underlined with the accent. The others are
-    // bare names; the one under the cursor gets a card without the outline.
+    // Each tab is an outlined pill, like a chip: the current one filled and
+    // outlined with the accent, the one under the cursor filled.
     void drawTab(const QStyleOptionTab *tab, QPainter *painter) const
     {
         const bool selected = tab->state & State_Selected;
         const bool hovered = (tab->state & State_MouseOver) && (tab->state & State_Enabled);
-        if (!selected && !hovered)
-        {
-            return;
-        }
+        const QColor window = tab->palette.color(QPalette::Window);
 
-        const bool south = tab->shape == QTabBar::RoundedSouth || tab->shape == QTabBar::TriangularSouth;
-        // Half a pixel in so the 1px outline is sharp, a pixel between neighbours.
-        const QRectF rect = QRectF(tab->rect).adjusted(1.5, 0.5, -1.5, 0);
-        const qreal radius = kFieldRadius;
-        const qreal edge = south ? rect.bottom() : rect.top();
-        const qreal open = south ? rect.top() : rect.bottom() + 0.5;
-        const qreal sign = south ? -1.0 : 1.0;
-        QPainterPath card;
-        card.moveTo(rect.left(), open);
-        card.lineTo(rect.left(), edge + sign * radius);
-        card.quadTo(rect.left(), edge, rect.left() + radius, edge);
-        card.lineTo(rect.right() - radius, edge);
-        card.quadTo(rect.right(), edge, rect.right(), edge + sign * radius);
-        card.lineTo(rect.right(), open);
+        QColor fill = Qt::transparent;
+        QColor outline = pillLine(window, g_dark);
+        if (selected)
+        {
+            fill = g_accent;
+            fill.setAlpha(kPillCheckedAlpha);
+            outline = g_accent;
+        }
+        else if (hovered)
+        {
+            fill = pillHoverFill(window, g_dark);
+        }
+        // Half a pixel in, so the 1px outline is sharp.
+        const QRectF pill = QRectF(tab->rect).adjusted(kTabPillInsetX + 0.5, kTabPillInsetY + 0.5,
+                                                       -kTabPillInsetX - 0.5, -kTabPillInsetY - 0.5);
+        const qreal radius = pill.height() / 2.0;
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        if (selected)
-        {
-            const FieldColors colors = fieldColors();
-            painter->fillPath(card, g_dark ? colors.hoveredFill : colors.fill);
-            painter->setPen(QPen(g_dark ? colors.hoveredBorder : colors.border, 1.0));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawPath(card);
-
-            constexpr qreal thickness = 2.0;
-            const QRectF tabRect(tab->rect);
-            const qreal y = south ? tabRect.top() : tabRect.bottom() + 1 - thickness;
-            painter->fillRect(QRectF(rect.left() - 0.5, y, rect.width() + 1, thickness), g_accent);
-        }
-        else
-        {
-            painter->fillPath(card, mix(tab->palette.color(QPalette::Window),
-                                        tab->palette.color(QPalette::WindowText), g_dark ? 14 : 10));
-        }
+        painter->setPen(QPen(outline, 1.0));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(pill, radius, radius);
         painter->restore();
     }
 
@@ -946,12 +954,10 @@ private:
         return qobject_cast<const QTabBar *>(widget->parentWidget());
     }
 
-    // The window over the tabs scrolled under the arrow, the line of the tab
-    // bar carried on under it, and a block under the cursor.
-    void drawTabScrollPanel(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
+    // The window over the tabs scrolled under the arrow and a block under the
+    // cursor.
+    static void drawTabScrollPanel(const QStyleOption *option, QPainter *painter)
     {
-        const QTabBar *tabBar = tabScrollBar(widget);
-        const bool south = tabBar->shape() == QTabBar::RoundedSouth || tabBar->shape() == QTabBar::TriangularSouth;
         const bool enabled = option->state & State_Enabled;
         const bool hovered = enabled && (option->state & State_MouseOver);
         const bool pressed = enabled && (option->state & State_Sunken);
@@ -960,8 +966,6 @@ private:
 
         painter->save();
         painter->fillRect(rect, window);
-        painter->fillRect(QRect(rect.left(), south ? rect.top() : rect.bottom(), rect.width(), 1),
-                          fieldColors().border);
         if (hovered || pressed)
         {
             painter->setRenderHint(QPainter::Antialiasing);
@@ -994,15 +998,6 @@ private:
 
     // A thin line along the side of the tab bar that faces its pages, in the
     // color of the outlines of the tabs.
-    void drawTabBarBase(const QStyleOption *option, QPainter *painter) const
-    {
-        const auto *base = qstyleoption_cast<const QStyleOptionTabBarBase *>(option);
-        const bool south = base != nullptr && (base->shape == QTabBar::RoundedSouth ||
-                                               base->shape == QTabBar::TriangularSouth);
-        const QRect &rect = option->rect;
-        painter->fillRect(QRect(rect.left(), south ? rect.top() : rect.bottom(), rect.width(), 1),
-                          fieldColors().border);
-    }
     // Telegram's alphas, over the text color instead of black: the groove grows
     // stronger while the cursor is on the strip, the bar while it's dragged.
     void drawOverlayScrollBar(const QStyleOptionSlider *option, QPainter *painter, const QWidget *widget) const
@@ -1366,8 +1361,8 @@ QString cardStyle(const QColor &window, bool dark, const QColor &accent)
 // The buttons of buttons.h: each answers the mouse over it and a press.
 QString buttonStyle(const QColor &window, bool dark, const QColor &accent)
 {
-    const QColor line = dark ? window.lighter(135) : window.darker(118);
-    const QColor hover = dark ? window.lighter(122) : window.darker(107);
+    const QColor line = pillLine(window, dark);
+    const QColor hover = pillHoverFill(window, dark);
     const QColor pressed = dark ? window.lighter(140) : window.darker(115);
     const QColor track = dark ? window.darker(125) : window.darker(106);
     const auto rgba = [](const QColor &color, int alpha) {
@@ -1398,8 +1393,23 @@ QString buttonStyle(const QColor &window, bool dark, const QColor &accent)
                "QToolButton#roundButton:pressed { background: %3; }\n"
                "QToolButton#roundButton:checked { background: %5; border-color: %6; }\n"
                "QToolButton#roundButton:checked:hover { background: %7; }\n")
-        .arg(colorName(line), colorName(hover), colorName(pressed), colorName(track), rgba(accent, 70),
+        .arg(colorName(line), colorName(hover), colorName(pressed), colorName(track), rgba(accent, kPillCheckedAlpha),
              colorName(accent), rgba(accent, 110), colorName(accent.lighter(118)), colorName(accent.darker(115)));
+}
+
+// The tabs of page_tabs.h: the pills of drawTab as buttons, the names of the
+// tabs that aren't current faded as CE_TabBarTabLabel does.
+QString tabButtonStyle(const QColor &window, bool dark, const QColor &accent, const QColor &text)
+{
+    const auto rgba = [](const QColor &color, int alpha) {
+        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(alpha);
+    };
+    return QStringLiteral("QToolButton#tab { background: transparent; border: 1px solid %6;"
+                          " border-radius: 13px; padding: 4px 10px; color: %1; }\n"
+                          "QToolButton#tab:hover { background: %2; color: %3; }\n"
+                          "QToolButton#tab:checked { background: %4; border-color: %5; color: %3; }\n")
+        .arg(rgba(text, kTabFadedAlpha), colorName(pillHoverFill(window, dark)), colorName(text),
+             rgba(accent, kPillCheckedAlpha), colorName(accent), colorName(pillLine(window, dark)));
 }
 } // namespace
 
@@ -1490,13 +1500,15 @@ void applyColorScheme(bool dark, bool systemAccent)
     g_comboList = menu.lighter(110);
     g_comboListBorder = menuBorder;
 
+    const QPalette palette = themePalette(window, dark, highlight);
     const QString sheet = menuStyle(menu, menuSelected, menuSeparator, menuBorder) + menuIndicatorStyle(window, dark) +
                           blockStyle(window, dark, g_accent) +
                           toolTipStyle(menu, dark ? QColor(0xE0, 0xE0, 0xE0) : QColor(0x25, 0x25, 0x25), menuBorder) +
                           viewStyle(window, dark) + cardStyle(window, dark, g_accent) +
-                          buttonStyle(window, dark, g_accent);
+                          buttonStyle(window, dark, g_accent) +
+                          tabButtonStyle(window, dark, g_accent, palette.color(QPalette::WindowText));
 
-    QApplication::setPalette(themePalette(window, dark, highlight));
+    QApplication::setPalette(palette);
     qApp->setStyleSheet(sheet);
 }
 } // namespace wq::gui

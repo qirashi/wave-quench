@@ -9,6 +9,7 @@
 #include "inspector.h"
 #include "layout_memory.h"
 #include "media_actions.h"
+#include "page_tabs.h"
 #include "qt_text.h"
 #include "session.h"
 #include "structure_actions.h"
@@ -29,7 +30,6 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QStackedWidget>
-#include <QTabBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -163,9 +163,7 @@ QTreeWidget* object_list(const QStringList& headers) {
 }  // namespace
 
 PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
-    tabs_ = new QTabBar(this);
-    tabs_->setDrawBase(false);
-    tabs_->setExpanding(false);
+    tabs_ = new PageTabs(this);
     pages_ = new QStackedWidget(this);
     fields_ = new FieldsView(session_, this);
 
@@ -176,15 +174,9 @@ PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(pare
     layout->addWidget(tabs_);
     layout->addWidget(pages_, 1);
 
-    connect(tabs_, &QTabBar::currentChanged, this, [this](int index) {
-        if (index >= 0) {
-            pages_->setCurrentIndex(index);
-        }
-    });
-    connect(tabs_, &QTabBar::tabBarClicked, this, [this](int index) {
-        if (index >= 0) {
-            chosen_tab_ = tabs_->tabText(index);
-        }
+    connect(tabs_, &PageTabs::chosen, this, [this](int index) {
+        pages_->setCurrentIndex(index);
+        chosen_tab_ = tabs_->text(index);
     });
     connect(fields_, &FieldsView::navigate, this, [this](const wwiser::Object* object) {
         if (object) {
@@ -225,9 +217,7 @@ QWidget* PropertyEditor::make_header() {
 // ---------------------------------------------------------------- frame
 
 void PropertyEditor::reset() {
-    while (tabs_->count() > 0) {
-        tabs_->removeTab(0);
-    }
+    tabs_->clear();
     while (pages_->count() > 0) {
         QWidget* page = pages_->widget(0);
         pages_->removeWidget(page);
@@ -266,15 +256,19 @@ Inspector* PropertyEditor::add_general_page() {
     return page;
 }
 
-void PropertyEditor::add_page(const QString& title, QWidget* page) {
+void PropertyEditor::add_page(const QString& title, QWidget* page, bool aside) {
     pages_->addWidget(page);
-    const QSignalBlocker block(tabs_);
-    tabs_->addTab(title);
+    tabs_->add(title, aside);
+}
+
+void PropertyEditor::show_tab(int index) {
+    tabs_->set_current(index);
+    pages_->setCurrentIndex(index);
 }
 
 void PropertyEditor::add_fields_page(const wwiser::Node& root) {
     fields_->set_root(&root);
-    add_page(tx(Text::PropsBankFields), fields_);
+    add_page(tx(Text::PropsBankFields), fields_, true);
 }
 
 void PropertyEditor::show_target(const Target& target) {
@@ -305,13 +299,12 @@ void PropertyEditor::show_target(const Target& target) {
     // The tab the user chose stays chosen when the next thing has it too.
     int current = 0;
     for (int i = 0; i < tabs_->count(); ++i) {
-        if (tabs_->tabText(i) == chosen_tab_) {
+        if (tabs_->text(i) == chosen_tab_) {
             current = i;
         }
     }
     tabs_->setVisible(tabs_->count() > 1);
-    tabs_->setCurrentIndex(current);
-    pages_->setCurrentIndex(current);
+    show_tab(current);
     for (int i = 0; i < pages_->count(); ++i) {
         if (auto* page = qobject_cast<Inspector*>(pages_->widget(i))) {
             page->finish();
@@ -328,10 +321,10 @@ void PropertyEditor::refresh() {
     if (target_.kind == Target::Kind::Object || target_.kind == Target::Kind::Bank) {
         fields_->refresh();
     }
-    const int tab = tabs_->currentIndex();
+    const int tab = tabs_->current();
     show_target(target_);
     if (tab >= 0 && tab < tabs_->count()) {
-        tabs_->setCurrentIndex(tab);
+        show_tab(tab);
     }
 }
 

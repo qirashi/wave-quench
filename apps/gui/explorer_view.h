@@ -8,16 +8,18 @@
 
 #include <vector>
 
+class QActionGroup;
 class QLineEdit;
-class QSortFilterProxyModel;
+class QToolButton;
 class QTreeView;
 
 // The explorer widget: the opened banks and packages in one tree, with a
-// filter. Selected files and folders are closed from the context menu or
+// filter and its menu (all or changed files, where to search). Selected files and folders are closed from the context menu or
 // with Delete.
 
 namespace wq::gui {
 
+class ExplorerFilter;
 class ExplorerModel;
 class Session;
 
@@ -42,15 +44,20 @@ signals:
 
 private:
     void make_tree();
-    void apply_filter(const QString& text);
+    QToolButton* make_filter_button();
+    void apply_filter();
+    void expand_folders(const QModelIndex& parent);
     const Target* target_at(const QModelIndex& index) const;
     std::vector<wq::FileRef> selected_files() const;
     void show_menu(const QPoint& at);
 
     Session& session_;
     QLineEdit* filter_ = nullptr;
+    QToolButton* filters_ = nullptr;
+    QActionGroup* show_ = nullptr;
+    QActionGroup* scope_ = nullptr;
     ExplorerModel* model_ = nullptr;
-    QSortFilterProxyModel* proxy_ = nullptr;
+    ExplorerFilter* proxy_ = nullptr;
     QTreeView* tree_ = nullptr;
 };
 

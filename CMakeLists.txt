@@ -76,6 +76,8 @@ add_library(wavequench_core STATIC
     src/core/ducking.h
     src/core/effects.cpp
     src/core/effects.h
+    src/core/event_groups.cpp
+    src/core/event_groups.h
     src/core/event_pick.cpp
     src/core/event_pick.h
     src/core/event_tree.cpp
@@ -273,6 +275,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/encode_settings.h
     apps/gui/events_list.cpp
     apps/gui/events_list.h
+    apps/gui/explorer_filter.cpp
+    apps/gui/explorer_filter.h
     apps/gui/explorer_model.cpp
     apps/gui/explorer_model.h
     apps/gui/explorer_view.cpp
@@ -321,6 +325,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/object_tree_model.h
     apps/gui/package_model.cpp
     apps/gui/package_model.h
+    apps/gui/page_tabs.cpp
+    apps/gui/page_tabs.h
     apps/gui/playback.cpp
     apps/gui/playback.h
     apps/gui/progress_window.cpp

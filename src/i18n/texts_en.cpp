@@ -162,13 +162,26 @@ constexpr Entry kEnglish[] = {
     {Text::ExplorerCopiesOfOpenBanksSavedTogether, "Copies of open banks: %1. Saved together with them."},
     {Text::ExplorerExternalSources, "External sources"},
     {Text::ExplorerWemSounds, ".wem sounds"},
+    {Text::ExplorerAllFiles, "All files"},
+    {Text::ExplorerChangedFiles, "Changed files"},
+    {Text::ExplorerSearchIn, "Search"},
+    {Text::ExplorerSearchEverywhere, "In files and objects"},
+    {Text::ExplorerSearchFileNames, "In file names only"},
 
     // Events list
-    {Text::EventsListAll, "All"},
-    {Text::EventsListShownOf, "%1 of %2"},
+    {Text::EventsListAll, "All events"},
+    {Text::EventsListShownOf, "Showing %1 of %2"},
     {Text::EventsListWem, "%1 .wem"},
     {Text::EventsListWithReplacements, "With replacements"},
     {Text::EventsListWithWem, "With .wem"},
+    {Text::EventsListShow, "Show"},
+    {Text::EventsListGroup, "Group"},
+    {Text::EventsListByWwiseFolders, "By Wwise folders"},
+    {Text::EventsListNoWwiseFolders, "The Wwise reports (SoundbanksInfo) of these banks have no event paths."},
+    {Text::EventsListByName, "By name parts"},
+    {Text::EventsListByBank, "By bank"},
+    {Text::EventsListNoGroups, "No groups"},
+    {Text::EventsListInBanks, "Banks: %1"},
 
     // Contents
     {Text::ContentsContents, "Contents"},
@@ -795,6 +808,8 @@ constexpr Entry kEnglish[] = {
     {Text::ButtonsExpandAllSections, "Expand all sections"},
     {Text::ButtonsCollapseAllRows, "Collapse all"},
     {Text::ButtonsExpandAllRows, "Expand all"},
+    {Text::ButtonsFilters, "Filters"},
+    {Text::ButtonsFiltersOn, "Filters: on"},
 
     // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "An action exception not found among the carried-over objects (actions)"},

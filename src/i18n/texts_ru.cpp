@@ -161,13 +161,26 @@ constexpr Entry kRussian[] = {
     {Text::ExplorerCopiesOfOpenBanksSavedTogether, "Копии открытых банков: %1. Сохраняются вместе с ними."},
     {Text::ExplorerExternalSources, "Внешние источники"},
     {Text::ExplorerWemSounds, "Звуки .wem"},
+    {Text::ExplorerAllFiles, "Все файлы"},
+    {Text::ExplorerChangedFiles, "Изменённые файлы"},
+    {Text::ExplorerSearchIn, "Искать"},
+    {Text::ExplorerSearchEverywhere, "В файлах и объектах"},
+    {Text::ExplorerSearchFileNames, "Только в именах файлов"},
 
     // Events list
-    {Text::EventsListAll, "Все"},
-    {Text::EventsListShownOf, "%1 из %2"},
+    {Text::EventsListAll, "Все события"},
+    {Text::EventsListShownOf, "Показано %1 из %2"},
     {Text::EventsListWem, "%1 .wem"},
     {Text::EventsListWithReplacements, "С заменами"},
     {Text::EventsListWithWem, "С .wem"},
+    {Text::EventsListShow, "Показать"},
+    {Text::EventsListGroup, "Группировать"},
+    {Text::EventsListByWwiseFolders, "По папкам Wwise"},
+    {Text::EventsListNoWwiseFolders, "В отчётах Wwise (SoundbanksInfo) этих банков нет путей событий."},
+    {Text::EventsListByName, "По частям имени"},
+    {Text::EventsListByBank, "По банкам"},
+    {Text::EventsListNoGroups, "Без групп"},
+    {Text::EventsListInBanks, "Банки: %1"},
 
     // Contents
     {Text::ContentsContents, "Содержимое"},
@@ -783,6 +796,8 @@ constexpr Entry kRussian[] = {
     {Text::ButtonsExpandAllSections, "Раскрыть все разделы"},
     {Text::ButtonsCollapseAllRows, "Свернуть всё"},
     {Text::ButtonsExpandAllRows, "Раскрыть всё"},
+    {Text::ButtonsFilters, "Фильтры"},
+    {Text::ButtonsFiltersOn, "Фильтры: включены"},
 
     // Project export notes (src/project)
     {Text::ExportActionExceptionNotFound, "Исключение действия не найдено среди перенесённых объектов (действий)"},

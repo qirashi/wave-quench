@@ -1,19 +1,28 @@
 #include "events_list.h"
 
+#include "application.h"
 #include "blocks.h"
 #include "buttons.h"
 #include "gui_text.h"
 #include "icons.h"
 #include "input_place.h"
+#include "object_kinds.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 
-#include <QButtonGroup>
+#include "core/event_groups.h"
+#include "core/node_text.h"
+
+#include <QActionGroup>
+#include <QCollator>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
-#include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QPersistentModelIndex>
+#include <QSettings>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
@@ -21,14 +30,29 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
+#include <QDir>
+
 #include <algorithm>
+#include <functional>
 #include <map>
+#include <memory>
+#include <string>
 
 namespace wq::gui {
+
+// An event of the list: its copies in several banks are one row.
+struct EventRow {
+    const wwiser::Object* event = nullptr;  // the copy of the first bank
+    QString title;
+    std::vector<std::size_t> banks;
+};
+
 namespace {
 
-constexpr int kEventRole = Qt::UserRole + 1;   // the event, as quintptr; none on bank rows
+constexpr int kEventRole = Qt::UserRole + 1;   // the event, as quintptr; none on folder rows
 constexpr int kSearchRole = Qt::UserRole + 2;
+const QString kGroupingKey = QStringLiteral("events/grouping");
+constexpr int kDefaultGrouping = static_cast<int>(EventsList::Grouping::Bank);
 
 // The title of each bank's section: the file name, with its folder when banks
 // of other folders have the same name ("voiceover_crew.bnk · ru").
@@ -48,12 +72,124 @@ std::vector<QString> bank_titles(const wq::Workspace& workspace) {
     return titles;
 }
 
+// The events of every bank, the copies of one event (by its id) merged.
+std::vector<EventRow> merged_events(const wq::Workspace& workspace) {
+    std::vector<EventRow> rows;
+    std::unordered_map<std::int64_t, std::size_t> by_id;
+    for (const auto* event : workspace.hierarchy().events()) {
+        const auto bank = workspace.bank_index(event->root()).value_or(0);
+        const auto id = object_id(*event);
+        if (id) {
+            if (const auto found = by_id.find(*id); found != by_id.end()) {
+                rows[found->second].banks.push_back(bank);
+                continue;
+            }
+            by_id.emplace(*id, rows.size());
+        }
+        rows.push_back({event, object_title(*event), {bank}});
+    }
+    return rows;
+}
+
+// Where the Wwise project kept the event, from SoundbanksInfo; empty if unknown.
+std::string object_path(const wq::Workspace& workspace, const wwiser::Object& event) {
+    const auto* names = workspace.names();
+    const auto id = object_id(event);
+    const auto* row = names && id ? names->row(*id) : nullptr;
+    return row && row->objpath ? *row->objpath : std::string();
+}
+
+bool has_object_paths(const wq::Workspace& workspace, const std::vector<EventRow>& rows) {
+    return std::ranges::any_of(rows, [&](const EventRow& row) { return !object_path(workspace, *row.event).empty(); });
+}
+
+std::vector<FolderPath> folders_of(const wq::Workspace& workspace, const std::vector<EventRow>& rows,
+                                   EventsList::Grouping grouping) {
+    if (grouping == EventsList::Grouping::Name) {
+        std::vector<std::string> names;
+        names.reserve(rows.size());
+        for (const auto& row : rows) {
+            names.push_back(wq::object_name(*row.event));
+        }
+        return folders_by_name(names);
+    }
+    std::vector<FolderPath> folders(rows.size());
+    if (grouping == EventsList::Grouping::WwiseFolders) {
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            folders[i] = folders_of_object_path(object_path(workspace, *rows[i].event));
+        }
+    }
+    return folders;
+}
+
+// The folders of the list as a tree, before they become rows.
+struct Folder {
+    QString title;
+    std::map<QString, std::unique_ptr<Folder>> folders;  // by the title in lower case
+    std::vector<std::size_t> rows;
+
+    Folder& child(const QString& name) {
+        auto& slot = folders[name.toLower()];
+        if (!slot) {
+            slot = std::make_unique<Folder>();
+            slot->title = name;
+        }
+        return *slot;
+    }
+};
+
+QCollator natural_order() {
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    return collator;
+}
+
+QStandardItem* count_item(const QString& text = {}) {
+    auto* count = new QStandardItem(text);
+    count->setForeground(colors::muted());
+    count->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    return count;
+}
+
+QStandardItem* folder_item(const QString& title) {
+    return new QStandardItem(icons::get(QStringLiteral("folder"), colors::muted()), title);
+}
+
+QStandardItem* bank_item(const wq::Workspace& workspace, std::size_t bank, const QString& title) {
+    auto* item = new QStandardItem(bank_icon(), title);
+    item->setToolTip(QDir::toNativeSeparators(qs(workspace.banks()[bank].input.file)));
+    item->setForeground(colors::muted());
+    QFont font = item->font();
+    font.setBold(true);
+    item->setFont(font);
+    return item;
+}
+
+const wwiser::Object* event_of(const QModelIndex& index) {
+    return reinterpret_cast<const wwiser::Object*>(index.data(kEventRole).value<quintptr>());
+}
+
+// Calls `visit` with the row of each event under `parent`, at any depth.
+template <class Visit>
+void for_each_event(const QStandardItem& parent, Visit&& visit) {
+    for (int row = 0; row < parent.rowCount(); ++row) {
+        QStandardItem* item = parent.child(row);
+        if (event_of(item->index())) {
+            visit(*item);
+        } else {
+            for_each_event(*item, visit);
+        }
+    }
+}
+
 }  // namespace
 
-// Events by name or id and the quick choice; banks are shown with their events.
+// Events by name or id and the chosen kind; folders are shown with their
+// events, with the number of them that is shown.
 class EventsFilter final : public QSortFilterProxyModel {
 public:
-    enum class Choice : std::uint8_t { All, WithMedia, Changed };
+    enum class Choice : std::uint8_t { All, WithMedia, Changed };  // in the order of the menu
 
     EventsFilter(const Session& session, const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media,
                  QObject* parent)
@@ -72,14 +208,27 @@ public:
 #else
         invalidateRowsFilter();
 #endif
+        count();
+    }
+
+    std::size_t shown() const noexcept { return shown_; }
+
+    QVariant data(const QModelIndex& index, int role) const override {
+        if (index.column() == 1 && role == Qt::DisplayRole) {
+            const QModelIndex name = mapToSource(index.siblingAtColumn(0));
+            if (!event_of(name)) {
+                return QString::number(counts_.value(name));
+            }
+        }
+        return QSortFilterProxyModel::data(index, role);
     }
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override {
         const QModelIndex index = sourceModel()->index(row, 0, parent);
-        const auto* event = reinterpret_cast<const wwiser::Object*>(index.data(kEventRole).value<quintptr>());
+        const auto* event = event_of(index);
         if (!event) {
-            return false;  // a bank: shown when one of its events is
+            return false;  // a folder: shown when one of its events is
         }
         const auto found = media_.find(event);
         const bool has_media = found != media_.end() && !found->second.empty();
@@ -96,10 +245,34 @@ protected:
     }
 
 private:
+    // The shown events of each folder, and of the whole list.
+    void count() {
+        counts_.clear();
+        shown_ = count_under({});
+    }
+
+    std::size_t count_under(const QModelIndex& parent) {
+        std::size_t total = 0;
+        for (int row = 0; row < rowCount(parent); ++row) {
+            const QModelIndex index = this->index(row, 0, parent);
+            const QModelIndex source = mapToSource(index);
+            if (event_of(source)) {
+                ++total;
+                continue;
+            }
+            const std::size_t inner = count_under(index);
+            counts_.insert(source, static_cast<qsizetype>(inner));
+            total += inner;
+        }
+        return total;
+    }
+
     const Session& session_;
     const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media_;
     QString text_;
     Choice choice_ = Choice::All;
+    QHash<QPersistentModelIndex, qsizetype> counts_;
+    std::size_t shown_ = 0;
 };
 
 EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
@@ -127,10 +300,9 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     auto* search_row = new QHBoxLayout;
     search_row->setSpacing(4);
     search_row->addWidget(search_, 1);
-    fold_ = fold_button(tree_, this);
-    search_row->addWidget(fold_);
+    search_row->addWidget(make_filter_button());
+    search_row->addWidget(fold_button(tree_, this));
     layout->addLayout(search_row);
-    layout->addWidget(make_choices());
     layout->addWidget(list_block(tree_, this), 1);
 
     connect(search_, &QLineEdit::textChanged, this, &EventsList::apply_filter);
@@ -147,118 +319,157 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     });
 }
 
-QWidget* EventsList::make_choices() {
-    auto* bar = new QWidget(this);
-    all_ = chip(tx(Text::EventsListAll), bar);
-    with_media_ = chip(tx(Text::EventsListWithWem), bar);
-    changed_ = chip(tx(Text::EventsListWithReplacements), bar);
-    all_->setChecked(true);
-    auto* group = new QButtonGroup(bar);
-    for (auto* button : {all_, with_media_, changed_}) {
-        group->addButton(button);
-    }
-    count_ = new QLabel(bar);
-    count_->setObjectName(QStringLiteral("muted"));
+EventsList::~EventsList() = default;
 
-    auto* layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
-    layout->addWidget(all_);
-    layout->addWidget(with_media_);
-    layout->addWidget(changed_);
-    layout->addStretch();
-    layout->addWidget(count_);
+QToolButton* EventsList::make_filter_button() {
+    auto* menu = new QMenu(this);
+    show_ = add_choices(*menu, tx(Text::EventsListShow),
+                        {tx(Text::EventsListAll), tx(Text::EventsListWithWem), tx(Text::EventsListWithReplacements)});
+    group_ = add_choices(*menu, tx(Text::EventsListGroup),
+                         {tx(Text::EventsListByWwiseFolders), tx(Text::EventsListByName), tx(Text::EventsListByBank),
+                          tx(Text::EventsListNoGroups)});
+    choose(*group_, settings().value(kGroupingKey, kDefaultGrouping).toInt());
+    menu->addSeparator();
+    count_ = menu->addAction(QString());
+    count_->setEnabled(false);
+    filters_ = filter_button(menu, this);
 
-    connect(group, &QButtonGroup::buttonClicked, this, &EventsList::apply_filter);
-    return bar;
+    connect(show_, &QActionGroup::triggered, this, &EventsList::apply_filter);
+    connect(group_, &QActionGroup::triggered, this, &EventsList::choose_grouping);
+    return filters_;
+}
+
+void EventsList::choose_grouping() {
+    settings().setValue(kGroupingKey, chosen(*group_));
+    rebuild();
 }
 
 const wwiser::Object* EventsList::event_at(const QModelIndex& index) const {
-    return reinterpret_cast<const wwiser::Object*>(index.data(kEventRole).value<quintptr>());
+    return event_of(index);
+}
+
+// The chosen grouping; Wwise folders only when the reports of the banks have them.
+EventsList::Grouping EventsList::grouping(const std::vector<EventRow>& rows) const {
+    const int value = settings().value(kGroupingKey, kDefaultGrouping).toInt();
+    const auto saved = value >= 0 && value <= static_cast<int>(Grouping::None) ? static_cast<Grouping>(value)
+                                                                               : Grouping::Bank;
+    const bool has_paths = has_object_paths(session_.workspace(), rows);
+    QAction* wwise = group_->actions()[static_cast<int>(Grouping::WwiseFolders)];
+    wwise->setEnabled(has_paths);
+    wwise->setToolTip(has_paths ? QString() : tx(Text::EventsListNoWwiseFolders));
+    const Grouping used = saved == Grouping::WwiseFolders && !has_paths ? Grouping::Name : saved;
+    choose(*group_, static_cast<int>(used));
+    return used;
+}
+
+QStandardItem* EventsList::add_event(QStandardItem& parent, const wwiser::Object& event, const QString& tooltip) {
+    const auto& ids = media_[&event] = media_ids(session_.workspace().hierarchy(), event);
+    auto* item = new QStandardItem(object_icon(event), object_title(event));
+    item->setData(QVariant::fromValue(reinterpret_cast<quintptr>(&event)), kEventRole);
+    const auto id = object_id(event);
+    item->setData(item->text() + QLatin1Char(' ') + (id ? id_text(*id) : QString()), kSearchRole);
+    item->setToolTip(tooltip);
+    parent.appendRow({item, count_item(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size()))});
+    return item;
 }
 
 void EventsList::rebuild() {
-    const auto& workspace = session_.workspace();
-    const auto& hierarchy = workspace.hierarchy();
     model_->clear();
     media_.clear();
-    // Banks in the order they were opened, events in their bank's order.
-    std::map<std::size_t, QStandardItem*> banks;
-    const auto titles = bank_titles(workspace);
-    for (const auto* event : hierarchy.events()) {
-        const auto bank_index = workspace.bank_index(event->root()).value_or(0);
-        auto& bank = banks[bank_index];
-        if (!bank) {
-            bank = new QStandardItem(qs(event->root().filename()));
-            if (bank_index < titles.size()) {
-                bank->setText(titles[bank_index]);
-                bank->setToolTip(QDir::toNativeSeparators(qs(workspace.banks()[bank_index].input.file)));
-            }
-            bank->setSelectable(false);
-            bank->setForeground(colors::muted());
-            QFont font = bank->font();
-            font.setBold(true);
-            bank->setFont(font);
-            bank->setIcon(bank_icon());
-        }
-        const auto& ids = media_[event] = media_ids(hierarchy, *event);
-        auto* item = new QStandardItem(object_icon(*event), object_title(*event));
-        item->setData(QVariant::fromValue(reinterpret_cast<quintptr>(event)), kEventRole);
-        const auto id = object_id(*event);
-        item->setData(object_title(*event) + QLatin1Char(' ') + (id ? id_text(*id) : QString()), kSearchRole);
-        auto* count = new QStandardItem(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size()));
-        count->setForeground(colors::muted());
-        count->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        bank->appendRow({item, count});
-    }
-    for (auto& [index, bank] : banks) {
-        model_->appendRow({bank, new QStandardItem()});
+    const auto rows = merged_events(session_.workspace());
+    total_ = rows.size();
+    const Grouping used = grouping(rows);
+    if (used == Grouping::Bank) {
+        total_ = session_.workspace().hierarchy().events().size();
+        add_by_bank();
+    } else {
+        add_in_folders(rows, used);
     }
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    refresh();
     apply_filter();
+}
+
+// Banks in the order they were opened, events in their bank's order; each
+// bank has its own copy of an event.
+void EventsList::add_by_bank() {
+    const auto& workspace = session_.workspace();
+    const auto titles = bank_titles(workspace);
+    std::map<std::size_t, QStandardItem*> banks;
+    for (const auto* event : workspace.hierarchy().events()) {
+        const auto bank = workspace.bank_index(event->root()).value_or(0);
+        auto& item = banks[bank];
+        if (!item) {
+            item = bank_item(workspace, bank, bank < titles.size() ? titles[bank] : qs(event->root().filename()));
+        }
+        add_event(*item, *event, QString());
+    }
+    for (auto& [index, bank] : banks) {
+        model_->appendRow({bank, count_item()});
+    }
+}
+
+// Folders first, then events, both in natural order ("map_2" before "map_10").
+void EventsList::add_in_folders(const std::vector<EventRow>& rows, Grouping grouping) {
+    const auto& workspace = session_.workspace();
+    const auto paths = folders_of(workspace, rows, grouping);
+    Folder top;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        Folder* folder = &top;
+        for (const auto& name : paths[i]) {
+            folder = &folder->child(qs(name));
+        }
+        folder->rows.push_back(i);
+    }
+    const auto titles = bank_titles(workspace);
+    const QCollator order = natural_order();
+    const std::function<void(QStandardItem&, Folder&)> add = [&](QStandardItem& parent, Folder& folder) {
+        std::vector<Folder*> inner;
+        for (auto& [key, child] : folder.folders) {
+            inner.push_back(child.get());
+        }
+        std::ranges::sort(inner, [&](const Folder* a, const Folder* b) { return order(a->title, b->title); });
+        for (Folder* child : inner) {
+            auto* item = folder_item(child->title);
+            parent.appendRow({item, count_item()});
+            add(*item, *child);
+        }
+        std::ranges::sort(folder.rows, [&](std::size_t a, std::size_t b) { return order(rows[a].title, rows[b].title); });
+        for (const std::size_t i : folder.rows) {
+            QStringList banks;
+            for (const std::size_t bank : rows[i].banks) {
+                banks << (bank < titles.size() ? titles[bank] : QString());
+            }
+            add_event(parent, *rows[i].event, tx(Text::EventsListInBanks).arg(banks.join(QStringLiteral(", "))));
+        }
+    };
+    add(*model_->invisibleRootItem(), top);
 }
 
 void EventsList::refresh() {
     // Marks of events whose .wem were replaced.
     const auto& workspace = session_.workspace();
-    for (int b = 0; b < model_->rowCount(); ++b) {
-        auto* bank = model_->item(b);
-        for (int row = 0; row < bank->rowCount(); ++row) {
-            auto* item = bank->child(row);
-            const auto* event = reinterpret_cast<const wwiser::Object*>(item->data(kEventRole).value<quintptr>());
-            const auto& ids = media_[event];
-            const bool changed = std::ranges::any_of(ids, [&](std::int64_t id) { return workspace.media_changed(id); });
-            item->setForeground(changed ? QBrush(colors::modified()) : QBrush());
-        }
-    }
-    if (changed_->isChecked()) {
+    for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
+        const auto& ids = media_[event_of(item.index())];
+        const bool changed = std::ranges::any_of(ids, [&](std::int64_t id) { return workspace.media_changed(id); });
+        // QBrush() would be black: without a mark the view's own color is used.
+        item.setData(changed ? QVariant(QBrush(colors::modified())) : QVariant(), Qt::ForegroundRole);
+    });
+    if (chosen(*show_) == static_cast<int>(EventsFilter::Choice::Changed)) {
         apply_filter();
     }
 }
 
 void EventsList::apply_filter() {
-    const auto choice = changed_->isChecked()      ? EventsFilter::Choice::Changed
-                        : with_media_->isChecked() ? EventsFilter::Choice::WithMedia
-                                                   : EventsFilter::Choice::All;
+    const auto choice = static_cast<EventsFilter::Choice>(chosen(*show_));
     filter_->set(search_->text(), choice);
-    // A bank's name over both columns: it has no count of its own.
-    for (int row = 0; row < filter_->rowCount(); ++row) {
-        tree_->setFirstColumnSpanned(row, QModelIndex(), true);
-    }
-    // Sections stay closed, unless a search shows what it found.
+    show_filter_on(filters_, choice != EventsFilter::Choice::All);
+    count_->setText(tx(Text::EventsListShownOf).arg(filter_->shown()).arg(total_));
+    // Folders stay closed, unless a search shows what it found.
     if (!search_->text().trimmed().isEmpty()) {
         tree_->expandAll();
     }
-    update_count();
-}
-
-void EventsList::update_count() {
-    int shown = 0;
-    for (int b = 0; b < filter_->rowCount(); ++b) {
-        shown += filter_->rowCount(filter_->index(b, 0));
-    }
-    count_->setText(tx(Text::EventsListShownOf).arg(shown).arg(media_.size()));
 }
 
 }  // namespace wq::gui

@@ -44,6 +44,10 @@ public:
     // The open files a row stands for: a bank, a package, every file of a
     // folder, the loose .wem; none for the rows inside a file.
     std::vector<wq::FileRef> files(const QModelIndex& index) const;
+    // A folder or a file: the rows of what is opened, not of what is inside.
+    bool holds_files(const QModelIndex& index) const;
+    // The file of the row, or one of a folder, has unsaved changes.
+    bool in_changed_file(const QModelIndex& index) const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;

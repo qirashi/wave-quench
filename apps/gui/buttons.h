@@ -2,7 +2,9 @@
 
 #include <initializer_list>
 
+class QActionGroup;
 class QFrame;
+class QMenu;
 class QString;
 class QToolButton;
 class QTreeView;
@@ -33,5 +35,17 @@ QToolButton* fold_button(QTreeView* tree, QWidget* parent);
 
 // Opens every row of a tree at all depths, or closes them all after that.
 QToolButton* unfold_button(QTreeView* tree, QWidget* parent);
+
+// The button of a view's filters: a click opens the menu. Its funnel is
+// filled while a filter is on.
+QToolButton* filter_button(QMenu* menu, QWidget* parent);
+void show_filter_on(QToolButton* button, bool on);
+
+// A titled section of a menu with choices of one kind: one of them is checked
+// at a time, the first to begin with. The choice is the index of the checked
+// action in the group's actions().
+QActionGroup* add_choices(QMenu& menu, const QString& title, std::initializer_list<QString> texts);
+int chosen(const QActionGroup& group);
+void choose(QActionGroup& group, int index);
 
 }  // namespace wq::gui

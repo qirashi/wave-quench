@@ -75,6 +75,8 @@ const QHash<QString, QString> &codicons()
         {QStringLiteral("up"), QStringLiteral("arrow-up")},
         {QStringLiteral("expand-all"), QStringLiteral("expand-all")},
         {QStringLiteral("collapse-all"), QStringLiteral("collapse-all")},
+        {QStringLiteral("filter"), QStringLiteral("filter")},
+        {QStringLiteral("filter-on"), QStringLiteral("filter-filled")},
     };
     return table;
 }

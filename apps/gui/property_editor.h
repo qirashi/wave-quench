@@ -14,7 +14,6 @@ class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
-class QTabBar;
 class QTreeWidget;
 
 // The selected thing in detail: a header with its
@@ -27,6 +26,7 @@ namespace wq::gui {
 
 class FieldsView;
 class Inspector;
+class PageTabs;
 class Session;
 
 class PropertyEditor final : public QWidget {
@@ -49,7 +49,9 @@ private:
     void set_header(const QIcon& icon, const QString& title, const QString& subtitle);
     QPushButton* add_button(const QString& icon, const QString& text);
     Inspector* add_general_page();
-    void add_page(const QString& title, QWidget* page);
+    // A page set aside has its tab at the right end (the bank fields).
+    void add_page(const QString& title, QWidget* page, bool aside = false);
+    void show_tab(int index);
     void add_fields_page(const wwiser::Node& root);
 
     void show_empty(const QString& text);
@@ -89,7 +91,7 @@ private:
     QLabel* title_ = nullptr;
     QLabel* subtitle_ = nullptr;
     QHBoxLayout* buttons_ = nullptr;
-    QTabBar* tabs_ = nullptr;
+    PageTabs* tabs_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     FieldsView* fields_ = nullptr;
     QString chosen_tab_;  // the tab the user chose last, kept between selections

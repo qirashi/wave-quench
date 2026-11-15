@@ -366,6 +366,33 @@ void ExplorerModel::collect_files(const Item& entry, std::vector<wq::FileRef>& f
     }
 }
 
+namespace {
+
+bool is_file_row(Target::Kind kind) {
+    return kind == Target::Kind::Folder || kind == Target::Kind::Bank || kind == Target::Kind::Package ||
+           kind == Target::Kind::LooseMedia;
+}
+
+}  // namespace
+
+bool ExplorerModel::holds_files(const QModelIndex& index) const {
+    return index.isValid() && is_file_row(item(index)->target.kind);
+}
+
+bool ExplorerModel::in_changed_file(const QModelIndex& index) const {
+    const Item* entry = index.isValid() ? item(index) : nullptr;
+    while (entry && entry->parent && !is_file_row(entry->target.kind)) {
+        entry = entry->parent;
+    }
+    if (!entry) {
+        return false;
+    }
+    std::vector<wq::FileRef> found;
+    collect_files(*entry, found);
+    const auto& workspace = session_.workspace();
+    return std::ranges::any_of(found, [&](wq::FileRef file) { return workspace.file_changed(file); });
+}
+
 bool ExplorerModel::changed(const Item& item) const {
     const auto& workspace = session_.workspace();
     const auto& target = item.target;

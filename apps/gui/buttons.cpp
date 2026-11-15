@@ -3,9 +3,11 @@
 #include "gui_text.h"
 #include "icons.h"
 
+#include <QActionGroup>
 #include <QButtonGroup>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QToolButton>
 #include <QTreeView>
 
@@ -132,6 +134,54 @@ QToolButton* unfold_button(QTreeView* tree, QWidget* parent) {
     QObject::connect(model, &QAbstractItemModel::rowsInserted, button, forget);
     update();
     return button;
+}
+
+QToolButton* filter_button(QMenu* menu, QWidget* parent) {
+    QToolButton* button = icon_button(parent);
+    button->setMenu(menu);
+    button->setPopupMode(QToolButton::InstantPopup);
+    // The arrow of a menu button: the funnel says it all.
+    button->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+    menu->setToolTipsVisible(true);
+    show_filter_on(button, false);
+    return button;
+}
+
+void show_filter_on(QToolButton* button, bool on) {
+    button->setIcon(icons::get(on ? QStringLiteral("filter-on") : QStringLiteral("filter")));
+    button->setToolTip(tx(on ? Text::ButtonsFiltersOn : Text::ButtonsFilters));
+}
+
+QActionGroup* add_choices(QMenu& menu, const QString& title, std::initializer_list<QString> texts) {
+    // A title of its own: the style sheet draws a section as a bare line.
+    if (!menu.isEmpty()) {
+        menu.addSeparator();
+    }
+    QAction* heading = menu.addAction(title);
+    heading->setEnabled(false);
+    QFont font = heading->font();
+    font.setBold(true);
+    heading->setFont(font);
+    auto* group = new QActionGroup(&menu);
+    group->setExclusive(true);
+    for (const QString& text : texts) {
+        QAction* action = menu.addAction(text);
+        action->setCheckable(true);
+        group->addAction(action);
+    }
+    choose(*group, 0);
+    return group;
+}
+
+int chosen(const QActionGroup& group) {
+    return static_cast<int>(group.actions().indexOf(group.checkedAction()));
+}
+
+void choose(QActionGroup& group, int index) {
+    const auto actions = group.actions();
+    if (index >= 0 && index < actions.size()) {
+        actions[index]->setChecked(true);
+    }
 }
 
 }  // namespace wq::gui

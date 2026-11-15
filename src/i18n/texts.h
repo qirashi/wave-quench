@@ -153,6 +153,11 @@ enum class Text : std::uint16_t {
     ExplorerCopiesOfOpenBanksSavedTogether,
     ExplorerExternalSources,
     ExplorerWemSounds,
+    ExplorerAllFiles,
+    ExplorerChangedFiles,
+    ExplorerSearchIn,
+    ExplorerSearchEverywhere,
+    ExplorerSearchFileNames,
 
     // Events list
     EventsListAll,
@@ -160,6 +165,14 @@ enum class Text : std::uint16_t {
     EventsListWem,
     EventsListWithReplacements,
     EventsListWithWem,
+    EventsListShow,
+    EventsListGroup,
+    EventsListByWwiseFolders,
+    EventsListNoWwiseFolders,
+    EventsListByName,
+    EventsListByBank,
+    EventsListNoGroups,
+    EventsListInBanks,
 
     // Contents
     ContentsContents,
@@ -717,6 +730,8 @@ enum class Text : std::uint16_t {
     ButtonsExpandAllSections,
     ButtonsCollapseAllRows,
     ButtonsExpandAllRows,
+    ButtonsFilters,
+    ButtonsFiltersOn,
 
     // Project export notes (src/project)
     ExportActionExceptionNotFound,
