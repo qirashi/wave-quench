@@ -35,7 +35,20 @@ bool editable(const wwiser::Field& field) {
 }
 
 wwiser::FieldValue EditTarget::value() const {
-    return block ? wq::read_block_value(*field, *block) : field->value();
+    const wwiser::FieldValue stored = block ? wq::read_block_value(*field, *block) : field->value();
+    if (const auto* real = std::get_if<double>(&stored); real && scaling != wq::CurveScaling::None) {
+        return wq::curve_y(*real, scaling);
+    }
+    return stored;
+}
+
+std::optional<wwiser::FieldValue> EditTarget::stored(const wwiser::FieldValue& shown) const {
+    const auto* real = std::get_if<double>(&shown);
+    if (!real || scaling == wq::CurveScaling::None) {
+        return shown;
+    }
+    const auto value = wq::curve_stored(*real, scaling);
+    return value ? std::optional<wwiser::FieldValue>(*value) : std::nullopt;
 }
 
 QString EditTarget::name() const {
@@ -90,13 +103,14 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
     if (edit_text(current) == text.trimmed()) {
         return false;
     }
-    const auto value = parse_value(current, text);
+    const auto shown = parse_value(current, text);
+    const auto value = shown ? target.stored(*shown) : std::nullopt;
     if (!value) {
         session.log(wwiser::LogLevel::Warning,
                     tx(Text::FieldEditDoesntFitType).arg(target.name(), text, target.type_name()));
         return false;
     }
-    if (const auto number = number_of(*value); range && number && !range->contains(*number)) {
+    if (const auto number = number_of(*shown); range && number && !range->contains(*number)) {
         session.log(wwiser::LogLevel::Warning,
                     tx(Text::FieldEditOutOfRange)
                         .arg(target.name(), text.trimmed(), QString::number(range->min, 'g', 7),

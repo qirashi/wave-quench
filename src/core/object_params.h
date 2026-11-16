@@ -11,8 +11,8 @@
 #include <string_view>
 #include <vector>
 
-// The settings of an audio object or a bus as the property editor groups
-// them: the properties of its AkPropBundle with their randomizer ranges, and
+// The settings of an audio object, a bus or a modulator as the property
+// editor groups them: the properties of its AkPropBundle with their randomizer ranges, and
 // the fields of the same meaning, described by core/property_table.h. The
 // fields are those of the parsed tree, so they can be edited in place.
 // Values by state and RTPC are not here (core/states.h, core/rtpc.h).
@@ -31,7 +31,7 @@ struct ObjectParam {
     int nth = 0;                         // of a field the bank repeats (auxID 1-4); 0 if it is one
 };
 
-// Audio objects (NodeBaseParams) and buses; not events, actions, states...
+// Audio objects (NodeBaseParams), buses and modulators; not events, actions, states...
 bool has_object_params(const wwiser::Object& object);
 
 // By group, in the order of ParamGroup; properties the bank leaves out only

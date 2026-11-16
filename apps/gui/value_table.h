@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/block_value.h"
+#include "core/rtpc.h"
 #include "core/value_spec.h"
 
 #include <wwiser/node.h>
@@ -36,16 +37,23 @@ public:
     // A value in the bytes of a gap field (a plugin block kept as bytes).
     void set_block_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue& at,
                          const wq::ValueSpec* spec = nullptr);
+    // The Y of a curve point: shown in the units of its property, stored in
+    // the curve's scale.
+    void set_curve_y(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::CurveScaling scaling,
+                     const wq::ValueSpec* spec = nullptr);
+    // A spec made for one cell, kept as long as the table.
+    const wq::ValueSpec* keep_spec(const wq::ValueSpec& spec);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
     void finish();  // groups unfolded, group titles across the row
 
 private:
     void set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
-                   const wq::ValueSpec* spec);
+                   wq::CurveScaling scaling, const wq::ValueSpec* spec);
     void toggle_flag(QTreeWidgetItem* row, int column);
 
     Session& session_;
     std::deque<wq::BlockValue> blocks_;  // of the cells; a deque keeps them in place
+    std::deque<wq::ValueSpec> specs_;    // the same
 };
 
 // The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");

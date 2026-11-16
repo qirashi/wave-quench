@@ -1,5 +1,7 @@
 #include "core/property_table.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace wq {
@@ -63,6 +65,9 @@ public:
     }
     constexpr Row linked() const noexcept {
         return with([](PropertyInfo& info) { info.project.linked = true; });
+    }
+    constexpr Row rtpc(std::string_view name) const noexcept {
+        return with([&](PropertyInfo& info) { info.rtpc_name = name; });
     }
 
     // The table is an array of PropertyInfo made of rows.
@@ -299,6 +304,159 @@ constexpr PropertyInfo kTable[] = {
     prop("PlayMechanismSpecialTransitionsValue", Other).parameter("PlayMechanismSpecialTransitionsValue", Real64),
 };
 
+constexpr Choice kModulatorScope[] = {
+    {0, "Voice", Text::ChoiceVoice},
+    {1, "Note or Event", Text::ChoiceNoteOrEvent},
+    {2, "Game Object", Text::ChoiceGameObject},  // LFO only
+    {3, "Global", Text::ChoiceGlobal},           // LFO only
+};
+constexpr Choice kLfoWaveform[] = {
+    {0, "Sine", Text::ChoiceSine},    {1, "Triangle", Text::ChoiceTriangle}, {2, "Square", Text::ChoiceSquare},
+    {3, "Saw up", Text::ChoiceSawUp}, {4, "Saw down", Text::ChoiceSawDown},  {5, "Random", Text::ChoiceRandom},
+};
+constexpr Choice kEnvelopeTrigger[] = {
+    {1, "Play", Text::ChoicePlay},
+    {2, "Note-Off", Text::ChoiceNoteOff},
+};
+
+// Properties of the modulators, as the property editor shows them for each
+// kind; defaults, ranges and project names from the object definitions of
+// the authoring tool 2019.2 (ModulatorLfo, ModulatorEnvelope, ModulatorTime).
+constexpr PropertyInfo kModulatorTable[] = {
+    prop("Scope", Main)
+        .label(Text::ModulatorScope)
+        .shown(Always)
+        .fallback(1)
+        .choices(kModulatorScope)
+        .project("ModulatorScope", Int32),
+
+    prop("Lfo_Depth", Main)
+        .label(Text::ModulatorLfoDepth)
+        .shown(Lfo)
+        .fallback(100)
+        .range(0, 100)
+        .project("LfoDepth", Real64)
+        .rtpc("ModulatorLfoDepth"),
+    prop("Lfo_Frequency", Main)
+        .label(Text::ModulatorLfoFrequency)
+        .shown(Lfo)
+        .fallback(1)
+        .range(0, 20000)
+        .project("LfoFrequency", Real64)
+        .rtpc("ModulatorLfoFrequency"),
+    prop("Lfo_Waveform", Main)
+        .label(Text::ModulatorLfoWaveform)
+        .shown(Lfo)
+        .choices(kLfoWaveform)
+        .project("LfoWaveform", Int32)
+        .rtpc("ModulatorLfoWaveform"),
+    prop("Lfo_Smoothing", Main)
+        .label(Text::ModulatorLfoSmoothing)
+        .shown(Lfo)
+        .range(0, 100)
+        .project("LfoSmoothing", Real64)
+        .rtpc("ModulatorLfoSmoothing"),
+    prop("Lfo_PWM", Main)
+        .label(Text::ModulatorLfoPwm)
+        .shown(Lfo)
+        .fallback(50)
+        .range(0, 100)
+        .project("LfoPWM", Real64)
+        .rtpc("ModulatorLfoPWM"),
+    prop("Lfo_Attack", Main)
+        .label(Text::ModulatorLfoAttack)
+        .shown(Lfo)
+        .range(0, 100000)
+        .project("LfoAttack", Real64)
+        .rtpc("ModulatorLfoAttack"),
+    prop("Lfo_InitialPhase", Main)
+        .label(Text::ModulatorLfoInitialPhase)
+        .shown(Lfo)
+        .range(-180, 180)
+        .project("LfoInitialPhase", Real64)
+        .rtpc("ModulatorLfoInitialPhase"),
+
+    prop("Envelope_AttackTime", Main)
+        .label(Text::ModulatorEnvelopeAttackTime)
+        .shown(Envelope)
+        .fallback(0.2)
+        .range(0, 10000)
+        .project("EnvelopeAttackTime", Real64)
+        .rtpc("ModulatorEnvelopeAttackTime"),
+    prop("Envelope_AttackCurve", Main)
+        .label(Text::ModulatorEnvelopeAttackCurve)
+        .shown(Envelope)
+        .fallback(50)
+        .range(0, 100)
+        .project("EnvelopeAttackCurve", Real64)
+        .rtpc("ModulatorEnvelopeAttackCurve"),
+    prop("Envelope_DecayTime", Main)
+        .label(Text::ModulatorEnvelopeDecayTime)
+        .shown(Envelope)
+        .fallback(0.2)
+        .range(0, 10000)
+        .project("EnvelopeDecayTime", Real64)
+        .rtpc("ModulatorEnvelopeDecayTime"),
+    prop("Envelope_SustainLevel", Main)
+        .label(Text::ModulatorEnvelopeSustainLevel)
+        .shown(Envelope)
+        .fallback(100)
+        .range(0, 100)
+        .project("EnvelopeSustainLevel", Real64)
+        .rtpc("ModulatorEnvelopeSustainLevel"),
+    prop("Envelope_SustainTime", Main)
+        .label(Text::ModulatorEnvelopeSustainTime)
+        .shown(Envelope)
+        .range(0, 10000)
+        .project("EnvelopeSustainTime", Real64)
+        .rtpc("ModulatorEnvelopeSustainTime"),
+    prop("Envelope_ReleaseTime", Main)
+        .label(Text::ModulatorEnvelopeReleaseTime)
+        .shown(Envelope)
+        .fallback(0.5)
+        .range(0, 10000)
+        .project("EnvelopeReleaseTime", Real64)
+        .rtpc("ModulatorEnvelopeReleaseTime"),
+    prop("Envelope_TriggerOn", Main)
+        .label(Text::ModulatorEnvelopeTriggerOn)
+        .shown(Envelope)
+        .fallback(1)
+        .choices(kEnvelopeTrigger)
+        .project("EnvelopeTriggerOn", Int32),
+    prop("Envelope_StopPlayback", Main)
+        .label(Text::ModulatorEnvelopeStopPlayback)
+        .shown(Envelope)
+        .fallback(1)
+        .editor(Editor::Flag)
+        .project("EnvelopeStopPlayback", Bool),
+
+    prop("Time_Duration", Main)
+        .label(Text::ModulatorTimeDuration)
+        .shown(Time)
+        .fallback(1)
+        .range(0.1, 100)
+        .project("TimeModDuration", Real64),
+    prop("Time_Loops", Main)
+        .label(Text::ModulatorTimeLoops)
+        .shown(Time)
+        .fallback(1)
+        .range(0, 100)
+        .project("TimeModLoops", Int32),
+    prop("Time_PlaybackRate", Main)
+        .label(Text::ModulatorTimePlaybackRate)
+        .shown(Time)
+        .fallback(1)
+        .range(0.25, 4)
+        .project("TimeModPlaybackRate", Real64)
+        .rtpc("ModulatorTimePlaybackSpeed"),
+    prop("Time_InitialDelay", Main)
+        .label(Text::ModulatorTimeInitialDelay)
+        .shown(Time)
+        .range(0, 4)
+        .project("TimeModInitialDelay", Real64)
+        .rtpc("ModulatorTimeInitialDelay"),
+};
+
 // AkPropID names of v146+ banks that differ from the older names used here
 // (state and RTPC parameters take AkPropIDs there too).
 constexpr std::pair<std::string_view, std::string_view> kRenamed[] = {
@@ -323,6 +481,23 @@ const PropertyInfo* property_info(std::string_view bank_name) noexcept {
         }
     }
     return nullptr;
+}
+
+std::span<const PropertyInfo> modulator_property_table() noexcept {
+    return kModulatorTable;
+}
+
+const PropertyInfo* modulator_property_info(std::string_view bank_name) noexcept {
+    const auto found = std::ranges::find(kModulatorTable, bank_name, &PropertyInfo::name);
+    return found == std::end(kModulatorTable) ? nullptr : &*found;
+}
+
+const PropertyInfo* modulator_parameter_info(std::string_view rtpc_param) noexcept {
+    if (rtpc_param.empty()) {
+        return nullptr;
+    }
+    const auto found = std::ranges::find(kModulatorTable, rtpc_param, &PropertyInfo::rtpc_name);
+    return found == std::end(kModulatorTable) ? nullptr : &*found;
 }
 
 std::string_view older_property_name(std::string_view name) noexcept {

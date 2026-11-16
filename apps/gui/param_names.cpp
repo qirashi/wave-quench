@@ -5,7 +5,14 @@
 namespace wq::gui {
 
 QString param_label(std::string_view name) {
-    if (const wq::PropertyInfo* info = wq::property_info(name); info && info->label) {
+    const wq::PropertyInfo* info = wq::property_info(name);
+    if (!info) {
+        info = wq::modulator_property_info(name);
+    }
+    if (!info) {
+        info = wq::modulator_parameter_info(name);  // an RTPC on a modulator
+    }
+    if (info && info->label) {
         return tx(*info->label);
     }
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));

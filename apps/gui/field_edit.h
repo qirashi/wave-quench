@@ -2,6 +2,7 @@
 
 #include "core/block_value.h"
 #include "core/property_table.h"
+#include "core/rtpc.h"
 
 #include <wwiser/node.h>
 #include <wwiser/value.h>
@@ -29,12 +30,17 @@ inline wwiser::Field* as_field(const wwiser::Node* node) {
 // writer computes.
 bool editable(const wwiser::Field& field);
 
-// What a cell edits: a field, or a value in the bytes of a gap field.
+// What a cell edits: a field, or a value in the bytes of a gap field. The
+// Y of a curve point is shown in the units of its property and stored in the
+// curve's scale.
 struct EditTarget {
     wwiser::Field* field = nullptr;
     std::optional<wq::BlockValue> block;
+    wq::CurveScaling scaling = wq::CurveScaling::None;
 
-    wwiser::FieldValue value() const;
+    wwiser::FieldValue value() const;  // as shown
+    // The stored value of a shown one; nullopt if the scale can't keep it.
+    std::optional<wwiser::FieldValue> stored(const wwiser::FieldValue& shown) const;
     QString name() const;
     QString type_name() const;
     bool editable() const;
@@ -52,7 +58,7 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
                 std::optional<wq::ValueRange> range = std::nullopt);
 inline bool apply_text(Session& session, wwiser::Field& field, const QString& text,
                        std::optional<wq::ValueRange> range = std::nullopt) {
-    return apply_text(session, EditTarget{&field, std::nullopt}, text, range);
+    return apply_text(session, EditTarget{&field}, text, range);
 }
 
 // The first field of that name in the subtree, depth first; nullptr if none.

@@ -18,6 +18,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -29,20 +30,30 @@
 namespace wq::gui {
 namespace {
 
-QString shape_name(wq::CurveShape shape) {
-    switch (shape) {
-        case wq::CurveShape::Log3: return QStringLiteral("Log3");
-        case wq::CurveShape::Sine: return QStringLiteral("Sine");
-        case wq::CurveShape::Log1: return QStringLiteral("Log1");
-        case wq::CurveShape::InvSCurve: return QStringLiteral("InvSCurve");
-        case wq::CurveShape::Linear: return QStringLiteral("Linear");
-        case wq::CurveShape::SCurve: return QStringLiteral("SCurve");
-        case wq::CurveShape::Exp1: return QStringLiteral("Exp1");
-        case wq::CurveShape::SineRecip: return QStringLiteral("SineRecip");
-        case wq::CurveShape::Exp3: return QStringLiteral("Exp3");
-        case wq::CurveShape::Constant: return QStringLiteral("Constant");
+// X of a point stays between its neighbours: the points go up by X.
+wq::ValueSpec point_x_spec(const std::vector<wq::CurvePoint>& points, std::size_t i) {
+    constexpr double kNone = std::numeric_limits<double>::infinity();
+    return {wq::Editor::Number,
+            wq::ValueRange{i > 0 ? points[i - 1].x : -kNone, i + 1 < points.size() ? points[i + 1].x : kNone}};
+}
+
+// A point of an RTPC curve: X, the shape from it and Y, each edited in place.
+void add_point_row(ValueTable& table, QTreeWidgetItem* rtpc_row, const std::vector<wq::CurvePoint>& points,
+                   std::size_t i, wq::CurveScaling scaling, const wq::ValueSpec* spec) {
+    const wq::CurvePoint& point = points[i];
+    auto* row = table.add_row(rtpc_row, number_text(point.x));
+    if (point.x_field) {
+        table.set_field(row, 0, *point.x_field, table.keep_spec(point_x_spec(points, i)));
     }
-    return {};
+    row->setText(0, QStringLiteral("x = %1").arg(row->text(0)));
+    if (point.shape_field) {
+        table.set_field(row, 1, *point.shape_field, &wq::curve_shape_spec());
+    }
+    if (point.y_field) {
+        table.set_curve_y(row, 2, *point.y_field, scaling, spec);
+    } else {
+        table.set_text(row, 2, number_text(point.y, spec));
+    }
 }
 
 }  // namespace
@@ -174,7 +185,8 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
 }
 
 // Each RTPC: what drives it and the property, then the points of its curve
-// (x of the game parameter, the shape from it, y in property units).
+// (x of the game parameter, the shape from it, y in property units), each
+// edited in place.
 void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& object) {
     const auto* initial = wwiser::find_object(object, "InitialRTPC");
     const auto rtpcs = initial ? wq::read_rtpcs(wq::NodeView(initial)) : std::vector<wq::Rtpc>{};
@@ -195,10 +207,9 @@ void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& obje
         auto* row = table.add_row(title, control);
         table.set_text(row, 1, param_label(rtpc.param));
         const wq::ValueSpec* spec = wq::sync_value_spec(rtpc.param, rtpc.param_id, plugin);
-        for (const auto& point : rtpc.curve.points) {
-            auto* point_row = table.add_row(row, QStringLiteral("x = %1").arg(number_text(point.x)));
-            table.set_text(point_row, 1, shape_name(point.shape), true);
-            table.set_text(point_row, 2, number_text(point.y, spec));
+        const auto& points = rtpc.curve.points;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            add_point_row(table, row, points, i, rtpc.curve.scaling, spec);
         }
     }
 }

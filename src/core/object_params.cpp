@@ -6,6 +6,7 @@
 #include <wwiser/hierarchy.h>
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 
 namespace wq {
@@ -89,11 +90,16 @@ std::vector<BankValue> bank_values(const wwiser::Node& params) {
     return values;
 }
 
+constexpr std::string_view kModulatorValues = "ModulatorInitialValues";
+constexpr std::array<std::string_view, 3> kParamsNodes = {"NodeInitialParams", "BusInitialParams", kModulatorValues};
+
 const wwiser::Object* params_node(const wwiser::Object& object) {
-    if (const auto* params = wwiser::find_object(object, "NodeInitialParams")) {
-        return params;
+    for (const std::string_view name : kParamsNodes) {
+        if (const auto* params = wwiser::find_object(object, name)) {
+            return params;
+        }
     }
-    return wwiser::find_object(object, "BusInitialParams");
+    return nullptr;
 }
 
 bool shown_without_value(Shown shown, const wwiser::Object& object) {
@@ -102,6 +108,9 @@ bool shown_without_value(Shown shown, const wwiser::Object& object) {
         case Shown::Always: return true;
         case Shown::Nodes: return !wwiser::Hierarchy::is_bus(object);
         case Shown::Sounds: return object.name() == "CAkSound";
+        case Shown::Lfo: return object.name() == "CAkLFOModulator";
+        case Shown::Envelope: return object.name() == "CAkEnvelopeModulator";
+        case Shown::Time: return object.name() == "CAkTimeModulator";
     }
     return false;
 }
@@ -131,11 +140,13 @@ bool has_object_params(const wwiser::Object& object) {
 std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     std::vector<ObjectParam> params;
     std::vector<BankValue> values;
-    if (const auto* node = params_node(object)) {
+    const auto* node = params_node(object);
+    if (node) {
         values = bank_values(*node);
     }
+    const bool modulator = node && node->name() == kModulatorValues;
     const PropOwner owner = wwiser::Hierarchy::is_bus(object) ? PropOwner::Bus : PropOwner::Audio;
-    for (const PropertyInfo& info : property_table()) {
+    for (const PropertyInfo& info : modulator ? modulator_property_table() : property_table()) {
         if (info.source == PropSource::Field) {
             add_fields(params, object, info);
             continue;
@@ -164,6 +175,9 @@ const ValueSpec* sync_value_spec(std::string_view param, std::int64_t param_id, 
         return found ? &found->edit : nullptr;
     }
     const PropertyInfo* info = property_info(param);
+    if (!info) {
+        info = modulator_parameter_info(param);
+    }
     return info ? &info->edit : nullptr;
 }
 

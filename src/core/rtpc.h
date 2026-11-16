@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/bank_view.h"
+#include "core/value_spec.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,10 +39,18 @@ enum class CurveScaling : std::uint8_t {
     DBToLin = 4,
 };
 
+// How the shape of a segment is chosen: from the shapes, as the authoring tool names them.
+const ValueSpec& curve_shape_spec();
+
 struct CurvePoint {
     double x = 0;
     double y = 0;  // in the units of the property: dB for dB curves
     CurveShape shape = CurveShape::Linear;
+    // The fields of the point in the bank ("From", "To", "Interp"), edited
+    // in place; nullptr when the curve isn't read from a list of points.
+    const wwiser::Field* x_field = nullptr;
+    const wwiser::Field* y_field = nullptr;
+    const wwiser::Field* shape_field = nullptr;
 };
 
 // Points of a curve with Y already in property units. Evaluating it between
@@ -104,6 +114,10 @@ std::string parameter_name(const NodeView& node, std::int64_t param_id);
 
 // Y in property units (dB for dB curves). Silence is -200 dB.
 double curve_y(double stored, CurveScaling scaling);
+
+// The stored Y of a value in property units, the reverse of curve_y();
+// nullopt if the scale can't keep it (a log of a value not above 0).
+std::optional<double> curve_stored(double y, CurveScaling scaling);
 
 // Y of the curve at `x`, straight between the points (their shapes are left
 // out, Constant keeps the value of its point); the ends hold outside. 0 without points.

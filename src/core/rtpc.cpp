@@ -11,14 +11,32 @@
 namespace wq {
 namespace {
 
+using i18n::Text;
+
 std::vector<CurvePoint> read_points(const NodeView& list, CurveScaling scaling) {
     std::vector<CurvePoint> points;
     for (const NodeView& point : list.items()) {
         points.push_back({point.number_or("From", 0), curve_y(point.number_or("To", 0), scaling),
-                          static_cast<CurveShape>(point.integer_or("Interp", 4))});
+                          static_cast<CurveShape>(point.integer_or("Interp", 4)), point.field("From"),
+                          point.field("To"), point.field("Interp")});
     }
     return points;
 }
+
+constexpr Choice kCurveShapes[] = {
+    {0, "Logarithmic (Base 3)", Text::ChoiceCurveLog3},
+    {1, "Sine (Constant Power Fade In)", Text::ChoiceCurveSine},
+    {2, "Logarithmic (Base 1.41)", Text::ChoiceCurveLog1},
+    {3, "Inverted S-Curve", Text::ChoiceCurveInvSCurve},
+    {4, "Linear", Text::ChoiceCurveLinear},
+    {5, "S-Curve", Text::ChoiceCurveSCurve},
+    {6, "Exponential (Base 1.41)", Text::ChoiceCurveExp1},
+    {7, "Reciprocal Sine (Constant Power Fade Out)", Text::ChoiceCurveSineRecip},
+    {8, "Exponential (Base 3)", Text::ChoiceCurveExp3},
+    {9, "Constant", Text::ChoiceCurveConstant},
+};
+
+constexpr double kSilence = -200;  // dB
 
 // The names the parser gives the curves of the conversion table.
 constexpr std::array<std::pair<ObsOccInput, std::string_view>, 2> kObsOccInputs{{
@@ -33,6 +51,11 @@ constexpr std::array<std::pair<ObsOccOutput, std::string_view>, 3> kObsOccOutput
 
 }  // namespace
 
+const ValueSpec& curve_shape_spec() {
+    static constexpr ValueSpec spec{Editor::Choice, std::nullopt, kCurveShapes};
+    return spec;
+}
+
 double curve_y(double stored, CurveScaling scaling) {
     if (scaling == CurveScaling::Log) {
         return std::pow(10.0, stored);  // frequencies of plugins: log10 of the value
@@ -42,7 +65,6 @@ double curve_y(double stored, CurveScaling scaling) {
     }
     // dB are stored symmetrically: 10^(dB/20) - 1 below 0 dB,
     // 1 - 10^(-dB/20) above (checked by building curves with 2019.2).
-    constexpr double kSilence = -200;
     if (stored > 0) {
         return stored >= 1 ? -kSilence : -20.0 * std::log10(1.0 - stored);
     }
@@ -51,6 +73,22 @@ double curve_y(double stored, CurveScaling scaling) {
         return kSilence;  // the point is reported as clamped, but the bank keeps -1
     }
     return std::max(kSilence, 20.0 * std::log10(gain));
+}
+
+std::optional<double> curve_stored(double y, CurveScaling scaling) {
+    if (scaling == CurveScaling::Log) {
+        return y > 0 ? std::optional(std::log10(y)) : std::nullopt;
+    }
+    if (scaling != CurveScaling::DB) {
+        return y;
+    }
+    if (y <= kSilence) {
+        return -1.0;
+    }
+    if (y >= -kSilence) {
+        return 1.0;
+    }
+    return y > 0 ? 1.0 - std::pow(10.0, -y / 20.0) : std::pow(10.0, y / 20.0) - 1.0;
 }
 
 double curve_value(const Curve& curve, double x) {

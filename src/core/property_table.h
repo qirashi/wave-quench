@@ -8,9 +8,9 @@
 #include <span>
 #include <string_view>
 
-// Every setting of an audio object or a bus, described once: where the
-// property editor shows it, what it is called there, which values the
-// authoring tool allows and how the project export writes it. The property
+// Every setting of an audio object or a bus, and of a modulator, described
+// once: where the property editor shows it, what it is called there, which
+// values the authoring tool allows and how the project export writes it. The property
 // editor (core/object_params.h), its labels and the export
 // (project/property_rules.h) read this table; values that need logic (loop
 // count, attenuation, the 2D panner) are handled by the export itself.
@@ -43,7 +43,8 @@ enum class PropSource : std::uint8_t {
 };
 
 // The objects that show a property the bank leaves out, with its default.
-enum class Shown : std::uint8_t { InBank, Always, Nodes, Sounds };
+// Always: every object of the table (audio objects and buses, or modulators).
+enum class Shown : std::uint8_t { InBank, Always, Nodes, Sounds, Lfo, Envelope, Time };
 
 // How the project export uses the entry.
 enum class PropExport : std::uint8_t {
@@ -70,6 +71,7 @@ struct PropertyInfo {
     bool repeated = false;  // every field of the name, numbered (auxID 1-4)
     PropExport exported = PropExport::None;
     ProjectProperty project;
+    std::string_view rtpc_name;  // of a modulator property in RTPCs ("ModulatorLfoDepth"); empty for others
 
     constexpr double default_for(PropOwner owner) const noexcept {
         return owner == PropOwner::Bus ? bus_default : audio_default;
@@ -81,6 +83,15 @@ std::span<const PropertyInfo> property_table() noexcept;
 
 // The entry of a bank name, the v146+ AkPropID names too; nullptr if none.
 const PropertyInfo* property_info(std::string_view bank_name) noexcept;
+
+// The properties of modulators (AkModulatorPropID), in the order of the property editor.
+std::span<const PropertyInfo> modulator_property_table() noexcept;
+
+// The entry of a modulator property ("Lfo_Depth"); nullptr if none.
+const PropertyInfo* modulator_property_info(std::string_view bank_name) noexcept;
+
+// The modulator property an RTPC on a modulator drives ("ModulatorLfoDepth"); nullptr if none.
+const PropertyInfo* modulator_parameter_info(std::string_view rtpc_param) noexcept;
 
 // The name up to v145 of a v146+ AkPropID ("Positioning_CenterPercent" is
 // "CenterPCT"); the same name if it didn't change.

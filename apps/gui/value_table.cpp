@@ -30,17 +30,25 @@ namespace {
 constexpr int kFieldRole = Qt::UserRole + 10;  // the field of a cell, as quintptr
 constexpr int kSpecRole = Qt::UserRole + 11;   // its wq::ValueSpec, as quintptr; a number if none
 constexpr int kBlockRole = Qt::UserRole + 12;  // its wq::BlockValue, as quintptr: the value is in the field's bytes
+constexpr int kScalingRole = Qt::UserRole + 13;  // its wq::CurveScaling, as int: the Y of a curve point
 
-EditTarget target_of(const QVariant& field, const QVariant& block) {
-    EditTarget target{reinterpret_cast<wwiser::Field*>(field.value<quintptr>()), std::nullopt};
-    if (const auto* at = reinterpret_cast<const wq::BlockValue*>(block.value<quintptr>())) {
+// The target of a cell from its roles; `data` gives the role's value.
+template <typename Data>
+EditTarget target_from(const Data& data) {
+    EditTarget target{reinterpret_cast<wwiser::Field*>(data(kFieldRole).template value<quintptr>())};
+    if (const auto* at = reinterpret_cast<const wq::BlockValue*>(data(kBlockRole).template value<quintptr>())) {
         target.block = *at;
     }
+    target.scaling = static_cast<wq::CurveScaling>(data(kScalingRole).toInt());
     return target;
 }
 
+EditTarget target_of(const QTreeWidgetItem& row, int column) {
+    return target_from([&](int role) { return row.data(column, role); });
+}
+
 EditTarget target_at(const QModelIndex& index) {
-    return target_of(index.data(kFieldRole), index.data(kBlockRole));
+    return target_from([&](int role) { return index.data(role); });
 }
 
 std::int64_t int_value(const EditTarget& target) {
@@ -272,7 +280,7 @@ ValueTable::ValueTable(Session& session, const QStringList& headers, const QStri
 // A click on the check box of a flag writes it; setting the box from the
 // bank changes nothing.
 void ValueTable::toggle_flag(QTreeWidgetItem* row, int column) {
-    const EditTarget target = target_of(row->data(column, kFieldRole), row->data(column, kBlockRole));
+    const EditTarget target = target_of(*row, column);
     const auto* spec = reinterpret_cast<const wq::ValueSpec*>(row->data(column, kSpecRole).value<quintptr>());
     const QVariant state = row->data(column, Qt::CheckStateRole);
     if (!target.field || !spec || !state.isValid() || !checkable(target, *spec)) {
@@ -301,24 +309,35 @@ QTreeWidgetItem* ValueTable::add_row(QTreeWidgetItem* parent, const QString& nam
 }
 
 void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::ValueSpec* spec) {
-    set_value(row, column, field, nullptr, spec);
+    set_value(row, column, field, nullptr, wq::CurveScaling::None, spec);
 }
 
 void ValueTable::set_block_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue& at,
                                  const wq::ValueSpec* spec) {
-    set_value(row, column, field, &blocks_.emplace_back(at), spec);
+    set_value(row, column, field, &blocks_.emplace_back(at), wq::CurveScaling::None, spec);
+}
+
+void ValueTable::set_curve_y(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::CurveScaling scaling,
+                             const wq::ValueSpec* spec) {
+    set_value(row, column, field, nullptr, scaling, spec);
+}
+
+const wq::ValueSpec* ValueTable::keep_spec(const wq::ValueSpec& spec) {
+    return &specs_.emplace_back(spec);
 }
 
 void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
-                           const wq::ValueSpec* spec) {
+                           wq::CurveScaling scaling, const wq::ValueSpec* spec) {
     const wq::ValueSpec& edit = spec ? *spec : kNumber;
-    const EditTarget target{as_field(&field), at ? std::optional(*at) : std::nullopt};
+    const EditTarget target{as_field(&field), at ? std::optional(*at) : std::nullopt, scaling};
+    const bool converted = at || scaling != wq::CurveScaling::None;  // the field's own text isn't the value
     const wwiser::FieldValue value = target.value();
     QString tip = QStringLiteral("%1 = %2").arg(target.name(), edit_text(value));
     if (target.editable()) {
         row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(target.field)));
         row->setData(column, kSpecRole, QVariant::fromValue(reinterpret_cast<quintptr>(spec)));
         row->setData(column, kBlockRole, QVariant::fromValue(reinterpret_cast<quintptr>(at)));
+        row->setData(column, kScalingRole, static_cast<int>(scaling));
     }
     if (checkable(target, edit)) {
         row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
@@ -326,7 +345,7 @@ void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field
         tip += QLatin1Char('\n') + tx(Text::ParamsClickToToggle);
     } else {
         const auto number = wwiser::as_number(value);
-        row->setText(column, at && number ? number_text(*number, spec) : value_text(field, spec));
+        row->setText(column, converted && number ? number_text(*number, spec) : value_text(field, spec));
         row->setFont(column, mono_font());
         if (target.editable()) {
             row->setFlags(row->flags() | Qt::ItemIsEditable);
