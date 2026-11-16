@@ -95,6 +95,12 @@ std::optional<double> Picker::walk(const wwiser::Object& object, int depth, doub
     if (kind == "CAkMusicTrack") {
         return music_track(object, depth, at);
     }
+    if (kind == "CAkMusicRanSeqCntr") {
+        const auto playlist = read_music_playlist(initial_values(object));
+        if (const auto end = playlist ? music_playlist(object, *playlist, depth, at) : std::nullopt) {
+            return end;
+        }
+    }
     if (const auto end = own_source(object, at)) {
         return end;
     }

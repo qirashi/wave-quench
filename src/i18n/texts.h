@@ -581,6 +581,7 @@ enum class Text : std::uint16_t {
     TransportSounds,
     TransportStepBlend,
     TransportStepContinuous,
+    TransportStepPlaylist,
     TransportStepRandom,
     TransportStepSequence,
     TransportStepShuffle,

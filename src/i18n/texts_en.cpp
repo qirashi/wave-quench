@@ -614,6 +614,7 @@ constexpr Entry kEnglish[] = {
     {Text::TransportSounds, "sounds: %1"},
     {Text::TransportStepBlend, "%1 · layers together: %2 of %3"},
     {Text::TransportStepContinuous, "%1 · one after another: %2 sounds, %3 in the list"},
+    {Text::TransportStepPlaylist, "%1 · playlist once, without transitions: %2 of %3 segments"},
     {Text::TransportStepRandom, "%1 · random: %2 of %3"},
     {Text::TransportStepSequence, "%1 · in order: %2 of %3"},
     {Text::TransportStepShuffle, "%1 · shuffle: %2 of %3"},

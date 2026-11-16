@@ -82,11 +82,11 @@ struct ParameterUse {
 
 // A container on the way to the sounds and what it chose.
 struct PickStep {
-    enum class Way : std::uint8_t { Random, Shuffle, Sequence, Continuous, Switch, Blend, Together };
+    enum class Way : std::uint8_t { Random, Shuffle, Sequence, Continuous, Switch, Blend, Together, Playlist };
 
     const wwiser::Object* container = nullptr;
     Way way = Way::Random;
-    std::size_t index = 0;  // of the chosen child (Switch: of the value; Continuous: sounds played)
+    std::size_t index = 0;  // of the chosen child (Switch: of the value; Continuous, Playlist: played)
     std::size_t count = 0;  // children to choose from (Switch: values)
     std::int64_t value = 0;                    // Switch: the value it plays
     std::vector<const wwiser::Field*> values;  // Switch: its values (ulSwitchID), for their names

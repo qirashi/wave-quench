@@ -230,9 +230,11 @@ void Transport::add_way_lines() {
                               : step.way == Way::Shuffle    ? Text::TransportStepShuffle
                               : step.way == Way::Sequence   ? Text::TransportStepSequence
                               : step.way == Way::Continuous ? Text::TransportStepContinuous
+                              : step.way == Way::Playlist   ? Text::TransportStepPlaylist
                               : step.way == Way::Together   ? Text::TransportStepTogether
                                                             : Text::TransportStepBlend;
-            const bool counted = step.way == Way::Continuous || step.way == Way::Together || step.way == Way::Blend;
+            const bool counted = step.way == Way::Continuous || step.way == Way::Playlist ||
+                                 step.way == Way::Together || step.way == Way::Blend;
             auto* item = new QListWidgetItem(object_icon(*step.container),
                                              tx(text).arg(title).arg(counted ? step.index : step.index + 1).arg(step.count));
             item->setForeground(colors::muted());

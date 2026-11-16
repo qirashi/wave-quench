@@ -2,7 +2,6 @@
 #include "project/curves.h"
 #include "project/project_builder.h"
 
-#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 
 #include <algorithm>
@@ -24,17 +23,10 @@ namespace {
 constexpr std::int64_t kAnyObject = -1;  // a transition rule from or to any object
 constexpr double kDefaultSegmentEnd = 4000;
 constexpr double kMsPerSecond = 1000;
+constexpr double kResampledMs = 1;  // a WAV and its source differ less after resampling
 
 void set_int16(ProjectObject& out, std::string name, std::int64_t value) {
     set_int(out, std::move(name), PropType::Int16, value);
-}
-
-std::uint32_t entry_cue_id() {
-    return wwiser::fnv::hash("Entry Cue");
-}
-
-std::uint32_t exit_cue_id() {
-    return wwiser::fnv::hash("Exit Cue");
 }
 
 // ------------------------------------------------------------------ meter
@@ -77,26 +69,6 @@ std::int64_t fade_shape(CurveShape shape) {
     return value >= static_cast<std::int64_t>(CurveShape::SCurve) ? value + 1 : value;
 }
 
-struct ClipFade {
-    double seconds = 0;
-    CurveShape shape = CurveShape::Linear;
-};
-
-// A fade in goes from the clip start to its last point; a fade out from the
-// point before the last one to the end of the clip (its length is exact,
-// the points are floats).
-std::optional<ClipFade> clip_fade(const ClipAutomation& automation, double clip_seconds) {
-    const std::vector<CurvePoint>& points = automation.curve.points;
-    if (points.size() < 2) {
-        return std::nullopt;
-    }
-    if (automation.type == ClipAutomationType::FadeIn) {
-        return ClipFade{points.back().x - points.front().x, points.front().shape};
-    }
-    const CurvePoint& start = points[points.size() - 2];
-    return ClipFade{clip_seconds - start.x, start.shape};
-}
-
 std::string_view curve_property(ClipAutomationType type) {
     switch (type) {
         case ClipAutomationType::Volume: return "Volume";
@@ -104,6 +76,39 @@ std::string_view curve_property(ClipAutomationType type) {
         case ClipAutomationType::Highpass: return "Highpass";
         default: return {};
     }
+}
+
+constexpr double kPointGapSeconds = 0.001;
+
+// The authoring tool moves a point of a clip curve that is closer than 1 ms
+// to the one before it (CurvePointMoved). Points near the clip edges come
+// that close when the edges move to the length of the WAV: the ones next
+// to the edges go 1 ms from them, as they were in the original project.
+void keep_points_apart(std::vector<CurvePoint>& points) {
+    for (std::size_t i = points.size(); i > 1 && points[i - 1].x - points[i - 2].x < kPointGapSeconds; --i) {
+        points[i - 2].x = points[i - 1].x - kPointGapSeconds;
+    }
+    for (std::size_t i = 1; i < points.size() && points[i].x - points[i - 1].x < kPointGapSeconds; ++i) {
+        points[i].x = points[i - 1].x + kPointGapSeconds;
+    }
+}
+
+// Points of a clip on its edges, which moved to the length of the WAV: the
+// ones outside go to the edges, ends within 1 ms of the edges onto them.
+void fit_points(std::vector<CurvePoint>& points, double begin, double end) {
+    if (points.empty()) {
+        return;
+    }
+    for (CurvePoint& point : points) {
+        point.x = std::clamp(point.x, begin, end);
+    }
+    if (points.front().x - begin < kPointGapSeconds) {
+        points.front().x = begin;
+    }
+    if (end - points.back().x < kPointGapSeconds) {
+        points.back().x = end;
+    }
+    keep_points_apart(points);
 }
 
 // The part of the source a clip plays, in ms from the start of the source.
@@ -131,27 +136,16 @@ void apply_clip_automation(const ClipAutomation& automation, const ClipSpan& spa
     }
     const Guid id = Guid::from_key(std::format("clip-curve:{}:{}", clip.id().text(), property));
     // The bank counts X in seconds from the clip start, the project from the
-    // start of the source. Points outside the clip (a WAV a little shorter
-    // than the original, float rounding) are moved to its edges, else the authoring tool
-    // warns MusicClipCurveAdjusted. Filter curves of clips have no filter
-    // flag: with it the authoring tool rounds them to integers.
-    // Ends within 1 ms of the clip's edges are put on them: a curve that
-    // stops short of the end gets another point from the authoring tool.
+    // start of the source. Filter curves of clips have no filter flag: with
+    // it the authoring tool rounds them to integers. Points outside the clip
+    // or not reaching its edges get MusicClipCurveAdjusted.
     const double begin = span.begin / kMsPerSecond;
     const double end = std::max(begin, span.end / kMsPerSecond);
-    constexpr double kSnapSeconds = 0.001;
     Curve curve = automation.curve;
     for (CurvePoint& point : curve.points) {
-        point.x = std::clamp(point.x + begin, begin, end);
+        point.x += begin;
     }
-    if (!curve.points.empty()) {
-        if (curve.points.front().x - begin < kSnapSeconds) {
-            curve.points.front().x = begin;
-        }
-        if (end - curve.points.back().x < kSnapSeconds) {
-            curve.points.back().x = end;
-        }
-    }
+    fit_points(curve.points, begin, end);
     curves->add("PropertyCurve")
         .attr("PropertyName", std::string(property))
         .add(curve_xml(curve, "", curve_flags(curve.scaling, false), id));
@@ -378,8 +372,13 @@ void ProjectBuilder::apply_music_track(const wwiser::Object& obj, const NodeView
         if (clip.play_at != 0) {
             set_real(out_clip, "PlayAt", clip.play_at);
         }
-        // The project keeps the end from the start of the source.
-        const double written = media_duration_ms(clip.source_id).value_or(clip.source_duration);
+        // The project keeps the end from the start of the source. A .wem
+        // longer than the source of the bank by more than resampling gives
+        // is another file than the bank knew: the clip keeps the bank's times.
+        double written = media_duration_ms(clip.source_id).value_or(clip.source_duration);
+        if (written > clip.source_duration + kResampledMs) {
+            written = clip.source_duration;
+        }
         const double begin = looped_position(clip.begin_trim, clip.source_duration, written);
         const double end = looped_position(clip.source_duration + clip.end_trim, clip.source_duration, written);
         if (begin != 0) {

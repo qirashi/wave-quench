@@ -1,5 +1,8 @@
 #include "core/music.h"
 
+#include <wwiser/fnv.h>
+
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 #include <variant>
@@ -160,6 +163,36 @@ MusicSegmentInfo read_music_segment(const NodeView& initial) {
         segment.cues.push_back({item.integer_or("id", 0), item.number_or("fPosition", 0), std::move(name)});
     }
     return segment;
+}
+
+std::uint32_t entry_cue_id() {
+    return wwiser::fnv::hash("Entry Cue");
+}
+
+std::uint32_t exit_cue_id() {
+    return wwiser::fnv::hash("Exit Cue");
+}
+
+double entry_cue_ms(const MusicSegmentInfo& segment) {
+    const auto found = std::ranges::find(segment.cues, std::int64_t{entry_cue_id()}, &MusicCue::id);
+    return found != segment.cues.end() ? found->position_ms : 0;
+}
+
+double exit_cue_ms(const MusicSegmentInfo& segment) {
+    const auto found = std::ranges::find(segment.cues, std::int64_t{exit_cue_id()}, &MusicCue::id);
+    return found != segment.cues.end() ? found->position_ms : segment.duration_ms;
+}
+
+std::optional<ClipFade> clip_fade(const ClipAutomation& automation, double clip_seconds) {
+    const std::vector<CurvePoint>& points = automation.curve.points;
+    if (points.size() < 2) {
+        return std::nullopt;
+    }
+    if (automation.type == ClipAutomationType::FadeIn) {
+        return ClipFade{points.back().x - points.front().x, points.front().shape};
+    }
+    const CurvePoint& start = points[points.size() - 2];
+    return ClipFade{clip_seconds - start.x, start.shape};
 }
 
 std::optional<PlaylistItem> read_music_playlist(const NodeView& initial) {

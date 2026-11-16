@@ -94,6 +94,22 @@ struct MusicSegmentInfo {
     std::vector<MusicCue> cues;
 };
 
+std::uint32_t entry_cue_id();
+std::uint32_t exit_cue_id();
+
+// Where the entry and exit cues of a segment are: its start and its end if it has none.
+double entry_cue_ms(const MusicSegmentInfo& segment);
+double exit_cue_ms(const MusicSegmentInfo& segment);
+
+// A FadeIn or FadeOut automation of a clip as a fade: a fade in goes from
+// the clip start to its last point; a fade out from the point before the
+// last one to the end of the clip (its length is exact, the points are floats).
+struct ClipFade {
+    double seconds = 0;
+    CurveShape shape = CurveShape::Linear;
+};
+std::optional<ClipFade> clip_fade(const ClipAutomation& automation, double clip_seconds);
+
 // Tempo and grid of a music object (AkMeterInfo).
 struct MusicMeter {
     double grid_period_ms = 0;

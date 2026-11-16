@@ -610,6 +610,7 @@ constexpr Entry kRussian[] = {
     {Text::TransportSounds, "звуков: %1"},
     {Text::TransportStepBlend, "%1 · слои вместе: %2 из %3"},
     {Text::TransportStepContinuous, "%1 · подряд: %2 звуков, в списке %3"},
+    {Text::TransportStepPlaylist, "%1 · плейлист по разу, без переходов: %2 сегментов из %3"},
     {Text::TransportStepRandom, "%1 · случайно: %2 из %3"},
     {Text::TransportStepSequence, "%1 · по порядку: %2 из %3"},
     {Text::TransportStepShuffle, "%1 · перемешивание: %2 из %3"},

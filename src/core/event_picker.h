@@ -24,6 +24,7 @@ constexpr double kMaxSeconds = 60;  // continuous containers stop here
 constexpr std::size_t kMaxVoices = 64;
 constexpr int kInfiniteRounds = 2;       // rounds of an endless continuous container: the 2nd repeats
 constexpr double kMaxLoopEnd = 170;      // seconds; the mix stops at 180
+constexpr double kMaxPlaylistSeconds = kMaxLoopEnd;  // a music playlist adds no segments after it
 constexpr double kTimeTolerance = 1e-3;  // of a play: the .wem and the bank differ in the last ms
 constexpr double kUnknownLength = 1.0;   // seconds, a .wem without a length in its header
 constexpr double kSilenceDb = -200;
@@ -43,6 +44,14 @@ constexpr std::int64_t kTriggerRate = 5;
 struct Item {
     std::int64_t id = 0;
     double weight = 1;
+};
+
+// Segments of a music playlist being laid out.
+struct PlaylistRun {
+    double start = 0;             // of the playlist
+    std::optional<double> entry;  // where the entry cue of the next segment goes
+    std::optional<double> end;    // of the last voice
+    std::size_t played = 0;
 };
 
 std::vector<std::int64_t> child_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& parent);
@@ -88,12 +97,17 @@ private:
     std::optional<double> switch_container(const wwiser::Object& container, int depth, double at);
     std::optional<double> together(const wwiser::Object& parent, PickStep::Way way, int depth, double at);
     void crossfade(const std::vector<BlendTrack>& tracks, std::int64_t child, std::size_t from);
+    std::optional<double> music_playlist(const wwiser::Object& container, const PlaylistItem& root, int depth,
+                                         double at);
+    void play_playlist_item(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
+    std::vector<const PlaylistItem*> playlist_children(const PlaylistItem& group);
     std::optional<double> music_track(const wwiser::Object& track, int depth, double at);
     std::optional<std::size_t> choose_sub_track(const wwiser::Object& track, const NodeView& initial,
                                                 const MusicTrackInfo& info, int depth);
     std::optional<std::size_t> switch_sub_track(const wwiser::Object& track, const NodeView& initial,
                                                 const MusicTrackInfo& info, int depth);
-    std::optional<double> music_clip(const wwiser::Object& track, const MusicClip& clip, double at);
+    std::optional<double> music_clip(const wwiser::Object& track, const MusicTrackInfo& info, std::size_t index,
+                                     double at);
     void close_loop();
 
     const wwiser::Hierarchy& hierarchy_;
