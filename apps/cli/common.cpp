@@ -142,7 +142,7 @@ wq::Workspace open_workspace(const Options& options) {
             const auto before = workspace.banks().size();
             workspace.add(wq::load_packed_banks(packed, print_log));
             const auto roots = workspace.roots();
-            wq::add_names(names, std::span(roots).subspan(before), sources, print_log);
+            wq::add_names(names, std::span(roots).subspan(before), sources);
             use_names(workspace, names);
         }
     }

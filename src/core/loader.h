@@ -100,11 +100,10 @@ struct NameSources {
 // Loads wwnames.db3 if the file exists; errors are logged.
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger);
 
-// Names of the open banks and the SoundbanksInfo read for names without ids,
-// so that the names of more banks can be added later.
+// Names of the open banks; the files read for them are remembered, so that
+// the names of more banks can be added later.
 struct NameSet {
     std::shared_ptr<wwiser::Names> names;
-    std::vector<std::string> scanned;  // file_key of each SoundbanksInfo
 
     // A copy with names of its own, to add to while this one is in use.
     NameSet copy() const;
@@ -113,18 +112,15 @@ struct NameSet {
 // Names of all `banks` from their companion files, the lists and the database.
 // A report's .json is read instead of its .xml (SoundbanksInfo of a big game
 // is hundreds of MB), its strings unescaped. The names of SoundbanksInfo next
-// to the banks and the packages and one folder up are added once more
-// without ids: WoTB's lists events, states and parameters by name only, and
-// wwiser takes a name from its .xml only together with an "Id". The ids of
-// those objects are hashes of the names, so a name is kept if it hashes. The
-// name bases come last and only name IDs left without a name.
+// to the packages and one folder up (the banks of a language lie in a
+// subfolder) are read too. The name bases come last and only name IDs left
+// without a name.
 NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                    const wwiser::Logger& logger);
 
 // Adds the names of the `added` banks to `set`, reading only the files not
 // read for it before. The name bases were added to `set` already. Names in
 // use are changed by lookups (wwiser::Names::find): add to a copy.
-void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
-               const wwiser::Logger& logger);
+void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources);
 
 }  // namespace wq

@@ -9,13 +9,10 @@
 
 #include <algorithm>
 #include <charconv>
-#include <array>
 #include <exception>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <mutex>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -185,63 +182,15 @@ std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser:
     return files;
 }
 
-// Where a name starts in SoundbanksInfo and what ends it: JSON fields, XML
-// attributes and elements.
-struct NameMarker {
-    std::string_view start;
-    char end;
-};
-constexpr std::array<NameMarker, 4> kNameMarkers = {{
-    {R"("Name": ")", '"'},
-    {R"("ShortName": ")", '"'},
-    {R"( Name=")", '"'},
-    {"<ShortName>", '<'},
-}};
-
-// Adds every name of `file` as a hashname; returns how many were new.
-std::size_t add_names_without_ids(wwiser::Names& names, const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("can't open the file");
-    }
-    std::size_t added = 0;
-    std::string line;
-    while (std::getline(in, line)) {
-        for (const auto& marker : kNameMarkers) {
-            const auto start = line.find(marker.start);
-            if (start == std::string::npos) {
-                continue;
-            }
-            const auto first = start + marker.start.size();
-            const auto last = line.find(marker.end, first);
-            if (last == std::string::npos) {
-                continue;
-            }
-            const std::size_t before = names.size();
-            names.add(std::nullopt, std::string_view(line).substr(first, last - first), {}, {},
-                      wwiser::OnRepeat::Ignore);
-            added += names.size() - before;
-        }
-    }
-    return added;
-}
-
-// The files of `scanned` are skipped, the others are added to it.
+// The library reads SoundbanksInfo next to each bank only; the files read
+// before are skipped.
 void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Root* const> banks,
-                               std::span<const std::filesystem::path> package_folders,
-                               std::vector<std::string>& scanned, const wwiser::Logger& logger) {
+                               std::span<const std::filesystem::path> package_folders) {
     for (const auto& file : soundbanks_info_files(banks, package_folders)) {
-        const auto key = file_key(file);
-        if (std::ranges::find(scanned, key) != scanned.end()) {
-            continue;
-        }
-        scanned.push_back(key);
-        try {
-            const std::size_t added = add_names_without_ids(names, file);
-            log(logger, wwiser::LogLevel::Info,
-                std::format("names: {} names without ids in {}", added, wwiser::path_to_utf8(file)));
-        } catch (const std::exception& e) {
-            log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
+        if (lower_extension(file) == ".json") {
+            names.load_soundbanks_json(file);
+        } else {
+            names.load_soundbanks_xml(file);
         }
     }
 }
@@ -264,11 +213,10 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
 }
 
 // The names of `banks` added to `set`: their companion files, the lists and
-// SoundbanksInfo for names without ids.
-void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, const NameSources& sources,
-                    const wwiser::Logger& logger) {
+// SoundbanksInfo of the folders above them and of the packages.
+void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, const NameSources& sources) {
     set.names->load_for_banks(banks, sources.lists, kCompanionFiles);
-    add_soundbanks_info_names(*set.names, banks, sources.package_folders, set.scanned, logger);
+    add_soundbanks_info_names(*set.names, banks, sources.package_folders);
 }
 
 }  // namespace
@@ -344,10 +292,10 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
 
 NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                    const wwiser::Logger& logger) {
-    NameSet set{std::make_shared<wwiser::Names>(logger), {}};
+    NameSet set{std::make_shared<wwiser::Names>(logger)};
     set.names->set_database(sources.database);
     set.names->set_unescape_json(true);  // file paths as the .xml has them
-    add_bank_names(set, banks, sources, logger);
+    add_bank_names(set, banks, sources);
     for (const auto& base : sources.bases) {
         add_base_names(*set.names, base, logger);
     }
@@ -355,12 +303,11 @@ NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources
 }
 
 NameSet NameSet::copy() const {
-    return {names ? std::make_shared<wwiser::Names>(*names) : nullptr, scanned};
+    return {names ? std::make_shared<wwiser::Names>(*names) : nullptr};
 }
 
-void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
-               const wwiser::Logger& logger) {
-    add_bank_names(set, added, sources, logger);
+void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources) {
+    add_bank_names(set, added, sources);
 }
 
 }  // namespace wq

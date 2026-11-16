@@ -203,7 +203,7 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
             sources.package_folders.push_back(package.input.file.parent_path());
         }
         if (names.names) {
-            wq::add_names(names, added, sources, logger);
+            wq::add_names(names, added, sources);
             job->names = std::move(names);
         } else {
             job->names = wq::load_names(banks, sources, logger);
