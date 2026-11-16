@@ -8,6 +8,7 @@
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <iterator>
@@ -62,10 +63,11 @@ void add_named(std::unordered_map<std::string, Named>& index, const std::string&
     }
 }
 
-// Events and objects with sources by their names.
+// Events and objects with sources by their names, .wem by their source files.
 struct NameIndex {
     std::unordered_map<std::string, Named> events;
     std::unordered_map<std::string, Named> objects;
+    std::unordered_map<std::string, Named> sources;
 };
 
 NameIndex index_names(const Workspace& workspace) {
@@ -86,11 +88,13 @@ NameIndex index_names(const Workspace& workspace) {
         if (sources.empty()) {
             continue;
         }
+        std::vector<std::int64_t> media;
+        for (const auto& source : sources) {
+            media.push_back(source.source_id);
+            add_named(index.sources, source_file_name(workspace.names(), source.source_id),
+                      std::span(&source.source_id, 1));
+        }
         if (const auto name = object_name(*object); !name.empty()) {
-            std::vector<std::int64_t> media;
-            for (const auto& source : sources) {
-                media.push_back(source.source_id);
-            }
             add_named(index.objects, name, media);
         }
     }
@@ -118,16 +122,14 @@ Found find_by_id(const Workspace& workspace, const std::filesystem::path& file, 
 Found find_by_name(const Workspace& workspace, const NameIndex& index, const std::filesystem::path& file,
                    const std::string& stem, bool every_media) {
     const std::string key = lowercase(stem);
-    MatchKind kind = MatchKind::Event;
-    auto named = index.events.find(key);
-    if (named == index.events.end()) {
-        kind = MatchKind::Object;
-        named = index.objects.find(key);
-        if (named == index.objects.end()) {
-            return {{}, FileMiss{file, MissReason::UnknownName, MatchKind::Event, {}, {}}};
-        }
+    const std::array<std::pair<MatchKind, const std::unordered_map<std::string, Named>*>, 3> kinds{
+        {{MatchKind::Event, &index.events}, {MatchKind::Object, &index.objects}, {MatchKind::Source, &index.sources}}};
+    const auto by_kind = std::ranges::find_if(kinds, [&key](const auto& kind) { return kind.second->contains(key); });
+    if (by_kind == kinds.end()) {
+        return {{}, FileMiss{file, MissReason::UnknownName, MatchKind::Event, {}, {}}};
     }
-    const Named& entry = named->second;
+    const MatchKind kind = by_kind->first;
+    const Named& entry = by_kind->second->at(key);
     std::vector<std::int64_t> open;
     std::ranges::copy_if(entry.media, std::back_inserter(open),
                          [&workspace](std::int64_t id) { return is_open(workspace, id); });

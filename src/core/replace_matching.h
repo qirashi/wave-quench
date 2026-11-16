@@ -14,26 +14,27 @@
 // - "123456.wav" or "<any name> [123456].wav" (as extraction names them):
 //   the .wem with that id;
 // - "<event>.wav": the .wem the event plays;
-// - "<sound or music track>.wav": the .wem of that object.
+// - "<sound or music track>.wav": the .wem of that object;
+// - "<source file>.wav": the .wem made from it, as the bank reports list it.
 // Names are compared without case, as extraction writes them (characters a
 // file name can't have are "_").
 
 namespace wq {
 
-enum class MatchKind : std::uint8_t { Id, Event, Object };
+enum class MatchKind : std::uint8_t { Id, Event, Object, Source };
 
 // A file and the .wem it replaces.
 struct FileMatch {
     std::filesystem::path file;
     std::int64_t id = 0;
     MatchKind kind = MatchKind::Id;
-    std::string name;  // the event or object, for MatchKind::Event and Object
+    std::string name;  // the event, object or source file; empty for MatchKind::Id
 };
 
 enum class MissReason : std::uint8_t {
     UnknownId,     // no bank or package knows the id
     NotLoaded,     // the banks play it, but no copy is open (its .pck or .wem)
-    UnknownName,   // neither an id nor the name of an event or object
+    UnknownName,   // neither an id nor the name of an event, object or source file
     SeveralMedia,  // the event or object plays several .wem: `candidates`
     SeveralFiles,  // another file replaces the same .wem: `candidates` has it
 };

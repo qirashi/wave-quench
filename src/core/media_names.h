@@ -12,9 +12,15 @@
 
 namespace wq {
 
-// The name of the sound or music track that plays the .wem, if known, else
-// the first event (by name) that reaches it. Ids with neither are left out.
+// The name of the source file of the .wem as the bank reports list it
+// ("Invis_Loop_High" of "Abilities\Invis_Loop_High.wav"), else of the sound or
+// music track that plays it, else of the first event (by name) that reaches
+// it. Ids with none are left out.
 std::unordered_map<std::int64_t, std::string> media_names(const Workspace& workspace);
+
+// The source .wav of a .wem from the names, without its folder and
+// extension; empty if the names have none.
+std::string source_file_name(const wwiser::Names* names, std::int64_t id);
 
 // "<name> [<id>]" with the characters a Windows file name can't have
 // replaced, or "<id>" without a name. The id in brackets lets the file be

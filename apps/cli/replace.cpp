@@ -38,7 +38,7 @@ std::string miss_text(const wq::FileMiss& miss) {
         case wq::MissReason::NotLoaded:
             return miss.name.empty() ? "its .wem isn't loaded (load its .pck or .wem)"
                                      : std::format("{}: its .wem isn't loaded", miss.name);
-        case wq::MissReason::UnknownName: return "no id, event or sound of this name";
+        case wq::MissReason::UnknownName: return "no id, event, sound or source file of this name";
         case wq::MissReason::SeveralMedia:
             return std::format("{} plays several .wem: {} (--every-wem replaces all)", miss.name, ids());
         case wq::MissReason::SeveralFiles: return std::format("another file replaces {} too", ids());
@@ -51,6 +51,7 @@ std::string match_text(const wq::FileMatch& match) {
         case wq::MatchKind::Id: return std::format("{}.wem", match.id);
         case wq::MatchKind::Event: return std::format("{}.wem (event {})", match.id, match.name);
         case wq::MatchKind::Object: return std::format("{}.wem (sound {})", match.id, match.name);
+        case wq::MatchKind::Source: return std::format("{}.wem (source {}.wav)", match.id, match.name);
     }
     return {};
 }

@@ -41,6 +41,7 @@ QString target_text(const wq::FileMatch& match) {
         case wq::MatchKind::Id: return tx(Text::ReplaceFolderWemByID).arg(match.id);
         case wq::MatchKind::Event: return tx(Text::ReplaceFolderWemEvent).arg(match.id).arg(qs(match.name));
         case wq::MatchKind::Object: return tx(Text::ReplaceFolderWemSound).arg(match.id).arg(qs(match.name));
+        case wq::MatchKind::Source: return tx(Text::ReplaceFolderWemSource).arg(match.id).arg(qs(match.name));
     }
     return {};
 }

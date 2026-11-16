@@ -3,6 +3,7 @@
 #include "core/event_tree.h"
 #include "core/media.h"
 #include "core/node_text.h"
+#include "core/strings.h"
 
 #include <algorithm>
 #include <format>
@@ -35,6 +36,14 @@ std::vector<std::int64_t> known_media(const Workspace& workspace) {
         ids.push_back(media.id);
     }
     return ids;
+}
+
+void add_source_names(const Workspace& workspace, std::unordered_map<std::int64_t, std::string>& names) {
+    for (const auto id : known_media(workspace)) {
+        if (auto name = source_file_name(workspace.names(), id); !name.empty()) {
+            names.emplace(id, std::move(name));
+        }
+    }
 }
 
 void add_owner_names(const Workspace& workspace, std::unordered_map<std::int64_t, std::string>& names) {
@@ -87,9 +96,32 @@ std::string shortened(std::string text) {
 
 std::unordered_map<std::int64_t, std::string> media_names(const Workspace& workspace) {
     std::unordered_map<std::int64_t, std::string> names;
+    add_source_names(workspace, names);
     add_owner_names(workspace, names);
     add_event_names(workspace, names);
     return names;
+}
+
+std::string source_file_name(const wwiser::Names* names, std::int64_t id) {
+    constexpr std::string_view kWav = ".wav";
+    const wwiser::NameRow* row = names ? names->row(id) : nullptr;
+    if (!row) {
+        return {};
+    }
+    // Another name of the same id (an event of the report) may come first.
+    std::vector<std::string_view> candidates;
+    if (row->guidname) {
+        candidates.emplace_back(*row->guidname);
+    }
+    candidates.insert(candidates.end(), row->guidnames.begin(), row->guidnames.end());
+    for (const std::string_view candidate : candidates) {
+        std::string name = last_part(std::string(candidate));
+        if (name.size() > kWav.size() && lowercase(std::string_view(name).substr(name.size() - kWav.size())) == kWav) {
+            name.resize(name.size() - kWav.size());
+            return name;
+        }
+    }
+    return {};
 }
 
 std::string safe_file_name(std::string_view name) {

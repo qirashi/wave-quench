@@ -600,7 +600,7 @@ constexpr Entry kRussian[] = {
     {Text::TransportMute, "Без звука"},
     {Text::TransportNothingLoadedPlays, "Ни один загруженный .wem здесь не звучит"},
     {Text::TransportOnlyTheStartIsInThe, " · в банке только начало"},
-    {Text::TransportParameterTip, "Игровой параметр: по его кривым меняются громкость, высота тона и слои Blend (между точками — по прямой)"},
+    {Text::TransportParameterTip, "Игровой параметр: по его кривым меняются громкость, высота тона и слои Blend (между точками — по форме участка кривой)"},
     {Text::TransportPause, "Пауза / продолжить"},
     {Text::TransportPlayOnSelect, "Играть при выборе"},
     {Text::TransportPlayFromTheStart, "Играть с начала, событие заново выбирает звуки (пробел: играть / стоп)"},
@@ -743,7 +743,7 @@ constexpr Entry kRussian[] = {
     {Text::ReplaceFolderSeveralFilesForOneWem, "Несколько файлов на один .wem: %1"},
     {Text::ReplaceFolderSeveralWem, "Несколько .wem: %1"},
     {Text::ReplaceFolderStartOnly, " (начало)"},
-    {Text::ReplaceFolderTheNameHasNoIDAnd, "в имени нет ID, а события или звука с таким именем нет"},
+    {Text::ReplaceFolderTheNameHasNoIDAnd, "в имени нет ID, а события, звука или исходного файла с таким именем нет"},
     {Text::ReplaceFolderToBeReplaced, "Заменятся: %1"},
     {Text::ReplaceFolderUnmatched, "Без пары: %1"},
     {Text::ReplaceFolderWemAreMusicTheLengthOf,
@@ -751,6 +751,7 @@ constexpr Entry kRussian[] = {
     {Text::ReplaceFolderWemByID, "%1.wem · по ID"},
     {Text::ReplaceFolderWemEvent, "%1.wem · событие %2"},
     {Text::ReplaceFolderWemSound, "%1.wem · звук %2"},
+    {Text::ReplaceFolderWemSource, "%1.wem · исходный файл %2.wav"},
 
     // Extract sounds
     {Text::ExtractByID123456Wav, "По ID: 123456.wav"},

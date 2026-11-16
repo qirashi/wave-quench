@@ -714,6 +714,7 @@ enum class Text : std::uint16_t {
     ReplaceFolderWemByID,
     ReplaceFolderWemEvent,
     ReplaceFolderWemSound,
+    ReplaceFolderWemSource,
 
     // Extract sounds
     ExtractByID123456Wav,

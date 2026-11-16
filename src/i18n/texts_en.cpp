@@ -604,7 +604,7 @@ constexpr Entry kEnglish[] = {
     {Text::TransportMute, "Mute"},
     {Text::TransportNothingLoadedPlays, "No loaded .wem plays here"},
     {Text::TransportOnlyTheStartIsInThe, " · only the start is in the bank"},
-    {Text::TransportParameterTip, "Game parameter: volume, pitch and Blend layers follow its curves (straight between the points)"},
+    {Text::TransportParameterTip, "Game parameter: volume, pitch and Blend layers follow its curves (between the points by the shape of each segment)"},
     {Text::TransportPause, "Pause / resume"},
     {Text::TransportPlayOnSelect, "Play on select"},
     {Text::TransportPlayFromTheStart, "Play from the start, an event picks its sounds again (Space: play / stop)"},
@@ -750,7 +750,7 @@ constexpr Entry kEnglish[] = {
     {Text::ReplaceFolderSeveralFilesForOneWem, "Several files for one .wem: %1"},
     {Text::ReplaceFolderSeveralWem, "Several .wem: %1"},
     {Text::ReplaceFolderStartOnly, " (start)"},
-    {Text::ReplaceFolderTheNameHasNoIDAnd, "the name has no ID, and there is no event or sound with this name"},
+    {Text::ReplaceFolderTheNameHasNoIDAnd, "the name has no ID, and there is no event, sound or source file with this name"},
     {Text::ReplaceFolderToBeReplaced, "To be replaced: %1"},
     {Text::ReplaceFolderUnmatched, "Unmatched: %1"},
     {Text::ReplaceFolderWemAreMusicTheLengthOf,
@@ -758,6 +758,7 @@ constexpr Entry kEnglish[] = {
     {Text::ReplaceFolderWemByID, "%1.wem · by ID"},
     {Text::ReplaceFolderWemEvent, "%1.wem · event %2"},
     {Text::ReplaceFolderWemSound, "%1.wem · sound %2"},
+    {Text::ReplaceFolderWemSource, "%1.wem · source file %2.wav"},
 
     // Extract sounds
     {Text::ExtractByID123456Wav, "By ID: 123456.wav"},
