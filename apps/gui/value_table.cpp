@@ -20,6 +20,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -27,14 +28,24 @@ namespace wq::gui {
 namespace {
 
 constexpr int kFieldRole = Qt::UserRole + 10;  // the field of a cell, as quintptr
-constexpr int kRefRole = Qt::UserRole + 11;    // wq::ParamRef of the field: chosen from a list
+constexpr int kInfoRole = Qt::UserRole + 11;   // its wq::PropertyInfo, as quintptr; none if not in the table
 
 wwiser::Field* field_at(const QModelIndex& index) {
     return reinterpret_cast<wwiser::Field*>(index.data(kFieldRole).value<quintptr>());
 }
 
+const wq::PropertyInfo* info_at(const QModelIndex& index) {
+    return reinterpret_cast<const wq::PropertyInfo*>(index.data(kInfoRole).value<quintptr>());
+}
+
 wq::ParamRef ref_at(const QModelIndex& index) {
-    return static_cast<wq::ParamRef>(index.data(kRefRole).toInt());
+    const wq::PropertyInfo* info = info_at(index);
+    return info ? info->ref : wq::ParamRef::None;
+}
+
+std::optional<wq::ValueRange> range_at(const QModelIndex& index) {
+    const wq::PropertyInfo* info = info_at(index);
+    return info ? info->range : std::nullopt;
 }
 
 // The HIRC object a field is in.
@@ -124,7 +135,7 @@ public:
         if (auto* combo = qobject_cast<QComboBox*>(editor)) {
             apply_text(session_, *field_at(index), QString::number(combo->currentData().toLongLong()));
         } else if (auto* line = qobject_cast<QLineEdit*>(editor)) {
-            apply_text(session_, *field_at(index), line->text());
+            apply_text(session_, *field_at(index), line->text(), range_at(index));
         }
     }
 
@@ -228,7 +239,8 @@ QTreeWidgetItem* ValueTable::add_row(QTreeWidgetItem* parent, const QString& nam
     return row;
 }
 
-void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::ParamRef ref) {
+void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::PropertyInfo* info) {
+    const wq::ParamRef ref = info ? info->ref : wq::ParamRef::None;
     QString tip = QStringLiteral("%1 = %2").arg(qs(field.name()), edit_text(field.value()));
     if (editable(field)) {
         row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(as_field(&field))));
@@ -241,10 +253,15 @@ void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field
         row->setText(column, value_text(field));
         row->setFont(column, mono_font());
         if (editable(field)) {
-            row->setData(column, kRefRole, static_cast<int>(ref));
+            row->setData(column, kInfoRole, QVariant::fromValue(reinterpret_cast<quintptr>(info)));
             row->setFlags(row->flags() | Qt::ItemIsEditable);
             tip += QLatin1Char('\n') +
                    tx(ref == wq::ParamRef::None ? Text::ParamsDoubleClickToEdit : Text::ParamsDoubleClickToChooseBus);
+            if (info && info->range) {
+                tip += QLatin1Char('\n') +
+                       tx(Text::ParamsAllowedRange)
+                           .arg(QString::number(info->range->min, 'g', 7), QString::number(info->range->max, 'g', 7));
+            }
         }
     }
     row->setToolTip(column, tip);

@@ -4,7 +4,26 @@
 #include "qt_text.h"
 #include "session.h"
 
+#include <cstdint>
+#include <variant>
+
 namespace wq::gui {
+namespace {
+
+std::optional<double> number_of(const wwiser::FieldValue& value) {
+    if (const auto* integer = std::get_if<std::int64_t>(&value)) {
+        return static_cast<double>(*integer);
+    }
+    if (const auto* unsigned_integer = std::get_if<std::uint64_t>(&value)) {
+        return static_cast<double>(*unsigned_integer);
+    }
+    if (const auto* real = std::get_if<double>(&value)) {
+        return *real;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
 
 bool editable(const wwiser::Field& field) {
     if (!field.physical()) {
@@ -50,7 +69,7 @@ std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current,
     return wwiser::FieldValue(wwiser::FourCC::from(std::string_view(tag.constData(), 4)));
 }
 
-bool apply_text(Session& session, wwiser::Field& field, const QString& text) {
+bool apply_text(Session& session, wwiser::Field& field, const QString& text, std::optional<wq::ValueRange> range) {
     if (edit_text(field.value()) == text.trimmed()) {
         return false;
     }
@@ -58,6 +77,13 @@ bool apply_text(Session& session, wwiser::Field& field, const QString& text) {
     if (!value) {
         session.log(wwiser::LogLevel::Warning, tx(Text::FieldEditDoesntFitType)
                                                    .arg(qs(field.name()), text, qs(field.type_name())));
+        return false;
+    }
+    if (const auto number = number_of(*value); range && number && !range->contains(*number)) {
+        session.log(wwiser::LogLevel::Warning,
+                    tx(Text::FieldEditOutOfRange)
+                        .arg(qs(field.name()), text.trimmed(), QString::number(range->min, 'g', 7),
+                             QString::number(range->max, 'g', 7)));
         return false;
     }
     if (const auto error = session.set_field(field, *value)) {

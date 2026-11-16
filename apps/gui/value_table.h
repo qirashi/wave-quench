@@ -26,8 +26,10 @@ public:
     QTreeWidgetItem* add_group(const QString& title);
     QTreeWidgetItem* add_row(QTreeWidgetItem* parent, const QString& name, const QString& tooltip = {});
     // The value of the field, its meaning when it has one; edited in place
-    // when it is stored in the bank. `ref`: the field names a bus.
-    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::ParamRef ref = wq::ParamRef::None);
+    // when it is stored in the bank. `info`: its entry of the property table,
+    // which tells a bus to choose and the values allowed.
+    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field,
+                   const wq::PropertyInfo* info = nullptr);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
     void finish();  // groups unfolded, group titles across the row
 

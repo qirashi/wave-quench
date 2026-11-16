@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/property_table.h"
+
 #include <wwiser/node.h>
 #include <wwiser/value.h>
 
@@ -33,7 +35,9 @@ QString edit_text(const wwiser::FieldValue& value);
 std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current, const QString& input);
 
 // Parses and sets the value; problems go to the log. True if it was set.
-bool apply_text(Session& session, wwiser::Field& field, const QString& text);
+// A number outside `range` isn't set.
+bool apply_text(Session& session, wwiser::Field& field, const QString& text,
+                std::optional<wq::ValueRange> range = std::nullopt);
 
 // The first field of that name in the subtree, depth first; nullptr if none.
 wwiser::Field* find_field(const wwiser::Node& node, std::string_view name);

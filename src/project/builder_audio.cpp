@@ -314,17 +314,18 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
             set_random(out, "LoopCount", PropType::Int32, std::int64_t{2}, range.min, range.max);
             continue;
         }
-        const PropertyRule* rule = property_rule(range.name);
-        if (!rule) {
+        const PropertyInfo* info = exported_property(range.name);
+        if (!info) {
             note(Text::ExportRandomizerNotCarried, range.name);
             continue;
         }
-        const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), rule->project)),
+        const ProjectProperty& project = info->project;
+        const Modifier modifier{Guid::from_key(std::format("modifier:{}:{}", out.id().text(), project.name)),
                                 range.min, range.max};
-        const double fallback = rule_default(*rule, PropOwner::Audio);
-        const PropValue value = rule->type == PropType::Real64 ? PropValue(fallback)
-                                                               : PropValue(static_cast<std::int64_t>(fallback));
-        out.set_modifier(std::string(rule->project), rule->type, value, rule->linked, modifier);
+        const double fallback = info->default_for(PropOwner::Audio);
+        const PropValue value = project.type == PropType::Real64 ? PropValue(fallback)
+                                                                 : PropValue(static_cast<std::int64_t>(fallback));
+        out.set_modifier(std::string(project.name), project.type, value, project.linked, modifier);
     }
 
     const NodeView priority = bit_fields(base, "byBitVector");
@@ -359,14 +360,15 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
 
 void ProjectBuilder::apply_props(const NodeView& params, ProjectObject& out, PropOwner owner, bool is_sound) {
     for (const BankProp& prop : bank_props(params)) {
-        if (const PropertyRule* rule = property_rule(prop.name)) {
-            if (prop.value == rule_default(*rule, owner)) {
+        if (const PropertyInfo* info = exported_property(prop.name)) {
+            if (prop.value == info->default_for(owner)) {
                 continue;
             }
-            if (rule->type == PropType::Real64) {
-                set_real(out, std::string(rule->project), prop.value, rule->linked);
+            const ProjectProperty& project = info->project;
+            if (project.type == PropType::Real64) {
+                set_real(out, std::string(project.name), prop.value, project.linked);
             } else {
-                set_int(out, std::string(rule->project), rule->type, std::llround(prop.value), rule->linked);
+                set_int(out, std::string(project.name), project.type, std::llround(prop.value), project.linked);
             }
         } else if (prop.name == "Loop") {
             if (is_sound) {

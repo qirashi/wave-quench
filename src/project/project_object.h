@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/property_table.h"
 #include "project/guid.h"
 #include "project/xml.h"
 
@@ -16,10 +17,7 @@
 
 namespace wq::project {
 
-// Property types of .wwu files.
-// Real32: properties of plugins (Silence length, Vorbis quality); String: names
-// (custom cues of music transitions).
-enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64, String };
+using wq::PropType;
 
 using PropValue = std::variant<bool, std::int64_t, double, std::string>;
 

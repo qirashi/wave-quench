@@ -7,7 +7,8 @@
 #include <string_view>
 
 // Readable names of the settings of an object: AkPropBundle properties
-// ("Volume") and fields ("bKillNewest"), and the titles of their groups.
+// ("Volume") and fields ("bKillNewest") by core/property_table.h, and the
+// titles of their groups.
 
 namespace wq::gui {
 

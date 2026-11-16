@@ -388,6 +388,7 @@ constexpr Entry kEnglish[] = {
     {Text::ParamsDistanceAttenuation, "Distance attenuation"},
     {Text::ParamsDoubleClickToChooseBus, "Double-click or F2 to choose from the loaded buses"},
     {Text::ParamsDoubleClickToEdit, "Double-click or F2 to edit, Enter to write"},
+    {Text::ParamsAllowedRange, "Allowed from %1 to %2"},
     {Text::ParamsEffectCount, "Effects"},
     {Text::ParamsGameAuxSendVolume, "Game aux sends, dB"},
     {Text::ParamsGroupConversion, "Conversion"},
@@ -446,6 +447,7 @@ constexpr Entry kEnglish[] = {
 
     // Field editing
     {Text::FieldEditDoesntFitType, "%1: “%2” doesn’t fit type %3"},
+    {Text::FieldEditOutOfRange, "%1: %2 is out of range, from %3 to %4"},
 
     // .wem inspector
     {Text::InspectorChannels, "Channels"},

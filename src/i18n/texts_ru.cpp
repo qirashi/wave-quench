@@ -384,6 +384,7 @@ constexpr Entry kRussian[] = {
     {Text::ParamsDistanceAttenuation, "Затухание по расстоянию"},
     {Text::ParamsDoubleClickToChooseBus, "Двойной щелчок или F2 — выбрать из загруженных шин"},
     {Text::ParamsDoubleClickToEdit, "Двойной щелчок или F2 — изменить, Enter — записать"},
+    {Text::ParamsAllowedRange, "Допустимо от %1 до %2"},
     {Text::ParamsEffectCount, "Эффектов"},
     {Text::ParamsGameAuxSendVolume, "Игровые aux-посылы, дБ"},
     {Text::ParamsGroupConversion, "Конвертация"},
@@ -443,6 +444,7 @@ constexpr Entry kRussian[] = {
 
     // Field editing
     {Text::FieldEditDoesntFitType, "%1: «%2» не подходит для типа %3"},
+    {Text::FieldEditOutOfRange, "%1: %2 — вне допустимого, от %3 до %4"},
 
     // .wem inspector
     {Text::InspectorChannels, "Каналы"},

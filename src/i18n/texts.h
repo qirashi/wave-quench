@@ -363,6 +363,7 @@ enum class Text : std::uint16_t {
     ParamsDistanceAttenuation,
     ParamsDoubleClickToChooseBus,
     ParamsDoubleClickToEdit,
+    ParamsAllowedRange,
     ParamsEffectCount,
     ParamsGameAuxSendVolume,
     ParamsGroupConversion,
@@ -420,6 +421,7 @@ enum class Text : std::uint16_t {
 
     // Field editing
     FieldEditDoesntFitType,
+    FieldEditOutOfRange,
 
     // .wem inspector
     InspectorChannels,

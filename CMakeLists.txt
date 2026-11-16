@@ -112,6 +112,8 @@ add_library(wavequench_core STATIC
     src/core/paths.h
     src/core/plugin_layouts.cpp
     src/core/plugin_layouts.h
+    src/core/property_table.cpp
+    src/core/property_table.h
     src/core/replace_matching.cpp
     src/core/replace_matching.h
     src/core/rtpc.cpp
@@ -129,7 +131,7 @@ add_library(wavequench_core STATIC
     src/core/workspace_structure.cpp
 )
 target_include_directories(wavequench_core PUBLIC src)
-target_link_libraries(wavequench_core PUBLIC wwiser::wwiser PRIVATE wavequench_warnings)
+target_link_libraries(wavequench_core PUBLIC wwiser::wwiser wavequench_i18n PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_i18n: every text the program shows, as keys, and their tables for
