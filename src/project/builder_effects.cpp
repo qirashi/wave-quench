@@ -219,7 +219,7 @@ void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayou
 
 void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio) {
     const EffectChain chain = read_effect_chain(fx_params);
-    for (const EffectSlot& slot : chain.slots) {
+    for (const EffectSlot& slot : chain.effects) {
         const std::string reference = std::format("Effect{}", slot.index);
         if (slot.shareset) {
             if (const std::optional<ObjectRef> ref = effect_ref(slot.fx_id)) {

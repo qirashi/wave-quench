@@ -7,6 +7,7 @@
 #include "session.h"
 #include "value_table.h"
 
+#include "core/effects.h"
 #include "core/object_params.h"
 #include "core/rtpc.h"
 #include "core/states.h"
@@ -16,17 +17,17 @@
 
 #include <QStringList>
 
+#include <algorithm>
 #include <optional>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 // The tables of an audio object or a bus: its settings by group (General)
 // and what states and game parameters change in it (Game sync).
 
 namespace wq::gui {
 namespace {
-
-QString number_text(double value) {
-    return QString::number(value, 'g', 7);
-}
 
 QString shape_name(wq::CurveShape shape) {
     switch (shape) {
@@ -65,7 +66,7 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
         }
         auto* row = table->add_row(group, label, qs(param.name));
         if (param.value) {
-            table->set_field(row, 1, *param.value, param.info);
+            table->set_field(row, 1, *param.value, param.info ? &param.info->edit : nullptr);
         } else if (param.fallback) {
             table->set_text(row, 1, number_text(*param.fallback), true);
             row->setToolTip(1, tx(Text::PropsNotInBankDefault));
@@ -75,6 +76,39 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
         }
         if (param.max) {
             table->set_field(row, 3, *param.max);
+        }
+    }
+    table->finish();
+    return list_block(table, this);
+}
+
+// The parameters of the plugin of an effect object, under the groups of the
+// authoring tool, each edited as its table says.
+QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
+    auto* table = new ValueTable(session_, {tx(Text::PropsColumnParameter), tx(Text::PropsColumnValue)},
+                                 QStringLiteral("plugin-table"), this);
+    const wq::PluginFields plugin = wq::plugin_fields(fx);
+    if (plugin.fields.empty()) {
+        auto* row = table->add_row(nullptr, tx(Text::PropsPluginBlockUnknown));
+        row->setFirstColumnSpanned(true);
+    }
+    std::vector<std::pair<std::string_view, QTreeWidgetItem*>> groups;  // in the order they come
+    const auto add_param = [&](const wq::PluginParam& param, std::string_view fallback_name) {
+        QTreeWidgetItem* group = nullptr;
+        if (!param.group.empty()) {
+            const auto found = std::ranges::find(groups, param.group, &decltype(groups)::value_type::first);
+            group = found != groups.end() ? found->second
+                                          : groups.emplace_back(param.group, table->add_group(qs(param.group))).second;
+        }
+        const std::string_view name = param.name.empty() ? fallback_name : param.name;
+        return table->add_row(group, qs(param.label.empty() ? name : param.label), qs(name));
+    };
+    for (const wq::PluginField& value : plugin.fields) {
+        QTreeWidgetItem* row = add_param(*value.param, value.field->name());
+        if (value.block) {
+            table->set_block_value(row, 1, *value.field, *value.block, &value.param->edit);
+        } else {
+            table->set_field(row, 1, *value.field, &value.param->edit);
         }
     }
     table->finish();
@@ -108,6 +142,7 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
     for (const auto& property : states.properties) {
         changed << param_label(property.param);
     }
+    const wq::PluginLayout* plugin = wq::effect_layout(object);
     auto* title = table.add_group(tx(Text::PropsStatesTitle));
     for (const auto& group : states.groups) {
         auto* group_row = table.add_row(title, named_id(workspace.names(), group.group_id));
@@ -127,10 +162,11 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
                 const auto& value = (*values)[i];
                 auto* row = table.add_row(group_row, i == 0 ? name : QString());
                 table.set_text(row, 1, param_label(value.param));
+                const wq::ValueSpec* spec = wq::sync_value_spec(value.param, value.param_id, plugin);
                 if (value.field) {
-                    table.set_field(row, 2, *value.field);
+                    table.set_field(row, 2, *value.field, spec);
                 } else {
-                    table.set_text(row, 2, number_text(value.value));
+                    table.set_text(row, 2, number_text(value.value, spec));
                 }
             }
         }
@@ -146,6 +182,7 @@ void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& obje
         return;
     }
     const auto& workspace = session_.workspace();
+    const wq::PluginLayout* plugin = wq::effect_layout(object);
     auto* title = table.add_group(tx(Text::PropsGameParametersRtpc));
     for (const auto& rtpc : rtpcs) {
         QString control = named_id(workspace.names(), rtpc.control_id);
@@ -157,10 +194,11 @@ void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& obje
         }
         auto* row = table.add_row(title, control);
         table.set_text(row, 1, param_label(rtpc.param));
+        const wq::ValueSpec* spec = wq::sync_value_spec(rtpc.param, rtpc.param_id, plugin);
         for (const auto& point : rtpc.curve.points) {
             auto* point_row = table.add_row(row, QStringLiteral("x = %1").arg(number_text(point.x)));
             table.set_text(point_row, 1, shape_name(point.shape), true);
-            table.set_text(point_row, 2, number_text(point.y));
+            table.set_text(point_row, 2, number_text(point.y, spec));
         }
     }
 }

@@ -149,6 +149,9 @@ public:
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
     // Throws wwiser::Error if the value doesn't fit the field.
     void set_field(wwiser::Field& field, wwiser::FieldValue value);
+    // A value in the bytes of a gap field (a plugin block the tree keeps as
+    // bytes). Throws wwiser::Error if it doesn't fit there.
+    void set_block_value(wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value);
     // The weight of a sound in the playlist of a Random/Sequence container,
     // as Wwise shows it (weight_value); Random mode plays by the weights
     // while they differ (weight_flag_edit). Throws wwiser::Error if the
@@ -191,7 +194,8 @@ public:
     void revert_media(std::int64_t id);
     bool media_changed(std::int64_t id) const;
     bool file_changed(FileRef file) const;
-    const Change* field_change(const wwiser::Field& field) const;
+    const Change* field_change(const wwiser::Field& field) const;  // of the field's own value
+    const Change* block_change(const wwiser::Field& field, std::size_t offset) const;
     // Files with changes, in the order of the changes, then the packages
     // with a copy of a changed bank.
     std::vector<FileRef> changed_files() const;
@@ -216,7 +220,8 @@ private:
                       const std::filesystem::path& source);
     std::size_t replace_copies(MediaReplacement replacement);
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
-    void record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id);
+    void record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id,
+                      const std::optional<BlockValue>& block = std::nullopt);
     void revert_change(std::size_t index);
     std::vector<std::size_t> blockers(std::size_t index) const;
     std::uint32_t stream_language(std::size_t package, const wwiser::Object& like) const;

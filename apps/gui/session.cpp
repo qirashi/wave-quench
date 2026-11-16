@@ -338,6 +338,20 @@ std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldVal
     return std::nullopt;
 }
 
+std::optional<QString> Session::set_block_value(wwiser::Field& field, const wq::BlockValue& at,
+                                                wwiser::FieldValue value) {
+    if (refuse_while_busy()) {
+        return tx(Text::SessionTheFilesAreStillLoading);
+    }
+    try {
+        workspace_.set_block_value(field, at, std::move(value));
+    } catch (const std::exception& e) {
+        return qs(e.what());
+    }
+    emit content_changed();
+    return std::nullopt;
+}
+
 std::optional<QString> Session::set_weight(const wwiser::Object& container, std::int64_t sound, double weight) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);

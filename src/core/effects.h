@@ -1,12 +1,15 @@
 #pragma once
 
 #include "core/bank_view.h"
+#include "core/block_value.h"
+#include "core/plugin_layouts.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
 #include <wwiser/node.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Effects of a bank: the effect slots of an audio object or a bus, and the
@@ -27,7 +30,7 @@ struct EffectSlot {
 struct EffectChain {
     bool override_parent = false;  // audio objects only
     std::int64_t bypass = 0;       // bitsFXBypass: bits 0..3 per slot, bit 4 all
-    std::vector<EffectSlot> slots;
+    std::vector<EffectSlot> effects;  // not "slots": a word of Qt
 
     bool bypassed(std::int64_t index) const noexcept { return ((bypass >> index) & 1) != 0; }
     bool bypass_all() const noexcept { return ((bypass >> 4) & 1) != 0; }
@@ -47,5 +50,27 @@ struct Effect {
 
 // A CAkFxShareSet or CAkFxCustom object.
 Effect read_effect(const wwiser::Object& fx);
+
+// The fields of the parameter block of an effect object, each with its
+// parameter of the plugin table: the block's values are edited as fields.
+// A block the bank tree keeps as bytes (one gap field) is edited in them.
+struct PluginField {
+    const PluginParam* param = nullptr;
+    const wwiser::Field* field = nullptr;
+    std::optional<BlockValue> block;  // the value is in the bytes of `field` there
+
+    wwiser::FieldValue value() const;
+};
+
+struct PluginFields {
+    const PluginLayout* plugin = nullptr;  // nullptr: not a plugin of the table
+    std::vector<PluginField> fields;       // empty when the block isn't laid out as the table says
+};
+
+PluginFields plugin_fields(const wwiser::Object& object);  // empty for other objects
+
+// The plugin of an effect object; nullptr for other objects and plugins not
+// in the table.
+const PluginLayout* effect_layout(const wwiser::Object& object);
 
 }  // namespace wq

@@ -12,16 +12,44 @@
 
 namespace wq {
 
-void Workspace::record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id) {
+namespace {
+
+// The edit of that value: the field's own, or one in its bytes.
+bool edits(const Change& change, const wwiser::Field& field, std::optional<std::size_t> offset) {
+    if (change.kind != ChangeKind::Field || change.field != &field || change.block.has_value() != offset.has_value()) {
+        return false;
+    }
+    return !offset || change.block->offset == *offset;
+}
+
+wwiser::FieldValue current_value(const wwiser::Field& field, const std::optional<BlockValue>& block) {
+    return block ? read_block_value(field, *block) : field.value();
+}
+
+void write_value(wwiser::Field& field, const std::optional<BlockValue>& block, const wwiser::FieldValue& value) {
+    if (block) {
+        field.set_bytes(with_block_value(field, *block, value));
+    } else {
+        field.set_value(value);
+    }
+}
+
+}  // namespace
+
+void Workspace::record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id,
+                             const std::optional<BlockValue>& block) {
     const auto bank = bank_index(field.root());
     if (!bank) {
         throw wwiser::Error("the field isn't in a loaded bank");
     }
-    const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
-        return change.kind == ChangeKind::Field && change.field == &field;
-    });
-    const auto original = existing != changes_.end() ? existing->original_value : field.value();
-    field.set_value(value);
+    const std::optional<std::size_t> offset = block ? std::optional(block->offset) : std::nullopt;
+    const auto existing =
+        std::ranges::find_if(changes_, [&](const Change& change) { return edits(change, field, offset); });
+    const auto original = existing != changes_.end() ? existing->original_value : current_value(field, block);
+    write_value(field, block, value);
+    if (block) {
+        value = current_value(field, block);  // as stored: -96.3 comes back as a float
+    }
     unsaved_ = true;
     if (existing != changes_.end()) {
         if (value == original) {
@@ -37,12 +65,18 @@ void Workspace::record_field(wwiser::Field& field, wwiser::FieldValue value, std
         change.original_value = original;
         change.value = std::move(value);
         change.media_id = media_id;
+        change.block = block;
         changes_.push_back(std::move(change));
     }
 }
 
 void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
     record_field(field, std::move(value), 0);
+    reindex();
+}
+
+void Workspace::set_block_value(wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value) {
+    record_field(field, std::move(value), 0, at);
     reindex();
 }
 
@@ -69,7 +103,7 @@ void Workspace::revert_change(std::size_t index) {
                 .package->remove(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(added->id), added->language);
         }
     } else if (change.kind == ChangeKind::Field) {
-        change.field->set_value(change.original_value);
+        write_value(*change.field, change.block, change.original_value);
     } else if (change.file.kind == FileKind::Media) {
         media_.at(change.file.index).replacement.reset();
     } else {
@@ -187,9 +221,13 @@ bool Workspace::file_changed(FileRef file) const {
 }
 
 const Change* Workspace::field_change(const wwiser::Field& field) const {
-    const auto it = std::ranges::find_if(changes_, [&field](const Change& change) {
-        return change.kind == ChangeKind::Field && change.field == &field;
-    });
+    const auto it =
+        std::ranges::find_if(changes_, [&field](const Change& change) { return edits(change, field, std::nullopt); });
+    return it != changes_.end() ? &*it : nullptr;
+}
+
+const Change* Workspace::block_change(const wwiser::Field& field, std::size_t offset) const {
+    const auto it = std::ranges::find_if(changes_, [&](const Change& change) { return edits(change, field, offset); });
     return it != changes_.end() ? &*it : nullptr;
 }
 

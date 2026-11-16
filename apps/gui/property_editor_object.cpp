@@ -18,6 +18,7 @@
 #include "value_table.h"
 
 #include "core/bank_view.h"
+#include "core/effects.h"
 #include "core/node_text.h"
 #include "core/object_params.h"
 #include "core/variants.h"
@@ -141,6 +142,9 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     }
     add_structure_buttons(object);
 
+    if (wq::plugin_fields(object).plugin) {
+        pages_->add(tx(Text::PropsTabPlugin), [this, &object] { return plugin_page(object); });
+    }
     if (wq::has_object_params(object)) {
         pages_->add(tx(Text::PropsGeneral), params_page(object));
         auto* page = add_inspector_page(tx(Text::PropsTabObject));

@@ -1,11 +1,14 @@
 #pragma once
 
-#include "core/object_params.h"
+#include "core/block_value.h"
+#include "core/value_spec.h"
 
 #include <wwiser/node.h>
 
 #include <QStringList>
 #include <QTreeWidget>
+
+#include <deque>
 
 // A table of values under group titles, as FMOD shows the properties of a
 // sound: the name, then values in columns. A cell with a field of the bank
@@ -26,17 +29,23 @@ public:
     QTreeWidgetItem* add_group(const QString& title);
     QTreeWidgetItem* add_row(QTreeWidgetItem* parent, const QString& name, const QString& tooltip = {});
     // The value of the field, its meaning when it has one; edited in place
-    // when it is stored in the bank. `info`: its entry of the property table,
-    // which tells a bus to choose and the values allowed.
-    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field,
-                   const wq::PropertyInfo* info = nullptr);
+    // when it is stored in the bank. `spec`: how, from the table that
+    // describes the value (a flag, a named value, a bus, the range of a
+    // number); a number if none. It must outlive the table.
+    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::ValueSpec* spec = nullptr);
+    // A value in the bytes of a gap field (a plugin block kept as bytes).
+    void set_block_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue& at,
+                         const wq::ValueSpec* spec = nullptr);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
     void finish();  // groups unfolded, group titles across the row
 
 private:
+    void set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
+                   const wq::ValueSpec* spec);
     void toggle_flag(QTreeWidgetItem* row, int column);
 
     Session& session_;
+    std::deque<wq::BlockValue> blocks_;  // of the cells; a deque keeps them in place
 };
 
 // The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");
@@ -44,7 +53,11 @@ private:
 QString field_meaning(const wwiser::Field& field);
 
 // The value of a field as the tables show it: "yes" or "no" for a flag, the
-// meaning when it has one, else the number without ".0".
-QString value_text(const wwiser::Field& field);
+// name of a named value, the meaning when it has one, else the number
+// without ".0".
+QString value_text(const wwiser::Field& field, const wq::ValueSpec* spec = nullptr);
+
+// A number as the tables show it, by its spec as value_text().
+QString number_text(double value, const wq::ValueSpec* spec = nullptr);
 
 }  // namespace wq::gui

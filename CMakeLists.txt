@@ -66,6 +66,8 @@ endif()
 add_library(wavequench_core STATIC
     src/core/bank_view.cpp
     src/core/bank_view.h
+    src/core/block_value.cpp
+    src/core/block_value.h
     src/core/blend.cpp
     src/core/blend.h
     src/core/changes.cpp
@@ -121,6 +123,7 @@ add_library(wavequench_core STATIC
     src/core/states.cpp
     src/core/states.h
     src/core/strings.h
+    src/core/value_spec.h
     src/core/variants.cpp
     src/core/variants.h
     src/core/workspace.cpp

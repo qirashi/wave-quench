@@ -3,6 +3,8 @@
 #include <wwiser/hierarchy.h>
 #include <wwiser/writer.h>
 
+#include <algorithm>
+
 namespace wq {
 namespace {
 
@@ -23,6 +25,42 @@ NodeView plugin_params(const NodeView& base) {
     return {};
 }
 
+wwiser::FieldType field_type(ParamEncoding encoding) noexcept {
+    switch (encoding) {
+        case ParamEncoding::F32: return wwiser::FieldType::F32;
+        case ParamEncoding::I32: return wwiser::FieldType::S32;
+        case ParamEncoding::U32: return wwiser::FieldType::U32;
+        case ParamEncoding::U8:
+        case ParamEncoding::Flag: return wwiser::FieldType::U8;
+    }
+    return wwiser::FieldType::U8;
+}
+
+// The values of a block kept as bytes, at their places in the table.
+std::vector<PluginField> block_values(const PluginLayout& plugin, const wwiser::Field& gap) {
+    std::vector<PluginField> fields;
+    std::size_t offset = 0;
+    for (const PluginParam& param : plugin.params) {
+        fields.push_back({&param, &gap, BlockValue{offset, field_type(param.encoding), param.name}});
+        offset += encoding_size(param.encoding);
+    }
+    return fields;
+}
+
+// The fields that hold bytes of the block, in the order of the bytes.
+void block_fields(const wwiser::Node& node, std::vector<const wwiser::Field*>& out) {
+    for (const auto& child : node.children()) {
+        if (child->kind() == wwiser::NodeKind::Field) {
+            const auto& field = static_cast<const wwiser::Field&>(*child);
+            if (field.size() > 0 && field.offset()) {
+                out.push_back(&field);
+            }
+        } else {
+            block_fields(*child, out);
+        }
+    }
+}
+
 }  // namespace
 
 EffectChain read_effect_chain(const NodeView& fx_params) {
@@ -32,8 +70,8 @@ EffectChain read_effect_chain(const NodeView& fx_params) {
     for (const NodeView& item : fx_params.list("pFXChunk").items()) {
         // Busses name the flag "_bIsRendered" (unused there), audio objects "bIsRendered".
         const bool rendered = item.integer_or("bIsRendered", item.integer_or("_bIsRendered", 0)) != 0;
-        chain.slots.push_back({item.integer_or("uFXIndex", 0), item.integer_or("fxID", 0),
-                               item.integer_or("bIsShareSet", 0) != 0, rendered});
+        chain.effects.push_back({item.integer_or("uFXIndex", 0), item.integer_or("fxID", 0),
+                                 item.integer_or("bIsShareSet", 0) != 0, rendered});
     }
     return chain;
 }
@@ -55,6 +93,48 @@ Effect read_effect(const wwiser::Object& fx) {
     effect.rtpcs = read_rtpcs(base.object("InitialRTPC"));
     effect.states = read_state_chunk(base.object("StateChunk"));
     return effect;
+}
+
+wwiser::FieldValue PluginField::value() const {
+    return block ? read_block_value(*field, *block) : field->value();
+}
+
+const PluginLayout* effect_layout(const wwiser::Object& object) {
+    if (object.name() != "CAkFxShareSet" && object.name() != "CAkFxCustom") {
+        return nullptr;
+    }
+    return plugin_layout(first_object(object).integer_or("fxID", 0));
+}
+
+PluginFields plugin_fields(const wwiser::Object& fx) {
+    PluginFields result;
+    result.plugin = effect_layout(fx);
+    const NodeView base = result.plugin ? first_object(fx) : NodeView();
+    const NodeView params = base.integer_or("uSize", 0) > 0 ? plugin_params(base) : NodeView();
+    if (!result.plugin || result.plugin->source == LayoutSource::Unknown || !params) {
+        return result;
+    }
+    std::vector<const wwiser::Field*> fields;
+    block_fields(*params.node(), fields);
+    std::ranges::sort(fields, {}, [](const wwiser::Field* field) { return *field->offset(); });
+    const auto& table = result.plugin->params;
+    if (fields.size() == 1 && fields.front()->type() == wwiser::FieldType::Gap) {
+        if (fields.front()->size() == params_size(*result.plugin)) {
+            result.fields = block_values(*result.plugin, *fields.front());
+        }
+        return result;
+    }
+    if (fields.size() != table.size()) {
+        return result;
+    }
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (fields[i]->size() != encoding_size(table[i].encoding)) {
+            result.fields.clear();
+            return result;
+        }
+        result.fields.push_back({&table[i], fields[i], std::nullopt});
+    }
+    return result;
 }
 
 }  // namespace wq

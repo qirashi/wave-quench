@@ -63,6 +63,7 @@ public:
     std::optional<QString> replace_media(std::vector<wq::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
+    std::optional<QString> set_block_value(wwiser::Field& field, const wq::BlockValue& at, wwiser::FieldValue value);
     std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.

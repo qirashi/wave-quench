@@ -28,24 +28,45 @@ namespace wq::gui {
 namespace {
 
 constexpr int kFieldRole = Qt::UserRole + 10;  // the field of a cell, as quintptr
-constexpr int kInfoRole = Qt::UserRole + 11;   // its wq::PropertyInfo, as quintptr; none if not in the table
+constexpr int kSpecRole = Qt::UserRole + 11;   // its wq::ValueSpec, as quintptr; a number if none
+constexpr int kBlockRole = Qt::UserRole + 12;  // its wq::BlockValue, as quintptr: the value is in the field's bytes
 
-wwiser::Field* field_at(const QModelIndex& index) {
-    return reinterpret_cast<wwiser::Field*>(index.data(kFieldRole).value<quintptr>());
+EditTarget target_of(const QVariant& field, const QVariant& block) {
+    EditTarget target{reinterpret_cast<wwiser::Field*>(field.value<quintptr>()), std::nullopt};
+    if (const auto* at = reinterpret_cast<const wq::BlockValue*>(block.value<quintptr>())) {
+        target.block = *at;
+    }
+    return target;
 }
 
-const wq::PropertyInfo* info_at(const QModelIndex& index) {
-    return reinterpret_cast<const wq::PropertyInfo*>(index.data(kInfoRole).value<quintptr>());
+EditTarget target_at(const QModelIndex& index) {
+    return target_of(index.data(kFieldRole), index.data(kBlockRole));
 }
 
-wq::ParamRef ref_at(const QModelIndex& index) {
-    const wq::PropertyInfo* info = info_at(index);
-    return info ? info->ref : wq::ParamRef::None;
+std::int64_t int_value(const EditTarget& target) {
+    return wwiser::as_int(target.value()).value_or(0);
 }
 
-std::optional<wq::ValueRange> range_at(const QModelIndex& index) {
-    const wq::PropertyInfo* info = info_at(index);
-    return info ? info->range : std::nullopt;
+const wq::ValueSpec kNumber;
+
+const wq::ValueSpec& spec_at(const QModelIndex& index) {
+    const auto* spec = reinterpret_cast<const wq::ValueSpec*>(index.data(kSpecRole).value<quintptr>());
+    return spec ? *spec : kNumber;
+}
+
+QString choice_name(const wq::Choice& choice) {
+    return choice.label ? tx(*choice.label) : qs(choice.name);
+}
+
+bool is_bus(wq::Editor editor) {
+    return editor == wq::Editor::Bus || editor == wq::Editor::AuxBus;
+}
+
+Text edit_hint(wq::Editor editor) {
+    if (is_bus(editor)) {
+        return Text::ParamsDoubleClickToChooseBus;
+    }
+    return editor == wq::Editor::Choice ? Text::ParamsDoubleClickToChoose : Text::ParamsDoubleClickToEdit;
 }
 
 // The HIRC object a field is in.
@@ -69,11 +90,11 @@ struct BusChoice {
 
 // The loaded buses a field may refer to, by name; not the object itself
 // (a bus isn't its own parent).
-std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::ParamRef ref, const wwiser::Object* owner) {
+std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Editor editor, const wwiser::Object* owner) {
     std::vector<BusChoice> choices;
     for (const wwiser::Object* object : hierarchy.objects()) {
         if (object == owner || !wwiser::Hierarchy::is_bus(*object) ||
-            (ref == wq::ParamRef::AuxBus && object->name() != "CAkAuxBus")) {
+            (editor == wq::Editor::AuxBus && object->name() != "CAkAuxBus")) {
             continue;
         }
         const auto id = wwiser::Hierarchy::id(*object);
@@ -94,17 +115,9 @@ std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Param
     return choices;
 }
 
-// "bKillNewest", "bIsLanguageSpecific": a flag of one bit.
-bool is_flag(const wwiser::Field& field) {
-    const std::string_view name = field.name();
-    const auto value = wwiser::as_int(field.value());
-    return name.size() > 1 && name[0] == 'b' && name[1] >= 'A' && name[1] <= 'Z' && value &&
-           (*value == 0 || *value == 1);
-}
-
-// A flag shown as a check box: yes or no.
-bool checkable(const wwiser::Field& field) {
-    return is_flag(field) && editable(field);
+// A flag of the bank shown as a check box: yes or no.
+bool checkable(const EditTarget& target, const wq::ValueSpec& spec) {
+    return spec.editor == wq::Editor::Flag && target.editable();
 }
 
 // Edits the field of a cell and writes it; the table is made again after it.
@@ -113,12 +126,16 @@ public:
     FieldDelegate(Session& session, QObject* parent) : QStyledItemDelegate(parent), session_(session) {}
 
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex& index) const override {
-        const wwiser::Field* field = field_at(index);
-        if (!field || checkable(*field)) {
+        const EditTarget target = target_at(index);
+        const wq::ValueSpec& spec = spec_at(index);
+        if (!target.field || checkable(target, spec)) {
             return nullptr;
         }
-        if (ref_at(index) != wq::ParamRef::None) {
-            return bus_editor(parent, *field, ref_at(index));
+        if (is_bus(spec.editor)) {
+            return bus_editor(parent, target, spec.editor);
+        }
+        if (spec.editor == wq::Editor::Choice) {
+            return choice_editor(parent, target, spec);
         }
         auto* editor = new QLineEdit(parent);
         editor->setFont(mono_font());
@@ -127,31 +144,51 @@ public:
 
     void setEditorData(QWidget* editor, const QModelIndex& index) const override {
         if (auto* line = qobject_cast<QLineEdit*>(editor)) {
-            line->setText(edit_text(field_at(index)->value()));
+            line->setText(edit_text(target_at(index).value()));
         }
     }
 
     void setModelData(QWidget* editor, QAbstractItemModel*, const QModelIndex& index) const override {
         if (auto* combo = qobject_cast<QComboBox*>(editor)) {
-            apply_text(session_, *field_at(index), QString::number(combo->currentData().toLongLong()));
+            apply_text(session_, target_at(index), QString::number(combo->currentData().toLongLong()));
         } else if (auto* line = qobject_cast<QLineEdit*>(editor)) {
-            apply_text(session_, *field_at(index), line->text(), range_at(index));
+            apply_text(session_, target_at(index), line->text(), spec_at(index).range);
         }
     }
 
 private:
-    // The loaded buses, the current one chosen; a pick is written at once.
-    QWidget* bus_editor(QWidget* parent, const wwiser::Field& field, wq::ParamRef ref) const {
-        const qlonglong current = field.int_value();
+    // The loaded buses, the current one chosen.
+    QWidget* bus_editor(QWidget* parent, const EditTarget& target, wq::Editor editor) const {
+        const qlonglong current = int_value(target);
         auto* combo = new QComboBox(parent);
         combo->addItem(QStringLiteral("— (0)"), qlonglong{0});
         const auto& workspace = session_.workspace();
-        for (const auto& bus : bus_choices(workspace.hierarchy(), ref, owner_object(field))) {
+        for (const auto& bus : bus_choices(workspace.hierarchy(), editor, owner_object(*target.field))) {
             combo->addItem(bus.icon, bus.title, qlonglong{bus.id});
         }
         if (combo->findData(current) < 0) {
             combo->addItem(named_id(workspace.names(), current), current);  // not loaded
         }
+        return open_list(combo, current);
+    }
+
+    // The named values, the current one chosen; a value without a name stays
+    // in the list as its number.
+    QWidget* choice_editor(QWidget* parent, const EditTarget& target, const wq::ValueSpec& spec) const {
+        const qlonglong current = int_value(target);
+        auto* combo = new QComboBox(parent);
+        for (const wq::Choice& choice : spec.choices) {
+            combo->addItem(QStringLiteral("%1 (%2)").arg(choice_name(choice)).arg(choice.value),
+                           qlonglong{choice.value});
+        }
+        if (combo->findData(current) < 0) {
+            combo->addItem(QString::number(current), current);
+        }
+        return open_list(combo, current);
+    }
+
+    // The list opened on the current value; a pick is written at once.
+    QWidget* open_list(QComboBox* combo, qlonglong current) const {
         combo->setCurrentIndex(combo->findData(current));
         auto* self = const_cast<FieldDelegate*>(this);
         connect(combo, &QComboBox::activated, self, [self, combo] {
@@ -178,9 +215,32 @@ QString field_meaning(const wwiser::Field& field) {
     return open >= 0 && close > open ? text.mid(open + 1, close - open - 1) : QString();
 }
 
-QString value_text(const wwiser::Field& field) {
-    if (is_flag(field)) {
-        return tx(field.int_value() != 0 ? Text::CommonYes : Text::CommonNo);
+namespace {
+
+// "yes" or "no" of a flag, the name of a named value.
+std::optional<QString> named_value(double value, const wq::ValueSpec* spec) {
+    if (spec && spec->editor == wq::Editor::Flag) {
+        return tx(value != 0 ? Text::CommonYes : Text::CommonNo);
+    }
+    if (spec && spec->editor == wq::Editor::Choice) {
+        if (const wq::Choice* choice = spec->choice(static_cast<std::int64_t>(value))) {
+            return choice_name(*choice);
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+QString number_text(double value, const wq::ValueSpec* spec) {
+    return named_value(value, spec).value_or(QString::number(value, 'g', 7));
+}
+
+QString value_text(const wwiser::Field& field, const wq::ValueSpec* spec) {
+    if (const auto number = wwiser::as_number(field.value())) {
+        if (auto named = named_value(*number, spec)) {
+            return *named;
+        }
     }
     if (const QString meaning = field_meaning(field); !meaning.isEmpty()) {
         return meaning;
@@ -212,14 +272,15 @@ ValueTable::ValueTable(Session& session, const QStringList& headers, const QStri
 // A click on the check box of a flag writes it; setting the box from the
 // bank changes nothing.
 void ValueTable::toggle_flag(QTreeWidgetItem* row, int column) {
-    auto* field = reinterpret_cast<wwiser::Field*>(row->data(column, kFieldRole).value<quintptr>());
+    const EditTarget target = target_of(row->data(column, kFieldRole), row->data(column, kBlockRole));
+    const auto* spec = reinterpret_cast<const wq::ValueSpec*>(row->data(column, kSpecRole).value<quintptr>());
     const QVariant state = row->data(column, Qt::CheckStateRole);
-    if (!field || !state.isValid() || !checkable(*field)) {
+    if (!target.field || !spec || !state.isValid() || !checkable(target, *spec)) {
         return;
     }
     const bool checked = state.value<Qt::CheckState>() == Qt::Checked;
-    if (checked != (field->int_value() != 0)) {
-        apply_text(session_, *field, checked ? QStringLiteral("1") : QStringLiteral("0"));
+    if (checked != (int_value(target) != 0)) {
+        apply_text(session_, target, checked ? QString::number(spec->flag_on) : QStringLiteral("0"));
     }
 }
 
@@ -239,35 +300,49 @@ QTreeWidgetItem* ValueTable::add_row(QTreeWidgetItem* parent, const QString& nam
     return row;
 }
 
-void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::PropertyInfo* info) {
-    const wq::ParamRef ref = info ? info->ref : wq::ParamRef::None;
-    QString tip = QStringLiteral("%1 = %2").arg(qs(field.name()), edit_text(field.value()));
-    if (editable(field)) {
-        row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(as_field(&field))));
+void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::ValueSpec* spec) {
+    set_value(row, column, field, nullptr, spec);
+}
+
+void ValueTable::set_block_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue& at,
+                                 const wq::ValueSpec* spec) {
+    set_value(row, column, field, &blocks_.emplace_back(at), spec);
+}
+
+void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
+                           const wq::ValueSpec* spec) {
+    const wq::ValueSpec& edit = spec ? *spec : kNumber;
+    const EditTarget target{as_field(&field), at ? std::optional(*at) : std::nullopt};
+    const wwiser::FieldValue value = target.value();
+    QString tip = QStringLiteral("%1 = %2").arg(target.name(), edit_text(value));
+    if (target.editable()) {
+        row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(target.field)));
+        row->setData(column, kSpecRole, QVariant::fromValue(reinterpret_cast<quintptr>(spec)));
+        row->setData(column, kBlockRole, QVariant::fromValue(reinterpret_cast<quintptr>(at)));
     }
-    if (checkable(field)) {
+    if (checkable(target, edit)) {
         row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
-        row->setCheckState(column, field.int_value() != 0 ? Qt::Checked : Qt::Unchecked);
+        row->setCheckState(column, int_value(target) != 0 ? Qt::Checked : Qt::Unchecked);
         tip += QLatin1Char('\n') + tx(Text::ParamsClickToToggle);
     } else {
-        row->setText(column, value_text(field));
+        const auto number = wwiser::as_number(value);
+        row->setText(column, at && number ? number_text(*number, spec) : value_text(field, spec));
         row->setFont(column, mono_font());
-        if (editable(field)) {
-            row->setData(column, kInfoRole, QVariant::fromValue(reinterpret_cast<quintptr>(info)));
+        if (target.editable()) {
             row->setFlags(row->flags() | Qt::ItemIsEditable);
-            tip += QLatin1Char('\n') +
-                   tx(ref == wq::ParamRef::None ? Text::ParamsDoubleClickToEdit : Text::ParamsDoubleClickToChooseBus);
-            if (info && info->range) {
+            tip += QLatin1Char('\n') + tx(edit_hint(edit.editor));
+            if (edit.range) {
                 tip += QLatin1Char('\n') +
                        tx(Text::ParamsAllowedRange)
-                           .arg(QString::number(info->range->min, 'g', 7), QString::number(info->range->max, 'g', 7));
+                           .arg(QString::number(edit.range->min, 'g', 7), QString::number(edit.range->max, 'g', 7));
             }
         }
     }
     row->setToolTip(column, tip);
-    if (session_.workspace().field_change(field)) {
+    const auto& workspace = session_.workspace();
+    if (at ? workspace.block_change(field, at->offset) : workspace.field_change(field)) {
         row->setForeground(column, colors::modified());
-        if (checkable(field)) {  // a check box has no text to color
+        if (checkable(target, edit)) {  // a check box has no text to color
             QColor tint = colors::modified();
             tint.setAlpha(60);
             row->setBackground(column, tint);

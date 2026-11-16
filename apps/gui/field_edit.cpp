@@ -34,6 +34,22 @@ bool editable(const wwiser::Field& field) {
     return field.type() != wwiser::FieldType::Gap && !field.is_size();
 }
 
+wwiser::FieldValue EditTarget::value() const {
+    return block ? wq::read_block_value(*field, *block) : field->value();
+}
+
+QString EditTarget::name() const {
+    return qs(block ? block->name : field->name());
+}
+
+QString EditTarget::type_name() const {
+    return qs(block ? std::string(wwiser::type_name(block->type)) : field->type_name());
+}
+
+bool EditTarget::editable() const {
+    return field && (block ? field->physical() : gui::editable(*field));
+}
+
 QString edit_text(const wwiser::FieldValue& value) {
     if (const auto* tag = std::get_if<wwiser::FourCC>(&value)) {
         return QString::fromLatin1(reinterpret_cast<const char*>(tag->bytes.data()), 4);
@@ -69,25 +85,28 @@ std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current,
     return wwiser::FieldValue(wwiser::FourCC::from(std::string_view(tag.constData(), 4)));
 }
 
-bool apply_text(Session& session, wwiser::Field& field, const QString& text, std::optional<wq::ValueRange> range) {
-    if (edit_text(field.value()) == text.trimmed()) {
+bool apply_text(Session& session, const EditTarget& target, const QString& text, std::optional<wq::ValueRange> range) {
+    const wwiser::FieldValue current = target.value();
+    if (edit_text(current) == text.trimmed()) {
         return false;
     }
-    const auto value = parse_value(field.value(), text);
+    const auto value = parse_value(current, text);
     if (!value) {
-        session.log(wwiser::LogLevel::Warning, tx(Text::FieldEditDoesntFitType)
-                                                   .arg(qs(field.name()), text, qs(field.type_name())));
+        session.log(wwiser::LogLevel::Warning,
+                    tx(Text::FieldEditDoesntFitType).arg(target.name(), text, target.type_name()));
         return false;
     }
     if (const auto number = number_of(*value); range && number && !range->contains(*number)) {
         session.log(wwiser::LogLevel::Warning,
                     tx(Text::FieldEditOutOfRange)
-                        .arg(qs(field.name()), text.trimmed(), QString::number(range->min, 'g', 7),
+                        .arg(target.name(), text.trimmed(), QString::number(range->min, 'g', 7),
                              QString::number(range->max, 'g', 7)));
         return false;
     }
-    if (const auto error = session.set_field(field, *value)) {
-        session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(qs(field.name()), *error));
+    const auto error = target.block ? session.set_block_value(*target.field, *target.block, *value)
+                                    : session.set_field(*target.field, *value);
+    if (error) {
+        session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(target.name(), *error));
         return false;
     }
     return true;

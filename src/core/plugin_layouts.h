@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/value_spec.h"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -8,9 +10,11 @@
 
 // Parameter blocks of plugins: what an effect plugin (CAkFxShareSet /
 // CAkFxCustom) or a source plugin (the CAkFxCustom of a sound) stores in a
-// bank, and the project property of every value. Values are stored as they
-// are, in a fixed order. Shared by the project export and, later, by effect
-// editing and playback.
+// bank, the project property of every value and how the property editor
+// shows it (labels, groups, ranges and named values from the plugin's
+// description in the authoring tool 2019.2.14). Values are stored as they
+// are, in a fixed order. Shared by the project export, the property editor
+// and, later, by playback.
 
 namespace wq {
 
@@ -35,7 +39,12 @@ struct PluginParam {
     ParamEncoding encoding;
     float default_value;
     std::int16_t rtpc_id;  // AudioEnginePropertyID: id of the property in RTPCs and states; -1 none
+    std::string_view label;  // as the authoring tool shows it; the name if none
+    std::string_view group;  // where it shows it; empty: no group
+    ValueSpec edit;
 };
+
+std::size_t encoding_size(ParamEncoding encoding) noexcept;
 
 // Plugin id of a bank (fxID): number in the high word, company and type below.
 struct PluginId {

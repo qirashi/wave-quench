@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/block_value.h"
 #include "core/property_table.h"
 
 #include <wwiser/node.h>
@@ -28,6 +29,17 @@ inline wwiser::Field* as_field(const wwiser::Node* node) {
 // writer computes.
 bool editable(const wwiser::Field& field);
 
+// What a cell edits: a field, or a value in the bytes of a gap field.
+struct EditTarget {
+    wwiser::Field* field = nullptr;
+    std::optional<wq::BlockValue> block;
+
+    wwiser::FieldValue value() const;
+    QString name() const;
+    QString type_name() const;
+    bool editable() const;
+};
+
 // The current value as an editor shows it.
 QString edit_text(const wwiser::FieldValue& value);
 
@@ -36,8 +48,12 @@ std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current,
 
 // Parses and sets the value; problems go to the log. True if it was set.
 // A number outside `range` isn't set.
-bool apply_text(Session& session, wwiser::Field& field, const QString& text,
+bool apply_text(Session& session, const EditTarget& target, const QString& text,
                 std::optional<wq::ValueRange> range = std::nullopt);
+inline bool apply_text(Session& session, wwiser::Field& field, const QString& text,
+                       std::optional<wq::ValueRange> range = std::nullopt) {
+    return apply_text(session, EditTarget{&field, std::nullopt}, text, range);
+}
 
 // The first field of that name in the subtree, depth first; nullptr if none.
 wwiser::Field* find_field(const wwiser::Node& node, std::string_view name);

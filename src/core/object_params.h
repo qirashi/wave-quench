@@ -1,11 +1,14 @@
 #pragma once
 
+#include "core/plugin_layouts.h"
 #include "core/property_table.h"
 
 #include <wwiser/node.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The settings of an audio object or a bus as the property editor groups
@@ -34,5 +37,13 @@ bool has_object_params(const wwiser::Object& object);
 // By group, in the order of ParamGroup; properties the bank leaves out only
 // when Wwise shows them for this kind of object (volume, pitch...).
 std::vector<ObjectParam> object_params(const wwiser::Object& object);
+
+// How a value a state or an RTPC gives to a property is edited: as the
+// property, in its range (the authoring tool keeps state offsets and RTPC
+// values there too), a flag for a boolean. `param`, `param_id`: as the
+// StateChunk and InitialRTPC name the property. `plugin`: of an effect
+// object, whose properties are the plugin's parameters by their
+// AudioEnginePropertyID. nullptr if the tables don't have the property.
+const ValueSpec* sync_value_spec(std::string_view param, std::int64_t param_id, const PluginLayout* plugin);
 
 }  // namespace wq

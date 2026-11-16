@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/value_spec.h"
 #include "i18n/texts.h"
 
 #include <cstdint>
@@ -27,13 +28,6 @@ enum class ParamGroup : std::uint8_t {
     Other,
 };
 
-// What a field refers to, so it is chosen from a list.
-enum class ParamRef : std::uint8_t {
-    None,
-    Bus,     // any bus: the output bus, the parent of a bus
-    AuxBus,  // an aux bus: user sends, reflections
-};
-
 // Type of a property in the project (.wwu). Real32: properties of plugins
 // (Silence length, Vorbis quality); String: names (custom cues of music
 // transitions).
@@ -58,13 +52,6 @@ enum class PropExport : std::uint8_t {
     Parameter,  // only RTPCs and states drive it
 };
 
-struct ValueRange {
-    double min = 0;
-    double max = 0;
-
-    constexpr bool contains(double value) const noexcept { return value >= min && value <= max; }
-};
-
 struct ProjectProperty {
     std::string_view name;  // in .wwu
     PropType type = PropType::Real64;
@@ -79,8 +66,7 @@ struct PropertyInfo {
     Shown shown = Shown::InBank;
     double audio_default = 0;  // the authoring tool's; the export leaves equal values out
     double bus_default = 0;
-    std::optional<ValueRange> range;  // what the authoring tool allows
-    ParamRef ref = ParamRef::None;
+    ValueSpec edit;
     bool repeated = false;  // every field of the name, numbered (auxID 1-4)
     PropExport exported = PropExport::None;
     ProjectProperty project;

@@ -158,4 +158,13 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     return params;
 }
 
+const ValueSpec* sync_value_spec(std::string_view param, std::int64_t param_id, const PluginLayout* plugin) {
+    if (plugin) {
+        const PluginParam* found = param_by_rtpc_id(*plugin, param_id);
+        return found ? &found->edit : nullptr;
+    }
+    const PropertyInfo* info = property_info(param);
+    return info ? &info->edit : nullptr;
+}
+
 }  // namespace wq

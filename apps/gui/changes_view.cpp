@@ -157,7 +157,7 @@ QString change_text(const wq::Workspace& workspace, const wq::Change& change) {
     }
     if (change.kind == wq::ChangeKind::Field) {
         return QStringLiteral("%1 · %2: %3 → %4")
-            .arg(owner_text(field_owner(*change.field)), qs(change.field->name()),
+            .arg(owner_text(field_owner(*change.field)), qs(change.block ? change.block->name : change.field->name()),
                  qs(wwiser::python_str(change.original_value)), qs(wwiser::python_str(change.value)));
     }
     QString text = tx(Text::ChangesWemReplaced)

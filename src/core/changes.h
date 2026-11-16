@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/block_value.h"
 #include "core/loader.h"
 
 #include <wwiser/node.h>
@@ -63,6 +64,7 @@ struct Change {
     wwiser::FieldValue original_value;
     wwiser::FieldValue value;
     std::int64_t media_id = 0;  // changed with that .wem (music lengths) and reverted with it; 0 if by hand
+    std::optional<BlockValue> block;  // the value is in the bytes of the field (a gap) there
 
     // Structure: the bank is parsed again with the edit. The tree before it
     // is kept, with the fields of the earlier changes, and comes back on

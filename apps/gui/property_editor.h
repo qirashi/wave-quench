@@ -75,6 +75,7 @@ private:
     // property_editor_params.cpp
     QWidget* params_page(const wwiser::Object& object);
     QWidget* game_sync_page(const wwiser::Object& object);
+    QWidget* plugin_page(const wwiser::Object& fx);
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
     void add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
     void add_structure_buttons(const wwiser::Object& object);

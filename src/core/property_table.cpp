@@ -33,11 +33,19 @@ public:
         });
     }
     constexpr Row range(double min, double max) const noexcept {
-        return with([&](PropertyInfo& info) { info.range = ValueRange{min, max}; });
+        return with([&](PropertyInfo& info) { info.edit.range = ValueRange{min, max}; });
     }
-    constexpr Row ref(ParamRef ref) const noexcept {
-        return with([&](PropertyInfo& info) { info.ref = ref; });
+    constexpr Row editor(Editor editor) const noexcept {
+        return with([&](PropertyInfo& info) { info.edit.editor = editor; });
     }
+    constexpr Row choices(std::span<const Choice> choices) const noexcept {
+        return with([&](PropertyInfo& info) {
+            info.edit.editor = Editor::Choice;
+            info.edit.choices = choices;
+        });
+    }
+    constexpr Row bus() const noexcept { return editor(Editor::Bus); }
+    constexpr Row aux_bus() const noexcept { return editor(Editor::AuxBus); }
     constexpr Row repeated() const noexcept {
         return with([](PropertyInfo& info) { info.repeated = true; });
     }
@@ -79,6 +87,40 @@ constexpr Row field(std::string_view name, ParamGroup group) noexcept {
     return {name, group, PropSource::Field};
 }
 
+// A field of one bit: yes or no.
+constexpr Row flag(std::string_view name, ParamGroup group) noexcept {
+    return field(name, group).editor(Editor::Flag);
+}
+
+// Named values of the fields, as the bank stores them (the lookup tables of
+// wwiser) and as the authoring tool calls them.
+constexpr Choice kBelowThreshold[] = {
+    {0, "Continue to play", Text::ChoiceContinueToPlay},
+    {1, "Kill voice", Text::ChoiceKillVoice},
+    {2, "Send to virtual voice", Text::ChoiceSendToVirtualVoice},
+    {3, "Kill if finite else virtual", Text::ChoiceKillIfFiniteElseVirtual},
+};
+constexpr Choice kVirtualQueue[] = {
+    {0, "Play from beginning", Text::ChoicePlayFromBeginning},
+    {1, "Play from elapsed time", Text::ChoicePlayFromElapsedTime},
+    {2, "Resume", Text::ChoiceResume},
+};
+constexpr Choice kPanner[] = {
+    {0, "Direct speaker assignment", Text::ChoiceDirectSpeakerAssignment},
+    {1, "Balance-Fade-Height", Text::ChoiceBalanceFadeHeight},
+    {2, "Steering", Text::ChoiceSteering},
+};
+constexpr Choice kPosition3D[] = {
+    {0, "Emitter", Text::ChoiceEmitter},
+    {1, "Emitter with automation", Text::ChoiceEmitterWithAutomation},
+    {2, "Listener with automation", Text::ChoiceListenerWithAutomation},
+};
+constexpr Choice kSpatialization[] = {
+    {0, "None", Text::ChoiceNone},
+    {1, "Position", Text::ChoicePosition},
+    {2, "Position + Orientation", Text::ChoicePositionAndOrientation},  // since v127
+};
+
 // The rows in the editor's order. Properties not listed go to a group by
 // their prefix; fields not listed are only in the bank fields.
 // Project names and types checked against .wwu files saved by the authoring
@@ -119,9 +161,9 @@ constexpr PropertyInfo kTable[] = {
     field("ulPluginID", Conversion).label(Text::CommonCodec),
 
     field("StreamType", Streaming).label(Text::PropsStorage),
-    field("bPrefetch", Streaming).label(Text::ParamsPrefetch),
-    field("bNonCachable", Streaming).label(Text::ParamsNonCachable),
-    field("bIsLanguageSpecific", Streaming).label(Text::ParamsLanguageSpecific),
+    flag("bPrefetch", Streaming).label(Text::ParamsPrefetch),
+    flag("bNonCachable", Streaming).label(Text::ParamsNonCachable),
+    flag("bIsLanguageSpecific", Streaming).label(Text::ParamsLanguageSpecific),
     field("uInMemoryMediaSize", Streaming).label(Text::PropsInMemoryBytes),
     field("iLookAheadTime", Streaming).label(Text::ParamsLookAheadMs),
 
@@ -132,27 +174,27 @@ constexpr PropertyInfo kTable[] = {
         .range(0, 100)
         .project("Priority", Int16)
         .linked(),
-    field("bPriorityOverrideParent", Optimization).label(Text::ParamsOwnPriority),
+    flag("bPriorityOverrideParent", Optimization).label(Text::ParamsOwnPriority),
     prop("PriorityDistanceOffset", Optimization)
         .label(Text::PropsPriorityOffset)
         .fallback(-10)
         .range(-100, 100)
         .project("PriorityDistanceOffset", Int16)
         .linked(),
-    field("bPriorityApplyDistFactor", Optimization).label(Text::ParamsPriorityByDistance),
+    flag("bPriorityApplyDistFactor", Optimization).label(Text::ParamsPriorityByDistance),
     prop("MaxNumInstances", Optimization)
         .label(Text::PropsMaxInstances0NoLimit)
         .parameter("MaxSoundPerInstance", Int16),
     field("u16MaxNumInstance", Optimization).label(Text::PropsMaxInstances0NoLimit),
-    field("bIgnoreParentMaxNumInst", Optimization).label(Text::ParamsOwnInstanceLimit),
-    field("bIsMaxNumInstIgnoreParent", Optimization).label(Text::ParamsOwnInstanceLimit),  // buses
-    field("bKillNewest", Optimization).label(Text::ParamsKillNewest),
-    field("bUseVirtualBehavior", Optimization).label(Text::ParamsUseVirtualVoice),
-    field("eBelowThresholdBehavior", Optimization).label(Text::PropsBelowVolumeThreshold),
-    field("eVirtualQueueBehavior", Optimization).label(Text::PropsVirtualVoiceQueue),
-    field("bIsVVoicesOptOverrideParent", Optimization).label(Text::ParamsOwnVirtualVoices),
+    flag("bIgnoreParentMaxNumInst", Optimization).label(Text::ParamsOwnInstanceLimit),
+    flag("bIsMaxNumInstIgnoreParent", Optimization).label(Text::ParamsOwnInstanceLimit),  // buses
+    flag("bKillNewest", Optimization).label(Text::ParamsKillNewest),
+    flag("bUseVirtualBehavior", Optimization).label(Text::ParamsUseVirtualVoice),
+    field("eBelowThresholdBehavior", Optimization).label(Text::PropsBelowVolumeThreshold).choices(kBelowThreshold),
+    field("eVirtualQueueBehavior", Optimization).label(Text::PropsVirtualVoiceQueue).choices(kVirtualQueue),
+    flag("bIsVVoicesOptOverrideParent", Optimization).label(Text::ParamsOwnVirtualVoices),
 
-    field("OverrideBusId", Routing).label(Text::CommonBus).ref(ParamRef::Bus),
+    field("OverrideBusId", Routing).label(Text::CommonBus).bus(),
     prop("OutputBusVolume", Routing)
         .label(Text::ParamsOutputBusVolume)
         .range(-200, 200)
@@ -175,19 +217,19 @@ constexpr PropertyInfo kTable[] = {
         .linked(),
     prop("GameAuxSendLPF", Routing).range(0, 100).project("GameAuxSendLPF", Int16).linked(),
     prop("GameAuxSendHPF", Routing).range(0, 100).project("GameAuxSendHPF", Int16).linked(),
-    field("bOverrideUserAuxSends", Routing).label(Text::ParamsOwnAuxSends),
-    field("bHasAux", Routing).label(Text::ParamsHasAux),
-    field("auxID", Routing).label(Text::ParamsAuxSend).ref(ParamRef::AuxBus).repeated(),
-    field("bOverrideReflectionsAuxBus", Routing).label(Text::ParamsOwnReflectionsBus),
-    field("reflectionsAuxBus", Routing).label(Text::ParamsReflectionsBus).ref(ParamRef::AuxBus),
+    flag("bOverrideUserAuxSends", Routing).label(Text::ParamsOwnAuxSends),
+    flag("bHasAux", Routing).label(Text::ParamsHasAux),
+    field("auxID", Routing).label(Text::ParamsAuxSend).aux_bus().repeated(),
+    flag("bOverrideReflectionsAuxBus", Routing).label(Text::ParamsOwnReflectionsBus),
+    field("reflectionsAuxBus", Routing).label(Text::ParamsReflectionsBus).aux_bus(),
     prop("ReflectionBusVolume", Routing).range(-200, 200).project("ReflectionsVolume", Real64).linked(),
-    field("bIsOverrideParentFX", Routing).label(Text::ParamsOwnEffects),
+    flag("bIsOverrideParentFX", Routing).label(Text::ParamsOwnEffects),
     field("uNumFx", Routing).label(Text::ParamsEffectCount),
-    prop("BypassFX0", Routing).parameter("BypassEffect0", Bool),
-    prop("BypassFX1", Routing).parameter("BypassEffect1", Bool),
-    prop("BypassFX2", Routing).parameter("BypassEffect2", Bool),
-    prop("BypassFX3", Routing).parameter("BypassEffect3", Bool),
-    prop("BypassAllFX", Routing).parameter("BypassEffect", Bool),
+    prop("BypassFX0", Routing).editor(Editor::Flag).parameter("BypassEffect0", Bool),
+    prop("BypassFX1", Routing).editor(Editor::Flag).parameter("BypassEffect1", Bool),
+    prop("BypassFX2", Routing).editor(Editor::Flag).parameter("BypassEffect2", Bool),
+    prop("BypassFX3", Routing).editor(Editor::Flag).parameter("BypassEffect3", Bool),
+    prop("BypassAllFX", Routing).editor(Editor::Flag).parameter("BypassEffect", Bool),
     prop("UserAuxSendVolume0", Routing).range(-200, 200).project("UserAuxSendVolume0", Real64).linked(),
     prop("UserAuxSendVolume1", Routing).range(-200, 200).project("UserAuxSendVolume1", Real64).linked(),
     prop("UserAuxSendVolume2", Routing).range(-200, 200).project("UserAuxSendVolume2", Real64).linked(),
@@ -201,12 +243,12 @@ constexpr PropertyInfo kTable[] = {
     prop("UserAuxSendHPF2", Routing).range(0, 100).project("UserAuxSendHPF2", Int16).linked(),
     prop("UserAuxSendHPF3", Routing).range(0, 100).project("UserAuxSendHPF3", Int16).linked(),
 
-    field("bPositioningInfoOverrideParent", Positioning).label(Text::ParamsOwnPositioning),
-    field("bHasListenerRelativeRouting", Positioning),
-    field("ePannerType", Positioning).label(Text::ParamsPanner),
-    field("e3DPositionType", Positioning).label(Text::ParamsPosition3D),
-    field("eSpatializationMode", Positioning),
-    field("bEnableAttenuation", Positioning).label(Text::ParamsDistanceAttenuation),
+    flag("bPositioningInfoOverrideParent", Positioning).label(Text::ParamsOwnPositioning),
+    flag("bHasListenerRelativeRouting", Positioning),
+    field("ePannerType", Positioning).label(Text::ParamsPanner).choices(kPanner),
+    field("e3DPositionType", Positioning).label(Text::ParamsPosition3D).choices(kPosition3D),
+    field("eSpatializationMode", Positioning).label(Text::ParamsSpatialization3D).choices(kSpatialization),
+    flag("bEnableAttenuation", Positioning).label(Text::ParamsDistanceAttenuation),
     prop("AttenuationID", Positioning).label(Text::CommonAttenuation),  // the export refers to the attenuation
     prop("CenterPCT", Positioning)
         .label(Text::PropsCenter)
@@ -221,27 +263,27 @@ constexpr PropertyInfo kTable[] = {
         .fallback(100)
         .range(0, 100)
         .project("SpeakerPanning3DSpatializationMix", Int32),
-    field("bHoldEmitterPosAndOrient", Positioning),
-    field("bHoldListenerOrient", Positioning),
-    field("bEnableDiffraction", Positioning),
+    flag("bHoldEmitterPosAndOrient", Positioning),
+    flag("bHoldListenerOrient", Positioning),
+    flag("bEnableDiffraction", Positioning),
 
-    field("bOverrideMidiEventsBehavior", Midi),
-    field("bOverrideMidiNoteTracking", Midi),
-    field("bEnableMidiNoteTracking", Midi),
-    field("bIsMidiBreakLoopOnNoteOff", Midi),
-    field("bOverrideParentMidiTarget", Midi),
-    field("bOverrideParentMidiTempo", Midi),
-    field("bMidiTargetTypeBus", Midi),
+    flag("bOverrideMidiEventsBehavior", Midi),
+    flag("bOverrideMidiNoteTracking", Midi),
+    flag("bEnableMidiNoteTracking", Midi),
+    flag("bIsMidiBreakLoopOnNoteOff", Midi),
+    flag("bOverrideParentMidiTarget", Midi),
+    flag("bOverrideParentMidiTempo", Midi),
+    flag("bMidiTargetTypeBus", Midi),
     prop("MidiTransposition", Midi).range(-127, 127).project("MidiTransposition", Int32),
     prop("MidiVelocityOffset", Midi).range(-127, 127).project("MidiVelocityOffset", Int32),
 
-    field("bOverrideHdrEnvelope", Other),
-    field("bOverrideAnalysis", Other),
-    field("bNormalizeLoudness", Other),
-    field("bEnableEnvelope", Other),
-    field("bIsHdrBus", Other),
-    field("bHdrReleaseModeExponential", Other),
-    field("bIsBackgroundMusic", Other),
+    flag("bOverrideHdrEnvelope", Other),
+    flag("bOverrideAnalysis", Other),
+    flag("bNormalizeLoudness", Other),
+    flag("bEnableEnvelope", Other),
+    flag("bIsHdrBus", Other),
+    flag("bHdrReleaseModeExponential", Other),
+    flag("bIsBackgroundMusic", Other),
     field("RecoveryTime", Other),
     field("fMaxDuckVolume", Other),
     prop("HDRBusThreshold", Other).range(-96, 96).project("HdrThreshold", Real64).linked(),
