@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Everything opened in a session: banks, packages and loose .wem, the links
@@ -240,6 +241,8 @@ private:
                       const std::filesystem::path& source);
     void write_file(FileRef file, const std::filesystem::path& out);
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
+    // Reads the written files again on all cores; the problems in the order of `files`.
+    std::vector<std::string> verify_files(std::span<const std::pair<FileRef, std::filesystem::path>> files) const;
     void find_packed_banks();
     std::vector<FileRef> with_home_banks(std::span<const FileRef> files) const;
     void add_home_bank(LoadedBank bank);

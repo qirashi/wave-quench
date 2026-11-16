@@ -3,6 +3,7 @@
 #include "core/workspace.h"
 
 #include "core/files.h"
+#include "core/parallel.h"
 
 #include <wwiser/errors.h>
 #include <wwiser/parser.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -168,6 +170,25 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
     return std::nullopt;
 }
 
+std::vector<std::string> Workspace::verify_files(
+    std::span<const std::pair<FileRef, std::filesystem::path>> files) const {
+    std::vector<std::optional<std::string>> problems(files.size());
+    parallel_for(files.size(), [&](std::size_t i) {
+        try {
+            problems[i] = verify_file(files[i].first, files[i].second);
+        } catch (const std::exception& e) {
+            problems[i] = e.what();
+        }
+    });
+    std::vector<std::string> errors;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        if (problems[i]) {
+            errors.push_back(std::format("{}: {}", path_to_utf8(files[i].second), *problems[i]));
+        }
+    }
+    return errors;
+}
+
 // The game's packages hold a copy of their loose bank; the bank file read
 // from disk tells it is the same bank. The banks opened from a package keep
 // their entry.
@@ -230,6 +251,7 @@ std::vector<FileRef> Workspace::files_to_save() {
 
 SaveReport Workspace::save(const SaveOptions& options) {
     SaveReport report;
+    std::vector<std::pair<FileRef, std::filesystem::path>> written;
     for (const FileRef file : files_to_save()) {
         const auto out = output_path(file, options);
         try {
@@ -244,15 +266,14 @@ SaveReport Workspace::save(const SaveOptions& options) {
             }
             write_file(file, out);
             report.written.push_back(out);
-            if (options.verify) {
-                if (const auto problem = verify_file(file, out)) {
-                    report.errors.push_back(std::format("{}: {}", path_to_utf8(out), *problem));
-                }
-            }
+            written.emplace_back(file, out);
             log(LogLevel::Info, std::format("written {}", path_to_utf8(out)));
         } catch (const std::exception& e) {
             report.errors.push_back(std::format("{}: {}", path_to_utf8(out), e.what()));
         }
+    }
+    if (options.verify) {
+        std::ranges::move(verify_files(written), std::back_inserter(report.errors));
     }
     for (const auto& error : report.errors) {
         log(LogLevel::Error, error);
