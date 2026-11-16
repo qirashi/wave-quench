@@ -72,7 +72,7 @@ bool same_mix(const wq::Pick& a, const wq::Pick& b) {
         return x.media.source_id == y.media.source_id && x.start == y.start && x.length == y.length &&
                x.offset == y.offset && x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents &&
                x.plays == y.plays && x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
-               x.end == y.end;
+               x.fade_in_shape == y.fade_in_shape && x.fade_out_shape == y.fade_out_shape && x.end == y.end;
     };
     return loop(a) == loop(b) && std::ranges::equal(a.voices, b.voices, same_voice);
 }
@@ -180,7 +180,7 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int se
         try {
             mix->voices.push_back({source.bytes(), source.name.toStdString(), voice.start, voice.volume_db,
                                    voice.pitch_cents, voice.offset, voice.plays, voice.fade_in, voice.fade_out,
-                                   voice.end});
+                                   voice.fade_in_shape, voice.fade_out_shape, voice.end});
         } catch (const std::exception& e) {
             mix->errors << QStringLiteral("%1: %2").arg(source.name, qs(e.what()));
         }

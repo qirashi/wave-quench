@@ -55,10 +55,12 @@ void add_voice(const MixVoice& voice, const Pcm& sound, std::vector<float>& out)
     for (std::size_t frame = 0; frame < total; ++frame) {
         float level = gain;
         if (frame < fade_in) {
-            level *= static_cast<float>(frame) / static_cast<float>(fade_in);
+            const double t = static_cast<double>(frame) / static_cast<double>(fade_in);
+            level *= static_cast<float>(curve_ratio(voice.fade_in_shape, t));
         }
         if (total - frame <= fade_out) {
-            level *= static_cast<float>(total - frame) / static_cast<float>(fade_out);
+            const double t = 1 - static_cast<double>(total - frame) / static_cast<double>(fade_out);
+            level *= static_cast<float>(1 - curve_ratio(voice.fade_out_shape, t));
         }
         const std::size_t from = ((offset + frame) % length) * kChannels;
         const std::size_t to = (start + frame) * kChannels;

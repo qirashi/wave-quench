@@ -28,14 +28,6 @@ bool same_file(const fs::path& a, const fs::path& b) {
 
 }  // namespace
 
-// Into a temporary file first: a failed write leaves no broken target.
-void write_whole_file(const fs::path& file, std::span<const std::uint8_t> data) {
-    fs::path temporary = file;
-    temporary += ".part";
-    write_bytes(temporary, data);
-    fs::rename(temporary, file);
-}
-
 bool is_sound_file(const fs::path& path) {
     return is_replacement_file(path);
 }
@@ -110,7 +102,7 @@ ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettin
             try {
                 const auto data =
                     transcode(read_bytes(job.source), wwiser::path_to_utf8(job.source.filename()), settings);
-                write_whole_file(job.target, data);
+                write_bytes(job.target, data);
                 finish([&] { ++report.converted; });
             } catch (const std::exception& e) {
                 finish([&] { report.failures.push_back({job.source, e.what()}); });

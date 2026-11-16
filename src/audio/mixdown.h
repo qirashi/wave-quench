@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/pcm.h"
+#include "core/rtpc.h"
 
 #include <cstdint>
 #include <optional>
@@ -23,6 +24,8 @@ struct MixVoice {
     int plays = 1;
     double fade_in = 0;
     double fade_out = 0;        // before the end
+    CurveShape fade_in_shape = CurveShape::Linear;
+    CurveShape fade_out_shape = CurveShape::Linear;
     std::optional<double> end;  // cut here, seconds from the start of the mix
 };
 

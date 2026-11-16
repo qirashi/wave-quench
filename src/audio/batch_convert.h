@@ -21,10 +21,6 @@ struct ConvertJob {
     std::filesystem::path target;
 };
 
-// Through "<file>.part", so a failed write leaves no broken file. Creates
-// the folders. Throws std::runtime_error or std::filesystem::filesystem_error.
-void write_whole_file(const std::filesystem::path& file, std::span<const std::uint8_t> data);
-
 // Whether the decoder reads it: .wem or one of sound_extensions().
 bool is_sound_file(const std::filesystem::path& path);
 

@@ -10,7 +10,8 @@
 namespace wq {
 
 std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file);
-// Creates the folders on the way; replaces the file if it exists.
+// Through "<file>.part", renamed over the file at the end: a failed write
+// leaves the old file or none, never a broken one. Creates the folders on the way.
 void write_bytes(const std::filesystem::path& file, std::span<const std::uint8_t> data);
 
 }  // namespace wq

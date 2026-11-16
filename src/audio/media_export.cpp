@@ -1,5 +1,6 @@
 #include "audio/media_export.h"
 
+#include "core/files.h"
 #include "core/media.h"
 #include "core/media_names.h"
 #include "core/parallel.h"
@@ -144,7 +145,7 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
                 const auto data =
                     options.encode ? transcode(std::move(bytes), std::format("{}.wem", job.id), *options.encode)
                                    : std::move(bytes);
-                write_whole_file(target_path(options, job, names), data);
+                write_bytes(target_path(options, job, names), data);
                 finish([&] {
                     ++report.written;
                     report.partial += copy->prefetch ? 1 : 0;

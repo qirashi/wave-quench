@@ -76,7 +76,7 @@ private:
     std::optional<std::int64_t> group_value(bool state, std::int64_t id) const;
     std::optional<std::int64_t> use_group(bool state, std::int64_t id, const std::vector<GroupUse::Value>& values);
     std::optional<double> action_play(const wwiser::Object& action, int depth, double at);
-    void fade_in(std::size_t from, double seconds);
+    void fade_in(std::size_t from, double seconds, CurveShape shape = CurveShape::Linear);
     std::optional<double> own_source(const wwiser::Object& object, double at);
     void apply_props(const wwiser::Object& sound, Voice& voice);
     void apply_rtpcs(const NodeView& initial_rtpc, Voice& voice);

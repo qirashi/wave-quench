@@ -211,6 +211,7 @@ std::optional<double> Picker::music_clip(const wwiser::Object& track, const Musi
         }
         if (const auto fade = clip_fade(automation, clip_seconds)) {
             (in ? voice.fade_in : voice.fade_out) = std::max(fade->seconds, 0.0) / rate;
+            (in ? voice.fade_in_shape : voice.fade_out_shape) = fade->shape;
         }
     }
     voice.start += clip.play_at / 1000.0 + begin / rate;

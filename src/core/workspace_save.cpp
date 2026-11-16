@@ -122,7 +122,7 @@ std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& op
 void Workspace::write_file(FileRef file, const std::filesystem::path& out) {
     switch (file.kind) {
         case FileKind::Bank:
-            wwiser::write_bank_file(*banks_.at(file.index).root, out);
+            write_bytes(out, wwiser::write_bank(*banks_.at(file.index).root));
             return;
         case FileKind::Package:
             packages_.at(file.index).package->save(out);

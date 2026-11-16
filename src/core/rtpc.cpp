@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <format>
+#include <numbers>
 #include <string_view>
 #include <utility>
 
@@ -91,6 +92,25 @@ std::optional<double> curve_stored(double y, CurveScaling scaling) {
     return y > 0 ? 1.0 - std::pow(10.0, -y / 20.0) : std::pow(10.0, y / 20.0) - 1.0;
 }
 
+double curve_ratio(CurveShape shape, double t) {
+    constexpr double kBase1 = 1.41;
+    constexpr double kPi = std::numbers::pi;
+    t = std::clamp(t, 0.0, 1.0);
+    switch (shape) {
+        case CurveShape::Log3: return 1 - std::pow(1 - t, 3);
+        case CurveShape::Sine: return std::sin(t * kPi / 2);
+        case CurveShape::Log1: return 1 - std::pow(1 - t, kBase1);
+        case CurveShape::InvSCurve: return t < 0.5 ? std::sin(t * kPi) / 2 : 1 - std::sin(t * kPi) / 2;
+        case CurveShape::SCurve: return (1 - std::cos(t * kPi)) / 2;
+        case CurveShape::Exp1: return std::pow(t, kBase1);
+        case CurveShape::SineRecip: return 1 - std::cos(t * kPi / 2);
+        case CurveShape::Exp3: return std::pow(t, 3);
+        case CurveShape::Constant: return 0;
+        case CurveShape::Linear: break;
+    }
+    return t;
+}
+
 double curve_value(const Curve& curve, double x) {
     const auto& points = curve.points;
     if (points.empty()) {
@@ -105,10 +125,10 @@ double curve_value(const Curve& curve, double x) {
         if (x > to.x) {
             continue;
         }
-        if (from.shape == CurveShape::Constant || to.x <= from.x) {
+        if (to.x <= from.x) {
             return from.y;
         }
-        return from.y + (to.y - from.y) * (x - from.x) / (to.x - from.x);
+        return from.y + (to.y - from.y) * curve_ratio(from.shape, (x - from.x) / (to.x - from.x));
     }
     return points.back().y;
 }

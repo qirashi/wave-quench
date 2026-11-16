@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/rtpc.h"
+
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
@@ -107,6 +109,8 @@ struct Voice {
     bool infinite = false;   // loops forever: `plays` reach the end of Pick::loop
     double fade_in = 0;
     double fade_out = 0;     // before `end`
+    CurveShape fade_in_shape = CurveShape::Linear;
+    CurveShape fade_out_shape = CurveShape::Linear;
     std::optional<double> end;  // cut here (a crossfade to the next one)
 
     double stop() const { return end.value_or(start + length * plays - offset); }

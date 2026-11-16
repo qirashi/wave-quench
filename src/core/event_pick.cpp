@@ -258,13 +258,18 @@ std::optional<double> Picker::action_play(const wwiser::Object& action, int dept
     const auto* target = hierarchy_.target(action);
     const std::size_t from = pick_.voices.size();
     const auto end = target ? walk(*target, depth + 1, at + std::max(delay, 0.0)) : std::nullopt;
-    fade_in(from, fade);
+    const NodeView params = initial.object("PlayActionParams");
+    fade_in(from, fade, static_cast<CurveShape>(NodeView(params.field("byBitVector")).integer_or("eFadeCurve", 4)));
     return end;
 }
 
-void Picker::fade_in(std::size_t from, double seconds) {
+void Picker::fade_in(std::size_t from, double seconds, CurveShape shape) {
     for (std::size_t i = from; i < pick_.voices.size(); ++i) {
-        pick_.voices[i].fade_in = std::max(pick_.voices[i].fade_in, seconds);
+        Voice& voice = pick_.voices[i];
+        if (seconds > voice.fade_in) {
+            voice.fade_in = seconds;
+            voice.fade_in_shape = shape;
+        }
     }
 }
 

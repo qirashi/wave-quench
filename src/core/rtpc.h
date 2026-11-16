@@ -53,8 +53,7 @@ struct CurvePoint {
     const wwiser::Field* shape_field = nullptr;
 };
 
-// Points of a curve with Y already in property units. Evaluating it between
-// the points (for playback) needs the shape formulas checked against the engine.
+// Points of a curve with Y already in property units.
 struct Curve {
     CurveScaling scaling = CurveScaling::None;
     std::vector<CurvePoint> points;
@@ -119,8 +118,13 @@ double curve_y(double stored, CurveScaling scaling);
 // nullopt if the scale can't keep it (a log of a value not above 0).
 std::optional<double> curve_stored(double y, CurveScaling scaling);
 
-// Y of the curve at `x`, straight between the points (their shapes are left
-// out, Constant keeps the value of its point); the ends hold outside. 0 without points.
+// How far a segment of that shape has gone at `t` (0..1 of its length), from
+// 0 to 1: Log3 and Exp3 are cubes, Log1 and Exp1 powers of 1.41, Sine and
+// SineRecip a quarter sine, the S-curves half a cosine and its inverse; Constant stays at 0.
+double curve_ratio(CurveShape shape, double t);
+
+// Y of the curve at `x`, each segment by the shape of its first point; the
+// ends hold outside. 0 without points.
 double curve_value(const Curve& curve, double x);
 
 // "eScaling" and the "pRTPCMgr" points of an RTPC or a CAkConversionTable.
