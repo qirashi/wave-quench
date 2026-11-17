@@ -14,6 +14,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <ranges>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -70,17 +71,47 @@ struct NameIndex {
     std::unordered_map<std::string, Named> sources;
 };
 
+using Copies = std::unordered_map<std::int64_t, std::vector<const wwiser::Object*>>;
+
+// The copies of each object in the banks: the banks of each language repeat
+// its voices.
+Copies object_copies(const wwiser::Hierarchy& hierarchy) {
+    Copies copies;
+    for (const auto* object : hierarchy.objects()) {
+        if (const auto id = wwiser::Hierarchy::id(*object)) {
+            copies[*id].push_back(object);
+        }
+    }
+    return copies;
+}
+
+// What the play actions of an event play, not what it stops. The hierarchy
+// links one copy of a voice (of the voice language if it's chosen); without
+// one the event plays the voice of every language.
+std::vector<std::int64_t> event_media(const Workspace& workspace, const Copies& copies, const wwiser::Object& event) {
+    std::vector<std::int64_t> media;
+    for (const auto& source : workspace.hierarchy().media(event)) {
+        media.push_back(source.source_id);
+        const auto owner = source.owner ? wwiser::Hierarchy::id(*source.owner) : std::nullopt;
+        if (!source.language_specific || workspace.voice_language() || !owner || !copies.contains(*owner)) {
+            continue;
+        }
+        for (const auto* copy : copies.at(*owner)) {
+            for (const auto& other : wwiser::Hierarchy::sources(*copy)) {
+                media.push_back(other.source_id);
+            }
+        }
+    }
+    return media;
+}
+
 NameIndex index_names(const Workspace& workspace) {
     NameIndex index;
     const auto& hierarchy = workspace.hierarchy();
+    const Copies copies = object_copies(hierarchy);
     for (const auto* event : hierarchy.events()) {
         if (const auto name = object_name(*event); !name.empty()) {
-            // What its play actions play, not what it stops.
-            std::vector<std::int64_t> media;
-            for (const auto& source : hierarchy.media(*event)) {
-                media.push_back(source.source_id);
-            }
-            add_named(index.events, name, media);
+            add_named(index.events, name, event_media(workspace, copies, *event));
         }
     }
     for (const auto* object : hierarchy.objects()) {
@@ -103,6 +134,43 @@ NameIndex index_names(const Workspace& workspace) {
 
 bool is_open(const Workspace& workspace, std::int64_t id) {
     return !workspace.locate_media(id).empty();
+}
+
+bool in_voice_language(const Workspace& workspace, std::int64_t id) {
+    return std::ranges::any_of(workspace.locate_media(id),
+                               [&workspace](const MediaLocation& copy) { return workspace.in_voice_language(copy); });
+}
+
+// The voice language picks among the languages of a name's .wem; a name
+// with none in it keeps them all.
+void keep_voice_language(const Workspace& workspace, std::vector<std::int64_t>& media) {
+    if (std::ranges::any_of(media, [&workspace](std::int64_t id) { return in_voice_language(workspace, id); })) {
+        std::erase_if(media, [&workspace](std::int64_t id) { return !in_voice_language(workspace, id); });
+    }
+}
+
+// 0 if a copy is SFX, else the language of the first copy.
+std::uint32_t media_language(const Workspace& workspace, std::int64_t id) {
+    const auto copies = workspace.locate_media(id);
+    const auto languages = copies | std::views::transform([&workspace](const MediaLocation& copy) {
+                               return workspace.copy_language(copy);
+                           });
+    if (copies.empty() || std::ranges::find(languages, 0u) != languages.end()) {
+        return 0;
+    }
+    return languages.front();
+}
+
+// Several .wem of one language, as variations are; one in each language is
+// a voice in all of them.
+bool several_in_a_language(const Workspace& workspace, std::span<const std::int64_t> media) {
+    std::map<std::uint32_t, std::size_t> counts;
+    for (const auto id : media) {
+        if (++counts[media_language(workspace, id)] > 1) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // What one file replaces before files are compared with each other.
@@ -136,7 +204,8 @@ Found find_by_name(const Workspace& workspace, const NameIndex& index, const std
     if (open.empty()) {
         return {{}, FileMiss{file, MissReason::NotLoaded, kind, entry.name, entry.media}};
     }
-    if (open.size() > 1 && !every_media) {
+    keep_voice_language(workspace, open);
+    if (several_in_a_language(workspace, open) && !every_media) {
         return {{}, FileMiss{file, MissReason::SeveralMedia, kind, entry.name, open}};
     }
     Found found;

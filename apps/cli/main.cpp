@@ -26,6 +26,7 @@
 // streamed .wem (core/linked_files.h), else a note names them.
 // --event <text> opens of the folders only the banks with such an event, by
 // their SoundbanksInfo reports (core/event_index.h); find lists them.
+// --language <name> picks the voices of one language (Workspace::voice_language).
 
 #include "commands.h"
 #include "common.h"

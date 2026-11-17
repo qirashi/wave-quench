@@ -30,7 +30,9 @@
 #include <exception>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <variant>
+#include <vector>
 
 namespace wq::gui::media_actions {
 namespace {
@@ -192,11 +194,11 @@ PrepareResult prepare(QWidget* parent, const wq::Workspace& workspace, const Rep
 
 // A bank that keeps only the start of the .wem: what was replaced and where
 // the whole sound is. Without an open .pck or .wem only the start plays.
-void log_prefetch(Session& session, std::int64_t id, bool only_problems) {
+void log_prefetch(Session& session, std::int64_t id, const wq::ReplaceScope& scope, bool only_problems) {
     const auto& workspace = session.workspace();
     QStringList banks;
     QStringList streams;
-    for (const auto& copy : workspace.locate_media(id)) {
+    for (const auto& copy : workspace.copies_to_replace(id, scope)) {
         (copy.prefetch ? banks : streams) << qs(workspace.location_name(copy));
     }
     if (banks.isEmpty()) {
@@ -246,9 +248,9 @@ ReplaceOutcome replace_jobs(QWidget* parent, Session& session, const ReplaceJobs
     for (const auto& failure : prepared.failures) {
         fail(tx(Text::MediaReplacedLine).arg(qs(failure.file.filename())).arg(failure.id).arg(qs(failure.error)));
     }
-    std::vector<std::int64_t> ids;
+    std::vector<std::pair<std::int64_t, wq::ReplaceScope>> ids;
     for (const auto& replacement : prepared.ready) {
-        ids.push_back(replacement.id);
+        ids.emplace_back(replacement.id, replacement.scope);
     }
     std::vector<std::size_t> copies;
     QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -259,11 +261,11 @@ ReplaceOutcome replace_jobs(QWidget* parent, Session& session, const ReplaceJobs
     }
     for (std::size_t i = 0; i < copies.size(); ++i) {
         if (copies[i] == 0) {
-            fail(tx(Text::MediaWemIsNotInTheOpen).arg(ids[i]));
+            fail(tx(Text::MediaWemIsNotInTheOpen).arg(ids[i].first));
             continue;
         }
         ++outcome.replaced;
-        log_prefetch(session, ids[i], ids.size() > 1);
+        log_prefetch(session, ids[i].first, ids[i].second, ids.size() > 1);
     }
     return outcome;
 }
@@ -274,24 +276,41 @@ QString seconds_text(const QElapsedTimer& timer) {
 
 }  // namespace
 
-void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<std::uint32_t> language) {
-    const QString file = QFileDialog::getOpenFileName(parent, tx(Text::CommonReplaceWemId).arg(id), last_folder(kWemFolder),
-                                                      replacement_filter());
+wq::ReplaceScope shown_in(const Session& session, const wwiser::Root* bank) {
+    const auto language = bank ? session.workspace().bank_language(*bank) : 0;
+    return {std::nullopt, language != 0 ? std::optional(language) : std::nullopt};
+}
+
+QString language_note(const Session& session, std::int64_t id, const wq::ReplaceScope& scope) {
+    const auto& workspace = session.workspace();
+    QStringList names;
+    for (const auto& copy : workspace.copies_to_replace(id, scope)) {
+        const QString name = qs(workspace.voice_language_name(workspace.copy_language(copy)));
+        if (!name.isEmpty() && !names.contains(name)) {
+            names << name;
+        }
+    }
+    return names.isEmpty() ? QString() : tx(Text::PropsBankLanguage).arg(names.join(QStringLiteral(", ")));
+}
+
+void replace(QWidget* parent, Session& session, std::int64_t id, const wq::ReplaceScope& scope) {
+    const QString title = tx(Text::CommonReplaceWemId).arg(id) + language_note(session, id, scope);
+    const QString file = QFileDialog::getOpenFileName(parent, title, last_folder(kWemFolder), replacement_filter());
     if (!file.isEmpty()) {
         remember_folder(kWemFolder, file);
-        replace_with(parent, session, id, file, language);
+        replace_with(parent, session, id, file, scope);
     }
 }
 
 void replace_with(QWidget* parent, Session& session, std::int64_t id, const QString& file,
-                  std::optional<std::uint32_t> language) {
+                  const wq::ReplaceScope& scope) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
     }
     QElapsedTimer timer;
     timer.start();
-    const ReplaceJobs jobs{{to_path(file), id, language}};
+    const ReplaceJobs jobs{{to_path(file), id, scope}};
     const ReplaceOutcome outcome = replace_jobs(parent, session, jobs, tx(Text::MediaReplacingWemId).arg(id));
     if (outcome.error) {
         QMessageBox::warning(parent, tx(Text::MediaReplacingWem), *outcome.error);
@@ -303,7 +322,8 @@ void replace_with(QWidget* parent, Session& session, std::int64_t id, const QStr
     }
 }
 
-void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title) {
+void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title,
+                  const wq::ReplaceScope& scope) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
@@ -313,7 +333,7 @@ void replace_each(QWidget* parent, Session& session, std::span<const FileForWem>
     }
     ReplaceJobs jobs;
     for (const auto& replacement : replacements) {
-        jobs.push_back({to_path(replacement.file), replacement.id, std::nullopt});
+        jobs.push_back({to_path(replacement.file), replacement.id, scope});
     }
     QElapsedTimer timer;
     timer.start();
@@ -344,7 +364,7 @@ std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session,
     }
     ReplaceJobs jobs;
     for (const QString& file : files) {
-        jobs.push_back({to_path(file), like, std::nullopt});
+        jobs.push_back({to_path(file), like, {}});
     }
     PrepareResult result = prepare(parent, session.workspace(), jobs, title);
     if (const auto* error = std::get_if<std::string>(&result)) {
@@ -399,7 +419,7 @@ void replace_from_folder(QWidget* parent, Session& session) {
     }
     ReplaceJobs jobs;
     for (const auto& match : *matches) {
-        jobs.push_back({match.file, match.id, std::nullopt});
+        jobs.push_back({match.file, match.id, {}});
     }
     QElapsedTimer timer;
     timer.start();

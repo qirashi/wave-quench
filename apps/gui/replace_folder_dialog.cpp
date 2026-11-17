@@ -71,7 +71,7 @@ struct Copies {
 Copies copies_of(const wq::Workspace& workspace, std::int64_t id) {
     Copies copies;
     QStringList names;
-    for (const auto& copy : workspace.locate_media(id)) {
+    for (const auto& copy : workspace.copies_to_replace(id)) {
         names << qs(workspace.location_name(copy)) + (copy.prefetch ? tx(Text::ReplaceFolderStartOnly) : QString());
         copies.prefetch = copies.prefetch || copy.prefetch;
         copies.streamed = copies.streamed || copy.file.kind != wq::FileKind::Bank;
@@ -198,6 +198,9 @@ private:
         top->setExpanded(true);
 
         QStringList notes;
+        if (const auto language = workspace_.voice_language()) {
+            notes << tx(Text::ReplaceFolderVoiceLanguage).arg(qs(workspace_.voice_language_name(*language)));
+        }
         if (prefetch > 0) {
             notes << tx(Text::ReplaceFolderForWemTheBankHoldsOnly)
                          .arg(prefetch);

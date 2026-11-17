@@ -120,6 +120,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     create_actions();
     auto* menu_bar = new QMenuBar(this);
     create_toolbar();
+    create_voice_toolbar();
 
     properties_ = new PropertyEditor(*session_, this);
     contents_ = new ContentsView(*session_, this);
@@ -304,6 +305,37 @@ void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
     menu->addAction(find_action_);
 }
 
+// The voice language: a toolbar of its own, its button shows the language
+// in use and opens the list of the open ones.
+void MainWindow::create_voice_toolbar() {
+    voice_toolbar_ = new QToolBar(tx(Text::MainVoiceToolbar), this);
+    voice_toolbar_->setObjectName(QStringLiteral("voiceToolBar"));
+    voice_toolbar_->setIconSize(toolbar_->iconSize());
+    auto* menu = new QMenu(this);
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] {
+        menu->clear();
+        qDeleteAll(menu->findChildren<QActionGroup*>(Qt::FindDirectChildrenOnly));
+        auto* group = new QActionGroup(menu);
+        for (const auto& language : session_->workspace().voice_languages()) {
+            const QString name = qs(language.name);
+            QAction* action = menu->addAction(name);
+            action->setCheckable(true);
+            action->setChecked(name == session_->voice_language());
+            group->addAction(action);
+            connect(action, &QAction::triggered, this, [this, name] { session_->set_voice_language(name); });
+        }
+    });
+    voice_button_ = new QToolButton(voice_toolbar_);
+    voice_button_->setIcon(icons::get(QStringLiteral("language")));
+    voice_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    voice_button_->setPopupMode(QToolButton::InstantPopup);
+    voice_button_->setMenu(menu);
+    voice_button_->setToolTip(tx(Text::MainVoiceLanguageTip));
+    voice_toolbar_->addWidget(voice_button_);
+    update_voice_language();
+    addToolBar(Qt::TopToolBarArea, voice_toolbar_);
+}
+
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
     int number = 1;
@@ -318,6 +350,7 @@ void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     toolbar->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number)));
     menu->addAction(toolbar);
     addAction(toolbar);
+    menu->addAction(voice_toolbar_->toggleViewAction());
     menu->addSeparator();
     menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::reset_layout);
 }
@@ -445,6 +478,15 @@ void MainWindow::create_toolbar() {
     addToolBar(Qt::TopToolBarArea, toolbar_);
 }
 
+// "Language: ru", a space after the icon; a dash and off while no open
+// file has a language.
+void MainWindow::update_voice_language() {
+    const QString name = session_->voice_language();
+    voice_button_->setText(QLatin1Char(' ') +
+                           tx(Text::MainVoiceLanguageButton).arg(name.isEmpty() ? QStringLiteral("—") : name));
+    voice_button_->setEnabled(!name.isEmpty());
+}
+
 void MainWindow::create_status_bar() {
     auto* bar = statusBar();
     status_ = new QLabel(bar);
@@ -556,10 +598,12 @@ void MainWindow::watch_layout() {
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
         connect(dock, &QDockWidget::visibilityChanged, this, changed);
     }
-    toolbar_->installEventFilter(this);
-    connect(toolbar_, &QToolBar::topLevelChanged, this, changed);
-    connect(toolbar_, &QToolBar::orientationChanged, this, changed);
-    connect(toolbar_, &QToolBar::visibilityChanged, this, changed);
+    for (auto* toolbar : {toolbar_, voice_toolbar_}) {
+        toolbar->installEventFilter(this);
+        connect(toolbar, &QToolBar::topLevelChanged, this, changed);
+        connect(toolbar, &QToolBar::orientationChanged, this, changed);
+        connect(toolbar, &QToolBar::visibilityChanged, this, changed);
+    }
 }
 
 void MainWindow::save_layout() {
@@ -582,9 +626,11 @@ void MainWindow::default_layout() {
         dock->setFloating(false);
         dock->show();
     }
-    removeToolBar(toolbar_);  // docked again if it floats
-    addToolBar(Qt::TopToolBarArea, toolbar_);
-    toolbar_->show();
+    for (auto* toolbar : {toolbar_, voice_toolbar_}) {
+        removeToolBar(toolbar);  // docked again if it floats
+        addToolBar(Qt::TopToolBarArea, toolbar);
+        toolbar->show();
+    }
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, notes_dock_);
@@ -688,6 +734,7 @@ void MainWindow::files_changed() {
     update_title();
     update_status();
     update_actions();
+    update_voice_language();
 }
 
 // After a structure edit: the object (in its new tree) shown everywhere.

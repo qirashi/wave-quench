@@ -101,7 +101,10 @@ std::optional<Target> bank_target(const wq::Workspace& workspace, wq::FileRef fi
 std::optional<Target> change_target(const wq::Workspace& workspace, const wq::Change& change) {
     const wwiser::Object* object = nullptr;
     switch (change.kind) {
-        case wq::ChangeKind::Media: return Target::of_media(change.location.id);
+        case wq::ChangeKind::Media:
+            return Target::of_media(change.location.id, change.location.file.kind == wq::FileKind::Bank
+                                                            ? workspace.banks()[change.location.file.index].root.get()
+                                                            : nullptr);
         case wq::ChangeKind::Field: {
             const auto* owner = field_owner(*change.field);
             const auto id = owner ? wwiser::Hierarchy::id(*owner) : std::nullopt;

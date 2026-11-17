@@ -235,7 +235,7 @@ void replace_in_order(QWidget* parent, Session& session, const wwiser::Object& c
     for (std::size_t i = 0; i < media.size() && i < static_cast<std::size_t>(chosen.size()); ++i) {
         replacements.push_back({media[i], chosen[static_cast<int>(i)]});
     }
-    media_actions::replace_each(parent, session, replacements, title);
+    media_actions::replace_each(parent, session, replacements, title, media_actions::shown_in(session, &container.root()));
 }
 
 void replace_all(QWidget* parent, Session& session, const wwiser::Object& container, const QString& file) {
@@ -243,7 +243,8 @@ void replace_all(QWidget* parent, Session& session, const wwiser::Object& contai
     for (const auto id : container_media(container)) {
         replacements.push_back({id, file});
     }
-    media_actions::replace_each(parent, session, replacements, tx(Text::StructureReplaceAllSoundsOfTheContainer));
+    media_actions::replace_each(parent, session, replacements, tx(Text::StructureReplaceAllSoundsOfTheContainer),
+                                media_actions::shown_in(session, &container.root()));
 }
 
 void dropped(QWidget* parent, Session& session, const wwiser::Object* object, std::optional<std::int64_t> media,
@@ -253,7 +254,8 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     }
     if (!object || !wq::takes_sounds(*object)) {
         if (media && files.size() == 1) {
-            media_actions::replace_with(parent, session, *media, files.front());
+            media_actions::replace_with(parent, session, *media, files.front(),
+                                        media_actions::shown_in(session, object ? &object->root() : nullptr));
         }
         return;
     }
@@ -287,7 +289,8 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     if (chosen == add_action) {
         add_sounds(parent, session, *object, files);
     } else if (chosen == replace_one) {
-        media_actions::replace_with(parent, session, ids.front(), files.front());
+        media_actions::replace_with(parent, session, ids.front(), files.front(),
+                                    media_actions::shown_in(session, &object->root()));
     } else if (chosen == in_order) {
         replace_in_order(parent, session, *object, files);
     } else if (chosen == all) {

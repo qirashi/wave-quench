@@ -129,6 +129,7 @@ add_library(wavequench_core STATIC
     src/core/workspace.cpp
     src/core/workspace.h
     src/core/workspace_changes.cpp
+    src/core/workspace_languages.cpp
     src/core/workspace_media.cpp
     src/core/workspace_save.cpp
     src/core/workspace_structure.cpp

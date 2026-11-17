@@ -53,6 +53,8 @@ private:
     QWidget* make_header();
     void reset();
     void set_header(const QIcon& icon, const QString& title, const QString& subtitle);
+    // " · language ru" for a bank of a voice language, else empty.
+    QString language_suffix(const wwiser::Root& bank) const;
     QPushButton* add_button(const QString& icon, const QString& text);
     Inspector* add_general_page();
     Inspector* add_inspector_page(const QString& title);
@@ -61,7 +63,7 @@ private:
 
     void show_empty(const QString& text);
     void show_object(const wwiser::Object& object);
-    void show_media(std::int64_t id);
+    void show_media(const Target& target);
     void show_bank(const wwiser::Root& bank);
     void show_category(const Target& target);
     void show_media_list(const Target& target);
@@ -79,17 +81,18 @@ private:
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
     void add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
     void add_structure_buttons(const wwiser::Object& object);
-    void add_replace_buttons(std::int64_t media);
+    void add_replace_buttons(std::int64_t media, const wwiser::Root& bank);
     QString child_label(const wwiser::Object& child) const;
     void add_switch_rows(Inspector& page, const wwiser::Object& container);
     void add_variant_rows(Inspector& page, const wwiser::Object& container);
     QWidget* weight_editor(const wwiser::Object& container, const wwiser::Object& variant,
                            const wq::PlaylistWeight& weight, double total);
-    void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media);
+    void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Root& bank);
     void add_field_row(Inspector& page, const QString& label, const wwiser::Object& object, std::string_view name);
     QWidget* field_editor(wwiser::Field& field);
     QWidget* link(const wwiser::Object& object);
-    QWidget* media_link(std::int64_t id);
+    // `bank`: the one it is shown from (Target::of_media).
+    QWidget* media_link(std::int64_t id, const wwiser::Root* bank);
     QWidget* bank_link(const wwiser::Root& bank);
     QWidget* package_link(std::size_t package);
     QWidget* actions_page(const wwiser::Object& event);

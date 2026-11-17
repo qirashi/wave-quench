@@ -115,6 +115,12 @@ void PropertyEditor::set_header(const QIcon& icon, const QString& title, const Q
     subtitle_->setVisible(!subtitle.isEmpty());
 }
 
+QString PropertyEditor::language_suffix(const wwiser::Root& bank) const {
+    const auto& workspace = session_.workspace();
+    const auto language = workspace.voice_language_name(workspace.bank_language(bank));
+    return language.empty() ? QString() : tx(Text::PropsBankLanguage).arg(qs(language));
+}
+
 QPushButton* PropertyEditor::add_button(const QString& icon, const QString& text) {
     auto* button = new QPushButton(icons::get(icon), text, this);
     buttons_->addWidget(button);
@@ -164,7 +170,7 @@ void PropertyEditor::show_target(const Target& target) {
         case Target::Kind::BankMedia:
         case Target::Kind::BankStreamed:
         case Target::Kind::LooseMedia: show_media_list(target); break;
-        case Target::Kind::Media: show_media(target.media); break;
+        case Target::Kind::Media: show_media(target); break;
         case Target::Kind::Package:
         case Target::Kind::PackageTable: show_package(target.package); break;
         case Target::Kind::PackageEntry: show_entry(target); break;
@@ -237,9 +243,9 @@ QWidget* PropertyEditor::link(const wwiser::Object& object) {
     return button;
 }
 
-QWidget* PropertyEditor::media_link(std::int64_t id) {
+QWidget* PropertyEditor::media_link(std::int64_t id, const wwiser::Root* bank) {
     auto* button = flat_link(media_icon(), QStringLiteral("%1.wem").arg(id));
-    connect(button, &QPushButton::clicked, this, [this, id] { emit navigate(Target::of_media(id)); });
+    connect(button, &QPushButton::clicked, this, [this, id, bank] { emit navigate(Target::of_media(id, bank)); });
     return button;
 }
 

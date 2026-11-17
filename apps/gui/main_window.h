@@ -99,6 +99,8 @@ private:
     void save();
     void show_converter();
     void create_language_menu(QMenu* settings_menu);
+    void create_voice_toolbar();
+    void update_voice_language();
     void change_language(const QString& code);
     void restart();
     void show_name_bases();
@@ -129,6 +131,8 @@ private:
     BusyBar* busy_bar_ = nullptr;
     QToolButton* problems_ = nullptr;
     QToolBar* toolbar_ = nullptr;
+    QToolBar* voice_toolbar_ = nullptr;
+    QToolButton* voice_button_ = nullptr;  // the voice language in use, opens the list
     QTimer* layout_timer_ = nullptr;  // the layout is kept a moment after it changes
 
     QAction* open_folder_action_ = nullptr;

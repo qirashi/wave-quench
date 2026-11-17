@@ -198,6 +198,24 @@ WemVorbisFormat read_wem_vorbis_format(std::span<const std::uint8_t> wem) {
     return format;
 }
 
+std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<const std::uint8_t> wem) {
+    const WemVorbisFormat format = read_wem_vorbis_format(wem);
+    const auto info = wwiser::read_wem_info(wem);
+    const LittleEndian bytes(wem);
+    const std::size_t end = std::min(info->data_offset + info->data_size, wem.size());
+    std::size_t offset = info->data_offset + bytes.u32(info->fmt_offset + kSeekTableSize) + 2 + format.setup.size();
+    std::vector<std::span<const std::uint8_t>> packets;
+    while (offset + 2 <= end) {
+        const std::size_t size = bytes.u16(offset);
+        if (size > end - offset - 2) {
+            break;  // cut off with the prefetched start
+        }
+        packets.push_back(wem.subspan(offset + 2, size));
+        offset += 2 + size;
+    }
+    return packets;
+}
+
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
                                            std::uint32_t frames) {
     const Layout layout = layout_of(format, packets);

@@ -127,12 +127,13 @@ QTreeWidget* object_list(const QStringList& headers) {
 void PropertyEditor::show_object(const wwiser::Object& object) {
     const auto id = object_id(object);
     set_header(object_icon(object), object_title(object),
-               QStringLiteral("%1 · ID %2 · %3")
-                   .arg(object_kind_text(object), id ? id_text(*id) : QStringLiteral("—"), qs(object.root().filename())));
+               QStringLiteral("%1 · ID %2 · %3%4")
+                   .arg(object_kind_text(object), id ? id_text(*id) : QStringLiteral("—"), qs(object.root().filename()),
+                        language_suffix(object.root())));
 
     const auto media = media_ids(session_.workspace().hierarchy(), object);
     if (media.size() == 1 && !wwiser::Hierarchy::sources(object).empty()) {
-        add_replace_buttons(media.front());
+        add_replace_buttons(media.front(), object.root());
     }
     if (!media.empty()) {
         const QString name = object_title(object);
@@ -152,7 +153,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         add_kind_rows(*page, object);
         add_music_rows(*page, object);
         if (!media.empty()) {
-            add_media_rows(*page, media);
+            add_media_rows(*page, media, object.root());
         }
         pages_->add(tx(Text::PropsTabGameSync), [this, &object] { return game_sync_page(object); });
     } else {
@@ -161,7 +162,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         add_props(*page, object);
         add_kind_rows(*page, object);
         if (!media.empty()) {
-            add_media_rows(*page, media);
+            add_media_rows(*page, media, object.root());
         }
     }
     if (wwiser::Hierarchy::is_event(object)) {
@@ -172,10 +173,12 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
 }
 
 // A sound with its own .wem: replaced from here as from the .wem page.
-void PropertyEditor::add_replace_buttons(std::int64_t media) {
+void PropertyEditor::add_replace_buttons(std::int64_t media, const wwiser::Root& bank) {
     auto* replace = add_button(QStringLiteral("replace"), tx(Text::CommonReplaceWem));
     replace->setToolTip(tx(Text::PropsWemAllItsCopiesInThe).arg(media));
-    connect(replace, &QPushButton::clicked, this, [this, media] { media_actions::replace(this, session_, media); });
+    connect(replace, &QPushButton::clicked, this, [this, media, scope = media_actions::shown_in(session_, &bank)] {
+        media_actions::replace(this, session_, media, scope);
+    });
     if (session_.workspace().media_changed(media)) {
         connect(add_button(QStringLiteral("undo"), tx(Text::CommonRestoreOriginal)), &QPushButton::clicked, this,
                 [this, media] { media_actions::revert(session_, media); });
@@ -380,7 +383,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
         // the codec and storage are in the General table
         page.add_section(tx(Text::PropsSource));
         if (const auto* source = gui::find_field(object, "sourceID")) {
-            page.add_row(tx(Text::CommonWemColumn), media_link(wwiser::as_int(source->value()).value_or(0)));
+            page.add_row(tx(Text::CommonWemColumn), media_link(wwiser::as_int(source->value()).value_or(0), &object.root()));
         }
     } else if (wwiser::Hierarchy::is_action(object)) {
         page.add_section(tx(Text::CommonAction));
@@ -414,7 +417,8 @@ void PropertyEditor::add_music_rows(Inspector& page, const wwiser::Object& objec
     add_field_row(page, tx(Text::PropsTransitionRules), object, "numRules");
 }
 
-void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media) {
+void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media,
+                                    const wwiser::Root& bank) {
     const auto& workspace = session_.workspace();
     const auto changed = std::ranges::count_if(media, [&](std::int64_t id) { return workspace.media_changed(id); });
     const auto loaded =
@@ -424,7 +428,7 @@ void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int6
     page.add_row(tx(Text::PropsLoaded), QString::number(loaded));
     page.add_row(tx(Text::PropsReplaced), QString::number(changed));
     if (media.size() == 1) {
-        page.add_row(tx(Text::CommonFile), media_link(media.front()));
+        page.add_row(tx(Text::CommonFile), media_link(media.front(), &bank));
     }
 }
 

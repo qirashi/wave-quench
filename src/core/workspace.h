@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -41,12 +42,20 @@ struct PackageFile {
     std::unique_ptr<wwiser::Package> package;
 };
 
-// A new .wem for every copy of `id` (only `language` in packages, if set).
+// Which copies of a .wem a replacement takes (Workspace::copies_to_replace).
+struct ReplaceScope {
+    std::optional<std::uint32_t> package_language;  // only this one in packages (an entry's)
+    // The language of the bank the sound is shown in, in place of the voice
+    // language; none for SFX banks and lists of several banks.
+    std::optional<std::uint32_t> language;
+};
+
+// A new .wem for the copies of `id` that `scope` takes.
 struct MediaReplacement {
     std::int64_t id = 0;
     std::vector<std::uint8_t> data;
     std::filesystem::path source;
-    std::optional<std::uint32_t> language;
+    ReplaceScope scope;
 };
 
 struct MediaFile {
@@ -54,6 +63,14 @@ struct MediaFile {
     std::int64_t id = 0;
     std::uint64_t size = 0;
     std::optional<std::vector<std::uint8_t>> replacement;
+};
+
+// A language of voices: the banks of a language, the copies of a .wem in a
+// package's language, loose .wem in the folder of a language. Its id is the
+// FNV hash of its name, as banks keep it; SFX isn't a language (id 0).
+struct VoiceLanguage {
+    std::uint32_t id = 0;
+    std::string name;  // as a package or a folder names it, else the id
 };
 
 // How many HIRC objects have a name.
@@ -106,15 +123,39 @@ public:
     // packages (each language) and loose files.
     std::vector<MediaLocation> locate_media(std::int64_t id) const;
     std::vector<std::uint8_t> media_bytes(const MediaLocation& location) const;
-    // A whole copy of the .wem if one is loaded, else a prefetched start.
+    // A whole copy of the .wem if one is loaded, else a prefetched start;
+    // of each, one in_voice_language first.
     std::optional<MediaLocation> preferred_copy(std::int64_t id) const;
     // Sounds and music tracks that play a .wem.
     std::vector<const wwiser::Object*> media_owners(std::int64_t id) const;
-    // "ambient.bnk", "music.pck · ru".
+    // "ambient.bnk", "voiceover_crew.bnk · ru", "music.pck · ru".
     std::string location_name(const MediaLocation& location) const;
     // All .wem of a file (empty for loose files).
     std::vector<MediaLocation> file_media(FileRef file) const;
     std::string language_name(FileRef package, std::uint32_t language) const;
+
+    // ------------------------------------------------------------ voice languages
+
+    // The languages of the open files, by name.
+    std::vector<VoiceLanguage> voice_languages() const;
+    // The language whose voices play and are replaced, as the game loads
+    // the banks of one language only; none: every language is replaced and
+    // the first loaded copy plays. It stays when the files are closed.
+    void set_voice_language(std::optional<std::uint32_t> language);
+    std::optional<std::uint32_t> voice_language() const noexcept { return voice_language_; }
+    // The language of a copy, 0 for SFX.
+    std::uint32_t copy_language(const MediaLocation& location) const;
+    // The language of a loaded bank, 0 for SFX.
+    std::uint32_t bank_language(const wwiser::Root& bank) const;
+    // "ru" for its id; empty for 0 (SFX).
+    std::string voice_language_name(std::uint32_t language) const;
+    // SFX, or the voice language if one is chosen.
+    bool in_voice_language(const MediaLocation& location) const;
+    // The copies replace_media replaces: with a package language only that
+    // one in packages; else the copies in the scope's language (or the voice
+    // language) and SFX ones. The language picks among the copies of a .wem:
+    // one that has none in it is replaced where it is.
+    std::vector<MediaLocation> copies_to_replace(std::int64_t id, const ReplaceScope& scope = {}) const;
 
     // ------------------------------------------------------------ banks in packages
 
@@ -139,12 +180,12 @@ public:
 
     // ------------------------------------------------------------ editing
 
-    // Replaces every copy of the .wem (only `language` in packages, if set);
-    // a prefetched copy gets the start of the new file. Music tracks that
+    // Replaces the copies of the .wem (copies_to_replace with `scope`); a
+    // prefetched copy gets the start of the new file. Music tracks that
     // play it get its length (music_length.h), reverted with the .wem.
     // Returns the number of copies replaced.
     std::size_t replace_media(std::int64_t id, std::vector<std::uint8_t> data, const std::filesystem::path& source,
-                              std::optional<std::uint32_t> language = std::nullopt);
+                              const ReplaceScope& scope = {});
     // The same for many .wem, the links rebuilt once. The number of copies
     // of each.
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
@@ -215,6 +256,10 @@ public:
 
 private:
     void reindex();
+    void index_languages();
+    std::vector<const wwiser::Root*> hierarchy_roots() const;
+    std::uint32_t bank_language(std::size_t bank) const;
+    bool in_language(const MediaLocation& location, std::optional<std::uint32_t> language) const;
     void log(wwiser::LogLevel level, std::string_view message) const;
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
     void replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
@@ -258,6 +303,8 @@ private:
     std::unique_ptr<wwiser::Hierarchy> hierarchy_;
     std::unordered_multimap<std::int64_t, MediaLocation> media_index_;
     std::unordered_multimap<std::int64_t, const wwiser::Object*> media_owners_;
+    std::map<std::uint32_t, std::string> language_names_;  // voice_languages() by id
+    std::optional<std::uint32_t> voice_language_;
     std::vector<Change> changes_;
     // A loaded bank that a package holds byte for byte as loaded.
     struct PackedBank {

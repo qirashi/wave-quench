@@ -9,8 +9,10 @@
 
 // Making a .wem that can take the place of another: the same codec, sample
 // rate, channels and Vorbis setup, so the game decodes it as the original.
-// .wem Vorbis is encoded with aoTuV, whose codebooks are those of .wem; the
-// quality is the one whose setup is the original's (0.7 in the game's files).
+// .wem Vorbis is encoded with aoTuV, whose codebooks are those of .wem, at a
+// quality whose setup is the original's. Where several give it (up to
+// 24 kHz, 5 to 10 and others), the one whose bytes per second on the new
+// sound are nearest to the original's.
 // Without an original, a .wem is made as Wwise makes it at a given quality.
 
 namespace wq::audio {

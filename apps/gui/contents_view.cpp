@@ -73,7 +73,9 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     layout->addWidget(card_body(pages_, this), 1);
 
     connect(media_model_, &MediaListModel::media_dropped, this,
-            [this](std::int64_t id, const QString& file) { media_actions::replace_with(this, session_, id, file); });
+            [this](std::int64_t id, const QString& file) {
+                media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
+            });
     // After the drop is over: the menu waits for a choice and an edit may
     // parse the bank again, rebuilding this view.
     connect(tree_model_, &ObjectTreeModel::sounds_dropped, this,
@@ -197,11 +199,11 @@ std::optional<Target> ContentsView::row_target(const QModelIndex& index) const {
         if (!node) {
             return std::nullopt;
         }
-        return node->media ? Target::of_media(node->media->source_id) : Target::of_object(*node->object);
+        return node->media ? Target::of_media(node->media->source_id, target_.bank) : Target::of_object(*node->object);
     }
     if (index.model() == media_model_) {
         const auto* location = media_model_->location(index);
-        return location ? std::optional(Target::of_media(location->id)) : std::nullopt;
+        return location ? std::optional(Target::of_media(location->id, target_.bank)) : std::nullopt;
     }
     const auto* entry = package_model_->entry(package_proxy_->mapToSource(index));
     if (!entry || !package_model_->package()) {
@@ -415,11 +417,13 @@ void ContentsView::context_menu(const QPoint& position) {
         const auto id = static_cast<std::int64_t>(target->entry->id);
         const auto language = target->entry->language_id;
         menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::ContentsReplaceTheWemOfThisLanguage), this,
-                       [this, id, language] { media_actions::replace(this, session_, id, language); });
+                       [this, id, language] { media_actions::replace(this, session_, id, {language, std::nullopt}); });
     } else if (media) {
         const auto id = *media;
         menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWem), this,
-                       [this, id] { media_actions::replace(this, session_, id); });
+                       [this, id, scope = media_actions::shown_in(session_, target->bank)] {
+                           media_actions::replace(this, session_, id, scope);
+                       });
         menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractWem), this,
                        [this, id] { media_actions::extract(this, session_, id); });
         if (session_.workspace().media_changed(id)) {

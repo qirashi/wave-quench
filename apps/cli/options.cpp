@@ -56,7 +56,10 @@ int usage() {
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
                  "          that hold the streamed .wem of the banks\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
-                 "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n";
+                 "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"
+                 "--language <name>: of a voice in several languages, the copy of that one (\"ru\")\n"
+                 "          is read and replaced, as the game has the banks of one language;\n"
+                 "          without it every language is replaced\n";
     return 2;
 }
 
@@ -192,6 +195,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.linked = true;
         } else if (arg == "--event" && has_value) {
             options.event = path_to_utf8(args[++i]);
+        } else if (arg == "--language" && has_value) {
+            options.language = path_to_utf8(args[++i]);
         } else if (arg == "--names") {
             options.names = true;
         } else if (arg == "--top-only") {

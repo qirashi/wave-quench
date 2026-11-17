@@ -59,6 +59,13 @@ public:
     std::optional<QString> close(std::span<const wq::FileRef> files);
     // The names of the open banks again, with the name bases that are on now.
     void reload_names();
+    // The voice language (wq::Workspace::set_voice_language): one of the
+    // open ones plays and is replaced, as the game has one. The choice is
+    // kept in the settings for the next start; the views are built anew.
+    // Refused while a load is running.
+    void set_voice_language(const QString& name);
+    // The language in use; empty if no open file has a language.
+    const QString& voice_language() const noexcept { return voice_language_; }
     // What a name base can name in the open banks (wq::hashed_ids).
     const std::unordered_set<std::uint32_t>& hashed_ids() const noexcept { return hashed_ids_; }
 
@@ -99,6 +106,7 @@ signals:
 
 private:
     void clear();
+    void use_voice_language();
     void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
     void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void finish_load();
@@ -113,6 +121,8 @@ private:
 
     wq::Workspace workspace_;
     std::filesystem::path project_folder_;
+    QString chosen_voice_language_;  // as last chosen
+    QString voice_language_;         // in use
     wq::NameSet names_;  // the names of the open banks, added to as more open
     std::shared_ptr<const wwiser::NameDb> name_db_;
     bool name_db_loaded_ = false;

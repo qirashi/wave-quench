@@ -8,7 +8,7 @@
 #include "audio/wem_vorbis.h"
 
 #include <algorithm>
-#include <array>
+#include <cmath>
 #include <format>
 #include <limits>
 #include <optional>
@@ -19,8 +19,11 @@
 namespace wq::audio {
 namespace {
 
-// The game's sounds use 0.7; the others are tried if it doesn't give the setup.
-constexpr std::array kQualities{0.7f, 0.6f, 0.8f, 0.5f, 0.9f, 0.4f, 1.0f, 0.3f, 0.2f, 0.1f, 0.0f};
+// Most sounds of the games use 0.7: the quality when the original can't be
+// measured.
+constexpr float kUsualQuality = 0.7f;
+// As much of the new sound as the qualities are measured on.
+constexpr double kProbeSeconds = 30.0;
 
 // Wwise's default seek table step, in frames.
 constexpr std::uint32_t kWwiseSeekGranularity = 16384;
@@ -85,6 +88,119 @@ std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEn
     return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()));
 }
 
+// A quality that gives the original's setup.
+struct Candidate {
+    float quality = 0;
+    WemSetup setup;
+};
+
+// The qualities of Wwise (0..10, aoTuV's / 10) that give the original's setup.
+std::vector<Candidate> setup_candidates(const WemVorbisFormat& format) {
+    std::vector<Candidate> candidates;
+    for (int step = kMinWemQuality; step <= kMaxWemQuality; ++step) {
+        const float quality = static_cast<float>(step) / 10.0f;
+        VorbisEncoder encoder(format.channels, format.sample_rate, quality);
+        if (auto setup = setup_at(format, encoder)) {
+            candidates.push_back({quality, std::move(*setup)});
+        }
+    }
+    return candidates;
+}
+
+// Stored packets and the frames they decode to.
+struct PacketSpan {
+    std::size_t bytes = 0;  // with the size of each
+    std::int64_t frames = 0;
+};
+
+// Each packet after the first decodes a quarter of its block and of the
+// block before.
+PacketSpan measure(std::span<const std::span<const std::uint8_t>> packets, const WemVorbisFormat& format,
+                   const WemSetup& setup) {
+    PacketSpan span;
+    long previous = 0;
+    for (const auto packet : packets) {
+        BitReader in(packet);
+        const auto mode = in.get(setup.mode_bits);
+        if (mode >= setup.long_modes.size()) {
+            throw std::runtime_error("a packet of the .wem has an unknown mode");
+        }
+        const long block = 1L << (setup.long_modes[mode] ? format.large_block : format.small_block);
+        if (previous != 0) {
+            span.frames += previous / 4 + block / 4;
+        }
+        previous = block;
+        span.bytes += 2 + packet.size();
+    }
+    return span;
+}
+
+double bytes_per_frame(const PacketSpan& span) {
+    if (span.frames <= 0) {
+        throw std::runtime_error("no sound to measure");
+    }
+    return static_cast<double>(span.bytes) / static_cast<double>(span.frames);
+}
+
+// The start of the sound, up to `frames`.
+Pcm sound_start(const Pcm& pcm, std::int64_t frames) {
+    if (pcm.frames() <= static_cast<std::size_t>(frames)) {
+        return pcm;
+    }
+    const auto samples = static_cast<std::ptrdiff_t>(frames) * pcm.channels;
+    return {pcm.channels, pcm.sample_rate, {pcm.samples.begin(), pcm.samples.begin() + samples}};
+}
+
+PacketSpan encoded_span(const WemVorbisFormat& format, const Candidate& candidate, const Pcm& pcm) {
+    VorbisEncoder encoder(format.channels, format.sample_rate, candidate.quality);
+    std::vector<WemVorbisPacket> packets;
+    for (const auto& packet : encoder.encode(pcm)) {
+        packets.push_back(to_wem_packet(packet, candidate.setup));
+    }
+    std::vector<std::span<const std::uint8_t>> bytes;
+    for (const auto& packet : packets) {
+        bytes.emplace_back(packet.bytes);
+    }
+    return measure(bytes, format, candidate.setup);
+}
+
+// The new sound (its start) encoded at each quality: the one nearest to the
+// original in bytes per frame. Throws std::runtime_error if the original
+// has no whole packet (a short prefetched start).
+const Candidate& matching_quality(std::span<const std::uint8_t> original_wem, const WemVorbisFormat& format,
+                                  std::span<const Candidate> candidates, const Pcm& pcm) {
+    const double target =
+        bytes_per_frame(measure(read_wem_vorbis_packets(original_wem), format, candidates.front().setup));
+    const Pcm probe = sound_start(pcm, static_cast<std::int64_t>(kProbeSeconds * format.sample_rate));
+    const Candidate* best = &candidates.front();
+    double best_distance = std::numeric_limits<double>::max();
+    for (const auto& candidate : candidates) {
+        const double distance = std::abs(std::log(bytes_per_frame(encoded_span(format, candidate, probe)) / target));
+        if (distance < best_distance) {
+            best = &candidate;
+            best_distance = distance;
+        }
+    }
+    return *best;
+}
+
+// Up to 24 kHz Wwise gives several qualities one setup (5 to 10 and others).
+// The original's own can't be measured on its sound (docs/wem-encoding.md):
+// the new sound gets the one that keeps the original's bytes per second.
+const Candidate& chosen_quality(std::span<const std::uint8_t> original_wem, const WemVorbisFormat& format,
+                                std::span<const Candidate> candidates, const Pcm& pcm) {
+    if (candidates.size() == 1 || pcm.frames() == 0) {
+        return candidates.front();
+    }
+    try {
+        return matching_quality(original_wem, format, candidates, pcm);
+    } catch (const std::runtime_error&) {
+        // A start without a whole packet: the usual quality, or the nearest.
+        return *std::ranges::min_element(
+            candidates, {}, [](const Candidate& candidate) { return std::abs(candidate.quality - kUsualQuality); });
+    }
+}
+
 // AkChannelConfig: the count, the standard type and the speakers (front
 // centre for mono, front left and right for stereo).
 std::uint32_t channel_config(int channels) {
@@ -101,14 +217,13 @@ std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem
         throw std::invalid_argument("the sound must have the channels and the sample rate of the original");
     }
     check_length(pcm);
-    for (const float quality : kQualities) {
-        VorbisEncoder encoder(format.channels, format.sample_rate, quality);
-        const auto setup = setup_at(format, encoder);
-        if (setup) {
-            return encode_packets(format, encoder, *setup, pcm);
-        }
+    const auto candidates = setup_candidates(format);
+    if (candidates.empty()) {
+        throw std::runtime_error("aoTuV doesn't give the Vorbis setup of the original at any quality");
     }
-    throw std::runtime_error("aoTuV doesn't give the Vorbis setup of the original at any quality");
+    const Candidate& chosen = chosen_quality(original_wem, format, candidates, pcm);
+    VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality);
+    return encode_packets(format, encoder, chosen.setup, pcm);
 }
 
 std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {

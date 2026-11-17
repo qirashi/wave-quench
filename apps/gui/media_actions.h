@@ -25,17 +25,25 @@ class Session;
 
 namespace media_actions {
 
-// Every copy of the .wem, or only those of one language in packages.
-void replace(QWidget* parent, Session& session, std::int64_t id, std::optional<std::uint32_t> language = {});
+// The copies the sound is replaced in where it is shown: in the language of
+// that bank if it has one, else in the voice language (wq::ReplaceScope).
+wq::ReplaceScope shown_in(const Session& session, const wwiser::Root* bank);
+// " · language ru": the languages of the copies `scope` takes; empty if they
+// are all SFX.
+QString language_note(const Session& session, std::int64_t id, const wq::ReplaceScope& scope);
+
+// The copies of the .wem `scope` takes; the file dialog names their language.
+void replace(QWidget* parent, Session& session, std::int64_t id, const wq::ReplaceScope& scope = {});
 void replace_with(QWidget* parent, Session& session, std::int64_t id, const QString& file,
-                  std::optional<std::uint32_t> language = {});
+                  const wq::ReplaceScope& scope = {});
 // A sound for each .wem (several .wem may take the same file), encoded in
 // the background; failures go to the log, the first one is shown.
 struct FileForWem {
     std::int64_t id = 0;
     QString file;
 };
-void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title);
+void replace_each(QWidget* parent, Session& session, std::span<const FileForWem> replacements, const QString& title,
+                  const wq::ReplaceScope& scope = {});
 // Sounds of a folder in place of the .wem they name (core/replace_matching.h),
 // after a report of what replaces what; encoded in the background.
 void replace_from_folder(QWidget* parent, Session& session);

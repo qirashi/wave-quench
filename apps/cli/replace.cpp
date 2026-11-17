@@ -59,7 +59,7 @@ std::string match_text(const wq::FileMatch& match) {
 // "sfx.bnk (start), sfx.pck": where the copies of a .wem are replaced.
 std::string copies_text(const wq::Workspace& workspace, std::int64_t id) {
     std::string text;
-    for (const auto& copy : workspace.locate_media(id)) {
+    for (const auto& copy : workspace.copies_to_replace(id)) {
         text += std::format("{}{}{}", text.empty() ? "" : ", ", workspace.location_name(copy),
                             copy.prefetch ? " (start)" : "");
     }
@@ -78,7 +78,7 @@ int replace_folder(wq::Workspace& workspace, const Options& options) {
     for (const auto& match : plan.matches) {
         std::cout << std::format("{} -> {} in {}\n", path_to_utf8(match.file.lexically_relative(options.folder)),
                                  match_text(match), copies_text(workspace, match.id));
-        jobs.push_back({match.file, match.id, std::nullopt});
+        jobs.push_back({match.file, match.id, {}});
     }
     if (jobs.empty()) {
         std::cerr << std::format("no sound of {} matches a loaded .wem\n", path_to_utf8(options.folder));

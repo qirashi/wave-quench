@@ -243,6 +243,7 @@ void Workspace::set_names(std::shared_ptr<wwiser::Names> names, NameCoverage cov
     for (auto& bank : banks_) {
         bank.root->set_names(names_);
     }
+    index_languages();  // a name base may name a language
 }
 
 std::vector<const wwiser::Root*> Workspace::roots() const {
@@ -292,7 +293,8 @@ std::optional<std::size_t> Workspace::bank_index(const wwiser::Root& root) const
 }
 
 void Workspace::reindex() {
-    hierarchy_ = std::make_unique<wwiser::Hierarchy>(roots());
+    hierarchy_ = std::make_unique<wwiser::Hierarchy>(hierarchy_roots());
+    index_languages();
     media_owners_.clear();
     for (const auto* object : hierarchy_->objects()) {
         for (const auto& source : wwiser::Hierarchy::sources(*object)) {

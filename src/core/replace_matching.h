@@ -17,7 +17,9 @@
 // - "<sound or music track>.wav": the .wem of that object;
 // - "<source file>.wav": the .wem made from it, as the bank reports list it.
 // Names are compared without case, as extraction writes them (characters a
-// file name can't have are "_").
+// file name can't have are "_"). A name of a voice gives its .wem in the
+// voice language (Workspace::voice_language), without one in every
+// language: a .wem in each language isn't "several".
 
 namespace wq {
 
@@ -35,7 +37,7 @@ enum class MissReason : std::uint8_t {
     UnknownId,     // no bank or package knows the id
     NotLoaded,     // the banks play it, but no copy is open (its .pck or .wem)
     UnknownName,   // neither an id nor the name of an event, object or source file
-    SeveralMedia,  // the event or object plays several .wem: `candidates`
+    SeveralMedia,  // the event or object plays several .wem of a language: `candidates`
     SeveralFiles,  // another file replaces the same .wem: `candidates` has it
 };
 

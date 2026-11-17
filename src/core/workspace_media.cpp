@@ -79,11 +79,18 @@ std::vector<MediaLocation> Workspace::locate_media(std::int64_t id) const {
 
 std::optional<MediaLocation> Workspace::preferred_copy(std::int64_t id) const {
     const auto copies = locate_media(id);
-    const auto whole = std::ranges::find_if(copies, [](const MediaLocation& copy) { return !copy.prefetch; });
-    if (whole != copies.end()) {
-        return *whole;
+    const auto first = [this, &copies](bool whole, bool voiced) -> std::optional<MediaLocation> {
+        const auto it = std::ranges::find_if(copies, [&](const MediaLocation& copy) {
+            return (!whole || !copy.prefetch) && (!voiced || in_voice_language(copy));
+        });
+        return it != copies.end() ? std::optional(*it) : std::nullopt;
+    };
+    for (const auto [whole, voiced] : {std::pair(true, true), {true, false}, {false, true}, {false, false}}) {
+        if (auto copy = first(whole, voiced)) {
+            return copy;
+        }
     }
-    return copies.empty() ? std::nullopt : std::optional(copies.front());
+    return std::nullopt;
 }
 
 std::vector<const wwiser::Object*> Workspace::media_owners(std::int64_t id) const {
@@ -134,11 +141,9 @@ std::string Workspace::language_name(FileRef package, std::uint32_t language) co
 
 std::string Workspace::location_name(const MediaLocation& location) const {
     std::string name = file_name(location.file);
-    if (location.file.kind == FileKind::Package) {
-        const auto language = language_name(location.file, location.language);
-        if (language != "sfx") {
-            name += " · " + language;
-        }
+    const auto language = voice_language_name(copy_language(location));
+    if (!language.empty()) {
+        name += " · " + language;
     }
     return name;
 }
@@ -228,19 +233,14 @@ void Workspace::replace_copy(const MediaLocation& location, std::vector<std::uin
 }
 
 std::size_t Workspace::replace_copies(MediaReplacement replacement) {
-    std::size_t count = 0;
-    for (const auto& location : locate_media(replacement.id)) {
-        const bool other_language = replacement.language && location.file.kind == FileKind::Package &&
-                                    location.language != *replacement.language;
-        if (!other_language) {
-            replace_copy(location, replacement.data, replacement.source);
-            ++count;
-        }
+    const auto copies = copies_to_replace(replacement.id, replacement.scope);
+    for (const auto& location : copies) {
+        replace_copy(location, replacement.data, replacement.source);
     }
-    if (count > 0) {
+    if (!copies.empty()) {
         fit_music_length(replacement.id, replacement.data);
     }
-    return count;
+    return copies.size();
 }
 
 std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> replacements) {
@@ -259,9 +259,9 @@ std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> 
 }
 
 std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> data,
-                                     const std::filesystem::path& source, std::optional<std::uint32_t> language) {
+                                     const std::filesystem::path& source, const ReplaceScope& scope) {
     std::vector<MediaReplacement> replacements;
-    replacements.push_back({id, std::move(data), source, language});
+    replacements.push_back({id, std::move(data), source, scope});
     return replace_media(std::move(replacements)).front();
 }
 

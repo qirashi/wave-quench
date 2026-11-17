@@ -29,12 +29,18 @@
 
 namespace wq::gui {
 
-void PropertyEditor::show_media(std::int64_t id) {
+// A .wem shown in a bank is replaced in the language of that bank, else in
+// the voice language; the header names it.
+void PropertyEditor::show_media(const Target& target) {
+    const auto id = target.media;
     const auto& workspace = session_.workspace();
     const auto owners = workspace.media_owners(id);
+    const auto scope = media_actions::shown_in(session_, target.bank);
     set_header(icons::get(QStringLiteral("wem")), QStringLiteral("%1.wem").arg(id),
-               owners.empty() ? tx(Text::PropsSound)
-                              : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()), object_title(*owners.front())));
+               (owners.empty() ? tx(Text::PropsSound)
+                               : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()),
+                                                             object_title(*owners.front()))) +
+                   media_actions::language_note(session_, id, scope));
 
     const auto copies = workspace.locate_media(id);
     const auto change = std::ranges::find_if(workspace.changes(), [id](const wq::Change& item) {
@@ -45,7 +51,8 @@ void PropertyEditor::show_media(std::int64_t id) {
     if (!copies.empty()) {
         auto* replace = add_button(QStringLiteral("replace"), tx(Text::PropsReplace));
         replace->setDefault(true);
-        connect(replace, &QPushButton::clicked, this, [this, id] { media_actions::replace(this, session_, id); });
+        connect(replace, &QPushButton::clicked, this,
+                [this, id, scope] { media_actions::replace(this, session_, id, scope); });
         connect(add_button(QStringLiteral("extract"), tx(Text::PropsExtract)), &QPushButton::clicked, this,
                 [this, id] { media_actions::extract(this, session_, id); });
     }
@@ -135,7 +142,8 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     const auto& workspace = session_.workspace();
     const auto index = workspace.bank_index(bank).value_or(0);
     const auto& file = workspace.banks()[index];
-    set_header(bank_icon(), qs(bank.filename()), tx(Text::PropsBankVersion).arg(bank.version()));
+    set_header(bank_icon(), qs(bank.filename()),
+               tx(Text::PropsBankVersion).arg(bank.version()) + language_suffix(bank));
 
     const std::vector<const wwiser::Root*> banks{&bank};
     connect(add_button(QStringLiteral("extract"), tx(Text::PropsExtractTheBanksSounds)), &QPushButton::clicked, this,
@@ -191,7 +199,8 @@ void PropertyEditor::show_category(const Target& target) {
     for (const auto* object : wwiser::hirc_items(*target.bank)) {
         total += object_category(*object) == target.category ? 1 : 0;
     }
-    set_header(category_icon(target.category), category_title(target.category), qs(target.bank->filename()));
+    set_header(category_icon(target.category), category_title(target.category),
+               qs(target.bank->filename()) + language_suffix(*target.bank));
     auto* page = add_general_page();
     page->add_section(tx(Text::PropsCategory));
     page->add_row(tx(Text::PropsObjects), QString::number(total));
@@ -240,7 +249,7 @@ void PropertyEditor::show_entry(const Target& target) {
         auto* replace = add_button(QStringLiteral("replace"), tx(Text::PropsReplace));
         replace->setDefault(true);
         connect(replace, &QPushButton::clicked, this,
-                [this, id, language_id] { media_actions::replace(this, session_, id, language_id); });
+                [this, id, language_id] { media_actions::replace(this, session_, id, {language_id, std::nullopt}); });
     }
     const auto package = target.package;
     const std::vector<wwiser::PackageEntry> entries{entry};

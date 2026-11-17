@@ -41,6 +41,11 @@ struct WemVorbisPacket {
 // this kind.
 WemVorbisFormat read_wem_vorbis_format(std::span<const std::uint8_t> wem);
 
+// The audio packets of the .wem as stored, without their sizes: up to the
+// end of the data, or of a prefetched start (the whole packets in it).
+// Throws std::runtime_error if it isn't a Vorbis .wem of this kind.
+std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<const std::uint8_t> wem);
+
 std::uint32_t setup_hash(std::span<const std::uint8_t> setup) noexcept;
 
 // The .wem: "fmt " and "data" only (markers, loop regions and analysis data

@@ -2,6 +2,7 @@
 
 #include "core/linked_files.h"
 #include "core/loader.h"
+#include "core/strings.h"
 
 #include <wwiser/parser.h>
 #include <wwiser/wem.h>
@@ -90,6 +91,25 @@ void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, b
                              linked.found, linked.missing, files);
 }
 
+// --language: one of the open languages by its name; a note lists them if
+// the name isn't one.
+void choose_language(wq::Workspace& workspace, const std::string& name) {
+    const auto languages = workspace.voice_languages();
+    const auto it = std::ranges::find_if(languages, [&name](const wq::VoiceLanguage& language) {
+        return wq::lowercase(language.name) == wq::lowercase(name);
+    });
+    if (it != languages.end()) {
+        workspace.set_voice_language(it->id);
+        return;
+    }
+    std::string names;
+    for (const auto& language : languages) {
+        names += std::format("{}{}", names.empty() ? "" : ", ", language.name);
+    }
+    std::cerr << std::format("note: no open file is in the language {} ({}): every language is used\n", name,
+                             names.empty() ? "the files have no languages" : "they have " + names);
+}
+
 // "A_Car_Hands_SteerAngle [1660413049]  AB_Car.bnk", "... (in ambient.pck)".
 std::string hit_line(const wq::EventIndex& index, std::size_t hit) {
     const auto& event = index.events()[hit];
@@ -145,6 +165,9 @@ wq::Workspace open_workspace(const Options& options) {
             wq::add_names(names, std::span(roots).subspan(before), sources);
             use_names(workspace, names);
         }
+    }
+    if (options.language) {
+        choose_language(workspace, *options.language);
     }
     return workspace;
 }

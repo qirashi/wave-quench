@@ -1,11 +1,14 @@
 #include "session.h"
 
+#include "application.h"
 #include "gui_text.h"
 #include "name_base_store.h"
 #include "qt_text.h"
 
 #include "core/name_bases.h"
+#include "i18n/language.h"
 
+#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 
 #include <QCoreApplication>
@@ -13,6 +16,7 @@
 #include <QFile>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSettings>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -34,13 +38,47 @@ struct LoadJob {
 
 namespace {
 
+const QString kVoiceLanguageKey = QStringLiteral("voice/language");
+
 std::filesystem::path program_folder() {
     return to_path(QCoreApplication::applicationDirPath());
 }
 
+// The id banks keep for a language name; none without a name.
+std::optional<std::uint32_t> language_id(const QString& name) {
+    if (name.isEmpty()) {
+        return std::nullopt;
+    }
+    return wwiser::fnv::hash(name.toStdString());
+}
+
+// Of the open languages, the one chosen last, else the one of the
+// interface ("ru", "English(US)" for "en"), else the first.
+QString pick_language(const std::vector<wq::VoiceLanguage>& languages, const QString& chosen) {
+    QStringList names;
+    for (const auto& language : languages) {
+        names << qs(language.name);
+    }
+    for (const QString& name : names) {
+        if (name.compare(chosen, Qt::CaseInsensitive) == 0) {
+            return name;
+        }
+    }
+    const QString interface = qs(wq::i18n::code(ui_language()));
+    for (const QString& name : names) {
+        if (name.startsWith(interface, Qt::CaseInsensitive)) {
+            return name;
+        }
+    }
+    return names.isEmpty() ? QString() : names.front();
+}
+
 }  // namespace
 
-Session::Session(QObject* parent) : QObject(parent), workspace_(thread_logger()) {}
+Session::Session(QObject* parent)
+    : QObject(parent),
+      workspace_(thread_logger()),
+      chosen_voice_language_(settings().value(kVoiceLanguageKey).toString()) {}
 
 Session::~Session() {
     if (watcher_) {
@@ -225,6 +263,7 @@ void Session::finish_load() {
         workspace_.set_names(names_.names, job->coverage);
         log(wwiser::LogLevel::Info,
             tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
+        use_voice_language();
         emit files_changed();
         start_queued();
         return;
@@ -241,6 +280,7 @@ void Session::finish_load() {
         summary += tx(Text::SessionWithErrors).arg(failed);
     }
     log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
+    use_voice_language();
     emit files_changed();
     find_linked(added);
     start_queued();
@@ -293,11 +333,29 @@ void Session::close_all() {
     emit files_changed();
 }
 
+void Session::set_voice_language(const QString& name) {
+    if (name == voice_language_ || refuse_while_busy()) {
+        return;
+    }
+    chosen_voice_language_ = name;
+    settings().setValue(kVoiceLanguageKey, name);
+    use_voice_language();
+    log(wwiser::LogLevel::Info, tx(Text::MainVoiceLanguageIs).arg(voice_language_));
+    emit files_changed();
+}
+
+// After the open files change: one of their languages, as the game has one.
+void Session::use_voice_language() {
+    voice_language_ = pick_language(workspace_.voice_languages(), chosen_voice_language_);
+    workspace_.set_voice_language(language_id(voice_language_));
+}
+
 void Session::clear() {
     workspace_.clear();
     project_folder_.clear();
     names_ = {};
     hashed_ids_.clear();
+    use_voice_language();
 }
 
 std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
@@ -318,6 +376,7 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
         names_ = {};
     }
     hashed_ids_ = wq::hashed_ids(workspace_.roots());
+    use_voice_language();
     emit files_changed();
     return std::nullopt;
 }

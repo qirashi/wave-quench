@@ -49,10 +49,13 @@ struct Target {
         target.bank = &object.root();
         return target;
     }
-    static Target of_media(std::int64_t id) {
+    // `bank`: the bank it is shown in, if any; a replacement takes the
+    // copies of its language (media_actions::shown_in).
+    static Target of_media(std::int64_t id, const wwiser::Root* bank = nullptr) {
         Target target;
         target.kind = Kind::Media;
         target.media = id;
+        target.bank = bank;
         return target;
     }
 };

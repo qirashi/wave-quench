@@ -24,7 +24,7 @@ std::vector<std::filesystem::path> replacement_files(const std::filesystem::path
 struct ReplaceJob {
     std::filesystem::path file;
     std::int64_t id = 0;
-    std::optional<std::uint32_t> language;  // only that language in packages
+    ReplaceScope scope;  // which copies of the .wem
 };
 
 struct ReplaceFailure {

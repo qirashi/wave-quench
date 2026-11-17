@@ -63,7 +63,7 @@ PreparedReplacements prepare_replacements(const Workspace& workspace, std::span<
                     original = original_wem(workspace, job.id);
                 }
                 auto wem = encode_replacement(original, std::move(file), job.file);
-                results[i] = MediaReplacement{job.id, std::move(wem), job.file, job.language};
+                results[i] = MediaReplacement{job.id, std::move(wem), job.file, job.scope};
                 finish([] {});
             } catch (const std::exception& e) {
                 finish([&] { prepared.failures.push_back({job.file, job.id, e.what()}); });
