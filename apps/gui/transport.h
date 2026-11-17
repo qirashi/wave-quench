@@ -12,7 +12,6 @@
 #include <variant>
 #include <vector>
 
-class QCheckBox;
 class QListWidget;
 class QLabel;
 class QSlider;
@@ -138,7 +137,6 @@ private:
     int mix_serial_ = 0;
     QToolButton* replacement_ = nullptr;
     QToolButton* original_ = nullptr;
-    QCheckBox* follow_ = nullptr;
     LevelMeter* meter_ = nullptr;
     QTimer* meter_timer_ = nullptr;
     QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
@@ -148,5 +146,9 @@ private:
     wq::GameValues game_;
     std::vector<wq::GameChange> history_;  // since the sound started playing
 };
+
+// Whether a sound chosen in a list starts playing (Settings menu).
+bool play_on_select();
+void set_play_on_select(bool on);
 
 }  // namespace wq::gui

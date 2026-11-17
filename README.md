@@ -17,6 +17,7 @@
 | `vgmstream`, `miniaudio`, `vorbis_aotuv`, `ogg` | `external/` | Submodule. vgmstream собирается статической библиотекой; рядом с программами кладутся только DLL FFmpeg из его репозитория (Opus, XMA, AAC, MP3, FLAC). Vorbis — aoTuV b6.03 со своей libogg, статически: им же и кодируется. |
 | `lame` | `external/lame/` | LAME 3.100 — файлы официального архива (у LAME нет git-репозитория, источник и SHA-256 — в `SOURCE.md`). Собирается в `libmp3lame.dll` рядом с программами: кодирование MP3 в памяти. |
 | `WaveQuenchCLI` | `apps/cli/` | Консольная утилита: `info`, `events`, `find`, `extract`, `replace`, `variant`, `encode`, `dump`, `wav`, `project`, `convert`. |
+| иконки | `src/icons/`, `resources/icons/` | Готовые PNG под каждый размер в пикселях (`<px>/<name>.png`, белые, цвет темы накладывается при отрисовке); берётся точный размер, без масштабирования. |
 | `WaveQuench` | `apps/gui/` | Приложение на Qt6. Интерфейс взят из Texture Core (nvtt-converter): стиль, заголовок окна с меню, иконки, тёмная и светлая темы. |
 
 ## Что умеет
@@ -114,6 +115,6 @@ Wwise с программой не поставляется и для её ра�
 - [aoTuV](https://github.com/AO-Yumi/vorbis_aotuv) (Aoyumi, на основе libvorbis) и [libogg](https://github.com/xiph/ogg) (Xiph.Org) — кодирование и декодирование Vorbis (BSD).
 - [miniaudio](https://github.com/mackron/miniaudio) (David Reid) — вывод звука (public domain / MIT-0).
 - [LAME](https://lame.sourceforge.io/) 3.100 — кодирование MP3 (LGPL, отдельной DLL `libmp3lame.dll`).
-- [Codicons](https://github.com/microsoft/vscode-codicons) 0.0.45 (Microsoft) — иконки меню и панели инструментов (CC BY 4.0).
+- [Codicons](https://github.com/microsoft/vscode-codicons) 0.0.45 (Microsoft) — иконки меню и панели инструментов, переведённые в PNG (CC BY 4.0).
 
-Они подключены как submodule (LAME — файлами официального архива в `external/lame`, Codicons — нужными иконками в `resources/codicons`); лицензии кладутся в `release\licenses`.
+Они подключены как submodule (LAME — файлами официального архива в `external/lame`, Codicons — готовыми PNG в `resources/icons`); лицензии кладутся в `release\licenses`.

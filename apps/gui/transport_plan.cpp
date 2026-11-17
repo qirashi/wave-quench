@@ -4,13 +4,13 @@
 #include "application.h"
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 
 #include "audio/decoder.h"
 #include "core/node_text.h"
+#include "icons/icons.h"
 
 #include <QComboBox>
 #include <QEvent>

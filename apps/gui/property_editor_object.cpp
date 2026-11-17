@@ -5,7 +5,6 @@
 #include "field_edit.h"
 #include "fields_view.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "inspector.h"
 #include "layout_memory.h"
 #include "media_actions.h"
@@ -22,6 +21,7 @@
 #include "core/node_text.h"
 #include "core/object_params.h"
 #include "core/variants.h"
+#include "icons/icons.h"
 
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>

@@ -43,6 +43,10 @@ private:
 // Peak levels of the left and right channels in dB, falling back slowly.
 class LevelMeter final : public QWidget {
 public:
+    // The space above and below the bars: the volume slider beside them
+    // keeps it too, so both are as long.
+    static constexpr int kInset = 6;
+
     explicit LevelMeter(QWidget* parent);
 
     void push(float left, float right);

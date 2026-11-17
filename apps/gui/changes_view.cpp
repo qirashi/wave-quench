@@ -4,12 +4,12 @@
 #include "blocks.h"
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 
 #include "core/node_text.h"
+#include "icons/icons.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/references.h>

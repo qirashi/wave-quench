@@ -4,7 +4,6 @@
 #include "blocks.h"
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "input_place.h"
 #include "object_kinds.h"
 #include "qt_text.h"
@@ -13,6 +12,7 @@
 
 #include "core/event_groups.h"
 #include "core/node_text.h"
+#include "icons/icons.h"
 
 #include <QActionGroup>
 #include <QCollator>
@@ -284,7 +284,7 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     tree_->setModel(filter_);
     tree_->setHeaderHidden(true);
     tree_->setUniformRowHeights(true);
-    tree_->setIndentation(10);
+    tree_->setIndentation(12);
     tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tree_->header()->setStretchLastSection(false);

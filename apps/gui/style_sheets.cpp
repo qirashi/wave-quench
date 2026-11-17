@@ -231,14 +231,20 @@ QString button_style(const QColor& window, bool dark, const QColor& accent) {
     };
     return QStringLiteral(
                "QToolButton#chip { background: transparent; border: 1px solid %1; border-radius: 11px;"
-               " padding: 2px 11px; }\n"
+               " padding: %10px 11px; }\n"
                "QToolButton#chip:hover { background: %2; }\n"
                "QToolButton#chip:pressed { background: %3; }\n"
                "QToolButton#chip:checked { background: %5; border-color: %6; }\n"
                "QToolButton#chip:checked:hover { background: %7; }\n"
                "QFrame#segmented { background: %4; border: 1px solid %1; border-radius: 8px; }\n"
+               "QToolButton#voiceButton { background: %4; border: 1px solid %1; border-radius: 6px;"
+               " padding: 0px 15px 0px 1px; }\n"
+               "QToolButton#voiceButton:hover { background: %2; }\n"
+               "QToolButton#voiceButton:pressed { background: %3; }\n"
+               "QToolButton#voiceButton::menu-indicator { subcontrol-origin: padding;"
+               " subcontrol-position: right center; width: 12px; height: 12px; right: 2px; }\n"
                "QToolButton#segment { background: transparent; border: none; border-radius: 6px;"
-               " padding: 4px 10px; }\n"
+               " padding: %11px 10px; }\n"
                "QToolButton#segment:hover { background: %2; }\n"
                "QToolButton#segment:pressed { background: %3; }\n"
                "QToolButton#segment:checked { background: %5; font-weight: 600; }\n"
@@ -256,7 +262,9 @@ QString button_style(const QColor& window, bool dark, const QColor& accent) {
                "QToolButton#roundButton:checked:hover { background: %7; }\n")
         .arg(color_name(line), color_name(hover), color_name(pressed), color_name(track),
              rgba(accent, kPillCheckedAlpha), color_name(accent), rgba(accent, 110), color_name(accent.lighter(118)),
-             color_name(accent.darker(115)));
+             color_name(accent.darker(115)))
+        .arg(kPillPaddingY)
+        .arg(kPillPaddingY + 1);  // a segment has no outline of its own
 }
 
 // The tabs of page_tabs.h: the pills of draw_tab as buttons, the names of the
@@ -267,10 +275,11 @@ QString tab_button_style(const QColor& window, bool dark, const QColor& accent, 
     };
     return QStringLiteral(
                "QToolButton#tab { background: transparent; border: 1px solid %6;"
-               " border-radius: 13px; padding: 4px 10px; color: %1; }\n"
+               " border-radius: 11px; padding: %7px 10px; color: %1; }\n"
                "QToolButton#tab:hover { background: %2; color: %3; }\n"
                "QToolButton#tab:checked { background: %4; border-color: %5; color: %3; }\n")
         .arg(rgba(text, kTabFadedAlpha), color_name(pill_hover_fill(window, dark)), color_name(text),
-             rgba(accent, kPillCheckedAlpha), color_name(accent), color_name(pill_line(window, dark)));
+             rgba(accent, kPillCheckedAlpha), color_name(accent), color_name(pill_line(window, dark)))
+        .arg(kPillPaddingY);
 }
 }  // namespace wq::gui::style_parts

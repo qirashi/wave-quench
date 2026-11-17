@@ -5,14 +5,13 @@
 #include "card.h"
 #include "changes_view.h"
 #include "contents_view.h"
+#include "event_search_dialog.h"
 #include "events_list.h"
 #include "explorer_view.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "layout_memory.h"
 #include "log_view.h"
 #include "media_actions.h"
-#include "event_search_dialog.h"
 #include "name_bases_dialog.h"
 #include "open_dialogs.h"
 #include "playback.h"
@@ -24,6 +23,8 @@
 #include "style.h"
 #include "title_bar.h"
 #include "transport.h"
+
+#include "icons/icons.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -82,7 +83,7 @@ QFrame* separator(QWidget* parent) {
 
 QToolButton* close_button(QDockWidget* dock) {
     auto* close = new QToolButton(dock);
-    close->setIcon(icons::get(QStringLiteral("close")));
+    close->setIcon(icons::get(QStringLiteral("close-small")));
     close->setIconSize(QSize(12, 12));
     close->setAutoRaise(true);
     close->setToolTip(tx(Text::MainCloseBringItBackFromThe));
@@ -329,6 +330,7 @@ void MainWindow::create_voice_toolbar() {
     voice_button_->setIcon(icons::get(QStringLiteral("language")));
     voice_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     voice_button_->setPopupMode(QToolButton::InstantPopup);
+    voice_button_->setObjectName(QStringLiteral("voiceButton"));
     voice_button_->setMenu(menu);
     voice_button_->setToolTip(tx(Text::MainVoiceLanguageTip));
     voice_toolbar_->addWidget(voice_button_);
@@ -370,6 +372,11 @@ void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
         connect(action, &QAction::triggered, this, [code] { set_theme(code); });
     }
     create_language_menu(menu);
+    menu->addSeparator();
+    QAction* play = menu->addAction(tx(Text::TransportPlayOnSelect));
+    play->setCheckable(true);
+    play->setChecked(play_on_select());
+    connect(play, &QAction::toggled, this, [](bool on) { set_play_on_select(on); });
 }
 
 // The languages by their own names, so that one is found whatever is shown.

@@ -26,7 +26,10 @@
 #pragma once
 
 #include <QColor>
+#include <QFontMetrics>
 #include <QString>
+
+#include <algorithm>
 
 // What the files of the application style share (style.cpp, style_sheets,
 // scroll_bars, style_filter, application_style): sizes, the scheme in use and
@@ -37,20 +40,32 @@ namespace wq::gui::style_parts {
 constexpr int kMenuRadius = 6;
 constexpr int kMenuIndicatorSize = 14;
 
-// The check box: the size of its images in resources/checkbox, and the radius
-// of their corners.
-constexpr int kCheckBoxSize = 12;
+// The small icons of resources/icons/12 (chevrons, check boxes).
+constexpr int kSmallIconSize = 12;
+
+// The check box: the size of its images, and the radius of their corners.
+constexpr int kCheckBoxSize = kSmallIconSize;
 constexpr int kCheckBoxRadius = 2;
 
 // Fields (combo boxes and buttons): the radius of their corners.
 constexpr int kFieldRadius = 4;
-// A tab is a pill: the space around its name (Fusion's is 24), the height it
-// adds to Fusion's and how far the pill keeps from the tab's edges. The
-// width of the arrows that scroll the tabs.
+// Every pill (the tabs of a tab bar and of page_tabs.h, chips, segments):
+// the space above and below its name, inside the 1px outline.
+constexpr int kPillPaddingY = 2;
+constexpr int kPillIconSize = 16;
+
+// The height of every pill: a line of text (or an icon, if taller), the
+// padding and the outline. Set as such, since a tool button and a tab bar
+// add different margins of their own.
+inline int pill_height(const QFontMetrics& metrics) {
+    return std::max(metrics.height(), kPillIconSize) + 2 * kPillPaddingY + 2;
+}
+// A tab is a pill: the space around its name (Fusion's is 24) and how far
+// the pill keeps from the tab's edges. The width of the arrows that scroll
+// the tabs.
 constexpr int kTabHorizontalSpace = 26;
-constexpr int kTabExtraHeight = 8;
-constexpr qreal kTabPillInsetX = 2.0;
-constexpr qreal kTabPillInsetY = 3.0;
+constexpr int kTabPillInsetX = 2;
+constexpr int kTabPillInsetY = 3;
 constexpr int kTabScrollButtonWidth = 20;
 // A checked pill (a tab, a chip, a segment): the accent at this alpha.
 constexpr int kPillCheckedAlpha = 70;

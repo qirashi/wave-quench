@@ -1,5 +1,7 @@
 #include "page_tabs.h"
 
+#include "style_parts.h"
+
 #include <QButtonGroup>
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -23,6 +25,7 @@ void PageTabs::add(const QString& title, bool aside) {
     button->setCheckable(true);
     button->setToolButtonStyle(Qt::ToolButtonTextOnly);
     button->setFocusPolicy(Qt::NoFocus);
+    button->setFixedHeight(style_parts::pill_height(button->fontMetrics()));
     group_->addButton(button, count());
     buttons_.push_back(button);
     if (aside) {

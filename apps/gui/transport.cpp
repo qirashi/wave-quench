@@ -4,14 +4,13 @@
 #include "application.h"
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 
 #include "audio/decoder.h"
+#include "icons/icons.h"
 
-#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -63,6 +62,14 @@ std::vector<float> wave_peaks(std::vector<std::uint8_t> bytes, std::string name)
 
 }  // namespace
 
+bool play_on_select() {
+    return settings().value(kFollowKey, false).toBool();
+}
+
+void set_play_on_select(bool on) {
+    settings().setValue(kFollowKey, on);
+}
+
 Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     : QWidget(parent), session_(session), playback_(playback) {
     title_ = new ElidedLabel(this);
@@ -88,10 +95,10 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         button->setFixedSize(size + 18, size + 18);
         return button;
     };
-    stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 14);
+    stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 16);
     play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayFromTheStart), 20);
     play_->setIcon(icons::get(QStringLiteral("play"), QColor(Qt::white)));
-    pause_ = tool(QStringLiteral("pause"), tx(Text::TransportPause), 15);
+    pause_ = tool(QStringLiteral("pause"), tx(Text::TransportPause), 16);
     pause_->setCheckable(true);
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
@@ -131,13 +138,8 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     replacement_->setToolTip(tx(Text::TransportTheReplacedSoundPlaysFromThe));
     QFrame* versions = segmented({replacement_, original_}, this);
 
-    follow_ = new QCheckBox(tx(Text::TransportPlayOnSelect), this);
-    follow_->setChecked(settings().value(kFollowKey, false).toBool());
-
     auto* options = new QHBoxLayout;
-    options->setSpacing(8);
     options->addWidget(versions, 1);
-    options->addWidget(follow_);
 
     auto* controls = new QVBoxLayout;
     controls->setSpacing(4);
@@ -170,7 +172,6 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     connect(stop_, &QToolButton::clicked, &playback_, &Playback::stop);
     connect(repick_timer_, &QTimer::timeout, this, &Transport::repick);
     connect(original_, &QToolButton::toggled, this, &Transport::choose_original);
-    connect(follow_, &QCheckBox::toggled, this, [](bool on) { settings().setValue(kFollowKey, on); });
     connect(wave_, &Waveform::seek, this, [this](double fraction) {
         if (!choice_) {
             return;
@@ -207,10 +208,14 @@ QWidget* Transport::make_volume() {
     mute->setAutoRaise(true);
     mute->setToolTip(tx(Text::TransportMute));
 
+    auto* slider_box = new QVBoxLayout;
+    slider_box->setContentsMargins(0, LevelMeter::kInset, 0, LevelMeter::kInset);
+    slider_box->addWidget(volume);
+
     auto* bars = new QHBoxLayout;
     bars->setSpacing(4);
     bars->addWidget(meter_);
-    bars->addWidget(volume);
+    bars->addLayout(slider_box);
 
     auto* layout = new QVBoxLayout(column);
     layout->setContentsMargins(0, 0, 0, 0);

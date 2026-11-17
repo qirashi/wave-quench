@@ -6,8 +6,9 @@
 #include "explorer_filter.h"
 #include "explorer_model.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "session.h"
+
+#include "icons/icons.h"
 
 #include <QActionGroup>
 #include <QHBoxLayout>

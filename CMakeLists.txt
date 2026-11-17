@@ -295,8 +295,27 @@ endif()
 # The look is Texture Core's (nvtt-converter). GuiPrivate: its title bar sets
 # the frame margins of the native window (title_bar.cpp).
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Svg Concurrent)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Concurrent)
 qt_standard_project_setup(REQUIRES 6.10)
+
+# ---------------------------------------------------------------------------
+# wavequench_icons: ready-made PNG icons, a folder for each pixel size
+# (resources/icons/<px>/<name>.png, white, tinted at paint time).
+# Codicons among them are CC BY 4.0, see resources/icons/SOURCE.md.
+# ---------------------------------------------------------------------------
+add_library(wavequench_icons STATIC
+    src/icons/icons.cpp
+    src/icons/icons.h
+)
+target_include_directories(wavequench_icons PUBLIC src)
+target_link_libraries(wavequench_icons PUBLIC Qt6::Gui PRIVATE wavequench_warnings)
+target_compile_definitions(wavequench_icons PRIVATE QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
+file(GLOB_RECURSE WAVEQUENCH_ICON_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/*.png")
+qt_add_resources(wavequench_icons "icons"
+    PREFIX "/icons"
+    BASE resources/icons
+    FILES ${WAVEQUENCH_ICON_FILES})
+install(FILES resources/icons/codicons-LICENSE DESTINATION "licenses" RENAME "codicons.txt")
 
 qt_add_executable(wavequench WIN32
     apps/gui/add_sounds_dialog.cpp
@@ -339,8 +358,6 @@ qt_add_executable(wavequench WIN32
     apps/gui/focus.h
     apps/gui/gui_text.cpp
     apps/gui/gui_text.h
-    apps/gui/icons.cpp
-    apps/gui/icons.h
     apps/gui/input_place.h
     apps/gui/inspector.cpp
     apps/gui/inspector.h
@@ -417,7 +434,7 @@ qt_add_executable(wavequench WIN32
 set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
 target_include_directories(wavequench PRIVATE apps/gui)
 target_link_libraries(wavequench PRIVATE
-    wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_warnings Qt6::Widgets Qt6::Svg Qt6::Concurrent
+    wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_warnings Qt6::Widgets Qt6::Concurrent
     Qt6::GuiPrivate)
 target_compile_definitions(wavequench PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
@@ -431,16 +448,7 @@ endif()
 qt_add_resources(wavequench "app_assets"
     PREFIX "/app"
     BASE resources
-    FILES resources/icon/WaveQuench.ico
-          resources/checkbox/checked.png resources/checkbox/checked@2x.png
-          resources/checkbox/unchecked.png resources/checkbox/unchecked@2x.png)
-# Menu and toolbar icons: Codicons (CC BY 4.0), see resources/codicons/SOURCE.md.
-file(GLOB WAVEQUENCH_CODICONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/codicons/*.svg")
-qt_add_resources(wavequench "codicons"
-    PREFIX "/app"
-    BASE resources
-    FILES ${WAVEQUENCH_CODICONS})
-install(FILES resources/codicons/LICENSE DESTINATION "licenses" RENAME "codicons.txt")
+    FILES resources/icon/WaveQuench.ico)
 
 # Qt's own texts in Russian (standard buttons, menus of text fields); ours
 # are in src/i18n.
@@ -451,9 +459,10 @@ qt_add_resources(wavequench "qt_translations"
     FILES "${WAVEQUENCH_QT_RUSSIAN}")
 
 install(TARGETS wavequench RUNTIME DESTINATION ".")
+# The SVG plugins would bring Qt6Svg.dll along; the icons are PNG.
 qt_generate_deploy_app_script(
     TARGET wavequench
     OUTPUT_SCRIPT deploy_script
     DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
-                        --no-system-d3d-compiler --no-translations)
+                        --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
 install(SCRIPT ${deploy_script})

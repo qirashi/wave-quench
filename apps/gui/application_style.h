@@ -61,7 +61,9 @@ public:
     int pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const override;
 
 private:
+    static void draw_small_icon(QPainter* painter, const QRect& rect, const QString& name, const QColor& color);
     static void draw_check_box(const QStyleOption* option, QPainter* painter);
+    static void draw_branch(const QStyleOption* option, QPainter* painter);
     void draw_menu_check_mark(const QStyleOptionMenuItem* menu_item, QPainter* painter, const QWidget* widget) const;
     void draw_button(const QStyleOptionButton* option, QPainter* painter) const;
     void draw_combo_box(const QStyleOptionComboBox* option, QPainter* painter, const QWidget* widget) const;

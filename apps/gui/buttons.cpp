@@ -1,7 +1,9 @@
 #include "buttons.h"
 
 #include "gui_text.h"
-#include "icons.h"
+#include "style_parts.h"
+
+#include "icons/icons.h"
 
 #include <QActionGroup>
 #include <QButtonGroup>
@@ -23,6 +25,7 @@ QToolButton* text_button(const QString& name, const QString& text, QWidget* pare
     button->setCheckable(true);
     button->setToolButtonStyle(Qt::ToolButtonTextOnly);
     button->setCursor(Qt::PointingHandCursor);
+    button->setFixedHeight(style_parts::pill_height(button->fontMetrics()));
     return button;
 }
 
@@ -43,8 +46,10 @@ QToolButton* icon_button(QWidget* parent) {
     return button;
 }
 
+// The chevrons of the tree's own rows: right while the sections are closed,
+// down while open.
 void show_fold(QToolButton* button, bool open, Text close_tip, Text open_tip) {
-    button->setIcon(icons::get(open ? QStringLiteral("collapse-all") : QStringLiteral("expand-all")));
+    button->setIcon(icons::get(open ? QStringLiteral("fold-open") : QStringLiteral("fold-closed")));
     button->setToolTip(tx(open ? close_tip : open_tip));
 }
 
@@ -119,13 +124,16 @@ QToolButton* unfold_button(QTreeView* tree, QWidget* parent) {
         *all_open = false;
         update();
     };
+    // The new state is set after the tree changes, not flipped: collapseAll()
+    // may report the rows it closes, which forgets the old one first.
     QObject::connect(button, &QToolButton::clicked, tree, [tree, all_open, update] {
-        if (*all_open) {
-            tree->collapseAll();
-        } else {
+        const bool open = !*all_open;
+        if (open) {
             tree->expandAll();
+        } else {
+            tree->collapseAll();
         }
-        *all_open = !*all_open;
+        *all_open = open;
         update();
     });
     QObject::connect(tree, &QTreeView::collapsed, button, forget);

@@ -6,7 +6,6 @@
 #include "fields_view.h"
 #include "focus.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "inspector.h"
 #include "layout_memory.h"
 #include "media_actions.h"
@@ -17,6 +16,7 @@
 #include "style.h"
 
 #include "core/bank_view.h"
+#include "icons/icons.h"
 
 #include <wwiser/hierarchy.h>
 
@@ -109,7 +109,7 @@ void PropertyEditor::reset() {
 }
 
 void PropertyEditor::set_header(const QIcon& icon, const QString& title, const QString& subtitle) {
-    icon_->setPixmap(icon.isNull() ? QPixmap() : icon.pixmap(28, 28));
+    icon_->setPixmap(icon.isNull() ? QPixmap() : icon.pixmap(32, 32));
     title_->setText(title);
     subtitle_->setText(subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());

@@ -3,12 +3,12 @@
 #include "application.h"
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 
 #include "audio/decoder.h"
+#include "icons/icons.h"
 
 #include <QLabel>
 #include <QMouseEvent>
@@ -124,7 +124,7 @@ void LevelMeter::push(float left, float right) {
 void LevelMeter::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QRectF area(20, 6, 22, height() - 12);
+    const QRectF area(20, kInset, 22, height() - 2 * kInset);
     QFont small = font();
     small.setPointSizeF(std::max(6.5, small.pointSizeF() * 0.75));
     painter.setFont(small);

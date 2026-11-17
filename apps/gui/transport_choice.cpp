@@ -3,7 +3,6 @@
 
 #include "buttons.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
@@ -11,8 +10,8 @@
 #include "audio/decoder.h"
 #include "audio/mixdown.h"
 #include "audio/wav_file.h"
+#include "icons/icons.h"
 
-#include <QCheckBox>
 #include <QListWidget>
 #include <QScrollBar>
 #include <QStringList>
@@ -279,7 +278,7 @@ void Transport::choose(const Target& target) {
     }
     set_choice(std::move(*choice));
     // Never two sounds at once, nor one playing that isn't shown.
-    if (follow_->isChecked()) {
+    if (play_on_select()) {
         play_from_start();
     } else {
         playback_.stop();

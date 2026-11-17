@@ -27,49 +27,47 @@
 #include "scroll_bars.h"
 #include "style_parts.h"
 
+#include "icons/icons.h"
+
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
-#include <QImage>
 #include <QPainter>
 #include <QPixmap>
-#include <QPixmapCache>
 #include <QStyleFactory>
 
 #include <algorithm>
 
 namespace wq::gui::style_parts {
-// An image of resources/checkbox. They are white and would be lost in the
-// light scheme, so only their shapes are taken, in the color of the text.
-// Not the palette of the option: the style sheet changes it in a menu item.
+// A 12 px icon of resources/icons (chevrons, check boxes) in the middle of
+// `rect`, in `color`.
+void ApplicationStyle::draw_small_icon(QPainter* painter, const QRect& rect, const QString& name, const QColor& color) {
+    QRect box(0, 0, kSmallIconSize, kSmallIconSize);
+    box.moveCenter(rect.center());
+    icons::get(name, color).paint(painter, box);
+}
+
+// In the color of the text, not the palette of the option: the style sheet
+// changes it in a menu item.
 void ApplicationStyle::draw_check_box(const QStyleOption* option, QPainter* painter) {
     const bool checked = option->state & State_On;
     const bool enabled = option->state & State_Enabled;
-    const bool large = painter->device() != nullptr && painter->device()->devicePixelRatioF() > 1.0;
     const QColor color =
         QApplication::palette().color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
-    const QString name = QStringLiteral(":/app/checkbox/%1%2.png")
-                             .arg(checked ? QStringLiteral("checked") : QStringLiteral("unchecked"),
-                                  large ? QStringLiteral("@2x") : QString());
-    const QString key = QStringLiteral("wq-check:%1:%2").arg(name, color.name(QColor::HexArgb));
+    draw_small_icon(painter, option->rect, checked ? QStringLiteral("checked") : QStringLiteral("unchecked"), color);
+}
 
-    QPixmap pixmap;
-    if (!QPixmapCache::find(key, &pixmap)) {
-        QImage image = QImage(name).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        QPainter tint(&image);
-        tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        tint.fillRect(image.rect(), color);
-        tint.end();
-        pixmap = QPixmap::fromImage(image);
-        QPixmapCache::insert(key, pixmap);
+// A chevron for an item with children of a tree, right when closed and down
+// when open; no lines between the items.
+void ApplicationStyle::draw_branch(const QStyleOption* option, QPainter* painter) {
+    if (!(option->state & State_Children)) {
+        return;
     }
-
-    QRect box(0, 0, kCheckBoxSize, kCheckBoxSize);
-    box.moveCenter(option->rect.center());
-    painter->save();
-    painter->setRenderHint(QPainter::SmoothPixmapTransform);
-    painter->drawPixmap(box, pixmap);
-    painter->restore();
+    QColor color = option->palette.color(QPalette::WindowText);
+    color.setAlpha(option->state & State_Enabled ? 200 : 70);
+    const bool open = option->state & State_Open;
+    draw_small_icon(painter, option->rect, open ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right"),
+                    color);
 }
 
 // A menu whose items are styled draws them itself and asks the style for
@@ -154,13 +152,8 @@ void ApplicationStyle::draw_combo_box(const QStyleOptionComboBox* option, QPaint
         if (!enabled) {
             color.setAlpha(90);
         }
-        const QPointF center = QRectF(proxy()->subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget)).center();
-        constexpr qreal half = 3.5;
-        painter->setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawPolyline(
-            QPolygonF({QPointF(center.x() - half, center.y() - half / 2), QPointF(center.x(), center.y() + half / 2),
-                       QPointF(center.x() + half, center.y() - half / 2)}));
+        draw_small_icon(painter, proxy()->subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget),
+                        QStringLiteral("chevron-down"), color);
     }
     painter->restore();
 }
@@ -311,18 +304,8 @@ void ApplicationStyle::draw_tab_scroll_panel(const QStyleOption* option, QPainte
 void ApplicationStyle::draw_tab_scroll_arrow(const QStyleOption* option, QPainter* painter, bool left) {
     QColor text = option->palette.color(QPalette::WindowText);
     text.setAlpha(option->state & State_Enabled ? 220 : 70);
-    const QPointF center = QRectF(option->rect).center();
-    constexpr qreal half = 3.5;
-    const qreal toward = left ? -half / 2 : half / 2;
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(QPen(text, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter->setBrush(Qt::NoBrush);
-    painter->drawPolyline(
-        QPolygonF({QPointF(center.x() - toward, center.y() - half), QPointF(center.x() + toward, center.y()),
-                   QPointF(center.x() - toward, center.y() + half)}));
-    painter->restore();
+    draw_small_icon(painter, option->rect, left ? QStringLiteral("chevron-left") : QStringLiteral("chevron-right"),
+                    text);
 }
 
 // A thin line along the side of the tab bar that faces its pages, in the

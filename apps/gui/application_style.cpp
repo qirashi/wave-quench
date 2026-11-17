@@ -35,6 +35,7 @@
 #include <QPixmap>
 #include <QPixmapCache>
 #include <QStyleFactory>
+#include <QToolButton>
 
 #include <algorithm>
 
@@ -69,6 +70,16 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
         case PE_PanelButtonTool:
             if (tab_scroll_bar(widget) != nullptr) {
                 draw_tab_scroll_panel(option, painter);
+                return;
+            }
+            break;
+        case PE_IndicatorBranch: draw_branch(option, painter); return;
+        // The menu of a tool button opens below it.
+        case PE_IndicatorArrowDown:
+            if (qobject_cast<const QToolButton*>(widget) != nullptr) {
+                QColor color = option->palette.color(QPalette::ButtonText);
+                color.setAlpha(option->state & State_Enabled ? 200 : 70);
+                draw_small_icon(painter, option->rect, QStringLiteral("chevron-down"), color);
                 return;
             }
             break;
@@ -169,6 +180,11 @@ QSize ApplicationStyle::sizeFromContents(ContentsType type, const QStyleOption* 
         size.setHeight(height);
         size.rwidth() += 2 * kComboItemInset + kComboItemTextIndent;
     }
+    // A tab is as high as the other pills, with room around its pill.
+    if (const auto* tab = qstyleoption_cast<const QStyleOptionTab*>(option);
+        type == CT_TabBarTab && tab != nullptr && is_horizontal(tab->shape)) {
+        size.setHeight(pill_height(tab->fontMetrics) + 2 * kTabPillInsetY);
+    }
     return size;
 }
 
@@ -237,9 +253,6 @@ int ApplicationStyle::pixelMetric(PixelMetric metric, const QStyleOption* option
     // Room for the pill around the name.
     if (metric == PM_TabBarTabHSpace) {
         return kTabHorizontalSpace;
-    }
-    if (metric == PM_TabBarTabVSpace) {
-        return QProxyStyle::pixelMetric(metric, option, widget) + kTabExtraHeight;
     }
     if (metric == PM_TabBarScrollButtonWidth) {
         return kTabScrollButtonWidth;

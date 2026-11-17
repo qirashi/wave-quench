@@ -3,7 +3,6 @@
 #include "blocks.h"
 #include "field_edit.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "inspector.h"
 #include "media_actions.h"
 #include "page_stack.h"
@@ -15,6 +14,7 @@
 #include "core/bank_view.h"
 #include "core/media.h"
 #include "core/node_text.h"
+#include "icons/icons.h"
 
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>

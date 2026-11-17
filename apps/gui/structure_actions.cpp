@@ -2,13 +2,13 @@
 
 #include "add_sounds_dialog.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "media_actions.h"
 #include "object_kinds.h"
 #include "qt_text.h"
 #include "session.h"
 
 #include "core/variants.h"
+#include "icons/icons.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/references.h>

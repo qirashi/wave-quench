@@ -3,7 +3,6 @@
 #include "blocks.h"
 #include "card.h"
 #include "gui_text.h"
-#include "icons.h"
 #include "layout_memory.h"
 #include "media_actions.h"
 #include "media_list_model.h"
@@ -15,6 +14,7 @@
 
 #include "core/media.h"
 #include "core/variants.h"
+#include "icons/icons.h"
 
 #include <QCursor>
 #include <QHBoxLayout>
