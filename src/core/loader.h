@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/report_switches.h"
+
 #include <wwiser/log.h>
 #include <wwiser/name_db.h>
 #include <wwiser/names.h>
@@ -32,6 +34,9 @@ struct InputFile {
 
 // Kind of a file by its extension, or nothing for files we don't read.
 std::optional<FileKind> file_kind(const std::filesystem::path& file);
+
+// SoundbanksInfo.json of a folder, else its .xml.
+std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder);
 
 // The same file under any spelling of its path (case, "..", separators),
 // without touching the disk.
@@ -95,15 +100,18 @@ struct NameSources {
     // only in them, and the objects of those banks.
     std::vector<std::filesystem::path> package_folders;
     std::shared_ptr<const wwiser::NameDb> database;
+    bool switches = false;  // also read the Switch values of the events by the reports
 };
 
 // Loads wwnames.db3 if the file exists; errors are logged.
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger);
 
 // Names of the open banks; the files read for them are remembered, so that
-// the names of more banks can be added later.
+// the names of more banks can be added later. The Switch values of the
+// events by the reports come with them (report_switches.h).
 struct NameSet {
     std::shared_ptr<wwiser::Names> names;
+    std::shared_ptr<ReportSwitches> switches;
 
     // A copy with names of its own, to add to while this one is in use.
     NameSet copy() const;
@@ -121,6 +129,7 @@ NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources
 // Adds the names of the `added` banks to `set`, reading only the files not
 // read for it before. The name bases were added to `set` already. Names in
 // use are changed by lookups (wwiser::Names::find): add to a copy.
-void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources);
+void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
+               const wwiser::Logger& logger);
 
 }  // namespace wq

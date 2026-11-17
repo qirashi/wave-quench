@@ -149,16 +149,6 @@ bool is_file(const std::filesystem::path& file) {
     return std::filesystem::is_regular_file(file, error);
 }
 
-// SoundbanksInfo.json of a folder, else its .xml.
-std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder) {
-    for (const char* name : {"SoundbanksInfo.json", "SoundbanksInfo.xml"}) {
-        if (is_file(folder / name)) {
-            return folder / name;
-        }
-    }
-    return std::nullopt;
-}
-
 // SoundbanksInfo in the folders of the banks and packages and one level up
 // (the banks of a language lie in a subfolder), each file once.
 std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks,
@@ -220,6 +210,15 @@ void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, co
 }
 
 }  // namespace
+
+std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder) {
+    for (const char* name : {"SoundbanksInfo.json", "SoundbanksInfo.xml"}) {
+        if (is_file(folder / name)) {
+            return folder / name;
+        }
+    }
+    return std::nullopt;
+}
 
 std::string file_key(const std::filesystem::path& file) {
     std::error_code error;
@@ -292,10 +291,13 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
 
 NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                    const wwiser::Logger& logger) {
-    NameSet set{std::make_shared<wwiser::Names>(logger)};
+    NameSet set{std::make_shared<wwiser::Names>(logger), std::make_shared<ReportSwitches>()};
     set.names->set_database(sources.database);
     set.names->set_unescape_json(true);  // file paths as the .xml has them
     add_bank_names(set, banks, sources);
+    if (sources.switches) {
+        set.switches->add(banks, logger);
+    }
     for (const auto& base : sources.bases) {
         add_base_names(*set.names, base, logger);
     }
@@ -303,11 +305,19 @@ NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources
 }
 
 NameSet NameSet::copy() const {
-    return {names ? std::make_shared<wwiser::Names>(*names) : nullptr};
+    return {names ? std::make_shared<wwiser::Names>(*names) : nullptr,
+            switches ? std::make_shared<ReportSwitches>(*switches) : nullptr};
 }
 
-void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources) {
+void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
+               const wwiser::Logger& logger) {
     add_bank_names(set, added, sources);
+    if (!set.switches) {
+        set.switches = std::make_shared<ReportSwitches>();
+    }
+    if (sources.switches) {
+        set.switches->add(added, logger);
+    }
 }
 
 }  // namespace wq

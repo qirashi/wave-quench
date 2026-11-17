@@ -34,6 +34,54 @@ std::vector<Item> playlist(const wwiser::Hierarchy& hierarchy, const wwiser::Obj
     return items;
 }
 
+std::vector<std::int64_t> nodes_of(const std::vector<SwitchGroup>& groups, std::int64_t value) {
+    const auto found = std::ranges::find(groups, value, &SwitchGroup::id);
+    return found != groups.end() ? found->nodes : std::vector<std::int64_t>{};
+}
+
+// AkOnSwitchMode.
+constexpr std::int64_t kPlayToEnd = 0;
+constexpr std::int64_t kStop = 1;
+
+// What a child of a Switch container does when the value changes
+// (AkSwitchNodeParams); a child without them stops at once.
+struct SwitchNodeParams {
+    bool first_only = false;
+    bool continue_playback = false;
+    bool play_to_end = false;
+    double fade_out = 0;  // seconds
+    double fade_in = 0;
+};
+
+SwitchNodeParams switch_node_params(const NodeView& initial, std::int64_t node) {
+    for (const NodeView& item : initial.list("rParams").items()) {
+        if (item.integer_or("ulNodeID", 0) != node) {
+            continue;
+        }
+        // Up to v89 own fields, then bits of two byBitVector.
+        const NodeView bits(item.field("byBitVector"));
+        const auto flag = [&](std::string_view name) {
+            return item.integer(name).value_or(bits.integer_or(name, 0)) != 0;
+        };
+        const auto mode = item.integer("eOnSwitchMode")
+                              .value_or(NodeView(item.field("byBitVector", 1)).integer_or("eOnSwitchMode", kStop));
+        return {flag("bIsFirstOnly"), flag("bContinuePlayback") || flag("bContinueAcrossSwitch"), mode == kPlayToEnd,
+                std::max(item.number_or("FadeOutTime", 0), 0.0) / 1000.0,
+                std::max(item.number_or("FadeInTime", 0), 0.0) / 1000.0};
+    }
+    return {};
+}
+
+// The voice fades out from `begin` and stops; one that loops forever plays up to there.
+void stop_voice(Voice& voice, double begin, double fade) {
+    if (voice.infinite && voice.length > 0) {
+        voice.infinite = false;
+        voice.plays =
+            std::max(1, static_cast<int>(std::ceil((begin + fade - voice.start + voice.offset) / voice.length)));
+    }
+    fade_voice_out(voice, begin, fade, CurveShape::Linear);
+}
+
 }  // namespace
 
 void Picker::push(const wwiser::Object& container, PickStep::Way way, std::size_t count, int depth) {
@@ -195,8 +243,8 @@ std::optional<double> Picker::switch_container(const wwiser::Object& container, 
         values.push_back(
             {value.id, value.nodes.empty() ? nullptr : hierarchy_.object(value.nodes.front(), container)});
     }
-    const std::int64_t value =
-        use_group(state, group_id, values).value_or(initial.integer_or("ulDefaultSwitch", 0));
+    const std::int64_t default_value = initial.integer_or("ulDefaultSwitch", 0);
+    const std::int64_t value = use_group(state, group_id, values).value_or(default_value);
     push(container, PickStep::Way::Switch, groups.size(), depth);
     std::size_t group = groups.size();  // none
     {
@@ -212,11 +260,19 @@ std::optional<double> Picker::switch_container(const wwiser::Object& container, 
         }
         step.index = group;
     }
-    std::optional<double> end;
-    if (group < groups.size()) {
-        for (const auto node : groups[group].nodes) {
-            const auto* child = hierarchy_.object(node, container);
-            end = later(end, child ? walk(*child, depth + 1, at) : std::nullopt);
+    // What plays from the start goes by the value then; with continuous
+    // validation the changes after it change what plays.
+    const std::int64_t first = group_value_at(state, group_id, at).value_or(default_value);
+    std::vector<SwitchChildPlay> playing;
+    const std::size_t first_voice = pick_.voices.size();
+    std::optional<double> end = play_switch_children(container, nodes_of(groups, first), depth, at, playing);
+    if (initial.integer_or("bIsContinuousValidation", 0) != 0 && follows_changes()) {
+        switch_changes(container, groups, default_value, depth, at, playing);
+        end.reset();  // the children that stopped end earlier
+        for (std::size_t i = first_voice; i < pick_.voices.size(); ++i) {
+            if (!silent(pick_.voices[i])) {
+                end = later(end, pick_.voices[i].stop());
+            }
         }
     }
     if (end) {
@@ -228,6 +284,72 @@ std::optional<double> Picker::switch_container(const wwiser::Object& container, 
     }
     pop(depth);
     return std::nullopt;
+}
+
+std::optional<double> Picker::play_switch_children(const wwiser::Object& container,
+                                                   const std::vector<std::int64_t>& nodes, int depth, double at,
+                                                   std::vector<SwitchChildPlay>& playing) {
+    std::optional<double> end;
+    for (const auto node : nodes) {
+        const auto* child = hierarchy_.object(node, container);
+        const std::size_t from = pick_.voices.size();
+        if (const auto child_end = child ? walk(*child, depth + 1, at) : std::nullopt) {
+            end = later(end, child_end);
+            playing.push_back({node, from, pick_.voices.size()});
+        }
+    }
+    return end;
+}
+
+// The value changes while the children play: each child that plays stops
+// with its fade-out (or plays to its end, or goes on if the new value has it
+// too and it continues across switches); the children of the new value
+// start with their fade-in, except those that play only on the first value.
+void Picker::switch_changes(const wwiser::Object& container, const std::vector<SwitchGroup>& groups,
+                            std::int64_t default_value, int depth, double at, std::vector<SwitchChildPlay>& playing) {
+    const NodeView initial = initial_values(container);
+    const bool state = initial.integer_or("eGroupType", 0) == kStateGroup;
+    const auto group_id = initial.integer_or("ulGroupID", 0);
+    for (const GroupChange& change : group_changes(state, group_id, at)) {
+        const auto next = nodes_of(groups, change.to.value_or(default_value));
+        if (change.from.value_or(default_value) == change.to.value_or(default_value)) {
+            continue;
+        }
+        std::vector<SwitchChildPlay> kept;
+        for (const SwitchChildPlay& play : playing) {
+            if (!sounds_after(play, change.at)) {
+                continue;
+            }
+            const SwitchNodeParams params = switch_node_params(initial, play.node);
+            if (params.continue_playback && std::ranges::find(next, play.node) != next.end()) {
+                kept.push_back(play);
+            } else if (!params.play_to_end) {
+                for (std::size_t i = play.first_voice; i < play.end_voice; ++i) {
+                    stop_voice(pick_.voices[i], change.at, params.fade_out);
+                }
+            }
+        }
+        pick_.steps.resize(mine(depth) + 1);  // the way shown: that of the last value
+        for (const auto node : next) {
+            const SwitchNodeParams params = switch_node_params(initial, node);
+            if (params.first_only || std::ranges::find(kept, node, &SwitchChildPlay::node) != kept.end()) {
+                continue;
+            }
+            const std::size_t from = pick_.voices.size();
+            play_switch_children(container, {node}, depth, change.at, kept);
+            fade_in(from, params.fade_in);
+        }
+        playing = std::move(kept);
+    }
+}
+
+bool Picker::sounds_after(const SwitchChildPlay& play, double time) const {
+    for (std::size_t i = play.first_voice; i < play.end_voice && i < pick_.voices.size(); ++i) {
+        if (pick_.voices[i].infinite || pick_.voices[i].stop() > time) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Blend layers and the tracks of a music segment: all at once.

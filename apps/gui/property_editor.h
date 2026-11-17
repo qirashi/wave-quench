@@ -2,19 +2,26 @@
 
 #include "target.h"
 
+#include "core/decision_tree.h"
 #include "core/variants.h"
 
+#include <QString>
 #include <QWidget>
 
 #include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
+class QPoint;
 class QPushButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 // The selected thing in detail: a header with its
 // icon, name and kind, buttons for what can be done with it, and tabs:
@@ -80,6 +87,24 @@ private:
     QWidget* plugin_page(const wwiser::Object& fx);
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
     void add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
+    // property_editor_music.cpp
+    QWidget* music_page(const wwiser::Object& container);
+    void add_rule_rows(ValueTable& table, const wwiser::Object& container);
+    void add_tree_rows(ValueTable& table, const wwiser::Object& container);
+    QString rule_ends(const wwiser::Object& container, const std::vector<std::int64_t>& ids) const;
+    void add_rule_ends(ValueTable& table, QTreeWidgetItem* rule_row, const wwiser::Object& container,
+                       const wq::NodeView& rule);
+    // The values each group of a tree can take, by group id.
+    using GroupValues = std::map<std::int64_t, std::vector<std::int64_t>>;
+    void add_path_keys(ValueTable& table, QTreeWidgetItem* path_row, const wwiser::Object& container,
+                       const std::shared_ptr<const wq::DecisionTree>& tree, const GroupValues& values,
+                       const std::vector<std::int64_t>& keys);
+    void music_menu(ValueTable& table, const wwiser::Object& container, const QPoint& at);
+    void add_music_path(const wwiser::Object& container);
+    void show_edit_error(const std::optional<QString>& error);
+    // property_editor_switches.cpp
+    QWidget* switch_children_page(const wwiser::Object& container);
+    QWidget* report_switches_page(const wwiser::Object& event);
     void add_structure_buttons(const wwiser::Object& object);
     void add_replace_buttons(std::int64_t media, const wwiser::Root& bank);
     QString child_label(const wwiser::Object& child) const;

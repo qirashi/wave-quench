@@ -123,6 +123,15 @@ std::optional<Target> change_target(const wq::Workspace& workspace, const wq::Ch
     return object ? Target::of_object(*object) : bank_target(workspace, change.file);
 }
 
+// The values of a decision tree path: "a · any · c".
+QString path_text(const wq::Workspace& workspace, const std::vector<std::int64_t>& keys) {
+    QStringList values;
+    for (const auto key : keys) {
+        values << (key == 0 ? tx(Text::PropsMusicTreeAny) : named_id(workspace.names(), key));
+    }
+    return values.join(QStringLiteral(" · "));
+}
+
 QString structure_text(const wq::Workspace& workspace, const wq::Change& change) {
     switch (change.structure) {
         case wq::StructureEdit::VariantAdded: {
@@ -150,6 +159,29 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
             }
             return text;
         }
+        case wq::StructureEdit::SwitchMoved: {
+            const auto value = [&](std::int64_t id) {
+                return id != 0 ? named_id(workspace.names(), id) : QStringLiteral("—");
+            };
+            return tx(Text::ChangesSwitchMoved)
+                .arg(named_id(workspace.names(), change.object), named_id(workspace.names(), change.container),
+                     value(change.from_switch), value(change.switch_id.value_or(0)));
+        }
+        case wq::StructureEdit::RuleCopied:
+            return tx(Text::ChangesRuleCopied).arg(change.rule + 1).arg(named_id(workspace.names(), change.container));
+        case wq::StructureEdit::RuleRemoved:
+            return tx(Text::ChangesRuleRemoved).arg(change.rule + 1).arg(named_id(workspace.names(), change.container));
+        case wq::StructureEdit::PathAdded:
+            return tx(Text::ChangesPathAdded)
+                .arg(named_id(workspace.names(), change.container), path_text(workspace, change.keys),
+                     named_id(workspace.names(), change.object));
+        case wq::StructureEdit::PathMoved:
+            return tx(Text::ChangesPathMoved)
+                .arg(named_id(workspace.names(), change.container), path_text(workspace, change.from_keys),
+                     path_text(workspace, change.keys));
+        case wq::StructureEdit::PathRemoved:
+            return tx(Text::ChangesPathRemoved)
+                .arg(named_id(workspace.names(), change.container), path_text(workspace, change.keys));
     }
     return {};
 }

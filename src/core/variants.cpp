@@ -1,6 +1,7 @@
 #include "core/variants.h"
 
 #include "core/bank_view.h"
+#include "core/edit_tools.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
@@ -38,29 +39,6 @@ std::unordered_map<std::int64_t, const wwiser::Object*> objects_by_id(const wwis
         }
     }
     return objects;
-}
-
-wwiser::List* find_list(wwiser::Node& node, std::string_view name) {
-    for (const auto& child : node.children()) {
-        if (child->kind() == wwiser::NodeKind::List && child->name() == name) {
-            return static_cast<wwiser::List*>(child.get());
-        }
-        if (wwiser::List* found = find_list(*child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
-
-// The items of a list, to edit.
-std::vector<wwiser::Object*> list_items(wwiser::List& list) {
-    std::vector<wwiser::Object*> items;
-    for (const auto& child : list.children()) {
-        if (child->kind() == wwiser::NodeKind::Object) {
-            items.push_back(static_cast<wwiser::Object*>(child.get()));
-        }
-    }
-    return items;
 }
 
 wwiser::Object& find_object(wwiser::Root& bank, std::int64_t id, std::string_view kind) {
@@ -144,15 +122,20 @@ void add_switch_params(wwiser::Object& container, std::int64_t like, std::int64_
     wwiser::insert_item(*list, static_cast<std::size_t>(next - items.begin()), std::move(*bytes));
 }
 
-// One more NodeID in the package of the switch.
-void add_switch_node(wwiser::Object& container, std::int64_t switch_id, std::int64_t sound) {
+// The package of the switch in the container, or nullptr.
+wwiser::Object* switch_package(wwiser::Object& container, std::int64_t switch_id) {
     wwiser::List* list = find_list(container, "SwitchList");
-    wwiser::Object* package = nullptr;
     for (wwiser::Object* item : list ? list_items(*list) : std::vector<wwiser::Object*>{}) {
         if (NodeView(item).integer_or("ulSwitchID", -1) == switch_id) {
-            package = item;
+            return item;
         }
     }
+    return nullptr;
+}
+
+// One more NodeID in the package of the switch.
+void add_switch_node(wwiser::Object& container, std::int64_t switch_id, std::int64_t sound) {
+    wwiser::Object* package = switch_package(container, switch_id);
     wwiser::Field* count = package ? wwiser::find_field(*package, "ulNumItems") : nullptr;
     wwiser::Object* nodes = package ? wwiser::find_object(*package, "NodeList") : nullptr;
     if (!count || !nodes) {
@@ -164,6 +147,24 @@ void add_switch_node(wwiser::Object& container, std::int64_t switch_id, std::int
     bank.insert_bytes(*last.offset() + last.size(), *nodes, wwiser::encode_field(bank, wwiser::FieldType::Tid, sound),
                       "NodeID");
     count->set_value(count->int_value() + 1);
+}
+
+// The NodeID of the child leaves the package of the switch.
+void remove_switch_node(wwiser::Object& container, std::int64_t switch_id, std::int64_t child) {
+    wwiser::Object* package = switch_package(container, switch_id);
+    wwiser::Field* count = package ? wwiser::find_field(*package, "ulNumItems") : nullptr;
+    wwiser::Object* nodes = package ? wwiser::find_object(*package, "NodeList") : nullptr;
+    if (!count || !nodes) {
+        throw wwiser::Error(std::format("{} has no switch {}", *wwiser::Hierarchy::id(container), switch_id));
+    }
+    for (wwiser::Field* node : wwiser::find_fields(*nodes, "NodeID")) {
+        if (node->int_value() == child) {
+            count->set_value(count->int_value() - 1);
+            container.root().remove_node(*node);
+            return;
+        }
+    }
+    throw wwiser::Error(std::format("switch {} doesn't play {}", switch_id, child));
 }
 
 void set_field(wwiser::Object& object, std::string_view name, std::int64_t value) {
@@ -219,13 +220,6 @@ bool played_in(const wwiser::Root& bank, std::int64_t media) {
 }
 
 // An edit must not break parsing: a wrong size or count shows up as errors.
-void check_parsed(const wwiser::Root& before, const wwiser::Root& after) {
-    if (after.error_count() > before.error_count() || after.skip_count() > before.skip_count()) {
-        throw wwiser::Error(std::format("{}: the edited bank doesn't parse cleanly ({} errors, {} skipped)",
-                                        before.filename(), after.error_count(), after.skip_count()));
-    }
-}
-
 bool plays_wem(const wwiser::Object& object) {
     return object.name() == "CAkSound" && !source_ids(object).empty();
 }
@@ -410,6 +404,27 @@ std::unique_ptr<wwiser::Root> with_variant(const wwiser::Root& bank, const NewVa
     wwiser::Object& copy = find_object(*result, variant.sound, "CAkSound");
     set_field(copy, "DirectParentID", variant.container);  // `like` may be deeper
     play_new_media(copy, variant);
+    return result;
+}
+
+std::unique_ptr<wwiser::Root> with_switch_moved(const wwiser::Root& bank, std::int64_t container_id, std::int64_t child,
+                                                std::int64_t from, std::int64_t to) {
+    auto work = wwiser::rebuild(bank);
+    wwiser::Object& container = find_container(*work, container_id);
+    if (container_kind(container) != ContainerKind::Switch) {
+        throw wwiser::Error(std::format("{} isn't a Switch container", container_id));
+    }
+    check_child(container, child);
+    if (from != 0) {
+        remove_switch_node(container, from, child);
+    }
+    const auto groups = switch_groups(container);
+    const auto target = std::ranges::find(groups, to, &SwitchGroup::id);
+    if (to != 0 && (target == groups.end() || std::ranges::find(target->nodes, child) == target->nodes.end())) {
+        add_switch_node(container, to, child);
+    }
+    auto result = wwiser::rebuild(*work);
+    check_parsed(bank, *result);
     return result;
 }
 

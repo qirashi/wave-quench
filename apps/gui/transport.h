@@ -89,6 +89,7 @@ private:
     // The same variants with the new game values; keeps playing from the same place.
     void repick();
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
+    void choose_parameter(std::int64_t parameter, double value);
     void post_trigger(std::int64_t trigger);
     // The game changed while the sound plays: from now on in the history.
     void note_change(const wq::GameValues& before, std::int64_t trigger);

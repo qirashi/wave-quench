@@ -1,6 +1,11 @@
-// Workspace: sounds added to and removed from containers.
+// Workspace: sounds added to and removed from containers, music rules and
+// decision tree paths.
 
 #include "core/workspace.h"
+
+#include "core/bank_view.h"
+#include "core/decision_tree.h"
+#include "core/music_edit.h"
 
 #include <wwiser/errors.h>
 #include <wwiser/parser.h>
@@ -175,6 +180,88 @@ std::vector<wwiser::DroppedReference> Workspace::remove_variant(const wwiser::Ob
     log(LogLevel::Info, std::format("{}: sound {} removed from {}, other references removed: {}",
                                     file_name({FileKind::Bank, bank}), sound_id, container_id, changed));
     return removed.references;
+}
+
+void Workspace::move_switch_child(const wwiser::Object& container, const wwiser::Object& child, std::int64_t from,
+                                  std::int64_t to) {
+    const auto bank = bank_of(container);
+    if (bank_of(child) != bank) {
+        throw wwiser::Error("the child isn't in the bank of the container");
+    }
+    const auto container_id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto child_id = wwiser::Hierarchy::id(child).value_or(0);
+    auto moved = with_switch_moved(*banks_[bank].root, container_id, child_id, from, to);
+    Change change;
+    change.structure = StructureEdit::SwitchMoved;
+    change.container = container_id;
+    change.object = child_id;
+    change.from_switch = from;
+    change.switch_id = to;
+    replace_bank(bank, std::move(moved), std::move(change));
+    log(LogLevel::Info, std::format("{}: {} of {} moved from switch {} to {}", file_name({FileKind::Bank, bank}),
+                                    child_id, container_id, from, to));
+}
+
+void Workspace::copy_music_rule(const wwiser::Object& container, std::size_t index) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    Change change;
+    change.structure = StructureEdit::RuleCopied;
+    change.container = id;
+    change.rule = index;
+    replace_bank(bank, with_rule_copied(*banks_[bank].root, id, index), std::move(change));
+    log(LogLevel::Info, std::format("{}: rule {} of {} copied", file_name({FileKind::Bank, bank}), index, id));
+}
+
+void Workspace::remove_music_rule(const wwiser::Object& container, std::size_t index) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    Change change;
+    change.structure = StructureEdit::RuleRemoved;
+    change.container = id;
+    change.rule = index;
+    replace_bank(bank, without_rule(*banks_[bank].root, id, index), std::move(change));
+    log(LogLevel::Info, std::format("{}: rule {} of {} removed", file_name({FileKind::Bank, bank}), index, id));
+}
+
+void Workspace::add_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys,
+                               std::int64_t audio_node) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto tree = tree_with_path(read_decision_tree(initial_values(container)), keys, audio_node);
+    Change change;
+    change.structure = StructureEdit::PathAdded;
+    change.container = id;
+    change.object = audio_node;
+    change.keys = keys;
+    replace_bank(bank, with_decision_tree(*banks_[bank].root, id, tree), std::move(change));
+    log(LogLevel::Info, std::format("{}: a path to {} added to {}", file_name({FileKind::Bank, bank}), audio_node, id));
+}
+
+void Workspace::move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
+                                const std::vector<std::int64_t>& to) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto tree = tree_with_path_moved(read_decision_tree(initial_values(container)), from, to);
+    Change change;
+    change.structure = StructureEdit::PathMoved;
+    change.container = id;
+    change.from_keys = from;
+    change.keys = to;
+    replace_bank(bank, with_decision_tree(*banks_[bank].root, id, tree), std::move(change));
+    log(LogLevel::Info, std::format("{}: a path of {} moved", file_name({FileKind::Bank, bank}), id));
+}
+
+void Workspace::remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    const auto tree = tree_without_path(read_decision_tree(initial_values(container)), keys);
+    Change change;
+    change.structure = StructureEdit::PathRemoved;
+    change.container = id;
+    change.keys = keys;
+    replace_bank(bank, with_decision_tree(*banks_[bank].root, id, tree), std::move(change));
+    log(LogLevel::Info, std::format("{}: a path of {} removed", file_name({FileKind::Bank, bank}), id));
 }
 
 std::vector<wwiser::Reference> Workspace::references(std::int64_t id) const {

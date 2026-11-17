@@ -139,7 +139,7 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
         return 0.0;
     };
     memory_before_ = memory_;
-    game_.parameter_defaults = wq::parameter_defaults(workspace.roots());
+    wq::read_game_settings(workspace.roots(), game_);
     auto pick = wq::pick_sound(workspace.hierarchy(), start, game_, length, memory_, history_);
     // A state the event sets stays set in the game, for the next events too.
     for (const auto& [group, value] : pick.set.states) {
@@ -339,6 +339,14 @@ void Transport::choose_group(bool state, std::int64_t group, std::optional<std::
     } else {
         values.erase(group);
     }
+    note_change(before, 0);
+    repick_timer_->start();
+}
+
+// A game parameter: a switch group on it may change with it.
+void Transport::choose_parameter(std::int64_t parameter, double value) {
+    const wq::GameValues before = game_;
+    game_.parameters[parameter] = value;
     note_change(before, 0);
     repick_timer_->start();
 }

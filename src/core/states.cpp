@@ -21,7 +21,50 @@ std::vector<StateValue> bundle_values(const NodeView& owner) {
     return values;
 }
 
+constexpr Choice kSyncPoints[] = {
+    {0, "Immediate", i18n::Text::ChoiceSyncImmediate}, {1, "Next Grid", i18n::Text::ChoiceSyncNextGrid},
+    {2, "Next Bar", i18n::Text::ChoiceSyncNextBar},    {3, "Next Beat", i18n::Text::ChoiceSyncNextBeat},
+    {4, "Next Cue", i18n::Text::ChoiceSyncNextCue},    {5, "Next Custom Cue", i18n::Text::ChoiceSyncNextCustomCue},
+    {6, "Entry Cue", i18n::Text::ChoiceSyncEntryCue},  {7, "Exit Cue", i18n::Text::ChoiceSyncExitCue},
+};
+
 }  // namespace
+
+const ValueSpec& state_sync_spec() {
+    static const ValueSpec spec{Editor::Choice, std::nullopt, kSyncPoints};
+    return spec;
+}
+
+double StateTransitions::seconds(std::int64_t from, std::int64_t to) const {
+    const auto matches = [](std::int64_t want, std::int64_t have) { return want == 0 || want == have; };
+    for (const Pair& pair : pairs) {
+        if (pair.from == from && pair.to == to) {
+            return pair.seconds;
+        }
+    }
+    for (const Pair& pair : pairs) {
+        if (matches(pair.from, from) && matches(pair.to, to)) {
+            return pair.seconds;
+        }
+    }
+    return default_seconds;
+}
+
+std::vector<std::pair<std::int64_t, StateTransitions>> read_state_transitions(const NodeView& global_settings) {
+    std::vector<std::pair<std::int64_t, StateTransitions>> groups;
+    for (const NodeView& group : global_settings.list("StateGroups").items()) {
+        StateTransitions times;
+        times.default_seconds = static_cast<double>(group.integer_or("DefaultTransitionTime", 0)) / 1000.0;
+        for (const NodeView& pair : group.list("mapTransitions").items()) {
+            if (pair.field("StateFrom")) {  // v52 and older also keep custom states in this list
+                times.pairs.push_back({pair.integer_or("StateFrom", 0), pair.integer_or("StateTo", 0),
+                                       static_cast<double>(pair.integer_or("TransitionTime", 0)) / 1000.0});
+            }
+        }
+        groups.emplace_back(group.integer_or("ulStateGroupID", 0), std::move(times));
+    }
+    return groups;
+}
 
 StateChunk read_state_chunk(const NodeView& chunk) {
     StateChunk out;
@@ -31,7 +74,10 @@ StateChunk read_state_chunk(const NodeView& chunk) {
                                   item.integer_or("inDb", 0) != 0});
     }
     for (const NodeView& item : chunk.list("pStateChunks").items()) {
-        StateGroupUse group{item.integer_or("ulStateGroupID", 0), item.integer_or("eStateSyncType", 0), {}};
+        StateGroupUse group{item.integer_or("ulStateGroupID", 0),
+                            item.integer_or("eStateSyncType", 0),
+                            item.field("eStateSyncType"),
+                            {}};
         for (const NodeView& state : item.list("pStates").items()) {
             group.states.push_back(
                 {state.integer_or("ulStateID", 0), state.integer_or("ulStateInstanceID", 0), bundle_values(state)});

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "core/bank_view.h"
+#include "core/value_spec.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wwiser {
@@ -43,7 +45,8 @@ struct StateAssignment {
 
 struct StateGroupUse {
     std::int64_t group_id = 0;
-    std::int64_t sync_type = 0;  // music: when a change applies; 0 immediately
+    std::int64_t sync_type = 0;                 // music: when a change applies (AkSyncType); 0 immediately
+    const wwiser::Field* sync_field = nullptr;  // eStateSyncType, edited in place
     std::vector<StateAssignment> states;
 };
 
@@ -51,6 +54,27 @@ struct StateChunk {
     std::vector<StateProperty> properties;
     std::vector<StateGroupUse> groups;
 };
+
+// How long a state group takes to go from one state to another (AkStateGroup
+// of the global settings, Init.bnk): the time of the pair, else the default.
+// A state of 0 in a pair stands for any.
+struct StateTransitions {
+    struct Pair {
+        std::int64_t from = 0;
+        std::int64_t to = 0;
+        double seconds = 0;
+    };
+    double default_seconds = 0;
+    std::vector<Pair> pairs;
+
+    double seconds(std::int64_t from, std::int64_t to) const;
+};
+
+// The state groups of a "GlobalSettingsChunk", by group id.
+std::vector<std::pair<std::int64_t, StateTransitions>> read_state_transitions(const NodeView& global_settings);
+
+// How eStateSyncType is chosen: the sync points of music, as the authoring tool names them.
+const ValueSpec& state_sync_spec();
 
 // The "StateChunk" object of an audio object or a bus.
 StateChunk read_state_chunk(const NodeView& chunk);

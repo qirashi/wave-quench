@@ -133,6 +133,53 @@ double curve_value(const Curve& curve, double x) {
     return points.back().y;
 }
 
+namespace {
+
+// The shape of the curve between x0 and x1; none where it doesn't change there.
+std::optional<CurveShape> changing_shape(const Curve& curve, double x0, double x1) {
+    if (curve_value(curve, x0) == curve_value(curve, x1)) {
+        return std::nullopt;
+    }
+    const double middle = (x0 + x1) / 2;
+    for (std::size_t i = 1; i < curve.points.size(); ++i) {
+        if (curve.points[i - 1].x <= middle && middle <= curve.points[i].x) {
+            return curve.points[i - 1].shape;
+        }
+    }
+    return CurveShape::Linear;
+}
+
+}  // namespace
+
+Curve sum_curves(const Curve& a, const Curve& b) {
+    if (a.points.empty() || b.points.empty()) {
+        return a.points.empty() ? b : a;
+    }
+    std::vector<double> xs;
+    for (const Curve* curve : {&a, &b}) {
+        for (const CurvePoint& point : curve->points) {
+            xs.push_back(point.x);
+        }
+    }
+    std::ranges::sort(xs);
+    const auto [last, end] = std::ranges::unique(xs);
+    xs.erase(last, end);
+    Curve sum;
+    sum.scaling = a.scaling;
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+        CurveShape shape = CurveShape::Linear;
+        if (i + 1 < xs.size()) {
+            const auto from_a = changing_shape(a, xs[i], xs[i + 1]);
+            const auto from_b = changing_shape(b, xs[i], xs[i + 1]);
+            if (from_a.has_value() != from_b.has_value()) {
+                shape = from_a ? *from_a : *from_b;  // the other one adds a constant: the shape holds
+            }
+        }
+        sum.points.push_back({xs[i], curve_value(a, xs[i]) + curve_value(b, xs[i]), shape});
+    }
+    return sum;
+}
+
 Curve read_curve(const NodeView& table) {
     Curve curve;
     curve.scaling = static_cast<CurveScaling>(table.integer_or("eScaling", 0));

@@ -26,6 +26,10 @@ struct DecisionNode {
     std::int64_t weight = 50;
     std::int64_t probability = 100;
     std::vector<DecisionNode> children;
+    // The fields of a leaf in the bank, edited in place.
+    const wwiser::Field* audio_node_field = nullptr;
+    const wwiser::Field* weight_field = nullptr;
+    const wwiser::Field* probability_field = nullptr;
 };
 
 struct DecisionTree {
@@ -40,6 +44,7 @@ struct DecisionPath {
     std::int64_t audio_node_id = 0;
     std::int64_t weight = 50;
     std::int64_t probability = 100;
+    const DecisionNode* leaf = nullptr;  // in the tree the paths are of
 };
 
 // `owner` holds "Arguments", "uMode" and "AkDecisionTree"

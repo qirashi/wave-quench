@@ -175,6 +175,9 @@ std::optional<double> Picker::music_track(const wwiser::Object& track, int depth
     const NodeView initial = initial_values(track);
     const MusicTrackInfo info = read_music_track(initial);
     const auto sub_track = choose_sub_track(track, initial, info, depth);
+    if (info.type == MusicTrackType::Switch && info.switching && follows_changes()) {
+        return switch_track(track, info, at);
+    }
     if (!sub_track) {
         return std::nullopt;
     }
@@ -246,6 +249,81 @@ const MusicTrackInfo& info, int depth) {
         return std::nullopt;
     }
     return step.index;
+}
+
+// A switch track while the game changes its group: each sub-track from the
+// sync point of the change that chose it (in the segment of the track, which
+// starts at `at`), the one before fading out by the source fade of the track
+// (TransParams), the new one coming in by the destination fade.
+std::optional<double> Picker::switch_track(const wwiser::Object& track, const MusicTrackInfo& info, double at) {
+    const TrackSwitch& switching = *info.switching;
+    const wwiser::Object* segment = hierarchy_.parent(track);
+    const MusicSegmentInfo segment_info = segment ? read_music_segment(initial_values(*segment)) : MusicSegmentInfo{};
+    const MusicMeter meter = segment ? music_meter(*segment) : MusicMeter{};
+    const auto sub_track_of = [&](std::optional<std::int64_t> value) -> std::optional<std::size_t> {
+        const auto found = std::ranges::find(switching.values, value.value_or(switching.default_value));
+        if (found == switching.values.end()) {
+            return std::nullopt;
+        }
+        return static_cast<std::size_t>(found - switching.values.begin());
+    };
+    struct Span {
+        double from = 0;
+        std::optional<std::size_t> sub_track;
+    };
+    std::vector<Span> spans{{at, sub_track_of(group_value_at(switching.state, switching.group_id, at))}};
+    for (const GroupChange& change : group_changes(switching.state, switching.group_id, at)) {
+        const auto ms =
+            next_sync_ms(segment_info, meter, switching.sync_type, switching.cue_filter, (change.at - at) * 1000.0);
+        if (!ms) {
+            break;  // past the exit cue, or the track never changes
+        }
+        const double time = std::max(at + *ms / 1000.0, change.at);
+        const auto sub_track = sub_track_of(change.to);
+        if (time <= spans.back().from + kTimeTolerance) {
+            spans.back().sub_track = sub_track;  // a later change on the same sync point wins
+        } else if (sub_track != spans.back().sub_track) {
+            spans.push_back({time, sub_track});
+        }
+        if (spans.size() > 1 && spans[spans.size() - 2].sub_track == spans.back().sub_track) {
+            spans.pop_back();
+        }
+    }
+    const std::size_t first_voice = pick_.voices.size();
+    const auto ms_seconds = [](std::int64_t ms) { return static_cast<double>(ms) / 1000.0; };
+    const MusicFade& in = switching.destination_fade;
+    const MusicFade& out = switching.source_fade;
+    for (std::size_t s = 0; s < spans.size(); ++s) {
+        if (!spans[s].sub_track) {
+            continue;
+        }
+        const std::size_t from = pick_.voices.size();
+        for (std::size_t i = 0; i < info.clips.size(); ++i) {
+            if (info.clips[i].sub_track == *spans[s].sub_track) {
+                music_clip(track, info, i, at);
+            }
+        }
+        for (std::size_t v = from; v < pick_.voices.size(); ++v) {
+            Voice& voice = pick_.voices[v];
+            if (s > 0) {
+                const double fade = ms_seconds(in.time_ms);
+                const double begin = spans[s].from + ms_seconds(in.offset_ms);
+                start_voice_at(voice, fade > 0 ? std::min(begin, spans[s].from) : spans[s].from);
+                fade_voice_in(voice, begin, fade, in.shape);
+            }
+            if (s + 1 < spans.size()) {
+                fade_voice_out(voice, spans[s + 1].from - ms_seconds(out.offset_ms), ms_seconds(out.time_ms),
+                               out.shape);
+            }
+        }
+    }
+    std::optional<double> end;
+    for (std::size_t v = first_voice; v < pick_.voices.size(); ++v) {
+        if (!silent(pick_.voices[v])) {
+            end = later(end, pick_.voices[v].stop());
+        }
+    }
+    return end;
 }
 
 // A clip: its source from the begin trim, at fPlayAt of the segment, to

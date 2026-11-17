@@ -224,6 +224,20 @@ public:
     // stays in its package: other banks may play it.
     std::vector<wwiser::DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                  bool drop_references);
+    // The child of a Switch container played by the switch `to` instead of
+    // `from` (0: by none).
+    void move_switch_child(const wwiser::Object& container, const wwiser::Object& child, std::int64_t from,
+                           std::int64_t to);
+    // Interactive music (core/music_edit.h): transition rules of a music
+    // switch or playlist, paths of a music switch's decision tree (a key per
+    // argument, 0 any value).
+    void copy_music_rule(const wwiser::Object& container, std::size_t index);
+    void remove_music_rule(const wwiser::Object& container, std::size_t index);
+    void add_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys,
+                        std::int64_t audio_node);
+    void move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
+                         const std::vector<std::int64_t>& to);
+    void remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys);
     // Objects of the open banks that refer to `id`.
     std::vector<wwiser::Reference> references(std::int64_t id) const;
 

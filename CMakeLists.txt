@@ -76,6 +76,7 @@ add_library(wavequench_core STATIC
     src/core/decision_tree.h
     src/core/ducking.cpp
     src/core/ducking.h
+    src/core/edit_tools.h
     src/core/effects.cpp
     src/core/effects.h
     src/core/event_groups.cpp
@@ -104,6 +105,8 @@ add_library(wavequench_core STATIC
     src/core/modulators.h
     src/core/music.cpp
     src/core/music.h
+    src/core/music_edit.cpp
+    src/core/music_edit.h
     src/core/music_sync.cpp
     src/core/music_sync.h
     src/core/name_bases.cpp
@@ -122,6 +125,8 @@ add_library(wavequench_core STATIC
     src/core/property_table.h
     src/core/replace_matching.cpp
     src/core/replace_matching.h
+    src/core/report_switches.cpp
+    src/core/report_switches.h
     src/core/rtpc.cpp
     src/core/rtpc.h
     src/core/states.cpp
@@ -399,8 +404,10 @@ qt_add_executable(wavequench WIN32
     apps/gui/property_editor.cpp
     apps/gui/property_editor.h
     apps/gui/property_editor_files.cpp
+    apps/gui/property_editor_music.cpp
     apps/gui/property_editor_object.cpp
     apps/gui/property_editor_params.cpp
+    apps/gui/property_editor_switches.cpp
     apps/gui/qt_text.h
     apps/gui/replace_folder_dialog.cpp
     apps/gui/replace_folder_dialog.h
@@ -419,6 +426,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/style_parts.h
     apps/gui/style_sheets.cpp
     apps/gui/style_sheets.h
+    apps/gui/switch_assign_list.cpp
+    apps/gui/switch_assign_list.h
     apps/gui/target.h
     apps/gui/title_bar.cpp
     apps/gui/title_bar.h

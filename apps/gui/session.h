@@ -36,6 +36,10 @@ public:
     ~Session() override;
 
     const wq::Workspace& workspace() const noexcept { return workspace_; }
+    // What each Switch value of an event plays by the Wwise reports.
+    std::span<const wwiser::InfoSwitchNode> report_switches(std::uint32_t event) const {
+        return names_.switches ? names_.switches->of_event(event) : std::span<const wwiser::InfoSwitchNode>();
+    }
     bool busy() const noexcept { return watcher_ != nullptr; }
 
     // Files and folders; queued while a load is running.
@@ -88,6 +92,16 @@ public:
     std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                           bool drop_references,
                                           std::vector<wwiser::DroppedReference>* dropped = nullptr);
+    std::optional<QString> move_switch_child(const wwiser::Object& container, const wwiser::Object& child,
+                                             std::int64_t from, std::int64_t to);
+    // Music rules and decision tree paths (core/music_edit.h).
+    std::optional<QString> copy_music_rule(const wwiser::Object& container, std::size_t index);
+    std::optional<QString> remove_music_rule(const wwiser::Object& container, std::size_t index);
+    std::optional<QString> add_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys,
+                                          std::int64_t audio_node);
+    std::optional<QString> move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
+                                           const std::vector<std::int64_t>& to);
+    std::optional<QString> remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
     wq::SaveReport save(const wq::SaveOptions& options);

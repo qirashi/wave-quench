@@ -46,6 +46,12 @@ enum class ChangeKind : std::uint8_t { Media, Field, Structure };
 enum class StructureEdit : std::uint8_t {
     VariantAdded,    // `object` added to `container`, playing `media`
     VariantRemoved,  // `object` removed from `container`
+    SwitchMoved,     // `object` of the Switch `container` played by `switch_id` instead of `from_switch`
+    RuleCopied,      // transition rule `rule` of the music `container` copied to the end
+    RuleRemoved,     // transition rule `rule` of `container` removed
+    PathAdded,       // the decision tree of `container` plays `object` at `keys`
+    PathMoved,       // the leaf at `from_keys` of the tree of `container` moved to `keys`
+    PathRemoved,     // the leaf at `keys` of the tree of `container` removed
 };
 
 struct Change {
@@ -74,9 +80,13 @@ struct Change {
     std::int64_t container = 0;
     std::int64_t object = 0;
     std::int64_t media = 0;
-    std::optional<std::int64_t> switch_id;      // added: the switch that plays it
+    std::optional<std::int64_t> switch_id;     // added, moved: the switch that plays it (moved: 0 none)
+    std::int64_t from_switch = 0;              // moved: the switch that played it, 0 none
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
     std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
+    std::size_t rule = 0;                              // music rules: index in the container's rules
+    std::vector<std::int64_t> keys;                    // tree paths: a value per argument, 0 any
+    std::vector<std::int64_t> from_keys;               // moved paths: where the leaf was
 };
 
 // Something to look at before saving a change.

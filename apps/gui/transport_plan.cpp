@@ -137,12 +137,12 @@ QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     connect(slider, &QSlider::valueChanged, this, [this, slider, value, value_at, id = parameter.id](int step) {
         const double x = value_at(step);
         value->setText(QString::number(x, 'g', 4));
-        game_.parameters[id] = x;
         if (!slider->isSliderDown()) {
-            repick_timer_->start();
+            choose_parameter(id, x);
         }
     });
-    connect(slider, &QSlider::sliderReleased, repick_timer_, qOverload<>(&QTimer::start));
+    connect(slider, &QSlider::sliderReleased, this,
+            [this, slider, value_at, id = parameter.id] { choose_parameter(id, value_at(slider->value())); });
     slider->setMinimumWidth(40);
     layout->addWidget(label, 1);
     layout->addWidget(slider, 1);

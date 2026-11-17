@@ -237,11 +237,12 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
         sources.database = job->name_db;
         sources.bases = bases;
         sources.package_folders = package_folders;
+        sources.switches = true;
         for (const auto& package : job->batch.packages) {
             sources.package_folders.push_back(package.input.file.parent_path());
         }
         if (names.names) {
-            wq::add_names(names, added, sources);
+            wq::add_names(names, added, sources, logger);
             job->names = std::move(names);
         } else {
             job->names = wq::load_names(banks, sources, logger);
@@ -463,6 +464,58 @@ std::optional<QString> Session::add_variant(const wwiser::Object& container, con
                                             const wq::Workspace::VariantOptions& options) {
     return edit_structure(
         [&] { return workspace_.add_variant(container, like, std::move(wem.data), wem.source, options); });
+}
+
+std::optional<QString> Session::move_switch_child(const wwiser::Object& container, const wwiser::Object& child,
+                                                  std::int64_t from, std::int64_t to) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.move_switch_child(container, child, from, to);
+        return id;
+    });
+}
+
+std::optional<QString> Session::copy_music_rule(const wwiser::Object& container, std::size_t index) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.copy_music_rule(container, index);
+        return id;
+    });
+}
+
+std::optional<QString> Session::remove_music_rule(const wwiser::Object& container, std::size_t index) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.remove_music_rule(container, index);
+        return id;
+    });
+}
+
+std::optional<QString> Session::add_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys,
+                                               std::int64_t audio_node) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.add_music_path(container, keys, audio_node);
+        return id;
+    });
+}
+
+std::optional<QString> Session::move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
+                                                const std::vector<std::int64_t>& to) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.move_music_path(container, from, to);
+        return id;
+    });
+}
+
+std::optional<QString> Session::remove_music_path(const wwiser::Object& container,
+                                                  const std::vector<std::int64_t>& keys) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.remove_music_path(container, keys);
+        return id;
+    });
 }
 
 std::optional<QString> Session::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,

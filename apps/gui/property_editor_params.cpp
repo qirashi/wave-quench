@@ -140,8 +140,9 @@ QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object) {
     return list_block(table, this);
 }
 
-// Per state group: the properties its states change, then each state with
-// its values (up to v145 they are in a CAkState, since v146 in the object).
+// Per state group: the properties its states change, on music when the
+// change applies (StateSyncType), then each state with its values (up to
+// v145 they are in a CAkState, since v146 in the object).
 void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& object) {
     const auto* chunk = wwiser::find_object(object, "StateChunk");
     const auto states = chunk ? wq::read_state_chunk(wq::NodeView(chunk)) : wq::StateChunk{};
@@ -154,11 +155,20 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
         changed << param_label(property.param);
     }
     const wq::PluginLayout* plugin = wq::effect_layout(object);
+    // Music says when a state change applies: at once or at a sync point.
+    const bool music = object.name().starts_with("CAkMusic");
     auto* title = table.add_group(tx(Text::PropsStatesTitle));
     for (const auto& group : states.groups) {
         auto* group_row = table.add_row(title, named_id(workspace.names(), group.group_id));
         group_row->setExpanded(true);
         table.set_text(group_row, 1, changed.join(QStringLiteral(", ")), true);
+        if (music && group.sync_field) {
+            auto* row = table.add_row(group_row, QString());
+            table.set_text(row, 1, tx(Text::PropsStateSync));
+            table.set_field(row, 2, *group.sync_field, &wq::state_sync_spec());
+            row->setToolTip(1, tx(Text::PropsStateSyncTip));
+            row->setToolTip(2, tx(Text::PropsStateSyncTip));
+        }
         for (const auto& state : group.states) {
             const QString name = named_id(workspace.names(), state.state_id);
             const auto values = wq::state_values(state, workspace.hierarchy());

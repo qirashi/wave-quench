@@ -28,14 +28,19 @@ double seconds(std::int64_t ms) {
 
 // A music switch: the object its decision tree gives for the values the
 // music starts with, and at each change of the values while it plays the
-// one for the new values, by the transition rule from the one playing.
+// one for the new values, by the transition rule from the one playing. The
+// same object goes on, or starts again if the switch doesn't continue
+// playback (bIsContinuePlayback).
 std::optional<double> Picker::music_switch(const wwiser::Object& container, int depth, double at) {
-    const DecisionTree tree = read_decision_tree(initial_values(container));
+    const NodeView initial = initial_values(container);
+    const DecisionTree tree = read_decision_tree(initial);
+    const bool continues = initial.integer_or("bIsContinuePlayback", 1) != 0;
     use_tree_groups(tree, container);
     push(container, PickStep::Way::MusicSwitch, decision_paths(tree).size(), depth);
     const std::size_t step = mine(depth);
     const std::size_t first_voice = pick_.voices.size();
-    const wwiser::Object* playing = tree_object(container, tree, values_at(at));
+    auto keys = tree_keys(tree, at);
+    const wwiser::Object* playing = tree_object(container, tree, keys);
     pick_.steps[step].plays = playing;
     std::size_t first_segment = segments_.size();
     if (playing) {
@@ -45,8 +50,13 @@ std::optional<double> Picker::music_switch(const wwiser::Object& container, int 
         if (change.trigger != 0 || change.at <= at) {
             continue;
         }
-        const wwiser::Object* next = tree_object(container, tree, change.values);
-        if (next == playing) {
+        auto next_keys = tree_keys(tree, change.at);
+        if (next_keys == keys) {
+            continue;  // the change is of other groups
+        }
+        keys = std::move(next_keys);
+        const wwiser::Object* next = tree_object(container, tree, keys);
+        if (next == playing && (continues || !next)) {
             continue;
         }
         const auto source = segment_at(first_segment, change.at);
@@ -106,29 +116,19 @@ void Picker::use_tree_groups(const DecisionTree& tree, const wwiser::Object& con
     }
 }
 
-// The object of the tree for the values; a group without one is 0, "any".
-const wwiser::Object* Picker::tree_object(const wwiser::Object& container, const DecisionTree& tree,
-                                          const GameValues& values) {
+// The values of the groups of the tree at `time`; a group without one is 0, "any".
+std::vector<std::int64_t> Picker::tree_keys(const DecisionTree& tree, double time) const {
     std::vector<std::int64_t> keys;
     for (const DecisionArgument& argument : tree.arguments) {
-        const auto& set = argument.state ? values.states : values.switches;
-        const auto found = set.find(argument.group_id);
-        keys.push_back(found != set.end() ? found->second : 0);
+        keys.push_back(group_value_at(argument.state, argument.group_id, time).value_or(0));
     }
-    const std::int64_t id = decision_leaf(tree, keys, memory_.random);
-    return id != 0 ? hierarchy_.object(id, container) : nullptr;
+    return keys;
 }
 
-// The switch and state values of the game at `time`: the last change by
-// then, the start of the history, or the values of the pick without one.
-const GameValues& Picker::values_at(double time) const {
-    const GameValues* values = history_.empty() ? &game_ : &history_.front().values;
-    for (const GameChange& change : history_) {
-        if (change.trigger == 0 && change.at <= time) {
-            values = &change.values;
-        }
-    }
-    return *values;
+const wwiser::Object* Picker::tree_object(const wwiser::Object& container, const DecisionTree& tree,
+                                          const std::vector<std::int64_t>& keys) {
+    const std::int64_t id = decision_leaf(tree, keys, memory_.random);
+    return id != 0 ? hierarchy_.object(id, container) : nullptr;
 }
 
 // The rule of the container from one object to another (either may be

@@ -127,6 +127,11 @@ double curve_ratio(CurveShape shape, double t);
 // ends hold outside. 0 without points.
 double curve_value(const Curve& curve, double x);
 
+// The curve whose Y is the sum of both at every X (both in the same units):
+// a point at each point of either; a segment keeps the shape of the curve
+// that changes there, straight where both do.
+Curve sum_curves(const Curve& a, const Curve& b);
+
 // "eScaling" and the "pRTPCMgr" points of an RTPC or a CAkConversionTable.
 Curve read_curve(const NodeView& table);
 

@@ -215,17 +215,18 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
 }
 
 // Every slider is the volume's: a thick bar filled in the accent up to a
-// round handle; one that can't be moved is all grey.
+// round handle over a grey track, which shows on the window and on the
+// base-filled panels alike; one that can't be moved is all grey.
 QString slider_style(const QPalette& palette, const QColor& accent) {
     const QColor off_fill = palette.color(QPalette::Mid);
     const QColor off_handle = off_fill.lightnessF() < 0.5 ? off_fill.lighter(165) : off_fill.darker(135);
     return QStringLiteral(
                "QSlider:vertical { width: 22px; }\n"
                "QSlider:horizontal { height: 16px; }\n"
-               "QSlider::groove { background: palette(base); border-radius: 4px; }\n"
+               "QSlider::groove { background: %2; border-radius: 4px; }\n"
                "QSlider::groove:vertical { width: 8px; }\n"
                "QSlider::groove:horizontal { height: 8px; }\n"
-               "QSlider::sub-page:vertical, QSlider::add-page:horizontal { background: palette(base);"
+               "QSlider::sub-page:vertical, QSlider::add-page:horizontal { background: %2;"
                " border-radius: 4px; }\n"
                "QSlider::add-page:vertical, QSlider::sub-page:horizontal { background: %1; border-radius: 4px; }\n"
                "QSlider::add-page:vertical:disabled, QSlider::sub-page:horizontal:disabled { background: %2; }\n"

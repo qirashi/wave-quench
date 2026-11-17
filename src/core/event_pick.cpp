@@ -5,6 +5,7 @@
 #include "core/bank_view.h"
 #include "core/decision_tree.h"
 #include "core/music.h"
+#include "core/music_sync.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -49,6 +50,21 @@ bool volume_param(std::string_view name) {
     return name == "Volume" || name == "MakeUpGain";
 }
 
+constexpr double kMinRamp = 0.005;  // seconds: a step of volume without a click
+
+// The curve goes to `db` at `at` over `ramp` seconds; a step before the
+// last one has ended starts from where that one has got to.
+void add_ramp(Curve& curve, double at, double db, double ramp) {
+    if (curve.points.empty()) {
+        curve.points.push_back({at, db, CurveShape::Linear});
+        return;
+    }
+    const double now = curve_value(curve, at);
+    std::erase_if(curve.points, [at](const CurvePoint& point) { return point.x > at; });
+    curve.points.push_back({at, now, CurveShape::Linear});
+    curve.points.push_back({at + std::max(ramp, kMinRamp), db, CurveShape::Linear});
+}
+
 }  // namespace
 
 Pick Picker::run(const wwiser::Object& start) {
@@ -60,6 +76,7 @@ Pick Picker::run(const wwiser::Object& start) {
             post_trigger(change.trigger, change.at, 1);
         }
     }
+    apply_state_changes();
     drop_silent_voices();
     close_loop();
     for (GroupUse& group : pick_.groups) {
@@ -221,14 +238,88 @@ double Picker::use_parameter(std::int64_t id, const Curve& curve) {
     return found->value;
 }
 
-std::optional<std::int64_t> Picker::group_value(bool state, std::int64_t id) const {
-    const auto& values = state ? game_.states : game_.switches;
-    const auto found = values.find(id);
-    return found != values.end() ? std::optional(found->second) : std::nullopt;
+// The value of the group in `values`; a switch group on a game parameter
+// the game hasn't set takes the switch of the parameter's value.
+std::optional<std::int64_t> Picker::value_in(const GameValues& values, bool state, std::int64_t id) const {
+    const auto& set = state ? values.states : values.switches;
+    if (const auto found = set.find(id); found != set.end()) {
+        return found->second;
+    }
+    const auto driven = state ? game_.parameter_switches.end() : game_.parameter_switches.find(id);
+    if (driven == game_.parameter_switches.end() || driven->second.points.empty()) {
+        return std::nullopt;
+    }
+    const auto control = driven->second.control_id;
+    const auto given = values.parameters.find(control);
+    const double x = given != values.parameters.end() ? given->second : default_parameter(control);
+    std::int64_t value = driven->second.points.front().switch_id;
+    for (const SwitchPoint& point : driven->second.points) {
+        if (point.x <= x) {
+            value = point.switch_id;
+        }
+    }
+    return value != 0 ? std::optional(value) : std::nullopt;
 }
 
-// The group goes to the list with these values; its value now.
+std::optional<std::int64_t> Picker::group_value(bool state, std::int64_t id) const {
+    return value_in(game_, state, id);
+}
+
+// The value the group has when the history starts: what the event set, or
+// the first values of the history.
+std::optional<std::int64_t> Picker::start_value(bool state, std::int64_t id) const {
+    const auto& set = state ? pick_.set.states : pick_.set.switches;
+    if (const auto found = set.find(id); found != set.end()) {
+        return found->second;
+    }
+    return history_.empty() ? group_value(state, id) : value_in(history_.front().values, state, id);
+}
+
+// The value of the group at `time` of the mix; without a history, its value now.
+std::optional<std::int64_t> Picker::group_value_at(bool state, std::int64_t id, double time) const {
+    if (!follows_changes()) {
+        return group_value(state, id);
+    }
+    auto value = start_value(state, id);
+    for (const GroupChange& change : group_changes(state, id, 0.0)) {
+        if (change.at <= time) {
+            value = change.to;
+        }
+    }
+    return value;
+}
+
+// The changes of the group's value after `after`, in time order. A group
+// the event sets keeps its value.
+std::vector<GroupChange> Picker::group_changes(bool state, std::int64_t id, double after) const {
+    std::vector<GroupChange> changes;
+    if (history_.empty() || (state ? pick_.set.states : pick_.set.switches).contains(id)) {
+        return changes;
+    }
+    auto value = start_value(state, id);
+    for (const GameChange& change : history_.subspan(1)) {
+        if (change.trigger != 0) {
+            continue;
+        }
+        const auto next = value_in(change.values, state, id);
+        if (next != value && change.at > after) {
+            changes.push_back({change.at, value, next});
+        }
+        value = next;
+    }
+    return changes;
+}
+
+// The group goes to the list with these values; its value now. A switch
+// group on a game parameter brings the parameter to the list too.
 std::optional<std::int64_t> Picker::use_group(bool state, std::int64_t id, const std::vector<GroupUse::Value>& values) {
+    if (const auto driven = game_.parameter_switches.find(id); !state && driven != game_.parameter_switches.end()) {
+        Curve range;
+        for (const SwitchPoint& point : driven->second.points) {
+            range.points.push_back({point.x, 0.0, CurveShape::Constant});
+        }
+        use_parameter(driven->second.control_id, range);
+    }
     auto found = std::ranges::find_if(pick_.groups,
                                       [&](const GroupUse& group) { return group.state == state && group.id == id; });
     if (found == pick_.groups.end()) {
@@ -370,12 +461,93 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice) {
         }
         for (const StateValue& prop : state_values(*state, hierarchy_).value_or(std::vector<StateValue>{})) {
             if (volume_param(prop.param)) {
-                voice.volume_db += prop.value;
+                if (!follows_changes()) {  // apply_state_changes: the volume by the time
+                    voice.volume_db += prop.value;
+                }
             } else if (prop.param == "Pitch") {
                 voice.pitch_cents += prop.value;
             }
         }
     }
+}
+
+// With a history, the volume each state group gives a voice goes by the
+// time: from the value the history starts with, each change over its
+// transition time, on music at the sync point of the group.
+void Picker::apply_state_changes() {
+    if (!follows_changes()) {
+        return;
+    }
+    for (Voice& voice : pick_.voices) {
+        apply_state_changes(voice);
+    }
+}
+
+void Picker::apply_state_changes(Voice& voice) {
+    int levels = 0;
+    for (const wwiser::Object* object = voice.sound; object && levels < kMaxDepth;
+         object = hierarchy_.parent(*object), ++levels) {
+        const NodeView chunk = node_base(*object).object("StateChunk");
+        if (!chunk) {
+            continue;
+        }
+        for (const StateGroupUse& group : read_state_chunk(chunk).groups) {
+            const auto steps = state_steps(*object, group, voice.start);
+            if (steps.size() == 1) {
+                voice.volume_db += steps.front().db;
+                continue;
+            }
+            Curve curve;
+            for (const VolumeStep& step : steps) {
+                add_ramp(curve, step.at, step.db, step.ramp);
+            }
+            voice.volume = sum_curves(voice.volume, curve);
+        }
+    }
+}
+
+// The volume of the group from `from` on: what it has then, and a step at
+// each change after.
+std::vector<VolumeStep> Picker::state_steps(const wwiser::Object& object, const StateGroupUse& group, double from) {
+    std::vector<VolumeStep> steps{{from, state_volume(group, group_value_at(true, group.group_id, from)), 0.0}};
+    const bool synced =
+        object.name().starts_with("CAkMusic") && static_cast<MusicSync>(group.sync_type) != MusicSync::Immediate;
+    const auto times = game_.state_transitions.find(group.group_id);
+    for (const GroupChange& change : group_changes(true, group.group_id, from)) {
+        double time = change.at;
+        if (const auto playing = synced ? segment_at(0, change.at) : std::nullopt) {
+            const auto point = sync_point(*playing, change.at, group.sync_type, 0);
+            if (!point) {
+                continue;  // never applies while this music plays
+            }
+            time = point->second;
+        }
+        const double ramp = times != game_.state_transitions.end()
+                                ? times->second.seconds(change.from.value_or(0), change.to.value_or(0))
+                                : 0.0;
+        const double db = state_volume(group, change.to);
+        if (time <= steps.back().at) {
+            steps.back().db = db;  // a later change at the same sync point wins
+        } else if (db != steps.back().db) {
+            steps.push_back({time, db, ramp});
+        }
+    }
+    return steps;
+}
+
+// dB the state gives through the group; 0 for a state the object doesn't change.
+double Picker::state_volume(const StateGroupUse& group, std::optional<std::int64_t> state) const {
+    const auto found = std::ranges::find(group.states, state.value_or(0), &StateAssignment::state_id);
+    if (found == group.states.end()) {
+        return 0;
+    }
+    double db = 0;
+    for (const StateValue& prop : state_values(*found, hierarchy_).value_or(std::vector<StateValue>{})) {
+        if (volume_param(prop.param)) {
+            db += prop.value;
+        }
+    }
+    return db;
 }
 
 // An endless loop is heard once after everything else has ended, and then
@@ -424,14 +596,27 @@ namespace wq {
 
 using pick_detail::Picker;
 
-std::unordered_map<std::int64_t, double> parameter_defaults(std::span<const wwiser::Root* const> banks) {
-    std::unordered_map<std::int64_t, double> defaults;
+void read_game_settings(std::span<const wwiser::Root* const> banks, GameValues& game) {
+    game.parameter_defaults.clear();
+    game.parameter_switches.clear();
+    game.state_transitions.clear();
     for (const wwiser::Root* bank : banks) {
-        for (const NodeView& item : NodeView(bank).object("GlobalSettingsChunk").list("pRTPCMgr").items()) {
-            defaults.try_emplace(item.integer_or("RTPC_ID", 0), item.number_or("fValue", 0));
+        const NodeView settings = NodeView(bank).object("GlobalSettingsChunk");
+        if (!settings) {
+            continue;
+        }
+        for (const NodeView& item : settings.list("pRTPCMgr").items()) {
+            game.parameter_defaults.try_emplace(item.integer_or("RTPC_ID", 0), item.number_or("fValue", 0));
+        }
+        for (SwitchOnParameter& group : read_switch_parameters(settings)) {
+            if (group.source == RtpcSource::GameParameter) {
+                game.parameter_switches.try_emplace(group.group_id, std::move(group));
+            }
+        }
+        for (auto& [group, times] : read_state_transitions(settings)) {
+            game.state_transitions.try_emplace(group, std::move(times));
         }
     }
-    return defaults;
 }
 
 Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start, const GameValues& game,

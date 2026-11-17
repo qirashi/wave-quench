@@ -100,6 +100,12 @@ struct NewVariant {
 // or the sound plays no .wem.
 std::unique_ptr<wwiser::Root> with_variant(const wwiser::Root& bank, const NewVariant& variant);
 
+// The bank with the child of the Switch container played by the switch
+// `to` instead of `from` (0: by none, the child stays in the container).
+// Throws wwiser::Error if the bank has no such container, child or switch.
+std::unique_ptr<wwiser::Root> with_switch_moved(const wwiser::Root& bank, std::int64_t container, std::int64_t child,
+                                                std::int64_t from, std::int64_t to);
+
 struct RemovedVariant {
     std::unique_ptr<wwiser::Root> bank;
     std::vector<wwiser::DroppedReference> references;  // of other objects, if they were dropped

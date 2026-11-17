@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/music.h"
+#include "core/value_spec.h"
 
 #include <cstdint>
 #include <optional>
@@ -37,6 +38,11 @@ enum class MusicEntry : std::int64_t {
     RandomCustomCue = 3,
     LastExitTime = 4,
 };
+
+// How a sync type (of a transition rule, a stinger) and an entry type are
+// chosen, as the authoring tool names them.
+const ValueSpec& sync_type_spec();
+const ValueSpec& entry_type_spec();
 
 // A cue of the segment other than its entry and exit.
 bool is_custom_cue(const MusicCue& cue);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/rtpc.h"
+#include "core/states.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
@@ -24,19 +25,27 @@
 // chosen value or the default one; Blend all children together. Volume and
 // pitch add up from the sound through its parents, with the Randomizer, the
 // states (StateChunk) and the curves of game parameters (straight between the
-// points: the shapes are left out), and the Blend crossfades. SetSwitch,
+// points: the shapes are left out), and the Blend crossfades. A switch group
+// on a game parameter takes its value from the parameter. SetSwitch,
 // SetState and SetGameParameter of the event apply before what plays after
 // them. Music: the tracks of a segment together, each clip at its place
 // (fPlayAt) with its trims, fades and volume curve; a random, sequence or
 // switch track plays one sub-track. A playlist plays its groups and segments
 // with their loops and the transition rules between the segments; a music
-// switch the object of its decision tree, and on a change of the game
-// values while it plays (GameChange) goes over to the new one by its rule:
-// at the sync point, with the fades and the transition segment. A trigger
-// plays the stinger of the music on its sync point. An endless loop (a
-// sound, a continuous container or a playlist) is heard once and then
-// repeats its last round until stopped (Pick::loop). Left out: buses, other
-// actions, effects, positioning; the transitions of switch tracks.
+// switch the object of its decision tree. A trigger plays the stinger of the
+// music on its sync point. An endless loop (a sound, a continuous container
+// or a playlist) is heard once and then repeats its last round until stopped
+// (Pick::loop).
+//
+// Changes of the game values while it plays (GameChange): a music switch goes
+// over to the new object by its rule (at the sync point, with the fades and
+// the transition segment; the same object starts again unless it continues
+// playback); a switch track changes sub-track at its sync point with its
+// fades; a Switch container with continuous validation stops or plays its
+// children to the end with their fades, as their settings say; a state
+// changes the volume over its transition time, on music at the sync point of
+// the group. Left out: buses, other actions, effects, positioning; a state
+// changes the pitch from the start.
 
 namespace wq {
 
@@ -56,12 +65,16 @@ struct GameValues {
     std::unordered_map<std::int64_t, std::int64_t> switches;  // switch group -> switch
     std::unordered_map<std::int64_t, std::int64_t> states;    // state group -> state
     std::unordered_map<std::int64_t, double> parameters;      // game parameter -> value
-    // Init.bnk: the value a parameter has before the game sets it.
+    // Init.bnk: the value a parameter has before the game sets it, the
+    // switch groups a game parameter drives (a switch the game sets wins) and
+    // how long a state group takes to change.
     std::unordered_map<std::int64_t, double> parameter_defaults;
+    std::unordered_map<std::int64_t, SwitchOnParameter> parameter_switches;
+    std::unordered_map<std::int64_t, StateTransitions> state_transitions;
 };
 
-// Default values of game parameters from the global settings of the banks (Init.bnk).
-std::unordered_map<std::int64_t, double> parameter_defaults(std::span<const wwiser::Root* const> banks);
+// The Init.bnk part of GameValues from the global settings of the banks.
+void read_game_settings(std::span<const wwiser::Root* const> banks, GameValues& game);
 
 // A switch or state group the pick depends on.
 struct GroupUse {

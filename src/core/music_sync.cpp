@@ -8,6 +8,24 @@ namespace wq {
 namespace {
 
 constexpr double kEpsilonMs = 1e-6;
+
+using i18n::Text;
+
+constexpr Choice kSyncTypes[] = {
+    {0, "Immediate", Text::ChoiceSyncImmediate},  {1, "Next Grid", Text::ChoiceSyncNextGrid},
+    {2, "Next Bar", Text::ChoiceSyncNextBar},     {3, "Next Beat", Text::ChoiceSyncNextBeat},
+    {4, "Next Cue", Text::ChoiceSyncNextCue},     {5, "Next Custom Cue", Text::ChoiceSyncNextCustomCue},
+    {6, "Entry Cue", Text::ChoiceSyncEntryCue},   {7, "Exit Cue", Text::ChoiceSyncExitCue},
+    {8, "Exit Never", Text::ChoiceSyncExitNever}, {9, "Last Exit Position", Text::ChoiceSyncLastExitPosition},
+};
+
+constexpr Choice kEntryTypes[] = {
+    {0, "Entry Cue", Text::ChoiceSyncEntryCue},
+    {1, "Same Time as Playing Segment", Text::ChoiceEntrySameTime},
+    {2, "Random Cue", Text::ChoiceEntryRandomCue},
+    {3, "Random Custom Cue", Text::ChoiceEntryRandomCustomCue},
+    {4, "Last Exit Time", Text::ChoiceEntryLastExitTime},
+};
 constexpr double kDefaultTempo = 120;
 
 double beat_ms(const MusicMeter& meter) {
@@ -63,6 +81,16 @@ bool names(std::span<const std::int64_t> rule_ids, std::span<const std::int64_t>
 }
 
 }  // namespace
+
+const ValueSpec& sync_type_spec() {
+    static const ValueSpec spec{Editor::Choice, std::nullopt, kSyncTypes};
+    return spec;
+}
+
+const ValueSpec& entry_type_spec() {
+    static const ValueSpec spec{Editor::Choice, std::nullopt, kEntryTypes};
+    return spec;
+}
 
 bool is_custom_cue(const MusicCue& cue) {
     return cue.id != std::int64_t{entry_cue_id()} && cue.id != std::int64_t{exit_cue_id()};

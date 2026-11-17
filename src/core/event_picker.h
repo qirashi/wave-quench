@@ -10,6 +10,8 @@
 #include "core/decision_tree.h"
 #include "core/music.h"
 #include "core/rtpc.h"
+#include "core/states.h"
+#include "core/variants.h"
 
 #include <wwiser/hierarchy.h>
 
@@ -107,6 +109,27 @@ void fade_voice_out(Voice& voice, double begin, double seconds, CurveShape shape
 void fade_voice_in(Voice& voice, double begin, double seconds, CurveShape shape);
 bool silent(const Voice& voice);
 
+// A switch or state group takes another value while the pick plays.
+struct GroupChange {
+    double at = 0;
+    std::optional<std::int64_t> from;
+    std::optional<std::int64_t> to;
+};
+
+// A child of a Switch container that plays, and its voices.
+struct SwitchChildPlay {
+    std::int64_t node = 0;
+    std::size_t first_voice = 0;
+    std::size_t end_voice = 0;
+};
+
+// A volume a voice has from `at` on, reached over `ramp` seconds.
+struct VolumeStep {
+    double at = 0;
+    double db = 0;
+    double ramp = 0;
+};
+
 class Picker {
 public:
     Picker(const wwiser::Hierarchy& hierarchy, const GameValues& game, const MediaLength& media_length,
@@ -124,8 +147,17 @@ private:
     double default_parameter(std::int64_t id) const;
     double parameter(std::int64_t id) const;
     double use_parameter(std::int64_t id, const Curve& curve);
+    std::optional<std::int64_t> value_in(const GameValues& values, bool state, std::int64_t id) const;
     std::optional<std::int64_t> group_value(bool state, std::int64_t id) const;
     std::optional<std::int64_t> use_group(bool state, std::int64_t id, const std::vector<GroupUse::Value>& values);
+    bool follows_changes() const { return !history_.empty(); }
+    std::optional<std::int64_t> start_value(bool state, std::int64_t id) const;
+    std::optional<std::int64_t> group_value_at(bool state, std::int64_t id, double time) const;
+    std::vector<GroupChange> group_changes(bool state, std::int64_t id, double after) const;
+    void apply_state_changes();
+    void apply_state_changes(Voice& voice);
+    std::vector<VolumeStep> state_steps(const wwiser::Object& object, const StateGroupUse& group, double from);
+    double state_volume(const StateGroupUse& group, std::optional<std::int64_t> state) const;
     std::optional<double> action_play(const wwiser::Object& action, int depth, double at);
     void fade_in(std::size_t from, double seconds, CurveShape shape = CurveShape::Linear);
     std::optional<double> own_source(const wwiser::Object& object, double at);
@@ -146,6 +178,11 @@ private:
                                           bool sequence, bool shuffle, int depth, double at);
     std::size_t random_index(std::int64_t container, const std::vector<Item>& items, bool shuffle, std::size_t avoid);
     std::optional<double> switch_container(const wwiser::Object& container, int depth, double at);
+    std::optional<double> play_switch_children(const wwiser::Object& container, const std::vector<std::int64_t>& nodes,
+                                               int depth, double at, std::vector<SwitchChildPlay>& playing);
+    void switch_changes(const wwiser::Object& container, const std::vector<SwitchGroup>& groups,
+                        std::int64_t default_value, int depth, double at, std::vector<SwitchChildPlay>& playing);
+    bool sounds_after(const SwitchChildPlay& play, double time) const;
     std::optional<double> together(const wwiser::Object& parent, PickStep::Way way, int depth, double at);
     void crossfade(const std::vector<BlendTrack>& tracks, std::int64_t child, std::size_t from);
     std::optional<double> music_playlist(const wwiser::Object& container, const PlaylistItem& root, int depth,
@@ -165,9 +202,9 @@ private:
     void collect_triggers(const wwiser::Object& segment);
     std::optional<double> music_switch(const wwiser::Object& container, int depth, double at);
     void use_tree_groups(const DecisionTree& tree, const wwiser::Object& container);
+    std::vector<std::int64_t> tree_keys(const DecisionTree& tree, double time) const;
     const wwiser::Object* tree_object(const wwiser::Object& container, const DecisionTree& tree,
-                                      const GameValues& values);
-    const GameValues& values_at(double time) const;
+                                      const std::vector<std::int64_t>& keys);
     TransitionRule rule_for(const wwiser::Object& container, const wwiser::Object* from,
                             const wwiser::Object* to) const;
     std::vector<std::int64_t> ids_up_to(const wwiser::Object* object, const wwiser::Object& container) const;
@@ -186,6 +223,7 @@ private:
                                                 const MusicTrackInfo& info, int depth);
     std::optional<std::size_t> switch_sub_track(const wwiser::Object& track, const NodeView& initial,
                                                 const MusicTrackInfo& info, int depth);
+    std::optional<double> switch_track(const wwiser::Object& track, const MusicTrackInfo& info, double at);
     std::optional<double> music_clip(const wwiser::Object& track, const MusicTrackInfo& info, std::size_t index,
                                      double at);
     void close_loop();

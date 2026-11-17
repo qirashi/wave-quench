@@ -14,6 +14,7 @@
 #include "session.h"
 #include "structure_actions.h"
 #include "style.h"
+#include "switch_assign_list.h"
 #include "value_table.h"
 
 #include "core/bank_view.h"
@@ -165,8 +166,17 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
             add_media_rows(*page, media, object.root());
         }
     }
+    if (object.name() == "CAkMusicSwitchCntr" || object.name() == "CAkMusicRanSeqCntr") {
+        pages_->add(tx(Text::PropsTabMusic), [this, &object] { return music_page(object); });
+    }
+    if (object.name() == "CAkSwitchCntr" && !wq::initial_values(object).list("rParams").items().empty()) {
+        pages_->add(tx(Text::PropsTabSwitchChildren), [this, &object] { return switch_children_page(object); });
+    }
     if (wwiser::Hierarchy::is_event(object)) {
         pages_->add(tx(Text::CommonActions), actions_page(object));
+        if (!session_.report_switches(static_cast<std::uint32_t>(id.value_or(0))).empty()) {
+            pages_->add(tx(Text::PropsTabReportSwitches), [this, &object] { return report_switches_page(object); });
+        }
     }
     add_fields_page(object);
     pages_->add(tx(Text::CommonUsedIn), [this, &object] { return used_in_page({&object}); });
@@ -224,32 +234,63 @@ QString PropertyEditor::child_label(const wwiser::Object& child) const {
     return label;
 }
 
-// The children of a Switch container under the switches that play them.
+// The children of a Switch container under the switches that play them;
+// dragged from one switch to another (queued: the edit parses the bank
+// again and rebuilds this editor).
 void PropertyEditor::add_switch_rows(Inspector& page, const wwiser::Object& container) {
     const auto children = wq::bank_children(container);
-    const auto child_of = [&children](std::int64_t id) -> const wwiser::Object* {
+    const auto child_of = [children](std::int64_t id) -> const wwiser::Object* {
         const auto it = std::ranges::find_if(children, [id](const auto* child) { return object_id(*child) == id; });
         return it != children.end() ? *it : nullptr;
     };
+    auto* list = new SwitchAssignList;
+    const auto add = [&](QTreeWidgetItem* value, std::int64_t node) {
+        if (const auto* child = child_of(node)) {
+            list->add_child(value, node, object_icon(*child), object_title(*child), child_label(*child));
+        } else {
+            list->add_child(value, node, QIcon(), id_text(node), QString());
+        }
+    };
     std::vector<std::int64_t> assigned;
-    page.add_section(tx(Text::PropsSwitches));
     for (const auto& group : wq::switch_groups(container)) {
+        auto* value = list->add_value(group.id, switch_name(group));
         if (group.nodes.empty()) {
-            page.add_row(switch_name(group), tx(Text::PropsSilence));
+            value->setText(1, tx(Text::PropsSilence));
+            value->setForeground(1, colors::muted());
         }
         for (const auto node : group.nodes) {
-            const auto* child = child_of(node);
-            page.add_row(switch_name(group), child ? link(*child) : new QLabel(id_text(node)));
+            add(value, node);
             assigned.push_back(node);
         }
     }
+    QTreeWidgetItem* none = nullptr;
     for (const auto* child : children) {
-        if (std::ranges::find(assigned, object_id(*child).value_or(0)) == assigned.end()) {
-            page.add_row(tx(Text::PropsNone), link(*child));
+        const auto id = object_id(*child).value_or(0);
+        if (std::ranges::find(assigned, id) == assigned.end()) {
+            if (!none) {
+                none = list->add_value(0, tx(Text::PropsNone));
+            }
+            add(none, id);
         }
     }
-    page.add_text(tx(Text::PropsTheSoundsOfOneSwitchPlay),
-                  QStringLiteral("hint"));
+    list->fit_height();
+    connect(list, &SwitchAssignList::opened, this, [this, child_of](std::int64_t id) {
+        if (const auto* child = child_of(id)) {
+            emit navigate(Target::of_object(*child));
+        }
+    });
+    connect(
+        list, &SwitchAssignList::moved, this,
+        [this, &container, child_of](std::int64_t id, std::int64_t from, std::int64_t to) {
+            if (const auto* child = child_of(id)) {
+                session_.move_switch_child(container, *child, from, to);
+            }
+        },
+        Qt::QueuedConnection);
+    page.add_section(tx(Text::PropsSwitches));
+    page.add_widget(list, true);
+    page.add_text(tx(Text::PropsTheSoundsOfOneSwitchPlay), QStringLiteral("hint"));
+    page.add_text(tx(Text::PropsSwitchDragHint), QStringLiteral("hint"));
 }
 
 // The variants of a Random/Sequence container; in Random mode with their weights.

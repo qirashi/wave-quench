@@ -15,6 +15,9 @@ DecisionNode read_node(const NodeView& item, int depth) {
     node.audio_node_id = item.integer_or("audioNodeId", 0);
     node.weight = item.integer_or("uWeight", 50);
     node.probability = item.integer_or("uProbability", 100);
+    node.audio_node_field = item.field("audioNodeId");
+    node.weight_field = item.field("uWeight");
+    node.probability_field = item.field("uProbability");
     if (depth < kMaxDepth) {
         for (const NodeView& child : item.list("pNodes").items()) {
             node.children.push_back(read_node(child, depth + 1));
@@ -27,7 +30,7 @@ void collect_paths(const DecisionNode& node, std::size_t depth, std::vector<std:
                    std::vector<DecisionPath>& out) {
     if (keys.size() == depth) {
         if (node.children.empty()) {
-            out.push_back({keys, node.audio_node_id, node.weight, node.probability});
+            out.push_back({keys, node.audio_node_id, node.weight, node.probability, &node});
         }
         return;
     }
