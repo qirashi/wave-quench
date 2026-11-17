@@ -3,6 +3,8 @@
 #include "audio/player.h"
 #include "core/event_pick.h"
 
+#include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -39,18 +41,25 @@ public:
     Sound media(std::int64_t id) const;
     std::optional<Sound> original_media(std::int64_t id) const;  // only for a replaced one
 
-    // Starts the sound at `seconds`. Errors go to the log.
+    // Starts the sound at `seconds`. Errors go to the log. A sound made on a
+    // worker thread (any_thread) starts when it is ready; it is current
+    // meanwhile, and a play, replace or stop before then drops it.
     void play(const Sound& sound, double seconds = 0.0);
-    // In place of the sound loaded, from `seconds`: with no gap and the pause
-    // kept (another mix of an event, the original and its replacement). As
-    // play() when nothing is loaded.
-    void replace(const Sound& sound, double seconds);
+    // In place of the sound loaded, from where that one has got to by then:
+    // with no gap and the pause kept (another mix of an event, the original
+    // and its replacement). The one loaded plays on until this one is ready.
+    // As play() when nothing is loaded.
+    void replace(const Sound& sound);
     void stop();
     void set_paused(bool paused);  // of the sound loaded
     void seek(double seconds);
 
-    bool is_current(const QString& key) const { return player_.loaded() && key_ == key; }
-    bool active() const { return player_.loaded(); }  // playing or paused
+    bool is_current(const QString& key) const { return active() && key_ == key; }
+    bool active() const { return player_.loaded() || loading_; }  // playing, paused or being made
+    bool loading() const noexcept { return loading_; }            // a sound is being made on a worker thread
+    // Seconds the last sound made on a worker thread took to be ready: what
+    // the next one is expected to take.
+    double load_seconds() const noexcept { return load_seconds_; }
     bool playing() const { return player_.loaded() && !player_.paused(); }
     bool paused() const { return player_.loaded() && player_.paused(); }
     bool finished() const { return player_.loaded() && player_.finished(); }  // played to the end
@@ -73,17 +82,34 @@ signals:
     void volume_changed(int percent);
 
 private:
+    // A sound opened on a worker thread, or why it couldn't be.
+    struct Opened {
+        std::unique_ptr<wq::audio::Decoder> decoder;
+        QString name;
+        QString error;
+    };
+
     void tick();
-    std::unique_ptr<wq::audio::Decoder> open(const Sound& sound, double seconds) const;
+    static Opened open(const Sound& sound);
+    void load(const Sound& sound);
+    void opened();
+    void take(Opened opened);
+    void fail(const QString& name, const QString& error);
     std::optional<wq::audio::Player::Loop> loop_frames(const wq::audio::StreamFormat& format) const;
 
     Session& session_;
     wq::audio::Player player_;
-    QString key_;
+    QString key_;  // of the sound loaded, or of the one being made to take its place
     QTimer timer_;
     int volume_ = 0;
     int unmuted_volume_ = 0;
     std::optional<wq::LoopRegion> sound_loop_;  // of the sound playing: repeats until stopped
+    std::optional<wq::LoopRegion> next_loop_;   // of the sound to load
+    double start_at_ = 0.0;                     // where it starts when nothing plays
+    bool loading_ = false;
+    QElapsedTimer load_clock_;
+    double load_seconds_ = 0.0;
+    QFutureWatcher<Opened> watcher_;
 };
 
 }  // namespace wq::gui

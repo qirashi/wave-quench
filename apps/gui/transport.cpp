@@ -186,6 +186,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         if (choice_ && chosen().key == wave_key_) {
             wave_->set_peaks(wave_watcher_->result());
         }
+        update_working();
     });
     connect(meter_timer_, &QTimer::timeout, this, &Transport::update_levels);
     connect(&playback_, &Playback::state_changed, this, &Transport::update_state);
@@ -197,7 +198,6 @@ QWidget* Transport::make_volume() {
     auto* column = new QWidget(this);
     meter_ = new LevelMeter(column);
     auto* volume = new QSlider(Qt::Vertical, column);
-    volume->setObjectName(QStringLiteral("volume"));
     volume->setRange(0, 100);
     volume->setPageStep(10);
     volume->setToolTip(tx(Text::TransportVolume));
@@ -326,7 +326,7 @@ void Transport::choose_original(bool original) {
     use_original_ = original;
     load_wave();
     if (was_current) {
-        playback_.replace(chosen(), playback_.position());
+        playback_.replace(chosen());
     }
     update_state();
 }
@@ -368,6 +368,15 @@ void Transport::update_state() {
     replacement_->setEnabled(comparable);
     original_->setEnabled(comparable);
     update_position(current() ? playback_.position() : 0.0);
+    update_working();
+}
+
+void Transport::update_working() {
+    const bool working = playback_.loading() || wave_watcher_->isRunning();
+    if (working != working_) {
+        working_ = working;
+        emit working_changed(working);
+    }
 }
 
 void Transport::update_position(double seconds) {

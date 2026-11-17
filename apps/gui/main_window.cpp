@@ -67,6 +67,7 @@ const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
 const QString kCenterSplitter = QStringLiteral("properties-contents");
 const QList<int> kCenterSizes = {430, 400};
+constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
 constexpr int kLayoutVersion = 3;
 enum NotesPage { ChangesPage, LogPage };
@@ -506,6 +507,18 @@ void MainWindow::create_status_bar() {
     busy_bar_ = new BusyBar(bar);
     busy_bar_->hide();
     bar->addPermanentWidget(busy_bar_);
+    mixing_delay_ = new QTimer(this);
+    mixing_delay_->setSingleShot(true);
+    mixing_delay_->setInterval(kMixingDelayMs);
+    connect(mixing_delay_, &QTimer::timeout, this, &MainWindow::update_busy);
+    connect(transport_, &Transport::working_changed, this, [this](bool working) {
+        if (working) {
+            mixing_delay_->start();
+        } else {
+            mixing_delay_->stop();
+            update_busy();
+        }
+    });
     bar->addPermanentWidget(separator(bar));
     coverage_ = new QLabel(bar);
     coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
@@ -762,11 +775,20 @@ void MainWindow::content_changed() {
     update_actions();
 }
 
-void MainWindow::busy_changed(bool busy) {
-    busy_label_->setVisible(busy);
-    busy_bar_->setVisible(busy);
+void MainWindow::busy_changed(bool) {
+    update_busy();
     update_status();
     update_actions();
+}
+
+// Work in the background, at the right of the status bar: the files loading,
+// or a sound of the preview being mixed once it takes a while.
+void MainWindow::update_busy() {
+    const bool loading = session_->busy();
+    const bool mixing = transport_->working() && !mixing_delay_->isActive();
+    busy_label_->setText(tx(loading ? Text::MainLoading : Text::MainMixingTheSound));
+    busy_label_->setVisible(loading || mixing);
+    busy_bar_->setVisible(loading || mixing);
 }
 
 // The packages and loose .wem next to new banks that hold their streamed .wem.

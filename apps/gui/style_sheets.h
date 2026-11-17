@@ -59,8 +59,11 @@ QString view_style(const QColor& window, bool dark);
 
 // The panels of the window are cards on a darker ground (card.h); the lists
 // in them lie on the card itself. The transport's play button is round and
-// filled, the volume a thick bar.
+// filled.
 QString card_style(const QColor& window, bool dark, const QColor& accent);
+
+// Every slider: a thick bar in the accent, grey when it can't be moved.
+QString slider_style(const QPalette& palette, const QColor& accent);
 
 // The buttons of buttons.h: each answers the mouse over it and a press.
 QString button_style(const QColor& window, bool dark, const QColor& accent);

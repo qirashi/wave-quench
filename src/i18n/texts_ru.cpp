@@ -116,6 +116,7 @@ constexpr Entry kRussian[] = {
     {Text::MainLanguage, "&Язык"},
     {Text::MainLight, "Светлая"},
     {Text::MainLoading, "Загрузка…"},
+    {Text::MainMixingTheSound, "Сведение звука…"},
     {Text::MainLog, "Лог"},
     {Text::MainLogCount, "Лог · %1"},
     {Text::MainNameBases, "&Базы имён…"},

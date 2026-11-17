@@ -86,6 +86,7 @@ private:
     void content_changed();
     void focus(std::int64_t id);
     void busy_changed(bool busy);
+    void update_busy();
     void offer_linked_files(const wq::LinkedFiles& linked);
     void update_title();
     void update_status();
@@ -129,6 +130,7 @@ private:
     QLabel* coverage_ = nullptr;
     QLabel* busy_label_ = nullptr;
     BusyBar* busy_bar_ = nullptr;
+    QTimer* mixing_delay_ = nullptr;  // a short mix shows no bar
     QToolButton* problems_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QToolBar* voice_toolbar_ = nullptr;

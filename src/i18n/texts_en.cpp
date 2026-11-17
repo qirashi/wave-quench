@@ -116,6 +116,7 @@ constexpr Entry kEnglish[] = {
     {Text::MainLanguage, "&Language"},
     {Text::MainLight, "Light"},
     {Text::MainLoading, "Loading…"},
+    {Text::MainMixingTheSound, "Mixing the sound…"},
     {Text::MainLog, "Log"},
     {Text::MainLogCount, "Log · %1"},
     {Text::MainNameBases, "&Name bases…"},

@@ -328,8 +328,7 @@ void Transport::repick() {
         return;
     }
     choice_->played = true;
-    const double position = playback_.position();  // after the mix is made: it played on meanwhile
-    playback_.replace(chosen(), std::min(position, choice_->length.value_or(position)));
+    playback_.replace(chosen());
 }
 
 void Transport::choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value) {
@@ -361,7 +360,8 @@ void Transport::note_change(const wq::GameValues& before, std::int64_t trigger) 
         history_.clear();
         return;
     }
-    const double at = playback_.position();
+    // The new mix takes a while: the change comes in where it can be heard.
+    const double at = playback_.position() + (playback_.playing() ? playback_.load_seconds() : 0.0);
     if (history_.empty()) {
         history_.push_back({0.0, before, 0});
     }

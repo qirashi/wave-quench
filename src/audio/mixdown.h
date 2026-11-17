@@ -11,7 +11,7 @@
 // Several sounds mixed into one, as they would sound together: each at its
 // start, volume and pitch (a faster or slower play, as the engine does it), its
 // loops, fades and volume curve. Stereo, 48 kHz. A .wem several voices play
-// at one pitch is decoded once.
+// at one pitch is decoded once; the .wem are decoded on all cores.
 
 namespace wq::audio {
 

@@ -54,6 +54,11 @@ public:
     // one playing.
     void play(const Target& target);
     void rebuild();  // files changed: the chosen sound is gone
+    // A sound or its wave is being made on a worker thread.
+    bool working() const noexcept { return working_; }
+
+signals:
+    void working_changed(bool working);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -116,6 +121,7 @@ private:
     void update_state();
     void update_position(double seconds);
     void update_levels();
+    void update_working();
     void load_wave();
     QWidget* make_volume();
 
@@ -141,6 +147,7 @@ private:
     QTimer* meter_timer_ = nullptr;
     QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
     QString wave_key_;
+    bool working_ = false;
     wq::PickMemory memory_;
     wq::PickMemory memory_before_;  // before the last pick: the same variants again
     wq::GameValues game_;

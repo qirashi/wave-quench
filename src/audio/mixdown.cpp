@@ -1,6 +1,7 @@
 #include "audio/mixdown.h"
 
 #include "audio/decoder.h"
+#include "core/parallel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,9 +16,6 @@ namespace {
 constexpr int kChannels = 2;
 constexpr double kMaxSeconds = 180;  // the mix stops here
 constexpr std::size_t kCurveStep = 64;  // frames the volume curve holds for
-
-// Decoded voices by .wem and pitch.
-using SoundCache = std::map<std::tuple<std::string, std::size_t, double>, Pcm>;
 
 std::size_t frames_of(double seconds) {
     return static_cast<std::size_t>(std::llround(std::max(seconds, 0.0) * kMixRate));
@@ -85,23 +83,38 @@ void add_voice(const MixVoice& voice, const Pcm& sound, std::vector<float>& out)
 }  // namespace
 
 Mix mix_voices(const std::vector<MixVoice>& voices) {
+    // Each .wem at each pitch once, on all cores: the decoding is most of the work.
+    std::map<std::tuple<std::string, std::size_t, double>, std::size_t> keys;
+    std::vector<std::size_t> sound_of(voices.size());
+    std::vector<const MixVoice*> firsts;
+    for (std::size_t i = 0; i < voices.size(); ++i) {
+        const auto& voice = voices[i];
+        const auto [found, added] =
+            keys.try_emplace(std::tuple{voice.name, voice.bytes.size(), voice.pitch_cents}, firsts.size());
+        if (added) {
+            firsts.push_back(&voice);
+        }
+        sound_of[i] = found->second;
+    }
+    std::vector<Pcm> sounds(firsts.size());
+    std::vector<std::string> failures(firsts.size());
+    parallel_for(firsts.size(), [&](std::size_t i) {
+        try {
+            sounds[i] = voice_sound(*firsts[i]);
+        } catch (const std::exception& e) {
+            failures[i] = e.what();
+        }
+    });
+
     Mix mix;
     mix.pcm.channels = kChannels;
     mix.pcm.sample_rate = kMixRate;
-    SoundCache sounds;
-    for (const MixVoice& voice : voices) {
-        try {
-            const auto key = std::tuple{voice.name, voice.bytes.size(), voice.pitch_cents};
-            auto found = sounds.find(key);
-            if (found == sounds.end()) {
-                found = sounds.emplace(key, voice_sound(voice)).first;
-            }
-            const Pcm& sound = found->second;
-            if (sound.frames() > 0) {
-                add_voice(voice, sound, mix.pcm.samples);
-            }
-        } catch (const std::exception& e) {
-            mix.errors.push_back(voice.name + ": " + e.what());
+    for (std::size_t i = 0; i < voices.size(); ++i) {
+        const std::size_t sound = sound_of[i];
+        if (!failures[sound].empty()) {
+            mix.errors.push_back(voices[i].name + ": " + failures[sound]);
+        } else if (sounds[sound].frames() > 0) {
+            add_voice(voices[i], sounds[sound], mix.pcm.samples);
         }
     }
     return mix;

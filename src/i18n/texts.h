@@ -112,6 +112,7 @@ enum class Text : std::uint16_t {
     MainLanguage,
     MainLight,
     MainLoading,
+    MainMixingTheSound,
     MainLog,
     MainLogCount,
     MainNameBases,

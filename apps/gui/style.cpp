@@ -198,7 +198,7 @@ void apply_color_scheme(bool dark, bool system_accent) {
         block_style(window, dark, theme().accent) +
         tool_tip_style(menu, dark ? QColor(0xE0, 0xE0, 0xE0) : QColor(0x25, 0x25, 0x25), menu_border) +
         view_style(window, dark) + card_style(window, dark, theme().accent) +
-        button_style(window, dark, theme().accent) +
+        button_style(window, dark, theme().accent) + slider_style(palette, theme().accent) +
         tab_button_style(window, dark, theme().accent, palette.color(QPalette::WindowText));
 
     QApplication::setPalette(palette);

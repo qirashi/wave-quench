@@ -6,6 +6,7 @@
 #include "session.h"
 
 #include <QSettings>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <exception>
@@ -43,6 +44,7 @@ const wq::Change* media_change(const wq::Workspace& workspace, std::int64_t id) 
 Playback::Playback(Session& session, QObject* parent) : QObject(parent), session_(session) {
     timer_.setInterval(kTickMs);
     connect(&timer_, &QTimer::timeout, this, &Playback::tick);
+    connect(&watcher_, &QFutureWatcher<Opened>::finished, this, &Playback::opened);
     // The bytes being played may be gone or changed.
     connect(&session_, &Session::files_changed, this, &Playback::stop);
     connect(&session_, &Session::content_changed, this, &Playback::stop);
@@ -70,7 +72,10 @@ void Playback::toggle_mute() {
     set_volume(volume_ > 0 ? 0 : unmuted_volume_);
 }
 
-Playback::~Playback() = default;
+// A sound still being made reads no open file, but logs to the session.
+Playback::~Playback() {
+    watcher_.waitForFinished();
+}
 
 Playback::Sound Playback::media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
@@ -119,58 +124,99 @@ void Playback::set_paused(bool paused) {
     emit state_changed();
 }
 
-std::unique_ptr<wq::audio::Decoder> Playback::open(const Sound& sound, double seconds) const {
-    auto decoder = std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString());
-    if (seconds > 0.0) {
-        decoder->seek(static_cast<std::int64_t>(seconds * decoder->format().sample_rate));
+Playback::Opened Playback::open(const Sound& sound) {
+    try {
+        return {std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString()), sound.name, {}};
+    } catch (const std::exception& e) {
+        return {nullptr, sound.name, qs(e.what())};
     }
-    return decoder;
 }
 
 void Playback::play(const Sound& sound, double seconds) {
     stop();
-    try {
-        auto decoder = open(sound, seconds);
-        sound_loop_ = sound.loop;
-        player_.set_loop(loop_frames(decoder->format()));
-        player_.play(std::move(decoder));
-    } catch (const std::exception& e) {
-        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(sound.name, qs(e.what())));
+    start_at_ = seconds;
+    load(sound);
+}
+
+void Playback::replace(const Sound& sound) {
+    if (!active()) {
+        play(sound);
         return;
     }
+    load(sound);
+}
+
+// Opens the sound and lets it take over; one made on a worker thread does
+// when it is ready.
+void Playback::load(const Sound& sound) {
     key_ = sound.key;
-    timer_.start();
+    next_loop_ = sound.loop;
+    if (!sound.any_thread) {
+        loading_ = false;  // a sound still being made is dropped
+        take(open(sound));
+        return;
+    }
+    loading_ = true;
+    load_clock_.start();
+    watcher_.setFuture(QtConcurrent::run([sound] { return open(sound); }));
+    emit state_changed();
+}
+
+void Playback::opened() {
+    if (!loading_) {
+        return;  // dropped meanwhile
+    }
+    loading_ = false;
+    load_seconds_ = static_cast<double>(load_clock_.elapsed()) / 1000.0;
+    take(watcher_.future().takeResult());
+}
+
+// The sound plays: in place of the one loaded, from where that one has got
+// to, or else from the start asked for.
+void Playback::take(Opened opened) {
+    if (!opened.decoder) {
+        fail(opened.name, opened.error);
+        return;
+    }
+    auto& decoder = opened.decoder;
+    try {
+        const bool replacing = player_.loaded();
+        const auto& format = decoder->format();
+        const double seconds = replacing ? std::min(position(), format.seconds()) : start_at_;
+        if (seconds > 0.0) {
+            decoder->seek(static_cast<std::int64_t>(seconds * format.sample_rate));
+        }
+        sound_loop_ = next_loop_;
+        const auto loop = loop_frames(decoder->format());
+        if (replacing) {
+            player_.replace(std::move(decoder), loop);
+        } else {
+            player_.set_loop(loop);
+            player_.play(std::move(decoder));
+            timer_.start();
+        }
+    } catch (const std::exception& e) {
+        fail(opened.name, qs(e.what()));
+        return;
+    }
     emit state_changed();
     emit position_changed(position());
 }
 
-void Playback::replace(const Sound& sound, double seconds) {
-    if (!player_.loaded()) {
-        play(sound, seconds);
-        return;
-    }
-    try {
-        auto decoder = open(sound, seconds);
-        sound_loop_ = sound.loop;
-        const auto loop = loop_frames(decoder->format());
-        player_.replace(std::move(decoder), loop);
-    } catch (const std::exception& e) {
-        session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(sound.name, qs(e.what())));
-        stop();
-        return;
-    }
-    key_ = sound.key;
-    emit state_changed();
-    emit position_changed(position());
+void Playback::fail(const QString& name, const QString& error) {
+    session_.log(wwiser::LogLevel::Error, tx(Text::PlaybackCouldntPlay).arg(name, error));
+    stop();
 }
 
 void Playback::stop() {
-    if (!player_.loaded()) {
+    const bool was_active = active();
+    loading_ = false;
+    key_.clear();
+    if (!was_active) {
         return;
     }
     timer_.stop();
     player_.stop();
-    key_.clear();
     emit state_changed();
     emit position_changed(0.0);
 }
