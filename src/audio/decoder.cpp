@@ -1,5 +1,6 @@
 #include "audio/decoder.h"
 
+#include "audio/riff_loop.h"
 #include "audio/wav_file.h"
 
 extern "C" {
@@ -206,6 +207,14 @@ Pcm decode_all(Decoder& decoder) {
     while (const auto frames = decoder.read(buffer)) {
         pcm.samples.insert(pcm.samples.end(), buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(frames * channels));
     }
+    return pcm;
+}
+
+Pcm decode_sound(std::vector<std::uint8_t> file, std::string name) {
+    const auto loop = read_riff_loop(file);
+    Decoder decoder(std::move(file), std::move(name));
+    Pcm pcm = decode_all(decoder);
+    pcm.loop = loop_within(loop, pcm.frames());
     return pcm;
 }
 

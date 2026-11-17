@@ -1,98 +1,171 @@
-// The Picker in music: playlists, tracks with their sub-tracks and clips.
+// The Picker in music: segments, tracks with their sub-tracks and clips, and
+// the changes transitions make to the voices laid.
 
 #include "core/event_picker.h"
 
 #include "core/bank_view.h"
 #include "core/music.h"
+#include "core/music_sync.h"
 #include "core/states.h"
 
 #include <wwiser/hierarchy.h>
 
 #include <algorithm>
 #include <cmath>
-
+#include <utility>
 
 namespace wq::pick_detail {
 
 namespace {
 
-std::size_t segment_count(const PlaylistItem& item) {
-    std::size_t count = item.segment_id != 0 ? 1 : 0;
-    for (const PlaylistItem& child : item.children) {
-        count += segment_count(child);
+constexpr double kSilentSeconds = 1e-6;
+
+bool is_music(const wwiser::Object& object) {
+    return object.name().starts_with("CAkMusic");
+}
+
+// Plays enough for the voice to reach its end from its offset.
+void cover_end(Voice& voice) {
+    if (voice.end && voice.length > 0) {
+        const double heard = *voice.end - voice.start;
+        voice.plays =
+            std::max(voice.plays, static_cast<int>(std::ceil((voice.offset + heard) / voice.length - kTimeTolerance)));
     }
-    return count;
 }
 
 }  // namespace
 
-// A music playlist without its transitions and loops: each segment once,
-// one after another, the entry cue of the next one on the exit cue of the
-// last one.
-std::optional<double> Picker::music_playlist(const wwiser::Object& container, const PlaylistItem& root, int depth,
-                                             double at) {
-    push(container, PickStep::Way::Playlist, segment_count(root), depth);
-    PlaylistRun run{at};
-    play_playlist_item(container, root, depth, run);
-    if (!run.end) {
-        pop(depth);
-        return std::nullopt;
-    }
-    pick_.steps[mine(depth)].index = run.played;
-    return run.end;
+bool silent(const Voice& voice) {
+    return voice.stop() <= voice.start + kSilentSeconds;
 }
 
-// The first segment plays from its start, the next ones with what they
-// have before the entry cue.
-void Picker::play_playlist_item(const wwiser::Object& container, const PlaylistItem& item, int depth,
-                                PlaylistRun& run) {
-    if (item.segment_id == 0) {
-        for (const PlaylistItem* child : playlist_children(item)) {
-            play_playlist_item(container, *child, depth, run);
-        }
+void start_voice_at(Voice& voice, double time) {
+    if (time <= voice.start) {
         return;
     }
-    const auto* segment = hierarchy_.object(item.segment_id, container);
-    if (!segment || run.entry.value_or(run.start) - run.start > kMaxPlaylistSeconds ||
-        pick_.voices.size() >= kMaxVoices) {
+    const double stop = voice.stop();
+    if (time >= stop) {
+        voice.end = voice.start;
         return;
     }
-    const MusicSegmentInfo info = read_music_segment(initial_values(*segment));
-    const double start = run.entry ? std::max(*run.entry - entry_cue_ms(info) / 1000.0, run.start) : run.start;
-    if (const auto end = walk(*segment, depth + 1, start)) {
-        run.end = later(run.end, end);
-        ++run.played;
+    const double early = time - voice.start;
+    if (voice.length > 0) {
+        voice.offset = std::fmod(voice.offset + early, voice.length);
     }
-    run.entry = start + exit_cue_ms(info) / 1000.0;
+    voice.fade_in = std::max(voice.fade_in - early, 0.0);
+    voice.start = time;
+    voice.end = stop;
+    cover_end(voice);
 }
 
-// The items of a group that play: all of a continuous one in their order,
-// one of a step one (the next one, or one by weight).
-std::vector<const PlaylistItem*> Picker::playlist_children(const PlaylistItem& group) {
-    std::vector<const PlaylistItem*> out;
-    if (group.children.empty()) {
-        return out;
+void end_voice_at(Voice& voice, double time) {
+    if (time >= voice.stop()) {
+        return;
     }
-    if (group.mode == PlaylistMode::StepSequence) {
-        auto& next = memory_.next[group.id];
-        const std::size_t index = next % group.children.size();
-        next = index + 1;
-        out.push_back(&group.children[index]);
-        return out;
+    voice.end = std::max(time, voice.start);
+    voice.fade_out = 0;  // its own fade was before the old end
+}
+
+void fade_voice_out(Voice& voice, double begin, double seconds, CurveShape shape) {
+    if (seconds <= 0) {
+        end_voice_at(voice, begin);
+        return;
     }
-    if (group.mode == PlaylistMode::StepRandom) {
-        std::vector<Item> items;
-        for (const PlaylistItem& child : group.children) {
-            items.push_back({child.id, group.using_weight ? child.weight : 1.0});
+    end_voice_at(voice, begin + seconds);
+    if (silent(voice) || voice.stop() <= begin) {
+        return;
+    }
+    voice.fade_out = std::max(voice.fade_out, voice.stop() - std::max(begin, voice.start));
+    voice.fade_out_shape = shape;
+}
+
+void fade_voice_in(Voice& voice, double begin, double seconds, CurveShape shape) {
+    start_voice_at(voice, begin);
+    if (seconds <= 0 || silent(voice) || voice.start >= begin + seconds) {
+        return;
+    }
+    voice.fade_in = std::max(voice.fade_in, begin + seconds - voice.start);
+    voice.fade_in_shape = shape;
+}
+
+void Picker::drop_silent_voices() {
+    std::erase_if(pick_.voices, silent);
+}
+
+// A segment: its tracks together from where its 0 ms goes. Laid by a
+// transition or a stinger, the cue its entry asks for goes on the entry time.
+std::optional<double> Picker::music_segment(const wwiser::Object& segment, int depth, double at) {
+    const MusicSegmentInfo info = read_music_segment(initial_values(segment));
+    const std::optional<SegmentEntry> entry = std::exchange(entry_, std::nullopt);
+    const double start = entry ? entry->time - entry_offset(info, *entry) / 1000.0 : at;
+    SegmentPlay play{&segment, start, info, music_meter(segment), pick_.voices.size(), 0, laying_stinger_};
+    const auto end = together(segment, PickStep::Way::Together, depth, start);
+    play.end_voice = pick_.voices.size();
+    if (entry) {
+        enter_segment(play, *entry);
+    }
+    collect_triggers(segment);
+    segments_.push_back(std::move(play));
+    return end;
+}
+
+// Ms from the start of the segment to the cue the entry starts at.
+double Picker::entry_offset(const MusicSegmentInfo& info, const SegmentEntry& entry) {
+    if (static_cast<MusicEntry>(entry.entry_type) == MusicEntry::SameTime) {
+        const double position = entry_cue_ms(info) + entry.same_time * 1000.0;
+        return position < exit_cue_ms(info) ? position : entry_cue_ms(info);
+    }
+    const std::vector<double> cues = entry_cues_ms(info, entry.entry_type, entry.cue_filter);
+    if (cues.size() == 1) {
+        return cues.front();
+    }
+    return cues[std::uniform_int_distribution<std::size_t>(0, cues.size() - 1)(memory_.random)];
+}
+
+// A destination starts on the entry time: what it has before is heard only
+// with its pre-entry or a fade-in that starts earlier (a negative offset
+// from the entry time).
+void Picker::enter_segment(const SegmentPlay& play, const SegmentEntry& entry) {
+    const double fade = static_cast<double>(entry.fade_in.time_ms) / 1000.0;
+    const double begin = entry.time + static_cast<double>(entry.fade_in.offset_ms) / 1000.0;
+    const double first_heard = fade > 0 ? std::min(begin, entry.time) : entry.time;
+    for (std::size_t i = play.first_voice; i < play.end_voice; ++i) {
+        Voice& voice = pick_.voices[i];
+        if (!entry.pre_entry) {
+            start_voice_at(voice, first_heard);
         }
-        const auto avoid = static_cast<std::size_t>(std::max<std::int64_t>(group.avoid_repeat, 0));
-        out.push_back(&group.children[random_index(group.id, items, group.shuffle, avoid)]);
-        return out;
+        if (fade > 0) {
+            fade_voice_in(voice, begin, fade, entry.fade_in.shape);
+        }
     }
-    for (const PlaylistItem& child : group.children) {
-        out.push_back(&child);
+}
+
+// Tempo and grid: of the object, else of the nearest music object above
+// that sets them.
+MusicMeter Picker::music_meter(const wwiser::Object& object) const {
+    int levels = 0;
+    for (const wwiser::Object* node = &object; node && is_music(*node) && levels < kMaxDepth;
+         node = hierarchy_.parent(*node), ++levels) {
+        const MusicMeter meter = read_music_meter(music_node_params(initial_values(*node)));
+        if (meter.own) {
+            return meter;
+        }
     }
-    return out;
+    return {};
+}
+
+// The triggers the stingers of the segment and the music above it answer.
+void Picker::collect_triggers(const wwiser::Object& segment) {
+    int levels = 0;
+    for (const wwiser::Object* node = &segment; node && is_music(*node) && levels < kMaxDepth;
+         node = hierarchy_.parent(*node), ++levels) {
+        for (const MusicStinger& stinger : read_music_stingers(music_node_params(initial_values(*node)))) {
+            if (stinger.trigger_id != 0 &&
+                std::ranges::find(pick_.triggers, stinger.trigger_id) == pick_.triggers.end()) {
+                pick_.triggers.push_back(stinger.trigger_id);
+            }
+        }
+    }
 }
 
 // A music track: the clips of its sub-track at their places in the
@@ -176,8 +249,8 @@ const MusicTrackInfo& info, int depth) {
 }
 
 // A clip: its source from the begin trim, at fPlayAt of the segment, to
-// the end trim; an end trim past the source repeats it. Its fades are
-// linear; volume and filter curves aren't applied.
+// the end trim; an end trim past the source repeats it. With its fades and
+// volume curve; the filter curves aren't applied.
 std::optional<double> Picker::music_clip(const wwiser::Object& track, const MusicTrackInfo& info, std::size_t index,
                                          double at) {
     const MusicClip& clip = info.clips[index];
@@ -195,6 +268,9 @@ std::optional<double> Picker::music_clip(const wwiser::Object& track, const Musi
     voice.media = *source;
     voice.start = at;
     apply_props(track, voice);
+    // Loop of a track only lets its source repeat: the clip's end says how long.
+    voice.infinite = false;
+    voice.plays = 1;
     const double rate = std::exp2(voice.pitch_cents / 1200.0);
     const double source_seconds = *seconds > 0                ? *seconds
                                   : clip.source_duration > 0 ? clip.source_duration / 1000.0
@@ -216,6 +292,14 @@ std::optional<double> Picker::music_clip(const wwiser::Object& track, const Musi
     }
     voice.start += clip.play_at / 1000.0 + begin / rate;
     voice.offset = std::fmod(begin / rate, voice.length);
+    for (const ClipAutomation& automation : info.automation) {
+        if (automation.clip == index && automation.type == ClipAutomationType::Volume) {
+            voice.volume = automation.curve;
+            for (CurvePoint& point : voice.volume.points) {
+                point.x = voice.start + point.x / rate;  // from the clip start, at its pitch
+            }
+        }
+    }
     if (voice.start < at) {  // starts before the segment: heard from its start
         const double early = at - voice.start;
         voice.offset = std::fmod(voice.offset + early, voice.length);

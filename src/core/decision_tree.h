@@ -3,6 +3,8 @@
 #include "core/bank_view.h"
 
 #include <cstdint>
+#include <random>
+#include <span>
 #include <vector>
 
 // The decision tree of a music switch container or a dialogue event
@@ -46,5 +48,12 @@ DecisionTree read_decision_tree(const NodeView& owner);
 
 // The leaves at the depth of the arguments, in tree order.
 std::vector<DecisionPath> decision_paths(const DecisionTree& tree);
+
+// The object the tree plays for the values of its arguments (0 for a group
+// without a value); 0 for nothing. Best match takes the value's own key at
+// each level, else the "any" key (0), and goes back up from a branch without
+// a leaf. Weighted mode chooses among all the matching leaves by weight,
+// then plays it by its probability.
+std::int64_t decision_leaf(const DecisionTree& tree, std::span<const std::int64_t> values, std::mt19937& random);
 
 }  // namespace wq

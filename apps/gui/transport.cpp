@@ -234,6 +234,7 @@ QWidget* Transport::make_volume() {
 
 void Transport::rebuild() {
     choice_.reset();
+    history_.clear();
     show_way();
     title_->set_full_text(tx(Text::CommonNothingSelected));
     subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
@@ -279,6 +280,7 @@ void Transport::stop_or_play() {
 // An event or a container played before picks again, as the game does on
 // each new play.
 void Transport::play_from_start() {
+    history_.clear();
     if (choice_ && choice_->start && choice_->played) {
         set_choice(pick_choice(*choice_->start));
     }

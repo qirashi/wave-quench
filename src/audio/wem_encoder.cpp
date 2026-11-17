@@ -85,7 +85,8 @@ std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEn
     for (const auto& packet : encoder.encode(pcm)) {
         packets.push_back(to_wem_packet(packet, setup));
     }
-    return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()));
+    return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()),
+                            loop_within(pcm.loop, pcm.frames()));
 }
 
 // A quality that gives the original's setup.
@@ -265,8 +266,7 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
 std::vector<std::uint8_t> convert_like(std::span<const std::uint8_t> original_wem, std::vector<std::uint8_t> sound,
                                        const std::string& name) {
     const WemVorbisFormat format = read_wem_vorbis_format(original_wem);
-    Decoder decoder(std::move(sound), name);
-    const Pcm pcm = decode_all(decoder);
+    const Pcm pcm = decode_sound(std::move(sound), name);
     return encode_like(original_wem, with_format(pcm, format.channels, format.sample_rate));
 }
 

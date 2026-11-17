@@ -1,6 +1,7 @@
 #include "audio/wem_vorbis.h"
 
 #include "audio/bits.h"
+#include "audio/riff_loop.h"
 
 #include <wwiser/wem.h>
 
@@ -119,9 +120,59 @@ std::vector<std::uint8_t> seek_table(std::uint32_t granularity, const Layout& la
     return table;
 }
 
+// The loop of "fmt ": bytes from the start of the setup (after the seek
+// table) and frames to skip after the start packet and before the end of
+// the end packet.
+struct PacketLoop {
+    std::size_t start = 0;  // of the packet with its size
+    std::size_t end = 0;    // after the packet
+    std::uint16_t begin_extra = 0;
+    std::uint16_t end_extra = 0;
+};
+
+// Decoding from a packet gives sound from its start in the layout on: the
+// loop starts at the last packet up to its start and ends with the first
+// one that reaches its end.
+PacketLoop packet_loop(const Layout& layout, std::span<const WemVorbisPacket> packets, std::size_t setup_size,
+                       const PcmLoop& loop) {
+    const auto after_start = std::upper_bound(layout.starts.begin(), layout.starts.end(), loop.start);
+    const auto end = std::lower_bound(layout.starts.begin(), layout.starts.end(), loop.end);
+    if (after_start == layout.starts.begin() || end == layout.starts.end()) {
+        throw std::runtime_error("the loop is outside the sound");
+    }
+    const auto start = after_start - 1;
+    const auto start_index = static_cast<std::size_t>(start - layout.starts.begin());
+    const auto end_index = static_cast<std::size_t>(end - layout.starts.begin());
+    PacketLoop result;
+    std::size_t offset = 2 + setup_size;
+    for (std::size_t i = 0; i <= end_index; ++i) {
+        if (i == start_index) {
+            result.start = offset;
+        }
+        offset += 2 + packets[i].bytes.size();
+    }
+    result.end = offset;
+    result.begin_extra = checked_u16(loop.start - *start, "the start of the loop packet");
+    result.end_extra = checked_u16(*end - loop.end, "the end of the loop packet");
+    return result;
+}
+
+// Without a loop the whole sound repeats: from the first packet to the end
+// of the last, up to the frames.
+PacketLoop whole_loop(std::span<const WemVorbisPacket> packets, std::size_t setup_size, std::uint16_t granule_extra) {
+    PacketLoop result;
+    result.start = 2 + setup_size;
+    result.end = result.start;
+    for (const auto& packet : packets) {
+        result.end += 2 + packet.bytes.size();
+    }
+    result.end_extra = granule_extra;
+    return result;
+}
+
 std::vector<std::uint8_t> fmt_chunk(const WemVorbisFormat& format, std::uint32_t frames, std::size_t data_size,
                                     std::size_t seek_size, std::size_t audio_offset, std::size_t max_packet,
-                                    std::uint16_t granule_extra) {
+                                    std::uint16_t granule_extra, const PacketLoop& loop) {
     std::vector<std::uint8_t> fmt;
     fmt.reserve(kFmtSize);
     ByteWriter out(fmt);
@@ -137,10 +188,10 @@ std::vector<std::uint8_t> fmt_chunk(const WemVorbisFormat& format, std::uint32_t
     out.u16(0);
     out.u32(format.channel_config);
     out.u32(frames);
-    out.u32(static_cast<std::uint32_t>(audio_offset));  // loop start: the first packet
-    out.u32(static_cast<std::uint32_t>(data_size));     // loop end: the end
-    out.u16(0);                                         // loop begin extra
-    out.u16(granule_extra);                             // loop end extra
+    out.u32(static_cast<std::uint32_t>(loop.start));
+    out.u32(static_cast<std::uint32_t>(loop.end));
+    out.u16(loop.begin_extra);
+    out.u16(loop.end_extra);
     out.u32(static_cast<std::uint32_t>(seek_size));
     out.u32(static_cast<std::uint32_t>(audio_offset));
     out.u16(checked_u16(max_packet, "a packet"));
@@ -217,12 +268,17 @@ std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<con
 }
 
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
-                                           std::uint32_t frames) {
+                                           std::uint32_t frames, std::optional<PcmLoop> loop) {
     const Layout layout = layout_of(format, packets);
     if (layout.decoded < frames) {
         throw std::runtime_error("the Vorbis packets are shorter than the sound");
     }
     const auto granule_extra = checked_u16(layout.decoded - frames, "the end of the last block");
+    if (loop && (loop->start < 0 || loop->end <= loop->start || loop->end > frames)) {
+        throw std::invalid_argument("the loop is outside the sound");
+    }
+    const PacketLoop packets_loop = loop ? packet_loop(layout, packets, format.setup.size(), *loop)
+                                         : whole_loop(packets, format.setup.size(), granule_extra);
 
     std::vector<std::uint8_t> data;
     if (format.seek_granularity) {
@@ -239,10 +295,14 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
         out.raw(packet.bytes);
         max_packet = std::max(max_packet, packet.bytes.size());
     }
-    const auto fmt = fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra);
+    const auto fmt =
+        fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra, packets_loop);
+    // Wwise puts the sample rate as the sample period.
+    const auto smpl =
+        loop ? smpl_chunk(*loop, static_cast<std::uint32_t>(format.sample_rate)) : std::vector<std::uint8_t>{};
 
     // An odd "data" isn't padded: the RIFF ends with it.
-    const std::size_t riff_size = 4 + 8 + fmt.size() + 8 + data.size();
+    const std::size_t riff_size = 4 + 8 + fmt.size() + smpl.size() + 8 + data.size();
     if (riff_size > std::numeric_limits<std::uint32_t>::max()) {
         throw std::runtime_error("the sound is too long for a .wem");
     }
@@ -255,6 +315,7 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     head.tag("fmt ");
     head.u32(static_cast<std::uint32_t>(fmt.size()));
     head.raw(fmt);
+    head.raw(smpl);
     head.tag("data");
     head.u32(static_cast<std::uint32_t>(data.size()));
     head.raw(data);

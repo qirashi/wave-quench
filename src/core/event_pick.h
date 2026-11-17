@@ -27,11 +27,16 @@
 // points: the shapes are left out), and the Blend crossfades. SetSwitch,
 // SetState and SetGameParameter of the event apply before what plays after
 // them. Music: the tracks of a segment together, each clip at its place
-// (fPlayAt) with its trims; a random, sequence or switch track plays one
-// sub-track. An endless loop (a sound or a continuous container) is heard
-// once and then repeats its last round until stopped (Pick::loop). Left out:
-// buses, other actions, effects, positioning; playlists and switches of music
-// play their first segment, without transitions.
+// (fPlayAt) with its trims, fades and volume curve; a random, sequence or
+// switch track plays one sub-track. A playlist plays its groups and segments
+// with their loops and the transition rules between the segments; a music
+// switch the object of its decision tree, and on a change of the game
+// values while it plays (GameChange) goes over to the new one by its rule:
+// at the sync point, with the fades and the transition segment. A trigger
+// plays the stinger of the music on its sync point. An endless loop (a
+// sound, a continuous container or a playlist) is heard once and then
+// repeats its last round until stopped (Pick::loop). Left out: buses, other
+// actions, effects, positioning; the transitions of switch tracks.
 
 namespace wq {
 
@@ -84,7 +89,17 @@ struct ParameterUse {
 
 // A container on the way to the sounds and what it chose.
 struct PickStep {
-    enum class Way : std::uint8_t { Random, Shuffle, Sequence, Continuous, Switch, Blend, Together, Playlist };
+    enum class Way : std::uint8_t {
+        Random,
+        Shuffle,
+        Sequence,
+        Continuous,
+        Switch,
+        Blend,
+        Together,
+        Playlist,
+        MusicSwitch,
+    };
 
     const wwiser::Object* container = nullptr;
     Way way = Way::Random;
@@ -94,6 +109,7 @@ struct PickStep {
     std::vector<const wwiser::Field*> values;  // Switch: its values (ulSwitchID), for their names
     std::int64_t group = 0;                    // Switch: its switch or state group
     bool state = false;
+    const wwiser::Object* plays = nullptr;  // MusicSwitch: the object of the tree, nullptr: nothing
 };
 
 // One sound of the plan. Times in seconds from the start of the event.
@@ -112,6 +128,7 @@ struct Voice {
     CurveShape fade_in_shape = CurveShape::Linear;
     CurveShape fade_out_shape = CurveShape::Linear;
     std::optional<double> end;  // cut here (a crossfade to the next one)
+    Curve volume;               // dB by seconds of the mix (a music clip's automation); none: 0 dB
 
     double stop() const { return end.value_or(start + length * plays - offset); }
 };
@@ -122,6 +139,16 @@ struct LoopRegion {
     double end = 0;
 };
 
+// A change of music the pick made: a music switch went from one object to
+// another (either may be nothing), or a trigger played a stinger.
+struct MusicTransition {
+    double at = 0;  // seconds: the sync point
+    const wwiser::Object* container = nullptr;
+    const wwiser::Object* from = nullptr;
+    const wwiser::Object* to = nullptr;
+    std::int64_t trigger = 0;  // a stinger: its trigger, `to` its segment
+};
+
 struct Pick {
     std::vector<PickStep> steps;
     std::vector<Voice> voices;
@@ -130,12 +157,26 @@ struct Pick {
     GameValues set;  // what the event set (its states stay set in the game)
     std::optional<LoopRegion> loop;  // something loops forever
     int skipped_actions = 0;  // not imitated: Stop, Pause, Seek...
+    std::vector<MusicTransition> transitions;
+    std::vector<std::int64_t> triggers;  // of the stingers of the music played
+};
+
+// What the game does while the pick plays, from `at` seconds of the mix
+// on: the switch and state values it has then, or a trigger it posts. The
+// music switches go over to the new values by their transitions; the rest of
+// the pick plays with the values of the GameValues given to pick_sound.
+struct GameChange {
+    double at = 0;
+    GameValues values;
+    std::int64_t trigger = 0;  // 0: a change of values
 };
 
 // Seconds of a .wem, if it's in the open files (0 if its length is unknown).
 using MediaLength = std::function<std::optional<double>(std::int64_t media_id)>;
 
+// `history`: the values the music starts with (at 0) and what changed since,
+// in time order; empty: the music plays with `game` all along.
 Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start, const GameValues& game,
-                const MediaLength& media_length, PickMemory& memory);
+                const MediaLength& media_length, PickMemory& memory, std::span<const GameChange> history = {});
 
 }  // namespace wq

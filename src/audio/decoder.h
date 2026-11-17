@@ -10,8 +10,8 @@
 #include <vector>
 
 // Decoding a .wem (or another format vgmstream knows: WAV, Ogg, and through
-// FFmpeg FLAC, MP3, M4A, Opus...) from memory, with vgmstream. Loops are
-// ignored: a sound plays once, from start to end.
+// FFmpeg FLAC, MP3, M4A, Opus...) from memory, with vgmstream. The decoder
+// ignores loops: a sound plays once, from start to end.
 
 namespace wq::audio {
 
@@ -55,6 +55,10 @@ private:
 
 // The whole sound from the start.
 Pcm decode_all(Decoder& decoder);
+
+// The whole sound of a file, with the loop of its "smpl" chunk (a WAV or
+// a .wem). Throws std::runtime_error as the Decoder.
+Pcm decode_sound(std::vector<std::uint8_t> file, std::string name);
 
 // The whole sound as 16-bit PCM WAV, to listen to it elsewhere.
 std::vector<std::uint8_t> decode_to_wav(Decoder& decoder);

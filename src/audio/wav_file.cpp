@@ -1,6 +1,7 @@
 #include "audio/wav_file.h"
 
 #include "audio/bits.h"
+#include "audio/riff_loop.h"
 
 #include <array>
 #include <bit>
@@ -88,8 +89,8 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
         throw std::invalid_argument("a WAV file needs channels and a sample rate");
     }
     const std::vector<std::uint8_t> data = sample_data(pcm, sample);
-    // RIFF, fmt (up to 48 bytes), fact (12), data header: under 100 bytes.
-    if (data.size() > std::numeric_limits<std::uint32_t>::max() - 100) {
+    // RIFF, fmt (up to 48 bytes), fact (12), smpl (68), data header: under 200 bytes.
+    if (data.size() > std::numeric_limits<std::uint32_t>::max() - 200) {
         throw std::runtime_error("the sound is too long for a WAV file");
     }
 
@@ -101,6 +102,9 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
         out.tag("fact");
         out.u32(4);
         out.u32(static_cast<std::uint32_t>(pcm.frames()));
+    }
+    if (const auto loop = loop_within(pcm.loop, pcm.frames())) {
+        out.raw(smpl_chunk(*loop, wav_sample_period(pcm.sample_rate)));
     }
     out.tag("data");
     out.u32(static_cast<std::uint32_t>(data.size()));

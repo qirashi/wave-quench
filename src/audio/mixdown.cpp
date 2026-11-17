@@ -5,12 +5,19 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <map>
+#include <string>
+#include <tuple>
 
 namespace wq::audio {
 namespace {
 
 constexpr int kChannels = 2;
 constexpr double kMaxSeconds = 180;  // the mix stops here
+constexpr std::size_t kCurveStep = 64;  // frames the volume curve holds for
+
+// Decoded voices by .wem and pitch.
+using SoundCache = std::map<std::tuple<std::string, std::size_t, double>, Pcm>;
 
 std::size_t frames_of(double seconds) {
     return static_cast<std::size_t>(std::llround(std::max(seconds, 0.0) * kMixRate));
@@ -52,8 +59,13 @@ void add_voice(const MixVoice& voice, const Pcm& sound, std::vector<float>& out)
     const float gain = static_cast<float>(std::pow(10.0, voice.volume_db / 20.0));
     const std::size_t fade_in = frames_of(voice.fade_in);
     const std::size_t fade_out = std::min(frames_of(voice.fade_out), total);
+    float curve_gain = 1.0f;
     for (std::size_t frame = 0; frame < total; ++frame) {
-        float level = gain;
+        if (!voice.volume.points.empty() && frame % kCurveStep == 0) {
+            const double seconds = static_cast<double>(start + frame) / kMixRate;
+            curve_gain = static_cast<float>(std::pow(10.0, curve_value(voice.volume, seconds) / 20.0));
+        }
+        float level = gain * curve_gain;
         if (frame < fade_in) {
             const double t = static_cast<double>(frame) / static_cast<double>(fade_in);
             level *= static_cast<float>(curve_ratio(voice.fade_in_shape, t));
@@ -76,9 +88,15 @@ Mix mix_voices(const std::vector<MixVoice>& voices) {
     Mix mix;
     mix.pcm.channels = kChannels;
     mix.pcm.sample_rate = kMixRate;
+    SoundCache sounds;
     for (const MixVoice& voice : voices) {
         try {
-            const Pcm sound = voice_sound(voice);
+            const auto key = std::tuple{voice.name, voice.bytes.size(), voice.pitch_cents};
+            auto found = sounds.find(key);
+            if (found == sounds.end()) {
+                found = sounds.emplace(key, voice_sound(voice)).first;
+            }
+            const Pcm& sound = found->second;
             if (sound.frames() > 0) {
                 add_voice(voice, sound, mix.pcm.samples);
             }

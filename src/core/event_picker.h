@@ -7,6 +7,7 @@
 
 #include "core/bank_view.h"
 #include "core/blend.h"
+#include "core/decision_tree.h"
 #include "core/music.h"
 #include "core/rtpc.h"
 
@@ -14,14 +15,17 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace wq::pick_detail {
 
 constexpr int kMaxDepth = 40;       // a broken bank may loop
 constexpr double kMaxSeconds = 60;  // continuous containers stop here
-constexpr std::size_t kMaxVoices = 64;
+constexpr std::size_t kMaxVoices = 256;
+constexpr int kMusicRounds = 3;          // of an endless playlist item: the 2nd repeats, the 3rd leads into it
 constexpr int kInfiniteRounds = 2;       // rounds of an endless continuous container: the 2nd repeats
 constexpr double kMaxLoopEnd = 170;      // seconds; the mix stops at 180
 constexpr double kMaxPlaylistSeconds = kMaxLoopEnd;  // a music playlist adds no segments after it
@@ -46,21 +50,68 @@ struct Item {
     double weight = 1;
 };
 
+// A segment laid in the mix: where its 0 ms is, its cues and grid, and the
+// voices of its tracks (indices into Pick::voices).
+struct SegmentPlay {
+    const wwiser::Object* segment = nullptr;
+    double start = 0;
+    MusicSegmentInfo info;
+    MusicMeter meter;
+    std::size_t first_voice = 0;
+    std::size_t end_voice = 0;
+    bool stinger = false;  // over the music, not part of it
+
+    double entry() const { return start + entry_cue_ms(info) / 1000.0; }
+    double exit() const { return start + exit_cue_ms(info) / 1000.0; }
+};
+
+// How the next segment laid starts: one of its cues on `time` (a
+// transition or a stinger), with the fade-in of the destination.
+struct SegmentEntry {
+    double time = 0;
+    std::int64_t entry_type = 0;  // AkEntryType
+    std::int64_t cue_filter = 0;
+    double same_time = 0;  // SameTime: seconds the source played after its entry cue
+    bool pre_entry = true;
+    MusicFade fade_in;
+};
+
+// Where the music leaves its source: the voices that stop there, and whether
+// those of the segment playing go on after its exit cue.
+struct MusicExit {
+    double time = 0;
+    std::size_t first_voice = 0;
+    std::size_t end_voice = 0;
+    bool post_exit = false;
+    MusicFade fade_out;
+};
+
 // Segments of a music playlist being laid out.
 struct PlaylistRun {
-    double start = 0;             // of the playlist
-    std::optional<double> entry;  // where the entry cue of the next segment goes
-    std::optional<double> end;    // of the last voice
+    double start = 0;                     // of the playlist
+    std::optional<std::size_t> previous;  // in the segments laid: the last one of the playlist
+    std::optional<double> end;            // of the last voice
     std::size_t played = 0;
+    bool stopped = false;  // an endless item is laid: nothing after it plays
 };
 
 std::vector<std::int64_t> child_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& parent);
 
+// Changes to a voice already laid, at seconds of the mix. A voice silent
+// all along ends where it starts; drop_silent_voices takes it out.
+void start_voice_at(Voice& voice, double time);  // heard from `time` on
+void end_voice_at(Voice& voice, double time);    // stops at `time`, if it plays then
+// Fades to silence from `begin` over `seconds` and stops there.
+void fade_voice_out(Voice& voice, double begin, double seconds, CurveShape shape);
+// Silent before `begin`, fades in over `seconds`.
+void fade_voice_in(Voice& voice, double begin, double seconds, CurveShape shape);
+bool silent(const Voice& voice);
+
 class Picker {
 public:
     Picker(const wwiser::Hierarchy& hierarchy, const GameValues& game, const MediaLength& media_length,
-           PickMemory& memory)
-        : hierarchy_(hierarchy), game_(game), media_length_(media_length), memory_(memory) {}
+           PickMemory& memory, std::span<const GameChange> history)
+        : hierarchy_(hierarchy), game_(game), media_length_(media_length), memory_(memory), history_(history) {}
 
     Pick run(const wwiser::Object& start);
 
@@ -100,7 +151,36 @@ private:
     std::optional<double> music_playlist(const wwiser::Object& container, const PlaylistItem& root, int depth,
                                          double at);
     void play_playlist_item(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
+    void play_playlist_once(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
+    void play_endless(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
+    void play_playlist_segment(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
+    int loop_count(const PlaylistItem& item);
     std::vector<const PlaylistItem*> playlist_children(const PlaylistItem& group);
+    double last_change() const;
+
+    std::optional<double> music_segment(const wwiser::Object& segment, int depth, double at);
+    double entry_offset(const MusicSegmentInfo& info, const SegmentEntry& entry);
+    void enter_segment(const SegmentPlay& play, const SegmentEntry& entry);
+    MusicMeter music_meter(const wwiser::Object& object) const;
+    void collect_triggers(const wwiser::Object& segment);
+    std::optional<double> music_switch(const wwiser::Object& container, int depth, double at);
+    void use_tree_groups(const DecisionTree& tree, const wwiser::Object& container);
+    const wwiser::Object* tree_object(const wwiser::Object& container, const DecisionTree& tree,
+                                      const GameValues& values);
+    const GameValues& values_at(double time) const;
+    TransitionRule rule_for(const wwiser::Object& container, const wwiser::Object* from,
+                            const wwiser::Object* to) const;
+    std::vector<std::int64_t> ids_up_to(const wwiser::Object* object, const wwiser::Object& container) const;
+    std::optional<std::size_t> segment_at(std::size_t first_segment, double time) const;
+    std::optional<std::pair<std::size_t, double>> sync_point(std::size_t first_segment, double time,
+                                                             std::int64_t sync_type, std::int64_t cue_filter) const;
+    void leave(const MusicExit& exit);
+    void leave_switch_source(std::size_t first_segment, std::size_t playing, const MusicExit& exit);
+    std::optional<double> enter(const wwiser::Object& container, const TransitionRule& rule, double time,
+                                double same_time, const wwiser::Object* destination, int depth);
+    void post_trigger(std::int64_t trigger, double at, int depth);
+    std::optional<MusicStinger> stinger_for(const wwiser::Object& segment, std::int64_t trigger) const;
+    void drop_silent_voices();
     std::optional<double> music_track(const wwiser::Object& track, int depth, double at);
     std::optional<std::size_t> choose_sub_track(const wwiser::Object& track, const NodeView& initial,
                                                 const MusicTrackInfo& info, int depth);
@@ -114,7 +194,11 @@ private:
     GameValues game_;
     const MediaLength& media_length_;
     PickMemory& memory_;
+    std::span<const GameChange> history_;
     Pick pick_;
+    std::vector<SegmentPlay> segments_;  // in the order laid
+    std::optional<SegmentEntry> entry_;  // for the next segment laid
+    bool laying_stinger_ = false;
     std::vector<PickStep> unplayable_steps_;
     std::unordered_map<int, std::size_t> step_at_;
     std::optional<LoopRegion> continuous_loop_;

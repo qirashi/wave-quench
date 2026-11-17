@@ -61,7 +61,25 @@ float average(const float* frame, int from, int step, int channels) {
     return count > 0 ? sum / static_cast<float>(count) : 0.0f;
 }
 
+// The frame at the same time at another rate, rounded to the nearest.
+std::int64_t frame_at_rate(std::int64_t frame, int from_rate, int to_rate) {
+    return (frame * to_rate + from_rate / 2) / from_rate;
+}
+
 }  // namespace
+
+std::optional<PcmLoop> loop_within(std::optional<PcmLoop> loop, std::size_t frames) {
+    if (!loop) {
+        return std::nullopt;
+    }
+    const auto length = static_cast<std::int64_t>(frames);
+    loop->start = std::clamp<std::int64_t>(loop->start, 0, length);
+    loop->end = std::clamp<std::int64_t>(loop->end, 0, length);
+    if (loop->end <= loop->start) {
+        return std::nullopt;
+    }
+    return loop;
+}
 
 Pcm with_channels(const Pcm& pcm, int channels) {
     if (channels <= 0) {
@@ -70,7 +88,7 @@ Pcm with_channels(const Pcm& pcm, int channels) {
     if (pcm.channels == channels) {
         return pcm;
     }
-    Pcm out{channels, pcm.sample_rate, {}};
+    Pcm out{channels, pcm.sample_rate, {}, pcm.loop};
     out.samples.reserve(pcm.frames() * static_cast<std::size_t>(channels));
     for (std::size_t f = 0; f < pcm.frames(); ++f) {
         const float* frame = pcm.samples.data() + f * static_cast<std::size_t>(pcm.channels);
@@ -108,6 +126,11 @@ Pcm resampled(const Pcm& pcm, int sample_rate) {
     const auto channels = static_cast<std::size_t>(pcm.channels);
 
     Pcm out{pcm.channels, sample_rate, std::vector<float>(static_cast<std::size_t>(out_frames) * channels)};
+    if (pcm.loop) {
+        const PcmLoop loop{frame_at_rate(pcm.loop->start, pcm.sample_rate, sample_rate),
+                           frame_at_rate(pcm.loop->end, pcm.sample_rate, sample_rate)};
+        out.loop = loop_within(loop, static_cast<std::size_t>(out_frames));
+    }
     std::vector<double> sums(channels);
     for (std::int64_t n = 0; n < out_frames; ++n) {
         const double center = static_cast<double>(n) * step;

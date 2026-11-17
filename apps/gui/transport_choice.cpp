@@ -68,10 +68,14 @@ bool same_mix(const wq::Pick& a, const wq::Pick& b) {
     const auto loop = [](const wq::Pick& pick) {
         return pick.loop ? std::pair{pick.loop->start, pick.loop->end} : std::pair{-1.0, -1.0};
     };
-    const auto same_voice = [](const wq::Voice& x, const wq::Voice& y) {
+    const auto same_point = [](const wq::CurvePoint& p, const wq::CurvePoint& q) {
+        return p.x == q.x && p.y == q.y && p.shape == q.shape;
+    };
+    const auto same_voice = [&same_point](const wq::Voice& x, const wq::Voice& y) {
         return x.media.source_id == y.media.source_id && x.start == y.start && x.length == y.length &&
-               x.offset == y.offset && x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents &&
-               x.plays == y.plays && x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
+               std::ranges::equal(x.volume.points, y.volume.points, same_point) && x.offset == y.offset &&
+               x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents && x.plays == y.plays &&
+               x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
                x.fade_in_shape == y.fade_in_shape && x.fade_out_shape == y.fade_out_shape && x.end == y.end;
     };
     return loop(a) == loop(b) && std::ranges::equal(a.voices, b.voices, same_voice);
@@ -137,7 +141,7 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
     };
     memory_before_ = memory_;
     game_.parameter_defaults = wq::parameter_defaults(workspace.roots());
-    auto pick = wq::pick_sound(workspace.hierarchy(), start, game_, length, memory_);
+    auto pick = wq::pick_sound(workspace.hierarchy(), start, game_, length, memory_, history_);
     // A state the event sets stays set in the game, for the next events too.
     for (const auto& [group, value] : pick.set.states) {
         game_.states[group] = value;
@@ -180,7 +184,7 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int se
         try {
             mix->voices.push_back({source.bytes(), source.name.toStdString(), voice.start, voice.volume_db,
                                    voice.pitch_cents, voice.offset, voice.plays, voice.fade_in, voice.fade_out,
-                                   voice.fade_in_shape, voice.fade_out_shape, voice.end});
+                                   voice.fade_in_shape, voice.fade_out_shape, voice.end, voice.volume});
         } catch (const std::exception& e) {
             mix->errors << QStringLiteral("%1: %2").arg(source.name, qs(e.what()));
         }
@@ -193,6 +197,7 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int se
 }
 
 std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
+    history_.clear();  // another sound: from its start
     const auto& workspace = session_.workspace();
     switch (target.kind) {
         case Target::Kind::Media: {
@@ -329,13 +334,40 @@ void Transport::repick() {
 }
 
 void Transport::choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value) {
+    const wq::GameValues before = game_;
     auto& values = state ? game_.states : game_.switches;
     if (value) {
         values[group] = *value;
     } else {
         values.erase(group);
     }
+    note_change(before, 0);
     repick_timer_->start();
+}
+
+// The stinger of the trigger over the music playing, from now.
+void Transport::post_trigger(std::int64_t trigger) {
+    if (!current()) {
+        return;
+    }
+    note_change(game_, trigger);
+    repick();
+}
+
+// What plays keeps what came before; a sound not playing takes the values
+// from its start. A position before the last change: the sound went round
+// its loop, the later changes are behind.
+void Transport::note_change(const wq::GameValues& before, std::int64_t trigger) {
+    if (!current()) {
+        history_.clear();
+        return;
+    }
+    const double at = playback_.position();
+    if (history_.empty()) {
+        history_.push_back({0.0, before, 0});
+    }
+    std::erase_if(history_, [at](const wq::GameChange& change) { return change.at > at; });
+    history_.push_back({at, game_, trigger});
 }
 
 }  // namespace wq::gui

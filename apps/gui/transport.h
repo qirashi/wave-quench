@@ -28,8 +28,11 @@ class QVBoxLayout;
 // would (wq::pick_sound): each play from the start after the first picks
 // again. Under the wave, in
 // one list: the switch and state groups and the game parameters the event
-// depends on, to choose (a change keeps the variants picked), the containers
-// on the way and the sounds with their start.
+// depends on, to choose (a change keeps the variants picked), the triggers
+// of the stingers of its music, the containers on the way, the transitions
+// of the music and the sounds with their start. A switch or state changed
+// while the music plays, or a trigger, comes from that moment: music
+// switches go over by their transition rules.
 
 namespace wq::gui {
 
@@ -82,8 +85,15 @@ private:
     // The same variants with the new game values; keeps playing from the same place.
     void repick();
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
-    // A switch, state or game parameter row of the plan.
-    using Control = std::variant<wq::GroupUse, wq::ParameterUse>;
+    void post_trigger(std::int64_t trigger);
+    // The game changed while the sound plays: from now on in the history.
+    void note_change(const wq::GameValues& before, std::int64_t trigger);
+    // A trigger of the stingers of the music.
+    struct TriggerUse {
+        std::int64_t id = 0;
+    };
+    // A switch, state, game parameter or trigger row of the plan.
+    using Control = std::variant<wq::GroupUse, wq::ParameterUse, TriggerUse>;
     std::vector<Control> way_controls() const;
     static bool same_control(const Control& a, const Control& b);
     QWidget* control_row(const Control& control);
@@ -92,6 +102,8 @@ private:
     void add_row(QWidget* row);
     QWidget* group_row(const wq::GroupUse& group);
     QWidget* parameter_row(const wq::ParameterUse& parameter);
+    QWidget* trigger_row(const TriggerUse& trigger);
+    void add_transition_lines();
     QString id_text(std::int64_t id) const;
     void set_choice(Choice choice);
     const Playback::Sound& chosen() const;
@@ -134,6 +146,7 @@ private:
     wq::PickMemory memory_;
     wq::PickMemory memory_before_;  // before the last pick: the same variants again
     wq::GameValues game_;
+    std::vector<wq::GameChange> history_;  // since the sound started playing
 };
 
 }  // namespace wq::gui

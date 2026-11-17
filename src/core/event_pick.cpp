@@ -3,6 +3,7 @@
 #include "core/event_picker.h"
 
 #include "core/bank_view.h"
+#include "core/decision_tree.h"
 #include "core/music.h"
 #include "core/rtpc.h"
 #include "core/states.h"
@@ -54,6 +55,12 @@ Pick Picker::run(const wwiser::Object& start) {
     if (!walk(start, 0, 0.0)) {
         pick_.steps = std::move(unplayable_steps_);
     }
+    for (const GameChange& change : history_) {
+        if (change.trigger != 0) {
+            post_trigger(change.trigger, change.at, 1);
+        }
+    }
+    drop_silent_voices();
     close_loop();
     for (GroupUse& group : pick_.groups) {
         group.set_by_event = (group.state ? pick_.set.states : pick_.set.switches).contains(group.id);
@@ -90,7 +97,7 @@ std::optional<double> Picker::walk(const wwiser::Object& object, int depth, doub
         return together(object, PickStep::Way::Blend, depth, at);
     }
     if (kind == "CAkMusicSegment") {
-        return together(object, PickStep::Way::Together, depth, at);
+        return music_segment(object, depth, at);
     }
     if (kind == "CAkMusicTrack") {
         return music_track(object, depth, at);
@@ -100,6 +107,9 @@ std::optional<double> Picker::walk(const wwiser::Object& object, int depth, doub
         if (const auto end = playlist ? music_playlist(object, *playlist, depth, at) : std::nullopt) {
             return end;
         }
+    }
+    if (kind == "CAkMusicSwitchCntr" && !read_decision_tree(initial_values(object)).arguments.empty()) {
+        return music_switch(object, depth, at);
     }
     if (const auto end = own_source(object, at)) {
         return end;
@@ -129,6 +139,10 @@ double Picker::uniform(double min, double max) {
 
 std::optional<double> Picker::run_action(const wwiser::Object& action, int depth, double at) {
     if (set_value(action)) {
+        return std::nullopt;
+    }
+    if (action.name() == "CAkActionTrigger") {
+        post_trigger(initial_values(action).integer_or("idExt", 0), at + action_delay(action), depth);
         return std::nullopt;
     }
     if (action.name() != "CAkActionPlay") {
@@ -382,6 +396,12 @@ void Picker::close_loop() {
     }
     if (!longest) {
         pick_.loop = continuous_loop_;
+        if (pick_.loop) {  // what would play after the loop is its next round
+            for (Voice& voice : pick_.voices) {
+                voice.end = std::min(voice.stop(), pick_.loop->end);
+            }
+            drop_silent_voices();
+        }
         return;
     }
     const double length = longest->length;
@@ -415,8 +435,8 @@ std::unordered_map<std::int64_t, double> parameter_defaults(std::span<const wwis
 }
 
 Pick pick_sound(const wwiser::Hierarchy& hierarchy, const wwiser::Object& start, const GameValues& game,
-                const MediaLength& media_length, PickMemory& memory) {
-    return Picker(hierarchy, game, media_length, memory).run(start);
+                const MediaLength& media_length, PickMemory& memory, std::span<const GameChange> history) {
+    return Picker(hierarchy, game, media_length, memory, history).run(start);
 }
 
 }  // namespace wq

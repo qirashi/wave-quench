@@ -144,8 +144,7 @@ std::vector<std::uint8_t> encode_sound(const Pcm& pcm, const EncodeSettings& set
 
 std::vector<std::uint8_t> transcode(std::vector<std::uint8_t> file, const std::string& name,
                                     const EncodeSettings& settings) {
-    Decoder decoder(std::move(file), name);
-    return encode_sound(decode_all(decoder), settings);
+    return encode_sound(decode_sound(std::move(file), name), settings);
 }
 
 }  // namespace wq::audio

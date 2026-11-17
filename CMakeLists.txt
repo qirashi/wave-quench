@@ -85,6 +85,8 @@ add_library(wavequench_core STATIC
     src/core/event_pick.h
     src/core/event_pick_containers.cpp
     src/core/event_pick_music.cpp
+    src/core/event_pick_playlist.cpp
+    src/core/event_pick_transition.cpp
     src/core/event_picker.h
     src/core/event_tree.cpp
     src/core/event_tree.h
@@ -102,6 +104,8 @@ add_library(wavequench_core STATIC
     src/core/modulators.h
     src/core/music.cpp
     src/core/music.h
+    src/core/music_sync.cpp
+    src/core/music_sync.h
     src/core/name_bases.cpp
     src/core/name_bases.h
     src/core/node_text.cpp
@@ -184,6 +188,8 @@ add_library(wavequench_audio STATIC
     src/audio/player.h
     src/audio/replacement.cpp
     src/audio/replacement.h
+    src/audio/riff_loop.cpp
+    src/audio/riff_loop.h
     src/audio/sound_format.cpp
     src/audio/sound_format.h
     src/audio/vorbis_encoder.cpp

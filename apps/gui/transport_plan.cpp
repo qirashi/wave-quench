@@ -19,6 +19,7 @@
 #include <QListWidget>
 #include <QSlider>
 #include <QTimer>
+#include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -169,12 +170,40 @@ std::vector<Transport::Control> Transport::way_controls() const {
             controls.emplace_back(wq::ParameterUse{id, value, value, value, true});
         }
     }
+    for (const auto trigger : pick.triggers) {
+        controls.emplace_back(TriggerUse{trigger});
+    }
     return controls;
+}
+
+// A trigger of the stingers: a button that posts it while the music plays.
+QWidget* Transport::trigger_row(const TriggerUse& trigger) {
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(2, 1, 2, 1);
+    layout->setSpacing(6);
+    const QFont small = scaled_font(font(), 0.9);
+    auto* label = new ElidedLabel(row);
+    label->setFont(small);
+    label->set_full_text(tx(Text::TransportTrigger).arg(id_text(trigger.id)));
+    auto* post = new QToolButton(row);
+    post->setFont(small);
+    post->setText(tx(Text::TransportTriggerPost));
+    row->setToolTip(tx(Text::TransportTriggerTip));
+    post->setToolTip(tx(Text::TransportTriggerTip));
+    connect(post, &QToolButton::clicked, this, [this, id = trigger.id] { post_trigger(id); });
+    layout->addWidget(label, 1);
+    layout->addWidget(post);
+    return row;
 }
 
 // The row shown for one already shows the other: a value the user chooses is
 // in the row itself, one the event sets is not.
 bool Transport::same_control(const Control& a, const Control& b) {
+    if (const auto* x = std::get_if<TriggerUse>(&a)) {
+        const auto* y = std::get_if<TriggerUse>(&b);
+        return y && x->id == y->id;
+    }
     if (const auto* x = std::get_if<wq::GroupUse>(&a)) {
         const auto* y = std::get_if<wq::GroupUse>(&b);
         const auto value_id = [](const wq::GroupUse::Value& value) { return value.id; };
@@ -191,6 +220,9 @@ bool Transport::same_control(const Control& a, const Control& b) {
 QWidget* Transport::control_row(const Control& control) {
     if (const auto* group = std::get_if<wq::GroupUse>(&control)) {
         return group_row(*group);
+    }
+    if (const auto* trigger = std::get_if<TriggerUse>(&control)) {
+        return trigger_row(*trigger);
     }
     return parameter_row(std::get<wq::ParameterUse>(control));
 }
@@ -225,6 +257,14 @@ void Transport::add_way_lines() {
     using Way = wq::PickStep::Way;
     for (const auto& step : choice_->pick.steps) {
         const QString title = object_title(*step.container);
+        if (step.way == Way::MusicSwitch) {
+            const QString plays = step.plays ? object_title(*step.plays) : tx(Text::TransportMusicSilence);
+            auto* item =
+                new QListWidgetItem(object_icon(*step.container), tx(Text::TransportStepMusicSwitch).arg(title, plays));
+            item->setForeground(colors::muted());
+            plan_->addItem(item);
+            continue;
+        }
         if (step.way != Way::Switch) {
             const Text text = step.way == Way::Random       ? Text::TransportStepRandom
                               : step.way == Way::Shuffle    ? Text::TransportStepShuffle
@@ -253,6 +293,7 @@ void Transport::add_way_lines() {
         item->setForeground(colors::muted());
         plan_->addItem(item);
     }
+    add_transition_lines();
     auto voices = choice_->pick.voices;
     std::ranges::stable_sort(voices, {}, &wq::Voice::start);
     for (const auto& voice : voices) {
@@ -276,6 +317,24 @@ void Transport::add_way_lines() {
         }
         const QString text = parts.join(QStringLiteral(" · "));
         auto* item = new QListWidgetItem(media_icon(), text);
+        item->setToolTip(text);
+        plan_->addItem(item);
+    }
+}
+
+// The changes of the music: a switch going over to another object, a stinger.
+void Transport::add_transition_lines() {
+    const auto title = [](const wwiser::Object* object) {
+        return object ? object_title(*object) : tx(Text::TransportMusicSilence);
+    };
+    for (const auto& transition : choice_->pick.transitions) {
+        const QString text = transition.trigger != 0
+                                 ? tx(Text::TransportStinger)
+                                       .arg(time_text(transition.at), id_text(transition.trigger), title(transition.to))
+                                 : tx(Text::TransportTransition)
+                                       .arg(time_text(transition.at), title(transition.from), title(transition.to));
+        const wwiser::Object* icon_of = transition.container ? transition.container : transition.to;
+        auto* item = icon_of ? new QListWidgetItem(object_icon(*icon_of), text) : new QListWidgetItem(text);
         item->setToolTip(text);
         plan_->addItem(item);
     }
