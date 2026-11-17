@@ -275,14 +275,29 @@ void Session::start_queued() {
     }
 }
 
+void Session::open_project(const QString& folder) {
+    if (refuse_while_busy()) {
+        return;
+    }
+    clear();
+    project_folder_ = to_path(QDir::fromNativeSeparators(folder));
+    emit files_changed();
+    start_load({folder});
+}
+
 void Session::close_all() {
     if (refuse_while_busy()) {
         return;
     }
+    clear();
+    emit files_changed();
+}
+
+void Session::clear() {
     workspace_.clear();
+    project_folder_.clear();
     names_ = {};
     hashed_ids_.clear();
-    emit files_changed();
 }
 
 std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
@@ -299,6 +314,7 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
         return qs(e.what());
     }
     if (workspace_.empty()) {
+        project_folder_.clear();
         names_ = {};
     }
     hashed_ids_ = wq::hashed_ids(workspace_.roots());

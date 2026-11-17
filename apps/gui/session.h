@@ -40,6 +40,12 @@ public:
 
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
+    // The game's or a mod's sound folder in place of what is open: the
+    // project. Refused while a load is running.
+    void open_project(const QString& folder);
+    // The folder of open_project, empty if none; its files are opened with
+    // it as their wq::InputFile::base.
+    const std::filesystem::path& project_folder() const noexcept { return project_folder_; }
     // Files found for the open banks (linked_files_found); queued the same way.
     void open_linked(const wq::LinkedFiles& linked);
     // The files of an event search (wq::EventIndex::opening), then the banks
@@ -92,6 +98,7 @@ signals:
     void message(wwiser::LogLevel level, const QString& text);
 
 private:
+    void clear();
     void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
     void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void finish_load();
@@ -105,6 +112,7 @@ private:
     std::optional<QString> edit_structure(Edit edit);
 
     wq::Workspace workspace_;
+    std::filesystem::path project_folder_;
     wq::NameSet names_;  // the names of the open banks, added to as more open
     std::shared_ptr<const wwiser::NameDb> name_db_;
     bool name_db_loaded_ = false;

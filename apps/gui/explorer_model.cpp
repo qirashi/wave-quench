@@ -105,14 +105,16 @@ struct ExplorerModel::Folder {
 
 namespace {
 
-// The folder of the tree a file goes to; files opened by themselves stay on top.
-ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wq::InputFile& input) {
+// The folder of the tree a file goes to; files opened by themselves stay on
+// top, the project's folder is the top itself (Session::project_folder).
+ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wq::InputFile& input,
+                                  const std::filesystem::path& project) {
     if (!input.in_folder) {
         return top;
     }
     const QString base = QDir::toNativeSeparators(qs(input.base));
     const QStringList place = input_place(input);
-    ExplorerModel::Folder* folder = &top.child(base, place.front(), base);
+    ExplorerModel::Folder* folder = input.base == project ? &top : &top.child(base, place.front(), base);
     for (qsizetype i = 1; i < place.size(); ++i) {
         folder = &folder->child(place[i], place[i], folder->path + QDir::separator() + place[i]);
     }
@@ -125,17 +127,19 @@ ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wq::InputFil
 // the game's sections and are needed often.
 void ExplorerModel::add_files(Item& root) {
     const auto& workspace = session_.workspace();
+    const auto& project = session_.project_folder();
     Folder top;
+    top.path = QDir::toNativeSeparators(qs(project));
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
         const auto& bank = workspace.banks()[i];
         if (is_init_bank(*bank.root)) {
             add_bank(root, i);
         } else {
-            folder_for(top, bank.input).files.push_back({wq::FileKind::Bank, i});
+            folder_for(top, bank.input, project).files.push_back({wq::FileKind::Bank, i});
         }
     }
     for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
-        folder_for(top, workspace.packages()[i].input).files.push_back({wq::FileKind::Package, i});
+        folder_for(top, workspace.packages()[i].input, project).files.push_back({wq::FileKind::Package, i});
     }
     if (!workspace.media_files().empty()) {
         Target target;

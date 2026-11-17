@@ -630,7 +630,7 @@ void MainWindow::open_sound_folder() {
         return;
     }
     remember_folder(kSoundFolder, folder);
-    open({folder});
+    session_->open_project(folder);
 }
 
 void MainWindow::add_banks() {
