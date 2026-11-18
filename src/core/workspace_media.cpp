@@ -112,8 +112,7 @@ std::vector<std::uint8_t> Workspace::media_bytes(const MediaLocation& location) 
             if (!entry) {
                 throw wwiser::Error(std::format("{} has no {}.wem", file_name(location.file), location.id));
             }
-            const auto bytes = wwiser::media_bytes(root, *entry);
-            return {bytes.begin(), bytes.end()};
+            return wwiser::media_bytes(root, *entry);
         }
         case FileKind::Package: {
             const auto& package = *packages_.at(location.file.index).package;

@@ -121,11 +121,34 @@ std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& op
     return options.folder / source.file.filename();
 }
 
+// The bank saved in place, the trees kept for reverting its changes, or
+// another bank opened from the folder the mod is saved to.
+void Workspace::load_from_disk(const std::filesystem::path& file) {
+    const auto key = file_key(file);
+    const auto load = [&key](wwiser::Root& root) {
+        const auto& disk = root.reader().disk();
+        if (disk && file_key(disk->file) == key) {
+            root.reader().load_from_disk();
+        }
+    };
+    for (auto& bank : banks_) {
+        load(*bank.root);
+    }
+    for (auto& change : changes_) {
+        if (change.bank_before) {
+            load(*change.bank_before);
+        }
+    }
+}
+
 void Workspace::write_file(FileRef file, const std::filesystem::path& out) {
     switch (file.kind) {
-        case FileKind::Bank:
-            write_bytes(out, wwiser::write_bank(*banks_.at(file.index).root));
+        case FileKind::Bank: {
+            const auto bytes = wwiser::write_bank(*banks_.at(file.index).root);
+            load_from_disk(out);
+            write_bytes(out, bytes);
             return;
+        }
         case FileKind::Package:
             packages_.at(file.index).package->save(out);
             return;

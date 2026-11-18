@@ -215,11 +215,16 @@ void FieldsView::add_hex(const wwiser::Field& field) {
         return;
     }
     const auto& bank = field.root();
-    const auto bytes = bank.reader().data();
-    const std::size_t offset = std::min(*field.offset(), bytes.size());
-    const std::size_t size = std::min(field.size(), bytes.size() - offset);
+    const auto& reader = bank.reader();
+    const std::size_t offset = std::min(*field.offset(), reader.size());
+    // one byte past the limit shows that there are more
+    const std::size_t size = std::min({field.size(), reader.size() - offset, kHexLimit + 1});
     inspector_->add_section(tx(Text::FieldsBytes));
-    inspector_->add_row(tx(Text::FieldsInTheFile), hex(bytes.subspan(offset, size)), true);
+    try {
+        inspector_->add_row(tx(Text::FieldsInTheFile), hex(reader.read(offset, size)), true);
+    } catch (const std::exception& e) {
+        inspector_->add_text(qs(e.what()), QStringLiteral("warning"));
+    }
     if (session_.workspace().field_change(field) && field.type() != wwiser::FieldType::Gap) {
         try {
             const auto encoded = wwiser::encode_field(bank, field.type(), field.value());

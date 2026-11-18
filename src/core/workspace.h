@@ -299,6 +299,9 @@ private:
                       std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,
                       const std::filesystem::path& source);
     void write_file(FileRef file, const std::filesystem::path& out);
+    // The banks that read their DATA from `file` (wwiser::parse_bank_file)
+    // read it into memory, as the file is about to be replaced.
+    void load_from_disk(const std::filesystem::path& file);
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
     // Reads the written files again on all cores; the problems in the order of `files`.
     std::vector<std::string> verify_files(std::span<const std::pair<FileRef, std::filesystem::path>> files) const;
