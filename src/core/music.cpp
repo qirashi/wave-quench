@@ -156,8 +156,8 @@ MusicSegmentInfo read_music_segment(const NodeView& initial) {
     for (const NodeView& item : initial.list("pArrayMarkers").items()) {
         std::string name;
         if (const wwiser::Field* field = item.field("pMarkerName")) {
-            if (const auto* text = std::get_if<std::string>(&field->value())) {
-                name = *text;
+            if (auto value = field->value(); auto* text = std::get_if<std::string>(&value)) {
+                name = std::move(*text);
             }
         }
         segment.cues.push_back({item.integer_or("id", 0), item.number_or("fPosition", 0), std::move(name)});

@@ -58,7 +58,7 @@ std::vector<BankValue> bank_values(const wwiser::Node& params) {
                 continue;  // the object's own fields, listed in the table
             }
             std::string_view name = child->name();
-            const auto* field = static_cast<const wwiser::Field*>(child.get());
+            const auto* field = static_cast<const wwiser::Field*>(child);
             if (name.ends_with(".min") || name.ends_with(".max")) {
                 auto& value = value_named(values, std::string(name.substr(0, name.size() - 4)));
                 (name.ends_with(".min") ? value.min : value.max) = field;
@@ -70,7 +70,7 @@ std::vector<BankValue> bank_values(const wwiser::Node& params) {
         if (!child->name().starts_with("AkPropBundle")) {
             continue;
         }
-        for (const NodeView& item : NodeView(child.get()).list("pProps").items()) {
+        for (const NodeView& item : NodeView(child).list("pProps").items()) {
             const wwiser::Field* id = item.field("pID");
             if (!id) {
                 continue;

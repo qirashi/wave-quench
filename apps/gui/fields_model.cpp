@@ -91,7 +91,7 @@ int FieldsModel::row_of(const wwiser::Node& node) const {
     }
     const auto& siblings = node.parent()->children();
     for (std::size_t i = 0; i < siblings.size(); ++i) {
-        if (siblings[i].get() == &node) {
+        if (siblings[i] == &node) {
             rows_.emplace(&node, static_cast<int>(i));
             return static_cast<int>(i);
         }
@@ -126,7 +126,7 @@ QModelIndex FieldsModel::index(int row, int column, const QModelIndex& parent) c
     if (row >= static_cast<int>(children.size())) {
         return {};
     }
-    auto* child = children[static_cast<std::size_t>(row)].get();
+    auto* child = children[static_cast<std::size_t>(row)];
     rows_.emplace(child, row);
     return createIndex(row, column, child);
 }

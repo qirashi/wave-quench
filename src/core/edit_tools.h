@@ -15,7 +15,7 @@ namespace wq {
 inline wwiser::List* find_list(wwiser::Node& node, std::string_view name) {
     for (const auto& child : node.children()) {
         if (child->kind() == wwiser::NodeKind::List && child->name() == name) {
-            return static_cast<wwiser::List*>(child.get());
+            return static_cast<wwiser::List*>(child);
         }
         if (wwiser::List* found = find_list(*child, name)) {
             return found;
@@ -29,7 +29,7 @@ inline std::vector<wwiser::Object*> list_items(wwiser::List& list) {
     std::vector<wwiser::Object*> items;
     for (const auto& child : list.children()) {
         if (child->kind() == wwiser::NodeKind::Object) {
-            items.push_back(static_cast<wwiser::Object*>(child.get()));
+            items.push_back(static_cast<wwiser::Object*>(child));
         }
     }
     return items;

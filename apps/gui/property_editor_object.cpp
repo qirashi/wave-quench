@@ -53,7 +53,7 @@ void collect_props(const wwiser::Node& node, std::vector<const wwiser::Object*>&
             continue;
         }
         if (child->kind() == wwiser::NodeKind::Object && child->name() == "AkPropBundle") {
-            out.push_back(static_cast<const wwiser::Object*>(child.get()));
+            out.push_back(static_cast<const wwiser::Object*>(child));
         } else {
             collect_props(*child, out);
         }

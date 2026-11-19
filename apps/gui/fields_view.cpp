@@ -52,7 +52,7 @@ QString hex(std::span<const std::uint8_t> bytes) {
 // Nodes in the order of the tree, depth first.
 void collect(const wwiser::Node& node, std::vector<const wwiser::Node*>& out) {
     for (const auto& child : node.children()) {
-        out.push_back(child.get());
+        out.push_back(child);
         collect(*child, out);
     }
 }

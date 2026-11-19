@@ -129,7 +129,7 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
 wwiser::Field* find_field(const wwiser::Node& node, std::string_view name) {
     for (const auto& child : node.children()) {
         if (child->kind() == wwiser::NodeKind::Field && child->name() == name) {
-            return as_field(child.get());
+            return as_field(child);
         }
         if (auto* found = find_field(*child, name)) {
             return found;

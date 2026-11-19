@@ -13,7 +13,7 @@ const wwiser::Node* NodeView::child(wwiser::NodeKind kind, std::string_view name
     }
     for (const auto& item : node_->children()) {
         if (item->kind() == kind && item->name() == name) {
-            return item.get();
+            return item;
         }
     }
     return nullptr;
@@ -30,7 +30,7 @@ NodeView NodeView::list(std::string_view name) const {
 NodeView initial_values(const wwiser::Object& object) {
     for (const auto& item : object.children()) {
         if (item->kind() == wwiser::NodeKind::Object) {
-            return NodeView(item.get());
+            return NodeView(item);
         }
     }
     return {};
@@ -43,7 +43,7 @@ std::vector<NodeView> NodeView::items() const {
     }
     for (const auto& item : node_->children()) {
         if (item->kind() == wwiser::NodeKind::Object) {
-            result.emplace_back(item.get());
+            result.emplace_back(item);
         }
     }
     return result;
@@ -55,7 +55,7 @@ const wwiser::Field* NodeView::field(std::string_view name, int nth) const {
     }
     for (const auto& item : node_->children()) {
         if (item->kind() == wwiser::NodeKind::Field && item->name() == name && nth-- == 0) {
-            return static_cast<const wwiser::Field*>(item.get());
+            return static_cast<const wwiser::Field*>(item);
         }
     }
     return nullptr;

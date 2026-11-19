@@ -253,10 +253,11 @@ QString value_text(const wwiser::Field& field, const wq::ValueSpec* spec) {
     if (const QString meaning = field_meaning(field); !meaning.isEmpty()) {
         return meaning;
     }
-    if (const auto* number = std::get_if<double>(&field.value())) {
+    const wwiser::FieldValue value = field.value();
+    if (const auto* number = std::get_if<double>(&value)) {
         return QString::number(*number, 'g', 7);
     }
-    return edit_text(field.value());
+    return edit_text(value);
 }
 
 ValueTable::ValueTable(Session& session, const QStringList& headers, const QString& columns, QWidget* parent)
