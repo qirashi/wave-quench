@@ -60,7 +60,7 @@ private:
     Session& session_;
     QTreeWidget* changes_ = nullptr;
     QListWidget* issues_ = nullptr;
-    QWidget* checks_ = nullptr;  // the title and the list of the issues
+    QWidget* checks_ = nullptr;  // the block of the issues, hidden while there are none
     QLabel* summary_ = nullptr;
     QToolButton* where_ = nullptr;  // unfolds the options
     QGroupBox* target_group_ = nullptr;

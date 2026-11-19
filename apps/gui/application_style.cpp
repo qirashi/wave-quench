@@ -228,6 +228,11 @@ int ApplicationStyle::styleHint(StyleHint hint, const QStyleOption* option, cons
         is_overlay_scroll_bar(widget)) {
         return 1;
     }
+    // Lists and trees scroll by pixels, so the wheel moves them smoothly
+    // (StyleFilter); by items it could only jump from row to row.
+    if (hint == SH_ItemView_ScrollMode) {
+        return QAbstractItemView::ScrollPerPixel;
+    }
     return QProxyStyle::styleHint(hint, option, widget, return_data);
 }
 

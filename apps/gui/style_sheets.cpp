@@ -152,7 +152,10 @@ QString block_style(const QColor& window, bool dark, const QColor& accent) {
     return QStringLiteral(
                "QMainWindow > QToolBar, QToolBar#mainToolBar { background: %1; border: 1px solid %2;"
                " border-radius: 4px; padding: 1px; spacing: 1px; }\n"
-               "QMainWindow > QToolBar { margin: 1px 4px; }\n"
+               // the same on all sides: QToolBarLayout insets the buttons by the
+               // top margin, border and padding, a wider side margin pushes the
+               // border over the last button
+               "QMainWindow > QToolBar { margin: 1px; }\n"
                "#titleBarCaption { background: %3; border: 1px solid %2; }\n"
                "#listBlock, #textBlock { background: palette(base); border: 1px solid %2;"
                " border-radius: 8px; }\n"

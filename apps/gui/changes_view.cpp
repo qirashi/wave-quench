@@ -43,13 +43,16 @@ const QString kFolderKey = QStringLiteral("save/folder");
 const QString kStructureKey = QStringLiteral("save/keepStructure");
 const QString kVerifyKey = QStringLiteral("save/verify");
 
-QLabel* section(const QString& text) {
-    auto* label = new QLabel(text);
-    label->setObjectName(QStringLiteral("sectionTitle"));
-    return label;
-}
-
 constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
+constexpr int kIssueRows = 4;              // shown at once, the rest scroll
+
+// As high as its rows, up to `rows` of them; the rows are one line each.
+void fit_rows(QListWidget* list, int rows) {
+    list->ensurePolished();  // the style sheet's padding is part of the frame
+    const int chrome = list->height() - list->contentsRect().height();
+    const int shown = std::min(list->count(), rows);
+    list->setFixedHeight(chrome + (shown > 0 ? shown * list->sizeHintForRow(0) : 0));
+}
 
 // The object with this id in the bank as it is now: a structure change parses
 // the bank again.
@@ -243,17 +246,11 @@ QWidget* ChangesView::make_list() {
     changes_->setSelectionMode(QAbstractItemView::SingleSelection);
     connect(changes_, &QTreeWidget::itemClicked, this, &ChangesView::show_change);
 
+    // One line per issue, the whole text in its tool tip.
     issues_ = new QListWidget(panel);
-    issues_->setWordWrap(true);
-    issues_->setMaximumHeight(96);
-
-    // Shown only when there is something to check.
-    checks_ = new QWidget(panel);
-    auto* checks_layout = new QVBoxLayout(checks_);
-    checks_layout->setContentsMargins(0, 0, 0, 0);
-    checks_layout->setSpacing(4);
-    checks_layout->addWidget(section(tx(Text::ChangesCheckBeforeSaving)));
-    checks_layout->addWidget(list_block(issues_, checks_));
+    issues_->setWordWrap(false);
+    issues_->setTextElideMode(Qt::ElideRight);
+    checks_ = list_block(issues_, panel);
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -394,10 +391,8 @@ void ChangesView::fill_changes() {
     const auto& changes = workspace.changes();
     changes_->clear();
     const auto files = workspace.changed_files();
-    summary_->setText(changes.empty()
-                          ? tx(Text::ChangesNoChangesDropAWemOn)
-                          : tx(Text::ChangesChangesInFileS).arg(changes.size()).arg(files.size()));
-    checks_->setVisible(!changes.empty());
+    summary_->setText(changes.empty() ? tx(Text::ChangesNoChangesDropAWemOn)
+                                      : tx(Text::ChangesChangesInFileS).arg(changes.size()).arg(files.size()));
     for (const auto& file : files) {
         auto* group = new QTreeWidgetItem(changes_);
         int count = 0;
@@ -484,23 +479,15 @@ bool ChangesView::add_packed_copies(QTreeWidgetItem* group, wq::FileRef package)
 void ChangesView::fill_issues() {
     const auto& workspace = session_.workspace();
     issues_->clear();
-    if (workspace.changes().empty()) {
-        return;
-    }
-    const auto issues = workspace.check();
+    const auto issues = workspace.changes().empty() ? std::vector<wq::Issue>{} : workspace.check();
     for (const auto& issue : issues) {
-        auto* item = new QListWidgetItem(QStringLiteral("⚠  ") + issue_text(workspace, issue), issues_);
+        const QString text = issue_text(workspace, issue);
+        auto* item = new QListWidgetItem(QStringLiteral("⚠  ") + text, issues_);
+        item->setToolTip(text);
         item->setForeground(issue.kind == wq::IssueKind::NotWem ? colors::error() : colors::modified());
     }
-    if (issues.empty()) {
-        const bool media = std::ranges::any_of(workspace.changes(), [](const wq::Change& change) {
-            return change.kind == wq::ChangeKind::Media;
-        });
-        auto* item = new QListWidgetItem(media ? tx(Text::ChangesNewWemHaveTheSameFormat)
-                                               : tx(Text::ChangesNoRemarks),
-                                         issues_);
-        item->setForeground(colors::added());
-    }
+    checks_->setVisible(!issues.empty());
+    fit_rows(issues_, kIssueRows);
 }
 
 void ChangesView::fill_outputs() {
