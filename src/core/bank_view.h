@@ -32,6 +32,9 @@ public:
 
     // The `nth` direct field with that name (some objects have two "byBitVector").
     const wwiser::Field* field(std::string_view name, int nth = 0) const;
+    // The same, or of a view of a field the `nth` part of it with that name
+    // (NodeView(bits).value("bIsLooping")). The value getters below read it.
+    wwiser::FieldRef value(std::string_view name, int nth = 0) const;
     std::optional<std::int64_t> integer(std::string_view name, int nth = 0) const;
     std::optional<double> number(std::string_view name, int nth = 0) const;
     std::int64_t integer_or(std::string_view name, std::int64_t fallback, int nth = 0) const;

@@ -128,6 +128,7 @@ constexpr Entry kRussian[] = {
      "банки, пакеты и .wem в ней и во вложенных папках"},
     {Text::MainOpenSoundFolderTitle, "Папка со звуком"},
     {Text::MainPropertyEditor, "Редактор свойств"},
+    {Text::MainRedo, "&Повторить"},
     {Text::MainRestartLater, "Позже"},
     {Text::MainRestartNow, "Перезапустить"},
     {Text::MainRestartQuestion, "Язык сменится после перезапуска. Перезапустить сейчас?"},
@@ -146,7 +147,7 @@ constexpr Entry kRussian[] = {
     {Text::MainToolbar, "Панель инструментов"},
     {Text::MainTools, "&Утилиты"},
     {Text::MainTransport, "Прослушивание"},
-    {Text::MainUndoLastChange, "&Отменить последнее изменение"},
+    {Text::MainUndo, "&Отменить"},
     {Text::MainView, "&Вид"},
     {Text::MainVoiceLanguageButton, "Язык: %1"},
     {Text::MainVoiceLanguageIs, "Язык озвучки: %1"},
@@ -562,6 +563,7 @@ constexpr Entry kRussian[] = {
 
     // Bank fields
     {Text::FieldsApply, "Применить"},
+    {Text::FieldsBits, "Биты"},
     {Text::FieldsBytes, "Байты"},
     {Text::FieldsBytesCount, "%1 байт"},
     {Text::FieldsBytesNotParsed, "%1 байт не разобрано"},
@@ -575,6 +577,7 @@ constexpr Entry kRussian[] = {
     {Text::FieldsNode, "Узел"},
     {Text::FieldsNotFound, "не найдено"},
     {Text::FieldsOpenObject, "Открыть объект"},
+    {Text::FieldsPartOf, "Часть поля"},
     {Text::FieldsReset, "Сбросить"},
     {Text::FieldsSelectAFieldToChangeIts,
      "Выберите поле, чтобы изменить его значение. Размеры чанков и объектов пересчитываются при "

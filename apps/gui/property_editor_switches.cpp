@@ -47,23 +47,23 @@ const wq::ValueSpec& switch_mode_spec() {
 
 // A setting of a child: its own field up to v89, then a bit of one of the
 // two byBitVector.
-const wwiser::Field* node_param(const wq::NodeView& item, std::string_view name) {
-    if (const auto* field = item.field(name)) {
+wwiser::FieldRef node_param(const wq::NodeView& item, std::string_view name) {
+    if (const auto field = item.value(name)) {
         return field;
     }
     for (int index = 0; index < 2; ++index) {
-        if (const auto* bit = wq::NodeView(item.field("byBitVector", index)).field(name)) {
+        if (const auto bit = wq::NodeView(item.field("byBitVector", index)).value(name)) {
             return bit;
         }
     }
-    return nullptr;
+    return {};
 }
 
 void add_param(ValueTable& table, QTreeWidgetItem* parent, const QString& label, const wq::NodeView& item,
                std::string_view name, const wq::ValueSpec* spec = nullptr) {
-    if (const auto* field = node_param(item, name)) {
+    if (const auto field = node_param(item, name)) {
         auto* row = table.add_row(parent, label, qs(name));
-        table.set_field(row, 1, *field, spec);
+        table.set_field(row, 1, field, spec);
     }
 }
 

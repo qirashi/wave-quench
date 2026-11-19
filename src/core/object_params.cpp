@@ -117,10 +117,10 @@ bool shown_without_value(Shown shown, const wwiser::Object& object) {
 
 // The field of a row, or each of them numbered.
 void add_fields(std::vector<ObjectParam>& params, const wwiser::Object& object, const PropertyInfo& info) {
-    std::vector<const wwiser::Field*> fields;
+    std::vector<wwiser::FieldRef> fields;
     if (info.repeated) {
-        fields = wwiser::find_fields(object, info.name);
-    } else if (const auto* field = wwiser::find_field(object, info.name)) {
+        fields = wwiser::find_values(object, info.name);
+    } else if (const auto field = wwiser::find_value(object, info.name)) {
         fields.push_back(field);
     }
     for (std::size_t i = 0; i < fields.size(); ++i) {

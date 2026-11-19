@@ -276,7 +276,11 @@ QString button_style(const QColor& window, bool dark, const QColor& accent) {
                "QToolButton#roundButton:hover { background: %2; border-color: %6; }\n"
                "QToolButton#roundButton:pressed { background: %3; }\n"
                "QToolButton#roundButton:checked { background: %5; border-color: %6; }\n"
-               "QToolButton#roundButton:checked:hover { background: %7; }\n")
+               "QToolButton#roundButton:checked:hover { background: %7; }\n"
+               "QToolButton#barButton { background: transparent; border: 1px solid transparent;"
+               " border-radius: 6px; padding: 3px; }\n"
+               "QToolButton#barButton:hover { background: %2; border-color: %1; }\n"
+               "QToolButton#barButton:pressed { background: %3; }\n")
         .arg(color_name(line), color_name(hover), color_name(pressed), color_name(track),
              rgba(accent, kPillCheckedAlpha), color_name(accent), rgba(accent, 110), color_name(accent.lighter(118)),
              color_name(accent.darker(115)))

@@ -51,29 +51,8 @@ QLabel* section(const QString& text) {
 
 constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
 
-// The HIRC object (or chunk) a field belongs to.
-const wwiser::Object* field_owner(const wwiser::Field& field) {
-    for (const wwiser::Node* up = field.parent(); up; up = up->parent()) {
-        const auto* parent = up->parent();
-        if (up->kind() == wwiser::NodeKind::Object &&
-            (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
-            return static_cast<const wwiser::Object*>(up);
-        }
-    }
-    return nullptr;
-}
-
-QString owner_text(const wwiser::Object* object) {
-    if (!object) {
-        return {};
-    }
-    const auto* id = wwiser::Hierarchy::id_field(*object);
-    return id ? QStringLiteral("%1 %2").arg(qs(wq::object_kind(*object)), qs(wwiser::python_str(id->value())))
-              : qs(object->name());
-}
-
 // The object with this id in the bank as it is now: a structure change parses
-// the bank again, the fields of the changes before it stay in the old tree.
+// the bank again.
 const wwiser::Object* bank_object(const wq::Workspace& workspace, wq::FileRef file, std::int64_t id) {
     if (file.kind != wq::FileKind::Bank) {
         return nullptr;
@@ -105,12 +84,9 @@ std::optional<Target> change_target(const wq::Workspace& workspace, const wq::Ch
             return Target::of_media(change.location.id, change.location.file.kind == wq::FileKind::Bank
                                                             ? workspace.banks()[change.location.file.index].root.get()
                                                             : nullptr);
-        case wq::ChangeKind::Field: {
-            const auto* owner = field_owner(*change.field);
-            const auto id = owner ? wwiser::Hierarchy::id(*owner) : std::nullopt;
-            object = id ? bank_object(workspace, change.file, *id) : nullptr;
+        case wq::ChangeKind::Field:
+            object = change.owner_id ? bank_object(workspace, change.file, *change.owner_id) : nullptr;
             break;
-        }
         case wq::ChangeKind::Structure:
             if (change.structure == wq::StructureEdit::VariantAdded) {
                 object = bank_object(workspace, change.file, change.object);
@@ -192,8 +168,8 @@ QString change_text(const wq::Workspace& workspace, const wq::Change& change) {
     }
     if (change.kind == wq::ChangeKind::Field) {
         return QStringLiteral("%1 · %2: %3 → %4")
-            .arg(owner_text(field_owner(*change.field)), qs(change.block ? change.block->name : change.field->name()),
-                 qs(wwiser::python_str(change.original_value)), qs(wwiser::python_str(change.value)));
+            .arg(qs(change.owner), qs(change.field_name), qs(wwiser::python_str(change.original_value)),
+                 qs(wwiser::python_str(change.value)));
     }
     QString text = tx(Text::ChangesWemReplaced)
                        .arg(change.location.id)

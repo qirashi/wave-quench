@@ -64,7 +64,7 @@ void PropertyEditor::show_media(const Target& target) {
     auto* page = add_general_page();
     if (const auto copy = workspace.preferred_copy(id)) {
         try {
-            const auto bytes = changed ? change->replacement : workspace.media_bytes(*copy);
+            const auto bytes = changed ? change->replacement.get() : workspace.media_bytes(*copy);
             page->add_section(changed ? tx(Text::CommonReplacement) : tx(Text::CommonFile));
             if (changed) {
                 page->add_row(tx(Text::CommonFile), qs(change->source.filename()));

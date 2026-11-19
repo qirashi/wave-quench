@@ -122,6 +122,7 @@ enum class Text : std::uint16_t {
     MainOpenSoundFolderTip,
     MainOpenSoundFolderTitle,
     MainPropertyEditor,
+    MainRedo,
     MainRestartLater,
     MainRestartNow,
     MainRestartQuestion,
@@ -139,7 +140,7 @@ enum class Text : std::uint16_t {
     MainToolbar,
     MainTools,
     MainTransport,
-    MainUndoLastChange,
+    MainUndo,
     MainView,
     MainVoiceLanguageButton,
     MainVoiceLanguageIs,
@@ -530,6 +531,7 @@ enum class Text : std::uint16_t {
 
     // Bank fields
     FieldsApply,
+    FieldsBits,
     FieldsBytes,
     FieldsBytesCount,
     FieldsBytesNotParsed,
@@ -543,6 +545,7 @@ enum class Text : std::uint16_t {
     FieldsNode,
     FieldsNotFound,
     FieldsOpenObject,
+    FieldsPartOf,
     FieldsReset,
     FieldsSelectAFieldToChangeIts,
     FieldsSizeRecalculatedOnSaving,

@@ -94,12 +94,29 @@ QToolButton* close_button(QDockWidget* dock) {
 
 // The buttons of the toolbar show only their icons: the tip names the command
 // and its keys before what it does.
-void set_button_tip(QAction* action, const QString& tip) {
+void set_button_tip(QAction* action, const QString& tip = {}) {
     QString name = action->text();
     name.remove(QLatin1Char('&')).remove(QChar(0x2026));
     const QString keys = action->shortcut().toString(QKeySequence::NativeText);
     const QString head = keys.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, keys);
-    action->setToolTip(head + QLatin1Char('\n') + tip);
+    action->setToolTip(tip.isEmpty() ? head : head + QLatin1Char('\n') + tip);
+}
+
+// A toolbar as long as its buttons. A docked bar comes back with the length
+// the saved layout has, which cuts off the buttons added since.
+void fit_to_buttons(QToolBar* toolbar) {
+    const auto fit = [toolbar](Qt::Orientation orientation) {
+        toolbar->setMinimumSize(0, 0);
+        const QSize hint = toolbar->sizeHint();
+        if (orientation == Qt::Horizontal) {
+            toolbar->setMinimumWidth(hint.width());
+        } else {
+            toolbar->setMinimumHeight(hint.height());
+        }
+    };
+    QObject::connect(toolbar, &QToolBar::orientationChanged, toolbar, fit);
+    // once the style sheet has given the buttons their size
+    QTimer::singleShot(0, toolbar, [toolbar, fit] { fit(toolbar->orientation()); });
 }
 
 // The head of a widget's card: its name and the close button. The free space
@@ -216,9 +233,15 @@ void MainWindow::create_actions() {
     connect(dump_action_, &QAction::triggered, this,
             [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
-    undo_action_ = new QAction(icons::get(QStringLiteral("undo")), tx(Text::MainUndoLastChange), this);
-    undo_action_->setShortcut(QKeySequence::Undo);
-    connect(undo_action_, &QAction::triggered, this, &MainWindow::undo_last_change);
+    undo_action_ = new QAction(icons::get(QStringLiteral("undo")), tx(Text::MainUndo), this);
+    undo_action_->setShortcuts(QKeySequence::Undo);
+    set_button_tip(undo_action_);
+    connect(undo_action_, &QAction::triggered, session_, &Session::undo);
+
+    redo_action_ = new QAction(icons::get(QStringLiteral("redo")), tx(Text::MainRedo), this);
+    redo_action_->setShortcuts(QKeySequence::Redo);  // Ctrl+Y, Ctrl+Shift+Z
+    set_button_tip(redo_action_);
+    connect(redo_action_, &QAction::triggered, session_, &Session::redo);
 
     batch_replace_action_ = new QAction(icons::get(QStringLiteral("replace")), tx(Text::MainBatchReplace), this);
     batch_replace_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
@@ -244,7 +267,7 @@ void MainWindow::create_actions() {
 
     // They work from anywhere in the window, menus closed or not.
     addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, close_selected_action_,
-                extract_action_, undo_action_, batch_replace_action_, find_action_});
+                extract_action_, undo_action_, redo_action_, batch_replace_action_, find_action_});
 }
 
 // File, Edit, View, Tools, Settings, Help.
@@ -301,6 +324,7 @@ void MainWindow::create_project_menu(QMenu* export_menu) {
 void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainEdit));
     menu->addAction(undo_action_);
+    menu->addAction(redo_action_);
     menu->addSeparator();
     menu->addAction(batch_replace_action_);
     menu->addSeparator();
@@ -483,7 +507,16 @@ void MainWindow::create_toolbar() {
     toolbar_->addSeparator();
     toolbar_->addAction(save_action_);
     toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
+    toolbar_->addSeparator();
+    toolbar_->addAction(undo_action_);
+    toolbar_->addAction(redo_action_);
+    // drawn by the style sheet: the native frame of a hovered button sticks
+    // out of the bar's rounded border
+    for (auto* action : {open_folder_action_, add_banks_action_, add_folders_action_, undo_action_, redo_action_}) {
+        toolbar_->widgetForAction(action)->setObjectName(QStringLiteral("barButton"));
+    }
     addToolBar(Qt::TopToolBarArea, toolbar_);
+    fit_to_buttons(toolbar_);
 }
 
 // "Language: ru", a space after the icon; a dash and off while no open
@@ -727,12 +760,6 @@ bool MainWindow::close_all() {
     return !session_->busy();
 }
 
-void MainWindow::undo_last_change() {
-    if (const auto count = session_->workspace().changes().size(); count > 0) {
-        session_->revert(count - 1);
-    }
-}
-
 void MainWindow::find_in_explorer() {
     explorer_dock_->show();
     explorer_dock_->raise();
@@ -825,7 +852,8 @@ void MainWindow::update_actions() {
                          batch_replace_action_}) {
         action->setEnabled(!busy);
     }
-    undo_action_->setEnabled(!busy && !session_->workspace().changes().empty());
+    undo_action_->setEnabled(!busy && session_->workspace().can_undo());
+    redo_action_->setEnabled(!busy && session_->workspace().can_redo());
 }
 
 void MainWindow::update_title() {

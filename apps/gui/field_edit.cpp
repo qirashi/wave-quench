@@ -25,17 +25,13 @@ std::optional<double> number_of(const wwiser::FieldValue& value) {
 
 }  // namespace
 
-bool editable(const wwiser::Field& field) {
-    if (!field.physical()) {
-        // bits of a stored value: the library sets them in it
-        const auto* owner = as_field(field.parent());
-        return owner && owner->physical() && editable(*owner);
-    }
-    return field.type() != wwiser::FieldType::Gap && !field.is_size();
+bool editable(const wwiser::FieldRef& field) {
+    const auto& stored = field.field();
+    return stored.type() != wwiser::FieldType::Gap && !stored.is_size();
 }
 
 wwiser::FieldValue EditTarget::value() const {
-    const wwiser::FieldValue stored = block ? wq::read_block_value(*field, *block) : field->value();
+    const wwiser::FieldValue stored = block ? wq::read_block_value(field.field(), *block) : field.value();
     if (const auto* real = std::get_if<double>(&stored); real && scaling != wq::CurveScaling::None) {
         return wq::curve_y(*real, scaling);
     }
@@ -52,15 +48,15 @@ std::optional<wwiser::FieldValue> EditTarget::stored(const wwiser::FieldValue& s
 }
 
 QString EditTarget::name() const {
-    return qs(block ? block->name : field->name());
+    return qs(block ? block->name : field.name());
 }
 
 QString EditTarget::type_name() const {
-    return qs(block ? std::string(wwiser::type_name(block->type)) : field->type_name());
+    return qs(block ? std::string(wwiser::type_name(block->type)) : field.type_name());
 }
 
 bool EditTarget::editable() const {
-    return field && (block ? field->physical() : gui::editable(*field));
+    return field && (block ? !field.is_part() : gui::editable(field));
 }
 
 QString edit_text(const wwiser::FieldValue& value) {
@@ -117,8 +113,8 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
                              QString::number(range->max, 'g', 7)));
         return false;
     }
-    const auto error = target.block ? session.set_block_value(*target.field, *target.block, *value)
-                                    : session.set_field(*target.field, *value);
+    const auto error = target.block ? session.set_block_value(target.field.field(), *target.block, *value)
+                                    : session.set_field(target.field, *value);
     if (error) {
         session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(target.name(), *error));
         return false;
@@ -126,16 +122,22 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
     return true;
 }
 
-wwiser::Field* find_field(const wwiser::Node& node, std::string_view name) {
+wwiser::FieldRef find_value(const wwiser::Node& node, std::string_view name) {
     for (const auto& child : node.children()) {
-        if (child->kind() == wwiser::NodeKind::Field && child->name() == name) {
-            return as_field(child);
+        if (child->kind() == wwiser::NodeKind::Field) {
+            const auto& field = static_cast<const wwiser::Field&>(*child);
+            if (field.name() == name) {
+                return field;
+            }
+            if (const auto part = field.find_part(name)) {
+                return {field, *part};
+            }
         }
-        if (auto* found = find_field(*child, name)) {
+        if (const auto found = find_value(*child, name)) {
             return found;
         }
     }
-    return nullptr;
+    return {};
 }
 
 }  // namespace wq::gui

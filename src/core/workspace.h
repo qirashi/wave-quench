@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/changes.h"
+#include "core/history.h"
 #include "core/loader.h"
 #include "core/variants.h"
 
@@ -189,11 +190,11 @@ public:
     // The same for many .wem, the links rebuilt once. The number of copies
     // of each.
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
-    // Throws wwiser::Error if the value doesn't fit the field.
-    void set_field(wwiser::Field& field, wwiser::FieldValue value);
+    // A field or a part of one. Throws wwiser::Error if the value doesn't fit it.
+    void set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
     // A value in the bytes of a gap field (a plugin block the tree keeps as
     // bytes). Throws wwiser::Error if it doesn't fit there.
-    void set_block_value(wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value);
+    void set_block_value(const wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value);
     // The weight of a sound in the playlist of a Random/Sequence container,
     // as Wwise shows it (weight_value); Random mode plays by the weights
     // while they differ (weight_flag_edit). Throws wwiser::Error if the
@@ -250,7 +251,9 @@ public:
     void revert_media(std::int64_t id);
     bool media_changed(std::int64_t id) const;
     bool file_changed(FileRef file) const;
-    const Change* field_change(const wwiser::Field& field) const;  // of the field's own value
+    // The change of a value of the bank as it is now (not one made before a
+    // later structure change of the bank).
+    const Change* field_change(const wwiser::FieldRef& field) const;  // of the field's own value
     const Change* block_change(const wwiser::Field& field, std::size_t offset) const;
     // Files with changes, in the order of the changes, then the packages
     // with a copy of a changed bank.
@@ -259,6 +262,15 @@ public:
     // in a package (the package is written instead).
     std::vector<FileRef> saved_files() const;
     bool unsaved() const noexcept { return unsaved_; }
+
+    // Undo and redo of the edits (core/history.h): each edit, revert and
+    // replacement is a step. Nothing if there is no step; throws
+    // wwiser::Error if a step can't be done (the history is dropped then).
+    // Closing files, clear() and saving in place drop the history.
+    bool can_undo() const noexcept { return history_.can_undo(); }
+    bool can_redo() const noexcept { return history_.can_redo(); }
+    std::optional<StepSummary> undo();
+    std::optional<StepSummary> redo();
 
     std::vector<Issue> check() const;
     // Where save() writes a file.
@@ -276,12 +288,22 @@ private:
     bool in_language(const MediaLocation& location, std::optional<std::uint32_t> language) const;
     void log(wwiser::LogLevel level, std::string_view message) const;
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
-    void replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
-                      const std::filesystem::path& source);
+    void replace_copy(const MediaLocation& location, const SharedBytes& data, const std::filesystem::path& source);
     std::size_t replace_copies(MediaReplacement replacement);
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
-    void record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id,
+    void record_field(const wwiser::FieldRef& field, wwiser::FieldValue value, std::int64_t media_id,
                       const std::optional<BlockValue>& block = std::nullopt);
+    void insert_change(std::size_t index, Change change);
+    void erase_change(std::size_t index, Change before);
+    void update_change(std::size_t index, Change change);
+    template <class Match>
+    std::optional<std::size_t> live_field_change(std::size_t bank, Match match) const;
+    const Change* value_change(const wwiser::FieldRef& field, std::optional<std::size_t> offset) const;
+    void switch_change(std::optional<Change>& from, std::optional<Change>& to);
+    void switch_structure(std::optional<Change>& from, std::optional<Change>& to);
+    void apply_edit(std::optional<Change>& from, std::optional<Change>& to, std::size_t index);
+    template <class Apply>
+    void replay(HistoryStep& step, Apply apply, bool backward);
     void revert_change(std::size_t index);
     std::vector<std::size_t> blockers(std::size_t index) const;
     std::uint32_t stream_language(std::size_t package, const wwiser::Object& like) const;
@@ -295,8 +317,7 @@ private:
     bool bank_changed(std::size_t bank) const;
     bool first_streamed_in_bank(const Change& change) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
-    void record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
-                      std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,
+    void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,
                       const std::filesystem::path& source);
     void write_file(FileRef file, const std::filesystem::path& out);
     // The banks that read their DATA from `file` (wwiser::parse_bank_file)
@@ -323,6 +344,7 @@ private:
     std::map<std::uint32_t, std::string> language_names_;  // voice_languages() by id
     std::optional<std::uint32_t> voice_language_;
     std::vector<Change> changes_;
+    History history_;
     // A loaded bank that a package holds byte for byte as loaded.
     struct PackedBank {
         std::size_t bank = 0;

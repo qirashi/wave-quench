@@ -79,8 +79,9 @@ public:
     // number of copies of each. After an error the ones before it stay.
     std::optional<QString> replace_media(std::vector<wq::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
-    std::optional<QString> set_field(wwiser::Field& field, wwiser::FieldValue value);
-    std::optional<QString> set_block_value(wwiser::Field& field, const wq::BlockValue& at, wwiser::FieldValue value);
+    std::optional<QString> set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
+    std::optional<QString> set_block_value(const wwiser::Field& field, const wq::BlockValue& at,
+                                           wwiser::FieldValue value);
     std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.
@@ -104,6 +105,10 @@ public:
     std::optional<QString> remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys);
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
+    // The last edit or revert undone, or the last undone one done again
+    // (wq::Workspace::undo); errors go to the log.
+    void undo();
+    void redo();
     wq::SaveReport save(const wq::SaveOptions& options);
 
     void log(wwiser::LogLevel level, const QString& text);
@@ -124,6 +129,7 @@ private:
     void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
     void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void finish_load();
+    void finish_step(const std::optional<wq::StepSummary>& step);
     void find_linked(std::span<const std::size_t> banks);
     void start_queued();
     void open_pending_packed();

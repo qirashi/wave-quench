@@ -4,13 +4,11 @@
 
 #include <unordered_map>
 
-namespace wwiser {
-class Node;
-class Root;
-}  // namespace wwiser
+#include <wwiser/node.h>
 
 // Every node under a bank or an object as wwiser reads it (objects, lists,
-// fields), with type, offset and value. Edited fields are marked.
+// fields and the parts of fields), with type, offset and value. Edited
+// values are marked.
 
 namespace wq::gui {
 
@@ -29,7 +27,8 @@ public:
     const wwiser::Node* root() const noexcept { return root_; }
     void refresh();
 
-    const wwiser::Node* node(const QModelIndex& index) const;
+    const wwiser::Node* node(const QModelIndex& index) const;  // nullptr for a part of a field
+    wwiser::FieldRef value(const QModelIndex& index) const;    // a field or a part; empty for other nodes
     QModelIndex index_of(const wwiser::Node* target) const;
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
@@ -43,7 +42,8 @@ private:
     const wwiser::Node& parent_node(const QModelIndex& parent) const;
     int row_of(const wwiser::Node& node) const;
     QVariant display(const wwiser::Node& node, int column) const;
-    QVariant foreground(const wwiser::Node& node, int column) const;
+    QVariant display_part(const wwiser::FieldRef& part, int column) const;
+    QVariant foreground(const QModelIndex& index) const;
     void refresh_rows(const QModelIndex& parent);
 
     Session& session_;

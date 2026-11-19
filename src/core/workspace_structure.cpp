@@ -5,6 +5,7 @@
 
 #include "core/bank_view.h"
 #include "core/decision_tree.h"
+#include "core/media.h"
 #include "core/music_edit.h"
 
 #include <wwiser/errors.h>
@@ -29,12 +30,17 @@ std::size_t Workspace::bank_of(const wwiser::Object& object) const {
     return *bank;
 }
 
+// The bank before the change is kept as bytes: its tree is much bigger.
 void Workspace::replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change) {
-    root->set_names(names_);
+    auto& current = banks_.at(bank).root;
     change.kind = ChangeKind::Structure;
     change.file = {FileKind::Bank, bank};
-    change.bank_before = std::exchange(banks_.at(bank).root, std::shared_ptr<wwiser::Root>(std::move(root)));
-    changes_.push_back(std::move(change));
+    change.bank_before = std::make_shared<wwiser::BankImage>(*current);
+    change.streamed_before = !streamed_media(*current).empty();
+    root->set_names(names_);
+    const EditStep step(history_);
+    current = std::move(root);
+    insert_change(changes_.size(), std::move(change));
     unsaved_ = true;
     reindex();
 }

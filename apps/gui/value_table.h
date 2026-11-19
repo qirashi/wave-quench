@@ -33,7 +33,8 @@ public:
     // when it is stored in the bank. `spec`: how, from the table that
     // describes the value (a flag, a named value, a bus, the range of a
     // number); a number if none. It must outlive the table.
-    void set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::ValueSpec* spec = nullptr);
+    void set_field(QTreeWidgetItem* row, int column, const wwiser::FieldRef& field,
+                   const wq::ValueSpec* spec = nullptr);  // a field or a bit of one
     // A value in the bytes of a gap field (a plugin block kept as bytes).
     void set_block_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue& at,
                          const wq::ValueSpec* spec = nullptr);
@@ -47,7 +48,7 @@ public:
     void finish();  // groups unfolded, group titles across the row
 
 private:
-    void set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
+    void set_value(QTreeWidgetItem* row, int column, const wwiser::FieldRef& field, const wq::BlockValue* at,
                    wq::CurveScaling scaling, const wq::ValueSpec* spec);
     void toggle_flag(QTreeWidgetItem* row, int column);
 
@@ -58,12 +59,12 @@ private:
 
 // The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");
 // empty if the value has none.
-QString field_meaning(const wwiser::Field& field);
+QString field_meaning(const wwiser::FieldRef& field);
 
 // The value of a field as the tables show it: "yes" or "no" for a flag, the
 // name of a named value, the meaning when it has one, else the number
 // without ".0".
-QString value_text(const wwiser::Field& field, const wq::ValueSpec* spec = nullptr);
+QString value_text(const wwiser::FieldRef& field, const wq::ValueSpec* spec = nullptr);
 
 // A number as the tables show it, by its spec as value_text().
 QString number_text(double value, const wq::ValueSpec* spec = nullptr);

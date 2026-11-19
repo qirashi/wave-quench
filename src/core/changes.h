@@ -3,6 +3,7 @@
 #include "core/block_value.h"
 #include "core/loader.h"
 
+#include <wwiser/bank_edit.h>
 #include <wwiser/node.h>
 #include <wwiser/references.h>
 #include <wwiser/value.h>
@@ -13,6 +14,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,6 +42,40 @@ struct MediaLocation {
     friend bool operator==(const MediaLocation&, const MediaLocation&) = default;
 };
 
+// Bytes kept once for the copies of a change: the undo history keeps
+// copies of the changes it puts back.
+class SharedBytes {
+public:
+    SharedBytes() = default;
+    SharedBytes(std::vector<std::uint8_t> bytes)  // NOLINT: bytes are a value
+        : bytes_(std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes))) {}
+
+    const std::vector<std::uint8_t>& get() const noexcept { return bytes_ ? *bytes_ : none(); }
+    operator const std::vector<std::uint8_t>&() const noexcept { return get(); }  // NOLINT
+    operator std::span<const std::uint8_t>() const noexcept { return get(); }     // NOLINT
+    std::size_t size() const noexcept { return get().size(); }
+    bool empty() const noexcept { return get().empty(); }
+
+private:
+    static const std::vector<std::uint8_t>& none() noexcept;
+
+    std::shared_ptr<const std::vector<std::uint8_t>> bytes_;
+};
+
+// A value of a bank: a field by its path from the root (wwiser::node_path),
+// or a part of one. It is found again in the bank parsed again from its
+// bytes, as a structure change and its undo do.
+struct FieldAddress {
+    std::vector<std::uint32_t> path;
+    std::optional<std::size_t> part;
+
+    friend bool operator==(const FieldAddress&, const FieldAddress&) = default;
+};
+
+FieldAddress address_of(const wwiser::FieldRef& value);
+// The value at `address`; empty if the bank has nothing there.
+wwiser::FieldRef value_at(const wwiser::Root& bank, const FieldAddress& address);
+
 enum class ChangeKind : std::uint8_t { Media, Field, Structure };
 
 // What a structure change did (core/variants.h).
@@ -61,22 +97,30 @@ struct Change {
     // Media: the copy that was replaced, its old bytes and the new file.
     MediaLocation location;
     std::filesystem::path source;
-    std::vector<std::uint8_t> original;
-    std::vector<std::uint8_t> replacement;  // the whole new .wem (a bank may keep only its start)
+    SharedBytes original;
+    SharedBytes replacement;  // the whole new .wem (a structure change: the one it added)
+    SharedBytes stored;       // what the copy got: the start of it for a prefetched one
 
-    // Field: the edited value. The field stays valid: a structure change
-    // keeps the tree it was in (see below).
-    wwiser::Field* field = nullptr;
+    // Field: the edited value, by its place in the bank, and what it was
+    // when edited (the bank may be parsed again since).
+    FieldAddress field;
+    std::string field_name;
+    std::string owner;                     // the HIRC object or chunk it is in, as shown
+    std::optional<std::int64_t> owner_id;  // that object's id
     wwiser::FieldValue original_value;
     wwiser::FieldValue value;
     std::int64_t media_id = 0;  // changed with that .wem (music lengths) and reverted with it; 0 if by hand
     std::optional<BlockValue> block;  // the value is in the bytes of the field (a gap) there
 
-    // Structure: the bank is parsed again with the edit. The tree before it
-    // is kept, with the fields of the earlier changes, and comes back on
-    // revert; so the changes of a bank are reverted from the last one.
+    // Structure: the bank is parsed again with the edit. The bank before it
+    // is kept as bytes and parsed again on revert; the changes of the bank
+    // made before it are in those bytes, so a bank's changes are reverted
+    // from the last one. While the change is undone, `bank_after` keeps the
+    // bank with it, for redo.
     StructureEdit structure = StructureEdit::VariantAdded;
-    std::shared_ptr<wwiser::Root> bank_before;
+    std::shared_ptr<wwiser::BankImage> bank_before;
+    std::shared_ptr<wwiser::BankImage> bank_after;
+    bool streamed_before = false;  // the bank before it streamed a .wem from a package
     std::int64_t container = 0;
     std::int64_t object = 0;
     std::int64_t media = 0;

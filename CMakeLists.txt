@@ -93,6 +93,8 @@ add_library(wavequench_core STATIC
     src/core/event_tree.h
     src/core/files.cpp
     src/core/files.h
+    src/core/history.cpp
+    src/core/history.h
     src/core/linked_files.cpp
     src/core/linked_files.h
     src/core/loader.cpp

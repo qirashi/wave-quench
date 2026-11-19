@@ -81,7 +81,7 @@ Playback::Sound Playback::media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
     return {QStringLiteral("wem:%1").arg(id), QStringLiteral("%1.wem").arg(id), [&workspace, id] {
                 if (const auto* change = media_change(workspace, id)) {
-                    return change->replacement;
+                    return change->replacement.get();
                 }
                 const auto copy = workspace.preferred_copy(id);
                 if (!copy) {
@@ -101,7 +101,7 @@ std::optional<Playback::Sound> Playback::original_media(std::int64_t id) const {
                      if (!change) {
                          throw std::runtime_error("the .wem has no replacement any more");
                      }
-                     return change->original;
+                     return change->original.get();
                  }};
 }
 

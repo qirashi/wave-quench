@@ -61,14 +61,29 @@ const wwiser::Field* NodeView::field(std::string_view name, int nth) const {
     return nullptr;
 }
 
+wwiser::FieldRef NodeView::value(std::string_view name, int nth) const {
+    if (!node_ || node_->kind() != wwiser::NodeKind::Field) {
+        const auto* found = field(name, nth);
+        return found ? wwiser::FieldRef(*found) : wwiser::FieldRef{};
+    }
+    const auto& owner = static_cast<const wwiser::Field&>(*node_);
+    const auto parts = owner.parts();
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (parts[i].name == name && nth-- == 0) {
+            return {owner, i};
+        }
+    }
+    return {};
+}
+
 std::optional<std::int64_t> NodeView::integer(std::string_view name, int nth) const {
-    const wwiser::Field* found = field(name, nth);
-    return found ? wwiser::as_int(found->value()) : std::nullopt;
+    const auto found = value(name, nth);
+    return found ? wwiser::as_int(found.value()) : std::nullopt;
 }
 
 std::optional<double> NodeView::number(std::string_view name, int nth) const {
-    const wwiser::Field* found = field(name, nth);
-    return found ? wwiser::as_number(found->value()) : std::nullopt;
+    const auto found = value(name, nth);
+    return found ? wwiser::as_number(found.value()) : std::nullopt;
 }
 
 std::int64_t NodeView::integer_or(std::string_view name, std::int64_t fallback, int nth) const {

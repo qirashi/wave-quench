@@ -31,11 +31,17 @@ constexpr int kFieldRole = Qt::UserRole + 10;  // the field of a cell, as quintp
 constexpr int kSpecRole = Qt::UserRole + 11;   // its wq::ValueSpec, as quintptr; a number if none
 constexpr int kBlockRole = Qt::UserRole + 12;  // its wq::BlockValue, as quintptr: the value is in the field's bytes
 constexpr int kScalingRole = Qt::UserRole + 13;  // its wq::CurveScaling, as int: the Y of a curve point
+constexpr int kPartRole = Qt::UserRole + 14;     // the part of the field the cell is, plus 1; 0: the field
 
 // The target of a cell from its roles; `data` gives the role's value.
 template <typename Data>
 EditTarget target_from(const Data& data) {
-    EditTarget target{reinterpret_cast<wwiser::Field*>(data(kFieldRole).template value<quintptr>())};
+    EditTarget target;
+    if (const auto* field = reinterpret_cast<const wwiser::Field*>(data(kFieldRole).template value<quintptr>())) {
+        const int part = data(kPartRole).toInt();
+        target.field =
+            part > 0 ? wwiser::FieldRef(*field, static_cast<std::size_t>(part - 1)) : wwiser::FieldRef(*field);
+    }
     if (const auto* at = reinterpret_cast<const wq::BlockValue*>(data(kBlockRole).template value<quintptr>())) {
         target.block = *at;
     }
@@ -78,7 +84,7 @@ Text edit_hint(wq::Editor editor) {
 }
 
 // The HIRC object a field is in.
-const wwiser::Object* owner_object(const wwiser::Field& field) {
+const wwiser::Object* owner_object(const wwiser::Node& field) {
     for (const wwiser::Node* node = field.parent(); node; node = node->parent()) {
         if (node->kind() == wwiser::NodeKind::Object) {
             const auto& object = static_cast<const wwiser::Object&>(*node);
@@ -171,7 +177,7 @@ private:
         auto* combo = new QComboBox(parent);
         combo->addItem(QStringLiteral("— (0)"), qlonglong{0});
         const auto& workspace = session_.workspace();
-        for (const auto& bus : bus_choices(workspace.hierarchy(), editor, owner_object(*target.field))) {
+        for (const auto& bus : bus_choices(workspace.hierarchy(), editor, owner_object(target.field.field()))) {
             combo->addItem(bus.icon, bus.title, qlonglong{bus.id});
         }
         if (combo->findData(current) < 0) {
@@ -212,7 +218,7 @@ private:
 
 }  // namespace
 
-QString field_meaning(const wwiser::Field& field) {
+QString field_meaning(const wwiser::FieldRef& field) {
     if (const auto name = wq::id_name(field); !name.empty()) {
         return qs(name);
     }
@@ -244,7 +250,7 @@ QString number_text(double value, const wq::ValueSpec* spec) {
     return named_value(value, spec).value_or(QString::number(value, 'g', 7));
 }
 
-QString value_text(const wwiser::Field& field, const wq::ValueSpec* spec) {
+QString value_text(const wwiser::FieldRef& field, const wq::ValueSpec* spec) {
     if (const auto number = wwiser::as_number(field.value())) {
         if (auto named = named_value(*number, spec)) {
             return *named;
@@ -309,7 +315,7 @@ QTreeWidgetItem* ValueTable::add_row(QTreeWidgetItem* parent, const QString& nam
     return row;
 }
 
-void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::ValueSpec* spec) {
+void ValueTable::set_field(QTreeWidgetItem* row, int column, const wwiser::FieldRef& field, const wq::ValueSpec* spec) {
     set_value(row, column, field, nullptr, wq::CurveScaling::None, spec);
 }
 
@@ -327,15 +333,16 @@ const wq::ValueSpec* ValueTable::keep_spec(const wq::ValueSpec& spec) {
     return &specs_.emplace_back(spec);
 }
 
-void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field& field, const wq::BlockValue* at,
+void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::FieldRef& field, const wq::BlockValue* at,
                            wq::CurveScaling scaling, const wq::ValueSpec* spec) {
     const wq::ValueSpec& edit = spec ? *spec : kNumber;
-    const EditTarget target{as_field(&field), at ? std::optional(*at) : std::nullopt, scaling};
+    const EditTarget target{field, at ? std::optional(*at) : std::nullopt, scaling};
     const bool converted = at || scaling != wq::CurveScaling::None;  // the field's own text isn't the value
     const wwiser::FieldValue value = target.value();
     QString tip = QStringLiteral("%1 = %2").arg(target.name(), edit_text(value));
     if (target.editable()) {
-        row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(target.field)));
+        row->setData(column, kFieldRole, QVariant::fromValue(reinterpret_cast<quintptr>(&field.field())));
+        row->setData(column, kPartRole, static_cast<int>(field.part_index().value_or(-1) + 1));
         row->setData(column, kSpecRole, QVariant::fromValue(reinterpret_cast<quintptr>(spec)));
         row->setData(column, kBlockRole, QVariant::fromValue(reinterpret_cast<quintptr>(at)));
         row->setData(column, kScalingRole, static_cast<int>(scaling));
@@ -360,7 +367,7 @@ void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field
     }
     row->setToolTip(column, tip);
     const auto& workspace = session_.workspace();
-    if (at ? workspace.block_change(field, at->offset) : workspace.field_change(field)) {
+    if (at ? workspace.block_change(field.field(), at->offset) : workspace.field_change(field)) {
         row->setForeground(column, colors::modified());
         if (checkable(target, edit)) {  // a check box has no text to color
             QColor tint = colors::modified();

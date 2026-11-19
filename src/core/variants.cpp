@@ -144,7 +144,7 @@ void add_switch_node(wwiser::Object& container, std::int64_t switch_id, std::int
     const auto stored = wwiser::find_fields(*nodes, "NodeID");
     const wwiser::Field& last = stored.empty() ? *count : *stored.back();
     wwiser::Root& bank = container.root();
-    bank.insert_bytes(*last.offset() + last.size(), *nodes, wwiser::encode_field(bank, wwiser::FieldType::Tid, sound),
+    bank.insert_bytes(last.offset() + last.size(), *nodes, wwiser::encode_field(bank, wwiser::FieldType::Tid, sound),
                       "NodeID");
     count->set_value(count->int_value() + 1);
 }

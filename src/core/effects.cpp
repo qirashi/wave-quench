@@ -52,7 +52,7 @@ void block_fields(const wwiser::Node& node, std::vector<const wwiser::Field*>& o
     for (const auto& child : node.children()) {
         if (child->kind() == wwiser::NodeKind::Field) {
             const auto& field = static_cast<const wwiser::Field&>(*child);
-            if (field.size() > 0 && field.offset()) {
+            if (field.size() > 0) {
                 out.push_back(&field);
             }
         } else {
@@ -116,7 +116,7 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
     }
     std::vector<const wwiser::Field*> fields;
     block_fields(*params.node(), fields);
-    std::ranges::sort(fields, {}, [](const wwiser::Field* field) { return *field->offset(); });
+    std::ranges::sort(fields, {}, [](const wwiser::Field* field) { return field->offset(); });
     const auto& table = result.plugin->params;
     if (fields.size() == 1 && fields.front()->type() == wwiser::FieldType::Gap) {
         if (fields.front()->size() == params_size(*result.plugin)) {

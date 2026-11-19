@@ -95,7 +95,6 @@ private:
     void add_banks();
     void add_folders();
     bool close_all();
-    void undo_last_change();
     void find_in_explorer();
     void save();
     void show_converter();
@@ -146,6 +145,7 @@ private:
     QAction* extract_action_ = nullptr;
     QAction* batch_replace_action_ = nullptr;
     QAction* undo_action_ = nullptr;
+    QAction* redo_action_ = nullptr;
     QAction* find_action_ = nullptr;
     QAction* event_search_action_ = nullptr;
     QAction* dump_action_ = nullptr;

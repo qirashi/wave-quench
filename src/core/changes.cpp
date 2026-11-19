@@ -1,6 +1,29 @@
 #include "core/changes.h"
 
+#include <wwiser/finder.h>
+
 namespace wq {
+
+const std::vector<std::uint8_t>& SharedBytes::none() noexcept {
+    static const std::vector<std::uint8_t> none;
+    return none;
+}
+
+FieldAddress address_of(const wwiser::FieldRef& value) {
+    return {wwiser::node_path(value.field()), value.part_index()};
+}
+
+wwiser::FieldRef value_at(const wwiser::Root& bank, const FieldAddress& address) {
+    const wwiser::Node* node = wwiser::node_at(bank, address.path);
+    if (!node || node->kind() != wwiser::NodeKind::Field) {
+        return {};
+    }
+    const auto& field = static_cast<const wwiser::Field&>(*node);
+    if (!address.part) {
+        return field;
+    }
+    return *address.part < field.parts().size() ? wwiser::FieldRef(field, *address.part) : wwiser::FieldRef{};
+}
 
 std::vector<Issue> check_change(const Change& change, std::size_t index) {
     std::vector<Issue> issues;

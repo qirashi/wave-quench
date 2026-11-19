@@ -23,7 +23,7 @@ struct ObjectParam {
     ParamGroup group = ParamGroup::Other;
     std::string name;                      // the AkPropID ("Volume") or the field ("bKillNewest")
     bool property = false;                 // of an AkPropBundle
-    const wwiser::Field* value = nullptr;  // nullptr: not in the bank, `fallback` applies
+    wwiser::FieldRef value;                // a field or a bit of one; empty: not in the bank, `fallback` applies
     const wwiser::Field* min = nullptr;    // the randomizer range of a property
     const wwiser::Field* max = nullptr;
     std::optional<double> fallback;      // Wwise's default of a property the bank leaves out

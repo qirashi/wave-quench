@@ -189,19 +189,22 @@ void Workspace::apply_media(const MediaLocation& location, std::span<const std::
     }
 }
 
-void Workspace::record_media(const MediaLocation& location, std::vector<std::uint8_t> original,
-                             std::span<const std::uint8_t> stored, std::vector<std::uint8_t> replacement,
-                             const std::filesystem::path& source) {
-    const bool unchanged = std::ranges::equal(stored, original);
+void Workspace::record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored,
+                             SharedBytes replacement, const std::filesystem::path& source) {
+    const bool unchanged = std::ranges::equal(stored.get(), original.get());
     const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
         return change.kind == ChangeKind::Media && same_copy(change.location, location);
     });
+    const auto index = static_cast<std::size_t>(existing - changes_.begin());
     if (existing != changes_.end()) {
         if (unchanged) {
-            changes_.erase(existing);
+            erase_change(index, *existing);
         } else {
-            existing->replacement = std::move(replacement);
-            existing->source = source;
+            Change updated = *existing;
+            updated.replacement = std::move(replacement);
+            updated.stored = std::move(stored);
+            updated.source = source;
+            update_change(index, std::move(updated));
         }
         return;
     }
@@ -215,29 +218,31 @@ void Workspace::record_media(const MediaLocation& location, std::vector<std::uin
     change.source = source;
     change.original = std::move(original);
     change.replacement = std::move(replacement);
-    changes_.push_back(std::move(change));
+    change.stored = std::move(stored);
+    insert_change(changes_.size(), std::move(change));
 }
 
-void Workspace::replace_copy(const MediaLocation& location, std::vector<std::uint8_t> data,
+void Workspace::replace_copy(const MediaLocation& location, const SharedBytes& data,
                              const std::filesystem::path& source) {
     const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
         return change.kind == ChangeKind::Media && same_copy(change.location, location);
     });
-    auto original = existing != changes_.end() ? existing->original : media_bytes(location);
-    const auto stored = stored_part(location, data);
+    SharedBytes original = existing != changes_.end() ? existing->original : SharedBytes(media_bytes(location));
+    const SharedBytes stored = location.prefetch ? SharedBytes(stored_part(location, data)) : data;
     apply_media(location, stored);
-    record_media(location, std::move(original), stored, std::move(data), source);
+    record_media(location, std::move(original), stored, data, source);
     unsaved_ = true;
     log(LogLevel::Info, std::format("{}.wem replaced in {}", location.id, location_name(location)));
 }
 
 std::size_t Workspace::replace_copies(MediaReplacement replacement) {
     const auto copies = copies_to_replace(replacement.id, replacement.scope);
+    const SharedBytes data(std::move(replacement.data));  // one buffer for every copy
     for (const auto& location : copies) {
-        replace_copy(location, replacement.data, replacement.source);
+        replace_copy(location, data, replacement.source);
     }
     if (!copies.empty()) {
-        fit_music_length(replacement.id, replacement.data);
+        fit_music_length(replacement.id, data);
     }
     return copies.size();
 }
@@ -245,6 +250,7 @@ std::size_t Workspace::replace_copies(MediaReplacement replacement) {
 std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> replacements) {
     std::vector<std::size_t> counts;
     counts.reserve(replacements.size());
+    const EditStep step(history_);
     try {
         for (auto& replacement : replacements) {
             counts.push_back(replace_copies(std::move(replacement)));
@@ -272,8 +278,7 @@ void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> 
     const double duration_ms = static_cast<double>(*info->samples) * 1000.0 / info->sample_rate;
     const auto edits = wwiser::music_length_edits(roots(), id, duration_ms);
     for (const auto& edit : edits) {
-        // The workspace owns the banks; the edits only point into them.
-        record_field(const_cast<wwiser::Field&>(*edit.field), edit.value, id);
+        record_field(*edit.field, edit.value, id);
     }
     if (!edits.empty()) {
         log(LogLevel::Info, std::format("{}.wem: music length {:.3f} ms ({} fields)", id, duration_ms, edits.size()));

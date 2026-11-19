@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <optional>
 #include <vector>
 
 namespace wq::gui {
@@ -49,24 +50,35 @@ QString hex(std::span<const std::uint8_t> bytes) {
     return parts.join(QLatin1Char(' '));
 }
 
-// Nodes in the order of the tree, depth first.
-void collect(const wwiser::Node& node, std::vector<const wwiser::Node*>& out) {
+// A row of the tree: a node, or a part of a field.
+struct Row {
+    const wwiser::Node* node = nullptr;
+    std::optional<std::size_t> part;
+
+    friend bool operator==(const Row&, const Row&) = default;
+};
+
+// The rows in the order of the tree, depth first; the parts of a field after it.
+void collect(const wwiser::Node& node, std::vector<Row>& out) {
     for (const auto& child : node.children()) {
-        out.push_back(child);
+        out.push_back({child, std::nullopt});
+        if (const auto* field = as_field(child)) {
+            for (std::size_t i = 0; i < field->parts().size(); ++i) {
+                out.push_back({child, i});
+            }
+        }
         collect(*child, out);
     }
 }
 
-bool matches(const wwiser::Node& node, const QString& text) {
-    if (qs(node.name()).contains(text, Qt::CaseInsensitive)) {
-        return true;
-    }
-    const auto* field = as_field(&node);
+bool matches(const Row& row, const QString& text) {
+    const auto* field = as_field(row.node);
     if (!field) {
-        return false;
+        return qs(row.node->name()).contains(text, Qt::CaseInsensitive);
     }
-    return qs(wwiser::python_str(field->value())) == text ||
-           qs(wq::id_name(*field)).contains(text, Qt::CaseInsensitive);
+    const auto value = row.part ? wwiser::FieldRef(*field, *row.part) : wwiser::FieldRef(*field);
+    return qs(value.name()).contains(text, Qt::CaseInsensitive) || qs(wwiser::python_str(value.value())) == text ||
+           qs(wq::id_name(value)).contains(text, Qt::CaseInsensitive);
 }
 
 }  // namespace
@@ -153,17 +165,24 @@ void FieldsView::find_next() {
     if (text.isEmpty() || !model_->root()) {
         return;
     }
-    std::vector<const wwiser::Node*> nodes;
-    collect(*model_->root(), nodes);
-    const auto* current = model_->node(tree_->currentIndex());
+    std::vector<Row> rows;
+    collect(*model_->root(), rows);
+    const QModelIndex at = tree_->currentIndex();
+    const auto value = model_->value(at);
+    const Row current = value ? Row{&value.field(), value.part_index()} : Row{model_->node(at), std::nullopt};
     std::size_t start = 0;
-    if (const auto it = std::ranges::find(nodes, current); it != nodes.end()) {
-        start = static_cast<std::size_t>(it - nodes.begin()) + 1;
+    if (const auto it = std::ranges::find(rows, current); it != rows.end()) {
+        start = static_cast<std::size_t>(it - rows.begin()) + 1;
     }
-    for (std::size_t step = 0; step < nodes.size(); ++step) {
-        const auto* node = nodes[(start + step) % nodes.size()];
-        if (matches(*node, text)) {
-            select(node);
+    for (std::size_t step = 0; step < rows.size(); ++step) {
+        const Row& row = rows[(start + step) % rows.size()];
+        if (matches(row, text)) {
+            QModelIndex index = model_->index_of(row.node);
+            if (row.part) {
+                index = model_->index(static_cast<int>(*row.part), 0, index);
+            }
+            tree_->setCurrentIndex(index);
+            tree_->scrollTo(index, QAbstractItemView::PositionAtCenter);
             found_->clear();
             return;
         }
@@ -173,17 +192,14 @@ void FieldsView::find_next() {
 
 void FieldsView::show_details() {
     inspector_->clear();
-    const auto* node = model_->node(tree_->currentIndex());
-    if (!node) {
+    const QModelIndex current = tree_->currentIndex();
+    if (const auto field = model_->value(current)) {
+        show_field(field);
+    } else if (const auto* node = model_->node(current)) {
+        show_node(*node);
+    } else {
         inspector_->set_title(tx(Text::FieldsFields));
         inspector_->add_text(tx(Text::FieldsSelectAFieldToChangeIts));
-        inspector_->finish();
-        return;
-    }
-    if (auto* field = as_field(node)) {
-        show_field(*field);
-    } else {
-        show_node(*node);
     }
     inspector_->finish();
 }
@@ -211,12 +227,9 @@ void FieldsView::show_node(const wwiser::Node& node) {
 }
 
 void FieldsView::add_hex(const wwiser::Field& field) {
-    if (!field.physical()) {
-        return;
-    }
     const auto& bank = field.root();
     const auto& reader = bank.reader();
-    const std::size_t offset = std::min(*field.offset(), reader.size());
+    const std::size_t offset = std::min(field.offset(), reader.size());
     // one byte past the limit shows that there are more
     const std::size_t size = std::min({field.size(), reader.size() - offset, kHexLimit + 1});
     inspector_->add_section(tx(Text::FieldsBytes));
@@ -235,18 +248,24 @@ void FieldsView::add_hex(const wwiser::Field& field) {
     }
 }
 
-void FieldsView::show_field(wwiser::Field& field) {
+void FieldsView::show_field(const wwiser::FieldRef& field) {
     const auto& workspace = session_.workspace();
     const auto* change = workspace.field_change(field);
     inspector_->set_title(qs(field.name()), qs(field.type_name()));
 
     inspector_->add_section(tx(Text::FieldsField));
-    if (field.physical()) {
-        inspector_->add_row(tx(Text::CommonOffset), QStringLiteral("0x%1 (%2)")
-                                                .arg(QString::number(*field.offset(), 16).toUpper())
-                                                .arg(*field.offset()),
-                            true);
-        inspector_->add_row(tx(Text::CommonSize), tx(Text::FieldsBytesCount).arg(field.size()));
+    const auto& stored = field.field();
+    if (const auto* part = field.part()) {
+        inspector_->add_row(tx(Text::FieldsPartOf), qs(stored.name()));
+        inspector_->add_row(
+            tx(Text::FieldsBits),
+            QStringLiteral("(value >> %1) & 0x%2").arg(part->shift).arg(QString::number(part->mask, 16).toUpper()),
+            true);
+    } else {
+        inspector_->add_row(
+            tx(Text::CommonOffset),
+            QStringLiteral("0x%1 (%2)").arg(QString::number(stored.offset(), 16).toUpper()).arg(stored.offset()), true);
+        inspector_->add_row(tx(Text::CommonSize), tx(Text::FieldsBytesCount).arg(stored.size()));
     }
     inspector_->add_row(tx(Text::FieldsValue), qs(wq::field_text(field)), true);
     if (change) {
@@ -257,7 +276,7 @@ void FieldsView::show_field(wwiser::Field& field) {
     if (!name.empty()) {
         inspector_->add_row(tx(Text::CommonName), qs(name));
     }
-    if (field.is_size()) {
+    if (stored.is_size()) {
         inspector_->add_text(tx(Text::FieldsSizeRecalculatedOnSaving));
     }
 
@@ -277,17 +296,13 @@ void FieldsView::show_field(wwiser::Field& field) {
         row->addWidget(reset_button);
         inspector_->add_widget(editor, true);
 
-        wwiser::Field* target = &field;
-        const auto apply_input = [this, target, input] { apply_text(session_, *target, input->text()); };
+        const auto apply_input = [this, field, input] { apply_text(session_, field, input->text()); };
         connect(apply_button, &QPushButton::clicked, this, apply_input);
         connect(input, &QLineEdit::returnPressed, this, apply_input);
-        connect(reset_button, &QPushButton::clicked, this, [this, target] {
-            const auto& changes = session_.workspace().changes();
-            for (std::size_t i = 0; i < changes.size(); ++i) {
-                if (changes[i].field == target) {
-                    session_.revert(i);
-                    return;
-                }
+        connect(reset_button, &QPushButton::clicked, this, [this, field] {
+            const auto& workspace = session_.workspace();
+            if (const auto* found = workspace.field_change(field)) {
+                session_.revert(static_cast<std::size_t>(found - workspace.changes().data()));
             }
         });
     }
@@ -295,13 +310,15 @@ void FieldsView::show_field(wwiser::Field& field) {
     if (field.type() == wwiser::FieldType::Sid || field.type() == wwiser::FieldType::Tid) {
         const auto id = wwiser::as_int(field.value());
         const auto* object = id ? workspace.hierarchy().object(*id) : nullptr;
-        if (object && object != field.parent()) {
+        if (object && object != stored.parent()) {
             auto* go = new QPushButton(object_icon(*object), tx(Text::CommonOpenNamed).arg(object_title(*object)));
             connect(go, &QPushButton::clicked, this, [this, object] { emit navigate(object); });
             inspector_->add_widget(go);
         }
     }
-    add_hex(field);
+    if (!field.is_part()) {
+        add_hex(stored);
+    }
 }
 
 }  // namespace wq::gui

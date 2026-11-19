@@ -192,7 +192,7 @@ std::unique_ptr<wwiser::Root> with_decision_tree(const wwiser::Root& bank, std::
     DecisionNode root = tree.root;
     sort_tree(root);
     auto bytes = encode_decision_tree(*work, root, has_weights(work->version()));
-    const auto start = *first->offset();
+    const auto start = first->offset();
     size->set_value(static_cast<std::int64_t>(bytes.size()));
     work->remove_node(*roots.front());
     work->insert_bytes(start, *nodes, std::move(bytes), "AkDecisionTree");

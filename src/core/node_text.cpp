@@ -31,7 +31,7 @@ std::string bracket_text(std::string_view text) {
 
 }  // namespace
 
-std::string id_name(const wwiser::Field& field) {
+std::string id_name(const wwiser::FieldRef& field) {
     if (field.type() != wwiser::FieldType::Sid && field.type() != wwiser::FieldType::Tid) {
         return {};
     }
@@ -57,11 +57,27 @@ std::string_view object_kind(const wwiser::Object& object) {
     return name;
 }
 
-std::string field_text(const wwiser::Field& field) {
+std::string field_text(const wwiser::FieldRef& field) {
     if (const auto* formatter = field.formatter()) {
         return formatter->format(field.type(), field.value());
     }
     return wwiser::python_str(field.value());
+}
+
+const wwiser::Object* field_owner(const wwiser::Node& node) {
+    for (const wwiser::Node* up = node.parent(); up; up = up->parent()) {
+        const auto* parent = up->parent();
+        if (up->kind() == wwiser::NodeKind::Object &&
+            (!parent || parent->kind() == wwiser::NodeKind::Root || parent->name() == "listLoadedItem")) {
+            return static_cast<const wwiser::Object*>(up);
+        }
+    }
+    return nullptr;
+}
+
+std::string owner_text(const wwiser::Object& object) {
+    const auto* id = wwiser::Hierarchy::id_field(object);
+    return id ? std::format("{} {}", object_kind(object), wwiser::python_str(id->value())) : std::string(object.name());
 }
 
 std::string action_type(const wwiser::Object& action) {

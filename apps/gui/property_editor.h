@@ -114,7 +114,7 @@ private:
                            const wq::PlaylistWeight& weight, double total);
     void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Root& bank);
     void add_field_row(Inspector& page, const QString& label, const wwiser::Object& object, std::string_view name);
-    QWidget* field_editor(wwiser::Field& field);
+    QWidget* field_editor(const wwiser::FieldRef& field);
     QWidget* link(const wwiser::Object& object);
     // `bank`: the one it is shown from (Target::of_media).
     QWidget* media_link(std::int64_t id, const wwiser::Root* bank);

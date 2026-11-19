@@ -8,7 +8,6 @@
 
 #include "core/media.h"
 
-#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 
 #include <QDir>
@@ -41,12 +40,6 @@ QString table_title(wwiser::PackageTable table) {
 // "ambient" of "ambient.bnk" and "ambient.pck", the bank first.
 std::pair<QString, int> file_key(const wq::Workspace& workspace, wq::FileRef file) {
     return {qs(workspace.input(file).file.stem()).toLower(), file.kind == wq::FileKind::Bank ? 0 : 1};
-}
-
-// Init.bnk: the game loads it first, every other bank needs it.
-bool is_init_bank(const wwiser::Root& bank) {
-    static const auto init = static_cast<std::int64_t>(wwiser::fnv::hash("init"));
-    return bank.id() == init;
 }
 
 }  // namespace
@@ -123,20 +116,15 @@ ExplorerModel::Folder& folder_for(ExplorerModel::Folder& top, const wq::InputFil
 
 }  // namespace
 
-// Init.bnk and the loose .wem on top, from any folder: they are no part of
-// the game's sections and are needed often.
+// The loose .wem on top, from any folder: they are no part of the game's
+// sections and are needed often.
 void ExplorerModel::add_files(Item& root) {
     const auto& workspace = session_.workspace();
     const auto& project = session_.project_folder();
     Folder top;
     top.path = QDir::toNativeSeparators(qs(project));
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
-        const auto& bank = workspace.banks()[i];
-        if (is_init_bank(*bank.root)) {
-            add_bank(root, i);
-        } else {
-            folder_for(top, bank.input, project).files.push_back({wq::FileKind::Bank, i});
-        }
+        folder_for(top, workspace.banks()[i].input, project).files.push_back({wq::FileKind::Bank, i});
     }
     for (std::size_t i = 0; i < workspace.packages().size(); ++i) {
         folder_for(top, workspace.packages()[i].input, project).files.push_back({wq::FileKind::Package, i});

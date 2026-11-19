@@ -354,10 +354,10 @@ void PropertyEditor::add_object_rows(Inspector& page, const wwiser::Object& obje
     }
     // a bus's OverrideBusId is its parent, already shown when it's loaded
     const bool bus_parent_shown = parent && wwiser::Hierarchy::is_bus(object);
-    if (auto* bus = gui::find_field(object, "OverrideBusId");
-        bus && !bus_parent_shown && wwiser::as_int(bus->value()).value_or(0) != 0) {
-        const auto* target = hierarchy.object(*wwiser::as_int(bus->value()));
-        page.add_row(tx(Text::CommonBus), target ? link(*target) : field_editor(*bus));
+    if (const auto bus = gui::find_value(object, "OverrideBusId");
+        bus && !bus_parent_shown && wwiser::as_int(bus.value()).value_or(0) != 0) {
+        const auto* target = hierarchy.object(*wwiser::as_int(bus.value()));
+        page.add_row(tx(Text::CommonBus), target ? link(*target) : field_editor(bus));
     }
     const auto children = hierarchy.children(object);
     if (!children.empty()) {
@@ -423,8 +423,9 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
     } else if (kind == "CAkSound") {
         // the codec and storage are in the General table
         page.add_section(tx(Text::PropsSource));
-        if (const auto* source = gui::find_field(object, "sourceID")) {
-            page.add_row(tx(Text::CommonWemColumn), media_link(wwiser::as_int(source->value()).value_or(0), &object.root()));
+        if (const auto source = gui::find_value(object, "sourceID")) {
+            page.add_row(tx(Text::CommonWemColumn),
+                         media_link(wwiser::as_int(source.value()).value_or(0), &object.root()));
         }
     } else if (wwiser::Hierarchy::is_action(object)) {
         page.add_section(tx(Text::CommonAction));
@@ -446,11 +447,11 @@ void PropertyEditor::add_music_rows(Inspector& page, const wwiser::Object& objec
     add_field_row(page, tx(Text::PropsTrackType), object, "eTrackType");
     add_field_row(page, tx(Text::PropsDurationMs), object, "fDuration");
     add_field_row(page, tx(Text::PropsTempoBpm), object, "fTempo");
-    const auto* beats = gui::find_field(object, "uTimeSigNumBeatsBar");
-    const auto* beat = gui::find_field(object, "uTimeSigBeatValue");
+    const auto beats = gui::find_value(object, "uTimeSigNumBeatsBar");
+    const auto beat = gui::find_value(object, "uTimeSigBeatValue");
     if (beats && beat) {
         page.add_row(tx(Text::PropsTimeSignature),
-                     QStringLiteral("%1/%2").arg(beats->int_value()).arg(beat->int_value()));
+                     QStringLiteral("%1/%2").arg(beats.int_value()).arg(beat.int_value()));
     }
     add_field_row(page, tx(Text::PropsGridPeriodMs), object, "fGridPeriod");
     add_field_row(page, tx(Text::PropsGridOffsetMs), object, "fGridOffset");
@@ -475,14 +476,14 @@ void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int6
 
 void PropertyEditor::add_field_row(Inspector& page, const QString& label, const wwiser::Object& object,
                                    std::string_view name) {
-    if (auto* field = gui::find_field(object, name)) {
-        page.add_row(label, field_editor(*field));
+    if (const auto field = gui::find_value(object, name)) {
+        page.add_row(label, field_editor(field));
     }
 }
 
 // An editor for a field stored in the bank, or its text; the meaning of the
 // value (an enum, a name) next to it.
-QWidget* PropertyEditor::field_editor(wwiser::Field& field) {
+QWidget* PropertyEditor::field_editor(const wwiser::FieldRef& field) {
     auto* box = new QWidget;
     auto* layout = new QHBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -494,9 +495,8 @@ QWidget* PropertyEditor::field_editor(wwiser::Field& field) {
         input->setMaximumWidth(130);
         input->setToolTip(tx(Text::PropsEnterWrite).arg(qs(field.name()), qs(field.type_name())));
         layout->addWidget(input);
-        wwiser::Field* target = &field;
         connect(input, &QLineEdit::returnPressed, this,
-                [this, target, input] { apply_text(session_, *target, input->text()); });
+                [this, field, input] { apply_text(session_, field, input->text()); });
         if (session_.workspace().field_change(field)) {
             input->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
         }

@@ -14,7 +14,7 @@ namespace wq {
 
 // Name of an id from the loaded names: hashname, else guidname, else the
 // object path or file path. Empty when unknown.
-std::string id_name(const wwiser::Field& field);
+std::string id_name(const wwiser::FieldRef& field);
 
 // Name of a HIRC object (its id field), empty when unknown.
 std::string object_name(const wwiser::Object& object);
@@ -23,7 +23,12 @@ std::string object_name(const wwiser::Object& object);
 std::string_view object_kind(const wwiser::Object& object);
 
 // Readable value: the formatted value if the field has one, else the value.
-std::string field_text(const wwiser::Field& field);
+std::string field_text(const wwiser::FieldRef& field);
+
+// The HIRC object (or chunk) a node is in.
+const wwiser::Object* field_owner(const wwiser::Node& node);
+// "Sound 123" (its kind and id), a chunk by its name.
+std::string owner_text(const wwiser::Object& object);
 
 // ulActionType of an action as text ("Play", "Stop"...), empty if not an action.
 std::string action_type(const wwiser::Object& action);

@@ -1,8 +1,10 @@
-// Workspace: field edits, reverting changes and what the changes touch.
+// Workspace: field edits, reverting changes, the undo history and what the
+// changes touch.
 
 #include "core/workspace.h"
 
 #include "core/media.h"
+#include "core/node_text.h"
 
 #include <wwiser/errors.h>
 
@@ -14,68 +16,116 @@ namespace wq {
 
 namespace {
 
-// The edit of that value: the field's own, or one in its bytes.
-bool edits(const Change& change, const wwiser::Field& field, std::optional<std::size_t> offset) {
-    if (change.kind != ChangeKind::Field || change.field != &field || change.block.has_value() != offset.has_value()) {
-        return false;
-    }
-    return !offset || change.block->offset == *offset;
+wwiser::FieldValue current_value(const wwiser::FieldRef& field, const std::optional<BlockValue>& block) {
+    return block ? read_block_value(field.field(), *block) : field.value();
 }
 
-wwiser::FieldValue current_value(const wwiser::Field& field, const std::optional<BlockValue>& block) {
-    return block ? read_block_value(field, *block) : field.value();
-}
-
-void write_value(wwiser::Field& field, const std::optional<BlockValue>& block, const wwiser::FieldValue& value) {
+void write_value(const wwiser::FieldRef& field, const std::optional<BlockValue>& block,
+                 const wwiser::FieldValue& value) {
     if (block) {
-        field.set_bytes(with_block_value(field, *block, value));
+        field.field().set_bytes(with_block_value(field.field(), *block, value));
     } else {
         field.set_value(value);
     }
 }
 
+bool same_block(const Change& change, std::optional<std::size_t> offset) {
+    return change.block.has_value() == offset.has_value() && (!offset || change.block->offset == *offset);
+}
+
 }  // namespace
 
-void Workspace::record_field(wwiser::Field& field, wwiser::FieldValue value, std::int64_t media_id,
+// ---------------------------------------------------------------- the list of changes
+
+// Every edit of the list goes through these three, so the history gets it.
+void Workspace::insert_change(std::size_t index, Change change) {
+    history_.record({index, std::nullopt, change});
+    changes_.insert(changes_.begin() + static_cast<std::ptrdiff_t>(index), std::move(change));
+}
+
+void Workspace::erase_change(std::size_t index, Change before) {
+    history_.record({index, std::move(before), std::nullopt});
+    changes_.erase(changes_.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+void Workspace::update_change(std::size_t index, Change change) {
+    history_.record({index, changes_.at(index), change});
+    changes_[index] = std::move(change);
+}
+
+// The field changes of a bank before a structure change of it are in the
+// bytes that change keeps: the tree they were made in is gone, so their
+// addresses may name other fields now. Only the later ones are looked up.
+template <class Match>
+std::optional<std::size_t> Workspace::live_field_change(std::size_t bank, Match match) const {
+    const FileRef file{FileKind::Bank, bank};
+    for (std::size_t i = changes_.size(); i-- > 0;) {
+        const Change& change = changes_[i];
+        if (change.file != file) {
+            continue;
+        }
+        if (change.kind == ChangeKind::Structure) {
+            return std::nullopt;
+        }
+        if (change.kind == ChangeKind::Field && match(change)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+// ---------------------------------------------------------------- field edits
+
+void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue value, std::int64_t media_id,
                              const std::optional<BlockValue>& block) {
-    const auto bank = bank_index(field.root());
+    const auto bank = bank_index(field.field().root());
     if (!bank) {
         throw wwiser::Error("the field isn't in a loaded bank");
     }
     const std::optional<std::size_t> offset = block ? std::optional(block->offset) : std::nullopt;
-    const auto existing =
-        std::ranges::find_if(changes_, [&](const Change& change) { return edits(change, field, offset); });
-    const auto original = existing != changes_.end() ? existing->original_value : current_value(field, block);
+    auto address = address_of(field);
+    const auto existing = live_field_change(
+        *bank, [&](const Change& change) { return change.field == address && same_block(change, offset); });
+    const auto original = existing ? changes_[*existing].original_value : current_value(field, block);
     write_value(field, block, value);
     if (block) {
         value = current_value(field, block);  // as stored: -96.3 comes back as a float
     }
     unsaved_ = true;
-    if (existing != changes_.end()) {
+    if (existing) {
         if (value == original) {
-            changes_.erase(existing);
+            erase_change(*existing, changes_[*existing]);
         } else {
-            existing->value = std::move(value);
+            Change updated = changes_[*existing];
+            updated.value = std::move(value);
+            update_change(*existing, std::move(updated));
         }
     } else if (value != original) {
         Change change;
         change.kind = ChangeKind::Field;
         change.file = {FileKind::Bank, *bank};
-        change.field = &field;
+        change.field = std::move(address);
+        change.field_name = block ? block->name : std::string(field.name());
+        if (const auto* owner = field_owner(field.field())) {
+            change.owner = owner_text(*owner);
+            change.owner_id = wwiser::Hierarchy::id(*owner);
+        }
         change.original_value = original;
         change.value = std::move(value);
         change.media_id = media_id;
         change.block = block;
-        changes_.push_back(std::move(change));
+        insert_change(changes_.size(), std::move(change));
     }
 }
 
-void Workspace::set_field(wwiser::Field& field, wwiser::FieldValue value) {
+void Workspace::set_field(const wwiser::FieldRef& field, wwiser::FieldValue value) {
+    const EditStep step(history_);
     record_field(field, std::move(value), 0);
     reindex();
 }
 
-void Workspace::set_block_value(wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value) {
+void Workspace::set_block_value(const wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value) {
+    const EditStep step(history_);
     record_field(field, std::move(value), 0, at);
     reindex();
 }
@@ -86,36 +136,144 @@ void Workspace::set_weight(const wwiser::Object& container, std::int64_t sound, 
     if (item == weights.end()) {
         throw wwiser::Error(std::format("{} has no weight for {}", wwiser::Hierarchy::id(container).value_or(0), sound));
     }
-    // The workspace owns the banks; the playlist only points into them.
-    record_field(const_cast<wwiser::Field&>(*item->field), weight_value(*item->field, weight), 0);
+    const EditStep step(history_);
+    record_field(*item->field, weight_value(*item->field, weight), 0);
     if (const auto flag = weight_flag_edit(container)) {
-        record_field(const_cast<wwiser::Field&>(*flag->field), flag->value, 0);
+        record_field(*flag->field, flag->value, 0);
     }
     reindex();
 }
 
-void Workspace::revert_change(std::size_t index) {
-    const Change change = changes_.at(index);
-    if (change.kind == ChangeKind::Structure) {
-        banks_.at(change.file.index).root = change.bank_before;
-        if (const auto& added = change.added_media) {
-            packages_.at(added->file.index)
-                .package->remove(wwiser::PackageTable::Sounds, static_cast<std::uint64_t>(added->id), added->language);
+// ---------------------------------------------------------------- switching the files
+
+// The files as `to` has them instead of `from` (one of them is none, or
+// both are the same change with other values): a field's value, the bytes
+// of a copy of a .wem, the bank with or without a structure change.
+void Workspace::switch_change(std::optional<Change>& from, std::optional<Change>& to) {
+    const Change& change = to ? *to : *from;
+    switch (change.kind) {
+        case ChangeKind::Field: {
+            const auto field = value_at(*banks_.at(change.file.index).root, change.field);
+            if (!field) {
+                throw wwiser::Error(std::format("{}: {} of {} isn't in the bank", file_name(change.file),
+                                                change.field_name, change.owner));
+            }
+            write_value(field, change.block, to ? to->value : from->original_value);
+            return;
         }
-    } else if (change.kind == ChangeKind::Field) {
-        write_value(*change.field, change.block, change.original_value);
-    } else if (change.file.kind == FileKind::Media) {
-        media_.at(change.file.index).replacement.reset();
-    } else {
-        apply_media(change.location, change.original);
+        case ChangeKind::Media:
+            if (change.file.kind == FileKind::Media) {
+                auto& media = media_.at(change.file.index);
+                if (to) {
+                    media.replacement = to->stored.get();
+                } else {
+                    media.replacement.reset();
+                }
+            } else {
+                apply_media(change.location, to ? to->stored : from->original);
+            }
+            return;
+        case ChangeKind::Structure: switch_structure(from, to); return;
     }
-    changes_.erase(changes_.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+// Undone, a structure change keeps the bank with it as bytes, for redo.
+void Workspace::switch_structure(std::optional<Change>& from, std::optional<Change>& to) {
+    const Change& change = to ? *to : *from;
+    auto& root = banks_.at(change.file.index).root;
+    std::unique_ptr<wwiser::Root> bank;
+    if (to) {
+        if (!to->bank_after) {
+            throw wwiser::Error(std::format("{}: the bank with the change is gone", file_name(change.file)));
+        }
+        bank = to->bank_after->parse();
+        to->bank_after.reset();
+    } else {
+        from->bank_after = std::make_shared<wwiser::BankImage>(*root);
+        bank = from->bank_before->parse();
+    }
+    bank->set_names(names_);
+    root = std::move(bank);
+    if (const auto& added = change.added_media) {
+        auto& package = *packages_.at(added->file.index).package;
+        const auto id = static_cast<std::uint64_t>(added->id);
+        if (to) {
+            package.add(wwiser::PackageTable::Sounds, id, change.replacement.get(), added->language);
+        } else {
+            package.remove(wwiser::PackageTable::Sounds, id, added->language);
+        }
+    }
+}
+
+void Workspace::apply_edit(std::optional<Change>& from, std::optional<Change>& to, std::size_t index) {
+    switch_change(from, to);
+    if (from && to) {
+        changes_.at(index) = *to;
+    } else if (to) {
+        changes_.insert(changes_.begin() + static_cast<std::ptrdiff_t>(index), *to);
+    } else {
+        changes_.erase(changes_.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+}
+
+// ---------------------------------------------------------------- undo
+
+std::optional<StepSummary> Workspace::undo() {
+    auto step = history_.take_undo();
+    if (!step) {
+        return std::nullopt;
+    }
+    replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.after, edit.before, edit.index); }, true);
+    const StepSummary summary{step->structure(), step->container()};
+    history_.add_redo(std::move(*step));
+    return summary;
+}
+
+std::optional<StepSummary> Workspace::redo() {
+    auto step = history_.take_redo();
+    if (!step) {
+        return std::nullopt;
+    }
+    replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.before, edit.after, edit.index); }, false);
+    const StepSummary summary{step->structure(), step->container()};
+    history_.add_undo(std::move(*step));
+    return summary;
+}
+
+// Undo goes through the edits from the last one. If one fails (a file it
+// needs changed on disk), the changes and the files still agree, edit by
+// edit, but no longer with the history: it is dropped.
+template <class Apply>
+void Workspace::replay(HistoryStep& step, Apply apply, bool backward) {
+    try {
+        if (backward) {
+            std::for_each(step.edits.rbegin(), step.edits.rend(), apply);
+        } else {
+            std::ranges::for_each(step.edits, apply);
+        }
+    } catch (...) {
+        history_.clear();
+        unsaved_ = true;
+        reindex();
+        throw;
+    }
+    unsaved_ = true;
+    reindex();
+}
+
+// ---------------------------------------------------------------- revert
+
+void Workspace::revert_change(std::size_t index) {
+    std::optional<Change> from = changes_.at(index);
+    std::optional<Change> none;
+    switch_change(from, none);
+    erase_change(index, std::move(*from));
     unsaved_ = true;
 }
 
 // Changes of a bank made before one of its structure changes are in the
-// tree that change keeps: they wait for it. A structure change waits for
-// every later change of its bank, whose fields are in its tree, and for the
+// bytes that change keeps: they wait for it. A structure change waits for
+// every later change of its bank, which its bytes don't have, and for the
 // replacements of the .wem it added to a package.
 std::vector<std::size_t> Workspace::blockers(std::size_t index) const {
     std::vector<std::size_t> found;
@@ -176,6 +334,7 @@ void Workspace::revert(std::size_t index) {
         reverted = linked_changes(media);  // the music lengths go with the last copy
     }
     check_revert(reverted);
+    const EditStep step(history_);
     revert_change(index);
     if (media != 0 && !media_changed(media)) {
         revert_media(media);  // the music lengths set with it
@@ -186,6 +345,7 @@ void Workspace::revert(std::size_t index) {
 
 void Workspace::revert_media(std::int64_t id) {
     check_revert(linked_changes(id));
+    const EditStep step(history_);
     for (std::size_t i = changes_.size(); i-- > 0;) {
         const Change& change = changes_[i];
         const bool media = change.kind == ChangeKind::Media && change.location.id == id;
@@ -196,6 +356,8 @@ void Workspace::revert_media(std::int64_t id) {
     }
     reindex();
 }
+
+// ---------------------------------------------------------------- what the changes touch
 
 bool Workspace::media_changed(std::int64_t id) const {
     return std::ranges::any_of(changes_, [id](const Change& change) {
@@ -220,15 +382,24 @@ bool Workspace::file_changed(FileRef file) const {
            });
 }
 
-const Change* Workspace::field_change(const wwiser::Field& field) const {
-    const auto it =
-        std::ranges::find_if(changes_, [&field](const Change& change) { return edits(change, field, std::nullopt); });
-    return it != changes_.end() ? &*it : nullptr;
+const Change* Workspace::value_change(const wwiser::FieldRef& field, std::optional<std::size_t> offset) const {
+    const auto bank = bank_index(field.field().root());
+    if (!bank) {
+        return nullptr;
+    }
+    const auto& root = *banks_[*bank].root;
+    const auto found = live_field_change(*bank, [&](const Change& change) {
+        return same_block(change, offset) && value_at(root, change.field) == field;
+    });
+    return found ? &changes_[*found] : nullptr;
+}
+
+const Change* Workspace::field_change(const wwiser::FieldRef& field) const {
+    return value_change(field, std::nullopt);
 }
 
 const Change* Workspace::block_change(const wwiser::Field& field, std::size_t offset) const {
-    const auto it = std::ranges::find_if(changes_, [&](const Change& change) { return edits(change, field, offset); });
-    return it != changes_.end() ? &*it : nullptr;
+    return value_change(field, offset);
 }
 
 std::vector<FileRef> Workspace::changed_files() const {
@@ -307,12 +478,11 @@ bool Workspace::first_streamed_in_bank(const Change& change) const {
         !change.added_media) {
         return false;
     }
-    // the first structure change of the bank keeps the bank as it was loaded
+    // the first structure change of the bank was made on the bank as it was loaded
     const auto first = std::ranges::find_if(changes_, [&change](const Change& other) {
         return other.kind == ChangeKind::Structure && other.file == change.file;
     });
-    return first->bank_before && streamed_media(*first->bank_before).empty();
+    return !first->streamed_before;
 }
-
 
 }  // namespace wq

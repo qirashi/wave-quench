@@ -160,6 +160,7 @@ void Workspace::add_home_bank(LoadedBank bank) {
 
 void Workspace::clear() {
     changes_.clear();
+    history_.clear();
     hierarchy_.reset();  // points into the banks
     banks_.clear();
     packages_.clear();
@@ -198,6 +199,7 @@ void Workspace::close(std::span<const FileRef> requested) {
     const auto all = with_home_banks(requested);
     const std::span<const FileRef> files = all;
     std::erase_if(changes_, [files](const Change& change) { return touches(change, files); });
+    history_.clear();  // its steps name files by their index
     const FileIndices indices{kept_indices(FileKind::Bank, banks_.size(), files),
                               kept_indices(FileKind::Package, packages_.size(), files),
                               kept_indices(FileKind::Media, media_.size(), files)};

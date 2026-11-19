@@ -10,6 +10,7 @@ class QTreeView;
 
 namespace wwiser {
 class Field;
+class FieldRef;
 class Node;
 class Object;
 }  // namespace wwiser
@@ -42,7 +43,7 @@ private:
     QWidget* make_header();
     void find_next();
     void show_details();
-    void show_field(wwiser::Field& field);
+    void show_field(const wwiser::FieldRef& field);
     void show_node(const wwiser::Node& node);
     void add_hex(const wwiser::Field& field);
 

@@ -26,15 +26,15 @@ inline wwiser::Field* as_field(const wwiser::Node* node) {
                : nullptr;
 }
 
-// Stored in the bank, or bits of a value that is, and not a size the
-// writer computes.
-bool editable(const wwiser::Field& field);
+// A value the writer encodes: not a gap and not a size it computes. A part
+// (bits) is set in the value of its field.
+bool editable(const wwiser::FieldRef& field);
 
 // What a cell edits: a field, or a value in the bytes of a gap field. The
 // Y of a curve point is shown in the units of its property and stored in the
 // curve's scale.
 struct EditTarget {
-    wwiser::Field* field = nullptr;
+    wwiser::FieldRef field;  // with a block: the gap field that has it
     std::optional<wq::BlockValue> block;
     wq::CurveScaling scaling = wq::CurveScaling::None;
 
@@ -56,12 +56,13 @@ std::optional<wwiser::FieldValue> parse_value(const wwiser::FieldValue& current,
 // A number outside `range` isn't set.
 bool apply_text(Session& session, const EditTarget& target, const QString& text,
                 std::optional<wq::ValueRange> range = std::nullopt);
-inline bool apply_text(Session& session, wwiser::Field& field, const QString& text,
+inline bool apply_text(Session& session, const wwiser::FieldRef& field, const QString& text,
                        std::optional<wq::ValueRange> range = std::nullopt) {
-    return apply_text(session, EditTarget{&field}, text, range);
+    return apply_text(session, EditTarget{field}, text, range);
 }
 
-// The first field of that name in the subtree, depth first; nullptr if none.
-wwiser::Field* find_field(const wwiser::Node& node, std::string_view name);
+// The first field or part of a field of that name in the subtree, depth
+// first; empty if none.
+wwiser::FieldRef find_value(const wwiser::Node& node, std::string_view name);
 
 }  // namespace wq::gui

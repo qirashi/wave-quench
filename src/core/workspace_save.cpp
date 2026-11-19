@@ -121,22 +121,27 @@ std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& op
     return options.folder / source.file.filename();
 }
 
-// The bank saved in place, the trees kept for reverting its changes, or
-// another bank opened from the folder the mod is saved to.
+// The bank saved in place, the bytes kept for reverting and redoing its
+// changes, or another bank opened from the folder the mod is saved to.
 void Workspace::load_from_disk(const std::filesystem::path& file) {
     const auto key = file_key(file);
-    const auto load = [&key](wwiser::Root& root) {
-        const auto& disk = root.reader().disk();
-        if (disk && file_key(disk->file) == key) {
-            root.reader().load_from_disk();
-        }
+    const auto reads = [&key](const std::optional<wwiser::DiskBytes>& disk) {
+        return disk && file_key(disk->file) == key;
     };
     for (auto& bank : banks_) {
-        load(*bank.root);
+        if (reads(bank.root->reader().disk())) {
+            bank.root->reader().load_from_disk();
+        }
     }
+    auto changes = history_.changes();
     for (auto& change : changes_) {
-        if (change.bank_before) {
-            load(*change.bank_before);
+        changes.push_back(&change);
+    }
+    for (Change* change : changes) {
+        for (const auto& image : {change->bank_before, change->bank_after}) {
+            if (image && reads(image->disk())) {
+                image->load_from_disk();
+            }
         }
     }
 }
@@ -305,6 +310,7 @@ SaveReport Workspace::save(const SaveOptions& options) {
         unsaved_ = false;
         if (options.target == SaveTarget::InPlace) {
             changes_.clear();  // the files on disk are the new originals, their .bak the old ones
+            history_.clear();
         }
     }
     return report;

@@ -52,6 +52,7 @@ to `licenses/codicons.txt` at install.
 | `open` | `folder-opened` |
 | `open-folder` | `new-folder` |
 | `package` | `package` |
+| `redo` | `discard`, mirrored |
 | `replace` | `arrow-swap` |
 | `save` | `save` |
 | `search` | `search` |

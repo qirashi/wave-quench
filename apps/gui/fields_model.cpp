@@ -17,8 +17,17 @@ namespace {
 
 using wwiser::NodeKind;
 
+// The rows of the parts of a field (bits) aren't nodes: their id is the
+// field's address with the lowest bit set (nodes are aligned), their row
+// the number of the part.
+constexpr quintptr kPartTag = 1;
+
 const wwiser::Field* as_field(const wwiser::Node& node) {
     return node.kind() == NodeKind::Field ? static_cast<const wwiser::Field*>(&node) : nullptr;
+}
+
+bool is_part_row(const QModelIndex& index) {
+    return (index.internalId() & kPartTag) != 0;
 }
 
 // Offset of a node: its own, or the first one of a field inside it.
@@ -37,7 +46,7 @@ std::optional<std::size_t> node_offset(const wwiser::Node& node) {
     return std::nullopt;
 }
 
-QString value_text(const wwiser::Field& field) {
+QString value_text(const wwiser::FieldRef& field) {
     QString text = qs(wq::field_text(field));
     const auto name = wq::id_name(field);
     if (!name.empty()) {
@@ -66,19 +75,35 @@ void FieldsModel::refresh_rows(const QModelIndex& parent) {
 }
 
 void FieldsModel::refresh() {
-    // values and marks of fields; rows stay as they are
+    // values and marks of fields and their parts; rows stay as they are
     for (const auto& [node, row] : rows_) {
         if (node->kind() != NodeKind::Field) {
             continue;
         }
-        emit dataChanged(createIndex(row, 0, const_cast<wwiser::Node*>(node)),
-                         createIndex(row, ColumnCount - 1, const_cast<wwiser::Node*>(node)));
+        const auto field_index = createIndex(row, 0, const_cast<wwiser::Node*>(node));
+        emit dataChanged(field_index, createIndex(row, ColumnCount - 1, const_cast<wwiser::Node*>(node)));
+        refresh_rows(field_index);
     }
     refresh_rows({});
 }
 
 const wwiser::Node* FieldsModel::node(const QModelIndex& index) const {
-    return index.isValid() ? static_cast<const wwiser::Node*>(index.internalPointer()) : nullptr;
+    if (!index.isValid() || is_part_row(index)) {
+        return nullptr;
+    }
+    return reinterpret_cast<const wwiser::Node*>(index.internalId());
+}
+
+wwiser::FieldRef FieldsModel::value(const QModelIndex& index) const {
+    if (!index.isValid()) {
+        return {};
+    }
+    if (is_part_row(index)) {
+        const auto* field = reinterpret_cast<const wwiser::Field*>(index.internalId() & ~kPartTag);
+        return {*field, static_cast<std::size_t>(index.row())};
+    }
+    const auto* item = node(index);
+    return item ? wwiser::FieldRef(as_field(*item)) : wwiser::FieldRef{};
 }
 
 const wwiser::Node& FieldsModel::parent_node(const QModelIndex& parent) const {
@@ -119,10 +144,17 @@ QModelIndex FieldsModel::index_of(const wwiser::Node* target) const {
 }
 
 QModelIndex FieldsModel::index(int row, int column, const QModelIndex& parent) const {
-    if (!root_ || row < 0 || column < 0 || column >= ColumnCount) {
+    if (!root_ || row < 0 || column < 0 || column >= ColumnCount || is_part_row(parent)) {
         return {};
     }
-    const auto& children = parent_node(parent).children();
+    const auto& owner = parent_node(parent);
+    if (const auto* field = as_field(owner)) {
+        if (row >= static_cast<int>(field->parts().size())) {
+            return {};
+        }
+        return createIndex(row, column, reinterpret_cast<quintptr>(field) | kPartTag);
+    }
+    const auto& children = owner.children();
     if (row >= static_cast<int>(children.size())) {
         return {};
     }
@@ -132,23 +164,43 @@ QModelIndex FieldsModel::index(int row, int column, const QModelIndex& parent) c
 }
 
 QModelIndex FieldsModel::parent(const QModelIndex& child) const {
-    const auto* item = node(child);
-    if (!item || !item->parent() || item->parent() == root_) {
+    if (!child.isValid()) {
         return {};
     }
-    const auto* up = item->parent();
+    const wwiser::Node* up = nullptr;
+    if (is_part_row(child)) {
+        up = &value(child).field();
+    } else if (const auto* item = node(child); item && item->parent() != root_) {
+        up = item->parent();
+    }
+    if (!up || up == root_) {
+        return {};
+    }
     return createIndex(row_of(*up), 0, const_cast<wwiser::Node*>(up));
 }
 
 int FieldsModel::rowCount(const QModelIndex& parent) const {
-    if (!root_ || parent.column() > 0) {
+    if (!root_ || parent.column() > 0 || is_part_row(parent)) {
         return 0;
     }
-    return static_cast<int>(parent_node(parent).children().size());
+    const auto& owner = parent_node(parent);
+    if (const auto* field = as_field(owner)) {
+        return static_cast<int>(field->parts().size());
+    }
+    return static_cast<int>(owner.children().size());
 }
 
 int FieldsModel::columnCount(const QModelIndex&) const {
     return ColumnCount;
+}
+
+QVariant FieldsModel::display_part(const wwiser::FieldRef& part, int column) const {
+    switch (column) {
+        case Name: return qs(part.name());
+        case Type: return qs(part.type_name());
+        case Value: return value_text(part);
+        default: return {};
+    }
 }
 
 QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
@@ -196,36 +248,39 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
     }
 }
 
-QVariant FieldsModel::foreground(const wwiser::Node& node, int column) const {
-    if (node.kind() == NodeKind::Error || node.kind() == NodeKind::Skip) {
+QVariant FieldsModel::foreground(const QModelIndex& index) const {
+    const auto* item = node(index);
+    if (item && (item->kind() == NodeKind::Error || item->kind() == NodeKind::Skip)) {
         return colors::error();
     }
-    if (const auto* field = as_field(node); field && session_.workspace().field_change(*field)) {
+    if (const auto field = value(index); field && session_.workspace().field_change(field)) {
         return colors::modified();
     }
-    if (column == Type || column == Offset) {
+    if (index.column() == Type || index.column() == Offset) {
         return colors::muted();
     }
-    if (column == Name && node.kind() == NodeKind::Object) {
+    if (index.column() == Name && item && item->kind() == NodeKind::Object) {
         return colors::action();
     }
     return {};
 }
 
 QVariant FieldsModel::data(const QModelIndex& index, int role) const {
-    const auto* item = node(index);
-    if (!item) {
+    if (!index.isValid()) {
         return {};
     }
+    const auto show = [&](int column) {
+        return is_part_row(index) ? display_part(value(index), column) : display(*node(index), column);
+    };
     switch (role) {
-        case Qt::DisplayRole: return display(*item, index.column());
-        case Qt::ForegroundRole: return foreground(*item, index.column());
+        case Qt::DisplayRole: return show(index.column());
+        case Qt::ForegroundRole: return foreground(index);
         case Qt::FontRole:
             if (index.column() == Offset || index.column() == Value) {
                 return mono_font();
             }
             return {};
-        case Qt::ToolTipRole: return index.column() == Value ? display(*item, Value) : QVariant();
+        case Qt::ToolTipRole: return index.column() == Value ? show(Value) : QVariant();
         default: return {};
     }
 }

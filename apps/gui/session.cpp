@@ -401,7 +401,7 @@ std::optional<QString> Session::replace_media(std::vector<wq::MediaReplacement> 
     return error;
 }
 
-std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldValue value) {
+std::optional<QString> Session::set_field(const wwiser::FieldRef& field, wwiser::FieldValue value) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
     }
@@ -414,7 +414,7 @@ std::optional<QString> Session::set_field(wwiser::Field& field, wwiser::FieldVal
     return std::nullopt;
 }
 
-std::optional<QString> Session::set_block_value(wwiser::Field& field, const wq::BlockValue& at,
+std::optional<QString> Session::set_block_value(const wwiser::Field& field, const wq::BlockValue& at,
                                                 wwiser::FieldValue value) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
@@ -559,6 +559,45 @@ void Session::revert_media(std::int64_t id) {
         workspace_.revert_media(id);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
+    }
+    emit content_changed();
+}
+
+void Session::undo() {
+    if (refuse_while_busy()) {
+        return;
+    }
+    try {
+        finish_step(workspace_.undo());
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, qs(e.what()));
+        emit files_changed();  // the history is gone, a bank may be parsed again
+    }
+}
+
+void Session::redo() {
+    if (refuse_while_busy()) {
+        return;
+    }
+    try {
+        finish_step(workspace_.redo());
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, qs(e.what()));
+        emit files_changed();
+    }
+}
+
+// A step that parsed a bank again makes the views stale, as a structure edit does.
+void Session::finish_step(const std::optional<wq::StepSummary>& step) {
+    if (!step) {
+        return;
+    }
+    if (step->structure) {
+        emit files_changed();
+        if (step->container != 0) {
+            emit focus(step->container);
+        }
+        return;
     }
     emit content_changed();
 }

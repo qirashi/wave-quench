@@ -128,6 +128,7 @@ constexpr Entry kEnglish[] = {
      "every bank, package and .wem in it and its subfolders opens"},
     {Text::MainOpenSoundFolderTitle, "Sound folder"},
     {Text::MainPropertyEditor, "Property Editor"},
+    {Text::MainRedo, "&Redo"},
     {Text::MainRestartLater, "Later"},
     {Text::MainRestartNow, "Restart"},
     {Text::MainRestartQuestion, "The language changes after a restart. Restart now?"},
@@ -147,7 +148,7 @@ constexpr Entry kEnglish[] = {
     {Text::MainToolbar, "Toolbar"},
     {Text::MainTools, "&Tools"},
     {Text::MainTransport, "Preview"},
-    {Text::MainUndoLastChange, "&Undo the last change"},
+    {Text::MainUndo, "&Undo"},
     {Text::MainView, "&View"},
     {Text::MainVoiceLanguageButton, "Language: %1"},
     {Text::MainVoiceLanguageIs, "Voice language: %1"},
@@ -569,6 +570,7 @@ constexpr Entry kEnglish[] = {
 
     // Bank fields
     {Text::FieldsApply, "Apply"},
+    {Text::FieldsBits, "Bits"},
     {Text::FieldsBytes, "Bytes"},
     {Text::FieldsBytesCount, "%1 bytes"},
     {Text::FieldsBytesNotParsed, "%1 bytes not parsed"},
@@ -582,6 +584,7 @@ constexpr Entry kEnglish[] = {
     {Text::FieldsNode, "Node"},
     {Text::FieldsNotFound, "not found"},
     {Text::FieldsOpenObject, "Open object"},
+    {Text::FieldsPartOf, "Part of"},
     {Text::FieldsReset, "Reset"},
     {Text::FieldsSelectAFieldToChangeIts,
      "Select a field to change its value. Chunk and object sizes are recalculated on saving."},

@@ -124,9 +124,9 @@ bool has_path(const wq::DecisionTree& tree, const std::vector<std::int64_t>& key
 
 void add_field(ValueTable& table, QTreeWidgetItem* parent, const QString& label, const wq::NodeView& node,
                std::string_view name, const wq::ValueSpec* spec = nullptr) {
-    if (const auto* field = node.field(name)) {
+    if (const auto field = node.value(name)) {
         auto* row = table.add_row(parent, label, qs(name));
-        table.set_field(row, 1, *field, spec);
+        table.set_field(row, 1, field, spec);
     }
 }
 

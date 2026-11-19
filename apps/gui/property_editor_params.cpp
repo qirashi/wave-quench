@@ -77,7 +77,7 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
         }
         auto* row = table->add_row(group, label, qs(param.name));
         if (param.value) {
-            table->set_field(row, 1, *param.value, param.info ? &param.info->edit : nullptr);
+            table->set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
         } else if (param.fallback) {
             table->set_text(row, 1, number_text(*param.fallback), true);
             row->setToolTip(1, tx(Text::PropsNotInBankDefault));
