@@ -1,6 +1,7 @@
 #include "audio/decoder.h"
 
 #include "audio/riff_loop.h"
+#include "audio/riff_markers.h"
 #include "audio/wav_file.h"
 
 extern "C" {
@@ -212,9 +213,11 @@ Pcm decode_all(Decoder& decoder) {
 
 Pcm decode_sound(std::vector<std::uint8_t> file, std::string name) {
     const auto loop = read_riff_loop(file);
+    auto markers = read_riff_markers(file);
     Decoder decoder(std::move(file), std::move(name));
     Pcm pcm = decode_all(decoder);
     pcm.loop = loop_within(loop, pcm.frames());
+    pcm.markers = markers_within(std::move(markers), pcm.frames());
     return pcm;
 }
 

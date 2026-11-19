@@ -237,7 +237,7 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
         sources.database = job->name_db;
         sources.bases = bases;
         sources.package_folders = package_folders;
-        sources.switches = true;
+        sources.reports = true;
         for (const auto& package : job->batch.packages) {
             sources.package_folders.push_back(package.input.file.parent_path());
         }

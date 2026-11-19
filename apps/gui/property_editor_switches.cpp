@@ -9,7 +9,7 @@
 #include "value_table.h"
 
 #include "core/bank_view.h"
-#include "core/report_switches.h"
+#include "core/event_reports.h"
 #include "core/variants.h"
 
 #include <wwiser/hierarchy.h>

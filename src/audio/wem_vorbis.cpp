@@ -1,7 +1,8 @@
 #include "audio/wem_vorbis.h"
 
 #include "audio/bits.h"
-#include "audio/riff_loop.h"
+#include "audio/riff.h"
+#include "audio/wem_chunks.h"
 
 #include <wwiser/wem.h>
 
@@ -268,7 +269,8 @@ std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<con
 }
 
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
-                                           std::uint32_t frames, std::optional<PcmLoop> loop) {
+                                           std::uint32_t frames, std::optional<PcmLoop> loop,
+                                           std::span<const PcmMarker> markers) {
     const Layout layout = layout_of(format, packets);
     if (layout.decoded < frames) {
         throw std::runtime_error("the Vorbis packets are shorter than the sound");
@@ -297,29 +299,7 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     }
     const auto fmt =
         fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra, packets_loop);
-    // Wwise puts the sample rate as the sample period.
-    const auto smpl =
-        loop ? smpl_chunk(*loop, static_cast<std::uint32_t>(format.sample_rate)) : std::vector<std::uint8_t>{};
-
-    // An odd "data" isn't padded: the RIFF ends with it.
-    const std::size_t riff_size = 4 + 8 + fmt.size() + smpl.size() + 8 + data.size();
-    if (riff_size > std::numeric_limits<std::uint32_t>::max()) {
-        throw std::runtime_error("the sound is too long for a .wem");
-    }
-    std::vector<std::uint8_t> wem;
-    wem.reserve(8 + riff_size);
-    ByteWriter head(wem);
-    head.tag("RIFF");
-    head.u32(static_cast<std::uint32_t>(riff_size));
-    head.tag("WAVE");
-    head.tag("fmt ");
-    head.u32(static_cast<std::uint32_t>(fmt.size()));
-    head.raw(fmt);
-    head.raw(smpl);
-    head.tag("data");
-    head.u32(static_cast<std::uint32_t>(data.size()));
-    head.raw(data);
-    return wem;
+    return riff_wave(wem_chunks({fmt, loop, markers, format.sample_rate, frames}), data);
 }
 
 }  // namespace wq::audio

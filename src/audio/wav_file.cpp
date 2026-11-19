@@ -2,6 +2,7 @@
 
 #include "audio/bits.h"
 #include "audio/riff_loop.h"
+#include "audio/riff_markers.h"
 
 #include <array>
 #include <bit>
@@ -106,6 +107,7 @@ std::vector<std::uint8_t> wav_file(const Pcm& pcm, WavSample sample) {
     if (const auto loop = loop_within(pcm.loop, pcm.frames())) {
         out.raw(smpl_chunk(*loop, wav_sample_period(pcm.sample_rate)));
     }
+    out.raw(marker_chunks(markers_within(pcm.markers, pcm.frames()), CueStyle::Wav));
     out.tag("data");
     out.u32(static_cast<std::uint32_t>(data.size()));
 

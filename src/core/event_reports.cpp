@@ -1,4 +1,4 @@
-#include "core/report_switches.h"
+#include "core/event_reports.h"
 
 #include "core/loader.h"
 
@@ -50,7 +50,7 @@ void add_media(const wwiser::InfoSwitchNode& node, std::vector<std::uint32_t>& m
 
 }  // namespace
 
-void ReportSwitches::add(std::span<const wwiser::Root* const> banks, const wwiser::Logger& logger) {
+void EventReports::add(std::span<const wwiser::Root* const> banks, const wwiser::Logger& logger) {
     for (const wwiser::Root* bank : banks) {
         if (const auto report = report_of(*bank)) {
             read(*report, logger);
@@ -58,15 +58,23 @@ void ReportSwitches::add(std::span<const wwiser::Root* const> banks, const wwise
     }
 }
 
-void ReportSwitches::read(const fs::path& report, const wwiser::Logger& logger) {
+void EventReports::read(const fs::path& report, const wwiser::Logger& logger) {
     if (!read_.insert(file_key(report)).second) {
         return;
     }
     try {
         for (auto& bank : wwiser::read_info_banks(report)) {
             for (auto& event : bank.events) {
-                if (!event.switches.empty()) {
-                    events_.try_emplace(event.id, std::move(event.switches));
+                if (event.switches.empty() && !event.duration) {
+                    continue;
+                }
+                // The first report with the event keeps it: its bank's own.
+                auto& kept = events_[event.id];
+                if (kept.switches.empty()) {
+                    kept.switches = std::move(event.switches);
+                }
+                if (!kept.duration) {
+                    kept.duration = event.duration;
                 }
             }
         }
@@ -77,9 +85,14 @@ void ReportSwitches::read(const fs::path& report, const wwiser::Logger& logger) 
     }
 }
 
-std::span<const wwiser::InfoSwitchNode> ReportSwitches::of_event(std::uint32_t event) const {
+std::span<const wwiser::InfoSwitchNode> EventReports::switches(std::uint32_t event) const {
     const auto it = events_.find(event);
-    return it == events_.end() ? std::span<const wwiser::InfoSwitchNode>() : it->second;
+    return it == events_.end() ? std::span<const wwiser::InfoSwitchNode>() : it->second.switches;
+}
+
+std::optional<wwiser::InfoDuration> EventReports::duration(std::uint32_t event) const {
+    const auto it = events_.find(event);
+    return it == events_.end() ? std::nullopt : it->second.duration;
 }
 
 std::string switch_node_label(const wwiser::InfoSwitchNode& node) {

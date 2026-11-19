@@ -291,6 +291,7 @@ private:
     void replace_copy(const MediaLocation& location, const SharedBytes& data, const std::filesystem::path& source);
     std::size_t replace_copies(MediaReplacement replacement);
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
+    void fit_codec(std::int64_t id, std::span<const std::uint8_t> wem);
     void record_field(const wwiser::FieldRef& field, wwiser::FieldValue value, std::int64_t media_id,
                       const std::optional<BlockValue>& block = std::nullopt);
     void insert_change(std::size_t index, Change change);

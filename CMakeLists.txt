@@ -89,6 +89,8 @@ add_library(wavequench_core STATIC
     src/core/event_pick_playlist.cpp
     src/core/event_pick_transition.cpp
     src/core/event_picker.h
+    src/core/event_reports.cpp
+    src/core/event_reports.h
     src/core/event_tree.cpp
     src/core/event_tree.h
     src/core/files.cpp
@@ -127,8 +129,6 @@ add_library(wavequench_core STATIC
     src/core/property_table.h
     src/core/replace_matching.cpp
     src/core/replace_matching.h
-    src/core/report_switches.cpp
-    src/core/report_switches.h
     src/core/rtpc.cpp
     src/core/rtpc.h
     src/core/states.cpp
@@ -166,10 +166,12 @@ target_link_libraries(wavequench_i18n PRIVATE wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
-# .wem Vorbis and the usual formats (WAV, FLAC, Ogg Vorbis, MP3 with LAME).
+# .wem (Vorbis, Opus, ADPCM, PCM) and the usual formats (WAV, FLAC, Ogg Vorbis, MP3 with LAME).
 # ---------------------------------------------------------------------------
 include(cmake/audio.cmake)
 add_library(wavequench_audio STATIC
+    src/audio/adpcm_encoder.cpp
+    src/audio/adpcm_encoder.h
     src/audio/batch_convert.cpp
     src/audio/batch_convert.h
     src/audio/batch_replace.cpp
@@ -187,6 +189,8 @@ add_library(wavequench_audio STATIC
     src/audio/mixdown.h
     src/audio/mp3_encoder.cpp
     src/audio/mp3_encoder.h
+    src/audio/ogg_stream.cpp
+    src/audio/ogg_stream.h
     src/audio/ogg_vorbis.cpp
     src/audio/ogg_vorbis.h
     src/audio/pcm.cpp
@@ -195,19 +199,31 @@ add_library(wavequench_audio STATIC
     src/audio/player.h
     src/audio/replacement.cpp
     src/audio/replacement.h
+    src/audio/riff.cpp
+    src/audio/riff.h
     src/audio/riff_loop.cpp
     src/audio/riff_loop.h
+    src/audio/riff_markers.cpp
+    src/audio/riff_markers.h
     src/audio/sound_format.cpp
     src/audio/sound_format.h
     src/audio/vorbis_encoder.cpp
     src/audio/vorbis_encoder.h
     src/audio/wav_file.cpp
     src/audio/wav_file.h
+    src/audio/wem_chunks.cpp
+    src/audio/wem_chunks.h
     src/audio/wem_codebooks.h
     src/audio/wem_decoder_memory.cpp
     src/audio/wem_decoder_memory.h
     src/audio/wem_encoder.cpp
     src/audio/wem_encoder.h
+    src/audio/wem_format.cpp
+    src/audio/wem_format.h
+    src/audio/wem_opus.cpp
+    src/audio/wem_opus.h
+    src/audio/wem_pcm.cpp
+    src/audio/wem_pcm.h
     src/audio/wem_setup.cpp
     src/audio/wem_setup.h
     src/audio/wem_vorbis.cpp
@@ -217,7 +233,7 @@ target_include_directories(wavequench_audio PUBLIC src)
 target_link_libraries(wavequench_audio
     PUBLIC wavequench_core
     PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wem_codebooks wavequench_miniaudio wavequench_lame
-            wavequench_warnings)
+            wavequench_opus wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_cli: the command line tool, WaveQuenchCLI.exe.

@@ -291,12 +291,12 @@ std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& 
 
 NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                    const wwiser::Logger& logger) {
-    NameSet set{std::make_shared<wwiser::Names>(logger), std::make_shared<ReportSwitches>()};
+    NameSet set{std::make_shared<wwiser::Names>(logger), std::make_shared<EventReports>()};
     set.names->set_database(sources.database);
     set.names->set_unescape_json(true);  // file paths as the .xml has them
     add_bank_names(set, banks, sources);
-    if (sources.switches) {
-        set.switches->add(banks, logger);
+    if (sources.reports) {
+        set.reports->add(banks, logger);
     }
     for (const auto& base : sources.bases) {
         add_base_names(*set.names, base, logger);
@@ -306,17 +306,17 @@ NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources
 
 NameSet NameSet::copy() const {
     return {names ? std::make_shared<wwiser::Names>(*names) : nullptr,
-            switches ? std::make_shared<ReportSwitches>(*switches) : nullptr};
+            reports ? std::make_shared<EventReports>(*reports) : nullptr};
 }
 
 void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
                const wwiser::Logger& logger) {
     add_bank_names(set, added, sources);
-    if (!set.switches) {
-        set.switches = std::make_shared<ReportSwitches>();
+    if (!set.reports) {
+        set.reports = std::make_shared<EventReports>();
     }
-    if (sources.switches) {
-        set.switches->add(added, logger);
+    if (sources.reports) {
+        set.reports->add(added, logger);
     }
 }
 

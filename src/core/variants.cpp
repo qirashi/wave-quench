@@ -183,6 +183,9 @@ void play_new_media(wwiser::Object& sound, const NewVariant& variant) {
     }
     const bool prefetch = variant.storage == wwiser::MediaStorage::Prefetch;
     wwiser::set_source_media(*source, variant.media, variant.storage, prefetch ? variant.prefetch : variant.wem.size());
+    if (variant.codec_plugin) {
+        set_field(*source, "ulPluginID", *variant.codec_plugin);
+    }
 }
 
 // The .wem the bank keeps for the new sound.

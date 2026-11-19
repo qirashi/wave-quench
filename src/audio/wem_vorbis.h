@@ -50,13 +50,14 @@ std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<con
 
 std::uint32_t setup_hash(std::span<const std::uint8_t> setup) noexcept;
 
-// The .wem: "fmt ", the loop in "smpl" if there is one, and "data" (markers
-// and analysis data of the original don't fit another sound). The loop of
-// "fmt " is in packets: from the last one decoding up to its start, to the
+// The .wem: "fmt ", the loop in "smpl" if there is one, the markers and
+// "data" (analysis data of the original doesn't fit another sound). The loop
+// of "fmt " is in packets: from the last one decoding up to its start, to the
 // first one decoding to its end, with the frames to skip at both; without
 // a loop, the whole sound. Throws std::runtime_error if a packet or the file
 // is too big for its fields.
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
-                                           std::uint32_t frames, std::optional<PcmLoop> loop = std::nullopt);
+                                           std::uint32_t frames, std::optional<PcmLoop> loop = std::nullopt,
+                                           std::span<const PcmMarker> markers = {});
 
 }  // namespace wq::audio

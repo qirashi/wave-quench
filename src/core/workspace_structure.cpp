@@ -134,6 +134,9 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     variant.media = free_id(used, seed + "/media");
     variant.storage = options.storage;
     variant.switch_id = options.switch_id;
+    if (const auto info = wwiser::read_wem_info(wem)) {
+        variant.codec_plugin = codec_plugin(info->format_tag);
+    }
     const bool in_package = options.storage != wwiser::MediaStorage::Bank;
     if (in_package && !options.package) {
         throw wwiser::Error("a streamed sound needs a package to stream from");

@@ -186,7 +186,8 @@ std::string issue_text(const wq::Issue& issue) {
     switch (issue.kind) {
         case wq::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
         case wq::IssueKind::CodecChanged:
-            return std::format("codec {} instead of {}", issue.after->codec(), issue.before->codec());
+            return std::format("codec {} instead of {}, its sources in the banks are switched to it",
+                               issue.after->codec(), issue.before->codec());
         case wq::IssueKind::ChannelsChanged:
             return std::format("{} channels instead of {}", issue.after->channels, issue.before->channels);
         case wq::IssueKind::SampleRateChanged:

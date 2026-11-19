@@ -56,8 +56,9 @@ private:
 // The whole sound from the start.
 Pcm decode_all(Decoder& decoder);
 
-// The whole sound of a file, with the loop of its "smpl" chunk (a WAV or
-// a .wem). Throws std::runtime_error as the Decoder.
+// The whole sound of a file, with the loop of its "smpl" chunk and the
+// markers of its "cue " (a WAV or a .wem). Throws std::runtime_error as the
+// Decoder.
 Pcm decode_sound(std::vector<std::uint8_t> file, std::string name);
 
 // The whole sound as 16-bit PCM WAV, to listen to it elsewhere.

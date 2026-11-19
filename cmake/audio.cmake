@@ -1,5 +1,5 @@
 # Sound: vgmstream decodes .wem, miniaudio plays it, aoTuV encodes .wem
-# Vorbis. All come from submodules.
+# Vorbis, libopus .wem Opus. All come from submodules.
 #
 # vgmstream is built as a static library from its sources. Of the codec
 # libraries it can use, .wem needs only Vorbis and FFmpeg (Opus, XMA, AAC).
@@ -63,6 +63,37 @@ target_include_directories(wavequench_vorbis PUBLIC "${VORBIS_DIR}/include" PRIV
 target_compile_definitions(wavequench_vorbis PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_compile_options(wavequench_vorbis PRIVATE /W0)
 target_link_libraries(wavequench_vorbis PUBLIC wavequench_ogg)
+
+# libopus 1.4: encoding Opus .wem. Its own CMake file installs the library and
+# its headers, so it is built here from the source lists of its .mk files:
+# float, plain C (no SIMD to detect at run time).
+set(OPUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/opus")
+if(NOT EXISTS "${OPUS_DIR}/src/opus_encoder.c")
+    message(FATAL_ERROR "external/opus is empty: git submodule update --init")
+endif()
+# The .c files of "GROUP = \", its lines continued with "\" joined first.
+function(wavequench_opus_sources out mk_file group)
+    file(READ "${OPUS_DIR}/${mk_file}" text)
+    string(REGEX REPLACE "\\\\\r?\n" " " text "${text}")
+    string(REGEX MATCH "(^|\n)${group} =[^\r\n]*" block "${text}")
+    string(REGEX MATCHALL "[A-Za-z0-9_/]+\\.c" files "${block}")
+    list(TRANSFORM files PREPEND "${OPUS_DIR}/")
+    if(NOT files)
+        message(FATAL_ERROR "${mk_file} has no ${group}")
+    endif()
+    set(${out} ${files} PARENT_SCOPE)
+endfunction()
+wavequench_opus_sources(opus_celt celt_sources.mk CELT_SOURCES)
+wavequench_opus_sources(opus_silk silk_sources.mk SILK_SOURCES)
+wavequench_opus_sources(opus_silk_float silk_sources.mk SILK_SOURCES_FLOAT)
+wavequench_opus_sources(opus_main opus_sources.mk OPUS_SOURCES)
+wavequench_opus_sources(opus_main_float opus_sources.mk OPUS_SOURCES_FLOAT)
+add_library(wavequench_opus STATIC ${opus_celt} ${opus_silk} ${opus_silk_float} ${opus_main} ${opus_main_float})
+target_include_directories(wavequench_opus
+    PUBLIC "${OPUS_DIR}/include"
+    PRIVATE "${OPUS_DIR}" "${OPUS_DIR}/celt" "${OPUS_DIR}/silk" "${OPUS_DIR}/silk/float")
+target_compile_definitions(wavequench_opus PRIVATE OPUS_BUILD USE_ALLOCA _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wavequench_opus PRIVATE /W0)
 
 # Import libraries of the FFmpeg DLLs, made from the .def files next to them.
 set(vgm_dlls "${VGM_SOURCE_DIR}/ext_libs/dll-x64")
@@ -138,6 +169,7 @@ install(FILES "${VGM_SOURCE_DIR}/COPYING" DESTINATION "licenses" RENAME "vgmstre
 install(FILES "${MINIAUDIO_DIR}/LICENSE" DESTINATION "licenses" RENAME "miniaudio.txt")
 install(FILES "${OGG_DIR}/COPYING" DESTINATION "licenses" RENAME "libogg.txt")
 install(FILES "${VORBIS_DIR}/COPYING" DESTINATION "licenses" RENAME "aotuv.txt")
+install(FILES "${OPUS_DIR}/COPYING" DESTINATION "licenses" RENAME "libopus.txt")
 file(GLOB codec_licenses
     "${VGM_SOURCE_DIR}/ext_libs/licenses/ffmpeg-*"
     "${VGM_SOURCE_DIR}/ext_libs/licenses/opus-*")

@@ -7,6 +7,7 @@
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
+#include <wwiser/finder.h>
 #include <wwiser/music_length.h>
 #include <wwiser/wem.h>
 
@@ -243,6 +244,7 @@ std::size_t Workspace::replace_copies(MediaReplacement replacement) {
     }
     if (!copies.empty()) {
         fit_music_length(replacement.id, data);
+        fit_codec(replacement.id, data);
     }
     return copies.size();
 }
@@ -285,5 +287,28 @@ void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> 
     }
 }
 
+// The game decodes a .wem by the codec of its source, not by its header.
+void Workspace::fit_codec(std::int64_t id, std::span<const std::uint8_t> wem) {
+    const auto info = wwiser::read_wem_info(wem);
+    const auto plugin = info ? codec_plugin(info->format_tag) : std::nullopt;
+    if (!plugin) {
+        return;
+    }
+    std::size_t count = 0;
+    for (const auto* owner : media_owners(id)) {
+        for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
+            if (source.source_id != id || source.plugin_id == *plugin) {
+                continue;
+            }
+            if (const wwiser::Field* field = wwiser::direct_field(*source.source, "ulPluginID")) {
+                record_field(*field, *plugin, id);
+                ++count;
+            }
+        }
+    }
+    if (count != 0) {
+        log(LogLevel::Info, std::format("{}.wem: codec {} in {} sources", id, info->codec(), count));
+    }
+}
 
 }  // namespace wq

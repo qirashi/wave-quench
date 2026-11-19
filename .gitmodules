@@ -17,3 +17,7 @@
 	path = external/ogg
 	url = https://github.com/xiph/ogg.git
 	shallow = true
+[submodule "external/opus"]
+	path = external/opus
+	url = https://github.com/xiph/opus.git
+	shallow = true

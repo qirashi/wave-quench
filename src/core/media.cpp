@@ -18,7 +18,26 @@ std::vector<std::int64_t> source_ids(const wwiser::Root& bank, Kept kept) {
     return ids;
 }
 
+constexpr std::int64_t kCodecType = 1;
+
+constexpr std::int64_t plugin_of(std::int64_t codec) noexcept {
+    return (codec << 16) | kCodecType;
+}
+
 }  // namespace
+
+std::optional<std::int64_t> codec_plugin(std::uint16_t format_tag) noexcept {
+    switch (format_tag) {
+        case 0x0001:
+        case 0xFFFE: return plugin_of(1);  // PCM
+        case 0x0002:
+        case 0x8311: return plugin_of(2);     // ADPCM
+        case 0xFFFF: return plugin_of(4);     // Vorbis
+        case 0x3040: return plugin_of(0x13);  // Opus
+        case 0x3041: return plugin_of(0x14);  // WEM Opus
+        default: return std::nullopt;
+    }
+}
 
 std::unordered_set<std::int64_t> prefetched_media(const wwiser::Root& bank) {
     const auto ids = source_ids(bank, [](wwiser::MediaStorage storage) { return storage == wwiser::MediaStorage::Prefetch; });

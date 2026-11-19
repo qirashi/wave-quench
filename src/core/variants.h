@@ -91,6 +91,7 @@ struct NewVariant {
     wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;
     std::size_t prefetch = 0;               // Prefetch: bytes of the start the bank keeps
     std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
+    std::optional<std::int64_t> codec_plugin;  // of the .wem, when it isn't that of `like`
 };
 
 // The bank with the copy as one more child of the container: one more

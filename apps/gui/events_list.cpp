@@ -152,6 +152,30 @@ QStandardItem* count_item(const QString& text = {}) {
     return count;
 }
 
+QString seconds_text(double seconds) {
+    return QString::number(seconds, 'f', 2);
+}
+
+// "3.24 s", "0.50–3.24 s", "∞"; nothing when the report doesn't know.
+QString duration_text(const std::optional<wwiser::InfoDuration>& duration) {
+    if (!duration) {
+        return {};
+    }
+    const auto& [type, min, max] = *duration;
+    if (type == wwiser::InfoDurationType::Infinite) {
+        return QStringLiteral("∞");
+    }
+    if (!min || !max || (type != wwiser::InfoDurationType::OneShot && type != wwiser::InfoDurationType::Mixed)) {
+        return {};
+    }
+    const QString length = *min == *max ? seconds_text(*max) : QString();
+    if (type == wwiser::InfoDurationType::Mixed) {
+        return tx(Text::EventsListSecondsOrEndless).arg(length.isEmpty() ? seconds_text(*max) : length);
+    }
+    return length.isEmpty() ? tx(Text::EventsListSecondsRange).arg(seconds_text(*min), seconds_text(*max))
+                            : tx(Text::EventsListSeconds).arg(length);
+}
+
 QStandardItem* folder_item(const QString& title) {
     return new QStandardItem(icons::get(QStringLiteral("folder"), colors::muted()), title);
 }
@@ -369,7 +393,11 @@ QStandardItem* EventsList::add_event(QStandardItem& parent, const wwiser::Object
     const auto id = object_id(event);
     item->setData(item->text() + QLatin1Char(' ') + (id ? id_text(*id) : QString()), kSearchRole);
     item->setToolTip(tooltip);
-    parent.appendRow({item, count_item(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size()))});
+    auto* duration = count_item(duration_text(session_.report_duration(static_cast<std::uint32_t>(id.value_or(0)))));
+    if (!duration->text().isEmpty()) {
+        duration->setToolTip(tx(Text::EventsListDurationTip));
+    }
+    parent.appendRow({item, count_item(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size())), duration});
     return item;
 }
 
@@ -386,7 +414,9 @@ void EventsList::rebuild() {
         add_in_folders(rows, used);
     }
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    for (int column = 1; column < model_->columnCount(); ++column) {
+        tree_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+    }
     refresh();
     apply_filter();
 }

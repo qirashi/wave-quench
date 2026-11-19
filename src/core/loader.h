@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/report_switches.h"
+#include "core/event_reports.h"
 
 #include <wwiser/log.h>
 #include <wwiser/name_db.h>
@@ -100,18 +100,18 @@ struct NameSources {
     // only in them, and the objects of those banks.
     std::vector<std::filesystem::path> package_folders;
     std::shared_ptr<const wwiser::NameDb> database;
-    bool switches = false;  // also read the Switch values of the events by the reports
+    bool reports = false;  // also read what the reports say of the events (event_reports.h)
 };
 
 // Loads wwnames.db3 if the file exists; errors are logged.
 std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger);
 
 // Names of the open banks; the files read for them are remembered, so that
-// the names of more banks can be added later. The Switch values of the
-// events by the reports come with them (report_switches.h).
+// the names of more banks can be added later. What the reports say of the
+// events comes with them (event_reports.h).
 struct NameSet {
     std::shared_ptr<wwiser::Names> names;
-    std::shared_ptr<ReportSwitches> switches;
+    std::shared_ptr<EventReports> reports;
 
     // A copy with names of its own, to add to while this one is in use.
     NameSet copy() const;

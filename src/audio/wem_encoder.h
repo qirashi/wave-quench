@@ -8,17 +8,21 @@
 #include <vector>
 
 // Making a .wem that can take the place of another: the same codec, sample
-// rate, channels and Vorbis setup, so the game decodes it as the original.
-// .wem Vorbis is encoded with aoTuV, whose codebooks are those of .wem, at a
-// quality whose setup is the original's. Where several give it (up to
-// 24 kHz, 5 to 10 and others), the one whose bytes per second on the new
-// sound are nearest to the original's.
-// Without an original, a .wem is made as Wwise makes it at a given quality.
+// rate and channels, so the game decodes it as the original (wem_format.h:
+// a codec that can't be encoded becomes PCM).
+// - Vorbis is encoded with aoTuV, whose codebooks are those of .wem, at a
+//   quality whose setup is the original's. Where several give it (up to
+//   24 kHz, 5 to 10 and others), the one whose bytes per second on the new
+//   sound are nearest to the original's.
+// - Opus with libopus at the original's bitrate (wem_opus.h).
+// - PTADPCM and IMA ADPCM with the original's frames, PCM 16-bit (wem_pcm.h).
+// Without an original, a .wem is made as Wwise makes Vorbis at a given quality.
 
 namespace wq::audio {
 
-// Throws std::runtime_error if the original isn't .wem Vorbis or no
-// quality gives its setup.
+// `pcm` has the channels and the rate of replacement_target(). Throws
+// std::runtime_error if the original isn't a .wem or the Vorbis of the
+// original has a setup no quality gives.
 std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm);
 
 // What a new .wem without an original can be: the range of Wwise's Vorbis.
@@ -37,7 +41,7 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality);
 
 // Any sound file the decoder reads (WAV, Ogg, FLAC, MP3...), converted to the
 // original's channels and rate and encoded like it. `name` gives the format
-// by its extension.
+// by its extension. A sound without markers gets the original's.
 std::vector<std::uint8_t> convert_like(std::span<const std::uint8_t> original_wem, std::vector<std::uint8_t> sound,
                                        const std::string& name);
 

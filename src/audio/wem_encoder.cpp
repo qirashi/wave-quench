@@ -2,8 +2,12 @@
 
 #include "audio/bits.h"
 #include "audio/decoder.h"
+#include "audio/riff_markers.h"
 #include "audio/vorbis_encoder.h"
 #include "audio/wem_decoder_memory.h"
+#include "audio/wem_format.h"
+#include "audio/wem_opus.h"
+#include "audio/wem_pcm.h"
 #include "audio/wem_setup.h"
 #include "audio/wem_vorbis.h"
 
@@ -86,7 +90,7 @@ std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEn
         packets.push_back(to_wem_packet(packet, setup));
     }
     return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()),
-                            loop_within(pcm.loop, pcm.frames()));
+                            loop_within(pcm.loop, pcm.frames()), pcm.markers);
 }
 
 // A quality that gives the original's setup.
@@ -202,21 +206,8 @@ const Candidate& chosen_quality(std::span<const std::uint8_t> original_wem, cons
     }
 }
 
-// AkChannelConfig: the count, the standard type and the speakers (front
-// centre for mono, front left and right for stereo).
-std::uint32_t channel_config(int channels) {
-    constexpr std::uint32_t kStandard = 1;
-    const std::uint32_t speakers = channels == 1 ? 0x4 : 0x3;
-    return (speakers << 12) | (kStandard << 8) | static_cast<std::uint32_t>(channels);
-}
-
-}  // namespace
-
-std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
+std::vector<std::uint8_t> encode_vorbis_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
     const WemVorbisFormat format = read_wem_vorbis_format(original_wem);
-    if (pcm.channels != format.channels || pcm.sample_rate != format.sample_rate) {
-        throw std::invalid_argument("the sound must have the channels and the sample rate of the original");
-    }
     check_length(pcm);
     const auto candidates = setup_candidates(format);
     if (candidates.empty()) {
@@ -225,6 +216,23 @@ std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem
     const Candidate& chosen = chosen_quality(original_wem, format, candidates, pcm);
     VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality);
     return encode_packets(format, encoder, chosen.setup, pcm);
+}
+
+}  // namespace
+
+std::vector<std::uint8_t> encode_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
+    const WemTarget target = replacement_target(original_wem);
+    if (pcm.channels != target.channels || pcm.sample_rate != target.sample_rate) {
+        throw std::invalid_argument("the sound must have the channels and the sample rate of the original");
+    }
+    switch (target.codec) {
+        case WemCodec::Vorbis: return encode_vorbis_like(original_wem, pcm);
+        case WemCodec::Opus: return encode_opus_like(original_wem, pcm);
+        case WemCodec::PtAdpcm:
+        case WemCodec::ImaAdpcm: return encode_adpcm_like(original_wem, pcm);
+        case WemCodec::Pcm: break;
+    }
+    return encode_pcm_like(original_wem, pcm);
 }
 
 std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
@@ -252,7 +260,7 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
     WemVorbisFormat format;
     format.channels = pcm.channels;
     format.sample_rate = pcm.sample_rate;
-    format.channel_config = channel_config(pcm.channels);
+    format.channel_config = wem_channel_config({}, pcm.channels);
     format.setup = setup.bytes;
     format.small_block = block_exponent(small_block);
     format.large_block = block_exponent(large_block);
@@ -265,9 +273,13 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
 
 std::vector<std::uint8_t> convert_like(std::span<const std::uint8_t> original_wem, std::vector<std::uint8_t> sound,
                                        const std::string& name) {
-    const WemVorbisFormat format = read_wem_vorbis_format(original_wem);
-    const Pcm pcm = decode_sound(std::move(sound), name);
-    return encode_like(original_wem, with_format(pcm, format.channels, format.sample_rate));
+    const WemTarget target = replacement_target(original_wem);
+    Pcm pcm = with_format(decode_sound(std::move(sound), name), target.channels, target.sample_rate);
+    if (pcm.markers.empty()) {
+        // The original's at the same rate: the game may wait for them.
+        pcm.markers = read_riff_markers(original_wem);
+    }
+    return encode_like(original_wem, pcm);
 }
 
 }  // namespace wq::audio

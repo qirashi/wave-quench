@@ -81,6 +81,12 @@ std::optional<PcmLoop> loop_within(std::optional<PcmLoop> loop, std::size_t fram
     return loop;
 }
 
+std::vector<PcmMarker> markers_within(std::vector<PcmMarker> markers, std::size_t frames) {
+    const auto length = static_cast<std::int64_t>(frames);
+    std::erase_if(markers, [length](const PcmMarker& marker) { return marker.frame < 0 || marker.frame > length; });
+    return markers;
+}
+
 Pcm with_channels(const Pcm& pcm, int channels) {
     if (channels <= 0) {
         throw std::invalid_argument("a sound needs at least one channel");
@@ -88,7 +94,7 @@ Pcm with_channels(const Pcm& pcm, int channels) {
     if (pcm.channels == channels) {
         return pcm;
     }
-    Pcm out{channels, pcm.sample_rate, {}, pcm.loop};
+    Pcm out{channels, pcm.sample_rate, {}, pcm.loop, pcm.markers};
     out.samples.reserve(pcm.frames() * static_cast<std::size_t>(channels));
     for (std::size_t f = 0; f < pcm.frames(); ++f) {
         const float* frame = pcm.samples.data() + f * static_cast<std::size_t>(pcm.channels);
@@ -131,6 +137,11 @@ Pcm resampled(const Pcm& pcm, int sample_rate) {
                            frame_at_rate(pcm.loop->end, pcm.sample_rate, sample_rate)};
         out.loop = loop_within(loop, static_cast<std::size_t>(out_frames));
     }
+    out.markers = pcm.markers;
+    for (auto& marker : out.markers) {
+        marker.frame = frame_at_rate(marker.frame, pcm.sample_rate, sample_rate);
+    }
+    out.markers = markers_within(std::move(out.markers), static_cast<std::size_t>(out_frames));
     std::vector<double> sums(channels);
     for (std::int64_t n = 0; n < out_frames; ++n) {
         const double center = static_cast<double>(n) * step;

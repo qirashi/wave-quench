@@ -38,7 +38,11 @@ public:
     const wq::Workspace& workspace() const noexcept { return workspace_; }
     // What each Switch value of an event plays by the Wwise reports.
     std::span<const wwiser::InfoSwitchNode> report_switches(std::uint32_t event) const {
-        return names_.switches ? names_.switches->of_event(event) : std::span<const wwiser::InfoSwitchNode>();
+        return names_.reports ? names_.reports->switches(event) : std::span<const wwiser::InfoSwitchNode>();
+    }
+    // How long an event plays by the Wwise reports.
+    std::optional<wwiser::InfoDuration> report_duration(std::uint32_t event) const {
+        return names_.reports ? names_.reports->duration(event) : std::nullopt;
     }
     bool busy() const noexcept { return watcher_ != nullptr; }
 
