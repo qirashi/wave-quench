@@ -5,7 +5,9 @@
 #include "name_base_store.h"
 #include "qt_text.h"
 
+#include "audio/replacement.h"
 #include "core/name_bases.h"
+#include "core/zip_archive.h"
 #include "i18n/language.h"
 
 #include <wwiser/fnv.h>
@@ -14,6 +16,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
 #include <QSettings>
@@ -311,9 +314,132 @@ void Session::start_queued() {
     if (!busy() && names_queued_) {
         reload_names();
     }
+    if (!busy() && pending_project_) {
+        apply_pending_project();
+    }
     if (!busy()) {
         emit busy_changed(false);
     }
+}
+
+void Session::open_mod_project(const QString& file) {
+    if (refuse_while_busy()) {
+        return;
+    }
+    // Absolute: the folders in the project are relative to its file, and a
+    // program started by a file association may get a relative path.
+    const auto path = to_path(QDir::fromNativeSeparators(QFileInfo(file).absoluteFilePath()));
+    wq::ModProject project;
+    try {
+        const wq::ZipReader archive(path);
+        project = wq::read_mod_project(archive, path);
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, tx(Text::SessionModProjectNotOpened).arg(qs(e.what())));
+        return;
+    }
+    clear();
+    mod_project_file_ = path;
+    if (project.whole_folder) {
+        project_folder_ = project.game_folder;
+    }
+    if (!project.voice_language.empty()) {
+        chosen_voice_language_ = qs(project.voice_language);
+    }
+    auto inputs = wq::project_inputs(project);
+    emit files_changed();
+    if (inputs.empty()) {
+        log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
+        return;
+    }
+    pending_project_ = PendingProject{std::move(project)};
+    log(wwiser::LogLevel::Info, tx(Text::SessionLoadingFiles).arg(inputs.size()));
+    start_job(std::move(inputs));
+}
+
+// Once the files of the project are loaded: the banks it needs from the
+// packages, then its changes.
+void Session::apply_pending_project() {
+    if (!pending_project_->packed_opened) {
+        pending_project_->packed_opened = true;
+        if (auto packed = wq::missing_packed_banks(workspace_, pending_project_->project); !packed.empty()) {
+            start_job({}, std::move(packed));
+            return;
+        }
+    }
+    const auto project = std::move(pending_project_->project);
+    pending_project_.reset();
+    try {
+        const wq::ZipReader archive(mod_project_file_);
+        const auto results = wq::apply_mod_project(workspace_, project, archive, wq::audio::encode_replacement);
+        log_apply_results(project, results);
+    } catch (const std::exception& e) {
+        log(wwiser::LogLevel::Error, tx(Text::SessionModProjectNotOpened).arg(qs(e.what())));
+    }
+    saved_edit_count_ = workspace_.edit_count();
+    emit files_changed();
+    emit content_changed();
+    emit mod_project_opened(project.mod_folder.empty() ? QString() : qs(project.mod_folder));
+}
+
+void Session::log_apply_results(const wq::ModProject& project, std::span<const wq::ApplyResult> results) {
+    const auto reason_text = [](const wq::ApplyResult& result) {
+        switch (result.reason) {
+            case wq::ApplyReason::None: return QString();
+            case wq::ApplyReason::FileMissing: return tx(Text::SessionApplyFileMissing);
+            case wq::ApplyReason::ObjectMissing: return tx(Text::SessionApplyObjectMissing);
+            case wq::ApplyReason::FieldMissing: return tx(Text::SessionApplyFieldMissing);
+            case wq::ApplyReason::OriginalChanged: return tx(Text::SessionApplyOriginalChanged);
+            case wq::ApplyReason::Reencoded: return tx(Text::SessionApplyReencoded);
+            case wq::ApplyReason::IdChanged: return tx(Text::SessionApplyIdChanged).arg(qs(result.detail));
+            case wq::ApplyReason::Failed: return tx(Text::SessionApplyFailed).arg(qs(result.detail));
+        }
+        return QString();
+    };
+    std::size_t applied = 0;
+    for (const auto& result : results) {
+        if (result.status == wq::ApplyStatus::Applied) {
+            ++applied;
+            continue;
+        }
+        const bool skipped = result.status == wq::ApplyStatus::Skipped;
+        const QString file = qs(project.changes.at(result.record).file.path);
+        log(wwiser::LogLevel::Warning,
+            tx(skipped ? Text::SessionModProjectChangeSkipped : Text::SessionModProjectChangeWarning)
+                .arg(result.record + 1)
+                .arg(file, reason_text(result)));
+    }
+    log(applied == results.size() ? wwiser::LogLevel::Info : wwiser::LogLevel::Warning,
+        tx(Text::SessionModProjectApplied).arg(qs(mod_project_file_.filename())).arg(applied).arg(results.size()));
+}
+
+std::optional<QString> Session::save_mod_project(const QString& file, const std::filesystem::path& mod_folder) {
+    if (refuse_while_busy()) {
+        return tx(Text::SessionTheFilesAreStillLoading);
+    }
+    const auto path = to_path(QDir::fromNativeSeparators(file));
+    wq::ProjectSource source;
+    source.whole_folder = !project_folder_.empty();
+    source.game_folder = source.whole_folder ? project_folder_ : wq::common_folder(workspace_);
+    source.mod_folder = mod_folder;
+    source.voice_language = voice_language_.toStdString();
+    source.previous = mod_project_file_;
+    std::vector<std::filesystem::path> missing;
+    try {
+        wq::save_mod_project(workspace_, source, path, missing);
+    } catch (const std::exception& e) {
+        const QString text = tx(Text::SessionModProjectNotSaved).arg(qs(e.what()));
+        log(wwiser::LogLevel::Error, text);
+        return text;
+    }
+    for (const auto& sound : missing) {
+        log(wwiser::LogLevel::Warning,
+            tx(Text::SessionModProjectSourceMissing).arg(QDir::toNativeSeparators(qs(sound))));
+    }
+    mod_project_file_ = path;
+    saved_edit_count_ = workspace_.edit_count();
+    log(wwiser::LogLevel::Info, tx(Text::SessionModProjectSaved).arg(QDir::toNativeSeparators(file)));
+    emit content_changed();
+    return std::nullopt;
 }
 
 void Session::open_project(const QString& folder) {
@@ -353,6 +479,9 @@ void Session::use_voice_language() {
 
 void Session::clear() {
     workspace_.clear();
+    saved_edit_count_ = workspace_.edit_count();
+    mod_project_file_.clear();
+    pending_project_.reset();
     project_folder_.clear();
     names_ = {};
     hashed_ids_.clear();

@@ -129,9 +129,13 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     const auto seed = std::format("{}/{}/{}", banks_[bank].root->bank_name(), container_id,
                                   path_to_utf8(source.filename()));
     NewVariant variant{container_id, wwiser::Hierarchy::id(like).value_or(0), 0, 0, wem};
-    variant.sound = free_id(used, seed + "/sound");
-    used.insert(variant.sound);
-    variant.media = free_id(used, seed + "/media");
+    const auto pick = [&used](std::optional<std::int64_t> wanted, const std::string& id_seed) {
+        const auto id = wanted && *wanted > 0 && !used.contains(*wanted) ? *wanted : free_id(used, id_seed);
+        used.insert(id);
+        return id;
+    };
+    variant.sound = pick(options.sound_id, seed + "/sound");
+    variant.media = pick(options.media_id, seed + "/media");
     variant.storage = options.storage;
     variant.switch_id = options.switch_id;
     if (const auto info = wwiser::read_wem_info(wem)) {
@@ -151,6 +155,8 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     change.container = container_id;
     change.object = variant.sound;
     change.media = variant.media;
+    change.like = variant.like;
+    change.storage = options.storage;
     change.switch_id = options.switch_id;
     change.source = source;
     if (in_package) {

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/block_value.h"
+#include "core/field_path.h"
 #include "core/loader.h"
 
 #include <wwiser/bank_edit.h>
+#include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 #include <wwiser/references.h>
 #include <wwiser/value.h>
@@ -104,6 +106,7 @@ struct Change {
     // Field: the edited value, by its place in the bank, and what it was
     // when edited (the bank may be parsed again since).
     FieldAddress field;
+    FieldPath path;  // the same field by names: a mod project finds it in another version of the bank
     std::string field_name;
     std::string owner;                     // the HIRC object or chunk it is in, as shown
     std::optional<std::int64_t> owner_id;  // that object's id
@@ -124,6 +127,8 @@ struct Change {
     std::int64_t container = 0;
     std::int64_t object = 0;
     std::int64_t media = 0;
+    std::int64_t like = 0;                                      // added: the sound it is a copy of
+    wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;  // added: where its .wem is
     std::optional<std::int64_t> switch_id;     // added, moved: the switch that plays it (moved: 0 none)
     std::int64_t from_switch = 0;              // moved: the switch that played it, 0 none
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert

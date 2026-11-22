@@ -34,6 +34,7 @@
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -63,6 +64,7 @@ namespace {
 
 const QString kOpenFolder = QStringLiteral("open");
 const QString kSoundFolder = QStringLiteral("sound");
+const QString kModProjectFolder = QStringLiteral("mod-project");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
 const QString kCenterSplitter = QStringLiteral("properties-contents");
@@ -70,7 +72,7 @@ const QList<int> kCenterSizes = {430, 400};
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
 constexpr int kLayoutVersion = 3;
-enum NotesPage { ChangesPage, LogPage };
+enum ExportDockPage { ChangesPage, LogPage };
 
 // A thin line between the parts of the status bar (Texture Core).
 QFrame* separator(QWidget* parent) {
@@ -127,6 +129,10 @@ QFrame* dock_title(QDockWidget* dock) {
     return card_head({label, nullptr, close_button(dock)}, dock);
 }
 
+bool is_mod_project(const QString& path) {
+    return path.endsWith(qs(wq::kModProjectExtension), Qt::CaseInsensitive);
+}
+
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -175,7 +181,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(changes_, &ChangesView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
-    const auto play = [this](const Target& t) { transport_->play(t); };
+    const auto play = [this](const Target& t) { player_->play(t); };
     connect(explorer_, &ExplorerView::play_requested, this, play);
     connect(events_, &EventsList::play_requested, this, play);
     connect(contents_, &ContentsView::play_requested, this, play);
@@ -209,10 +215,18 @@ void MainWindow::create_actions() {
     set_button_tip(add_folders_action_, tx(Text::MainAddFoldersTip));
     connect(add_folders_action_, &QAction::triggered, this, &MainWindow::add_folders);
 
+    open_mod_project_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenModProject), this);
+    open_mod_project_action_->setToolTip(tx(Text::MainOpenModProjectTip));
+    connect(open_mod_project_action_, &QAction::triggered, this, &MainWindow::open_mod_project);
+
     save_action_ = new QAction(icons::get(QStringLiteral("save")), tx(Text::MainSave), this);
     save_action_->setShortcut(QKeySequence::Save);
-    set_button_tip(save_action_, tx(Text::MainWritesTheChangedFilesAsChosen));
+    set_button_tip(save_action_, tx(Text::MainSaveProjectTip));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
+
+    save_as_action_ = new QAction(tx(Text::MainSaveProjectAs), this);
+    save_as_action_->setShortcut(QKeySequence::SaveAs);
+    connect(save_as_action_, &QAction::triggered, this, &MainWindow::save_as);
 
     close_selected_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseSelected), this);
     close_selected_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
@@ -266,8 +280,9 @@ void MainWindow::create_actions() {
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
     // They work from anywhere in the window, menus closed or not.
-    addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, close_selected_action_,
-                extract_action_, undo_action_, redo_action_, batch_replace_action_, find_action_});
+    addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, save_as_action_,
+                close_selected_action_, extract_action_, undo_action_, redo_action_, batch_replace_action_,
+                find_action_});
 }
 
 // File, Edit, View, Tools, Settings, Help.
@@ -293,11 +308,13 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
 void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainFile));
     menu->addAction(open_folder_action_);
+    menu->addAction(open_mod_project_action_);
     menu->addAction(add_banks_action_);
     menu->addAction(add_folders_action_);
     menu->addAction(event_search_action_);
     menu->addSeparator();
     menu->addAction(save_action_);
+    menu->addAction(save_as_action_);
     QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
     export_menu->addAction(extract_action_);
     create_project_menu(export_menu);
@@ -366,7 +383,7 @@ void MainWindow::create_voice_toolbar() {
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
     int number = 1;
-    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
         // A check box instead of the icon: it shows whether the widget is open.
         QAction* action = dock->toggleViewAction();
         action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
@@ -506,13 +523,13 @@ void MainWindow::create_toolbar() {
     toolbar_->addAction(add_folders_action_);
     toolbar_->addSeparator();
     toolbar_->addAction(save_action_);
-    toolbar_->widgetForAction(save_action_)->setObjectName(QStringLiteral("primaryButton"));
     toolbar_->addSeparator();
     toolbar_->addAction(undo_action_);
     toolbar_->addAction(redo_action_);
     // drawn by the style sheet: the native frame of a hovered button sticks
     // out of the bar's rounded border
-    for (auto* action : {open_folder_action_, add_banks_action_, add_folders_action_, undo_action_, redo_action_}) {
+    for (auto* action :
+         {open_folder_action_, add_banks_action_, add_folders_action_, save_action_, undo_action_, redo_action_}) {
         toolbar_->widgetForAction(action)->setObjectName(QStringLiteral("barButton"));
     }
     addToolBar(Qt::TopToolBarArea, toolbar_);
@@ -544,7 +561,7 @@ void MainWindow::create_status_bar() {
     mixing_delay_->setSingleShot(true);
     mixing_delay_->setInterval(kMixingDelayMs);
     connect(mixing_delay_, &QTimer::timeout, this, &MainWindow::update_busy);
-    connect(transport_, &Transport::working_changed, this, [this](bool working) {
+    connect(player_, &Transport::working_changed, this, [this](bool working) {
         if (working) {
             mixing_delay_->start();
         } else {
@@ -568,12 +585,12 @@ void MainWindow::create_status_bar() {
         problems_->setText(count == 0 ? tx(Text::MainLog) : tx(Text::MainWarningsOpenTheLog).arg(count));
         problems_->setStyleSheet(count == 0 ? QString()
                                             : QStringLiteral("color: %1;").arg(colors::modified().name()));
-        notes_tabs_->setTabText(LogPage, count == 0 ? tx(Text::MainLog) : tx(Text::MainLogCount).arg(count));
-        notes_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
+        export_tabs_->setTabText(LogPage, count == 0 ? tx(Text::MainLog) : tx(Text::MainLogCount).arg(count));
+        export_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
     };
     show_problems(0);
     connect(log_, &LogView::problems_changed, this, show_problems);
-    connect(problems_, &QToolButton::clicked, this, [this] { show_notes(LogPage); });
+    connect(problems_, &QToolButton::clicked, this, [this] { show_export_dock(LogPage); });
 }
 
 // ---------------------------------------------------------------- widgets
@@ -589,31 +606,32 @@ QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, con
     return dock;
 }
 
-// The changes and the log share a widget, switched by tabs as in the explorer.
-QDockWidget* MainWindow::add_notes_dock() {
-    auto* notes = new QWidget(this);
-    notes_tabs_ = new QTabBar(notes);
-    notes_tabs_->setDrawBase(false);
-    notes_tabs_->setExpanding(false);
-    notes_tabs_->addTab(icons::get(QStringLiteral("changes")), tx(Text::MainChanges));
-    notes_tabs_->addTab(icons::get(QStringLiteral("log")), tx(Text::MainLog));
-    notes_pages_ = new QStackedWidget(notes);
-    notes_pages_->addWidget(changes_);
-    notes_pages_->addWidget(log_);
+// The Export panel: the changes to export and the log, switched by tabs as in
+// the explorer. Its object name "notes" is the key of the saved layout.
+QDockWidget* MainWindow::add_export_dock() {
+    auto* content = new QWidget(this);
+    export_tabs_ = new QTabBar(content);
+    export_tabs_->setDrawBase(false);
+    export_tabs_->setExpanding(false);
+    export_tabs_->addTab(icons::get(QStringLiteral("changes")), tx(Text::MainChangesTab));
+    export_tabs_->addTab(icons::get(QStringLiteral("log")), tx(Text::MainLog));
+    export_pages_ = new QStackedWidget(content);
+    export_pages_->addWidget(changes_);
+    export_pages_->addWidget(log_);
 
-    auto* layout = new QVBoxLayout(notes);
+    auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    layout->addWidget(notes_tabs_);
-    layout->addWidget(notes_pages_, 1);
-    connect(notes_tabs_, &QTabBar::currentChanged, notes_pages_, &QStackedWidget::setCurrentIndex);
-    return add_dock(QStringLiteral("notes"), tx(Text::MainChangesAndLog), QStringLiteral("changes"), notes);
+    layout->addWidget(export_tabs_);
+    layout->addWidget(export_pages_, 1);
+    connect(export_tabs_, &QTabBar::currentChanged, export_pages_, &QStackedWidget::setCurrentIndex);
+    return add_dock(QStringLiteral("notes"), tx(Text::MainExportDock), QStringLiteral("changes"), content);
 }
 
-void MainWindow::show_notes(int page) {
-    notes_dock_->show();
-    notes_dock_->raise();
-    notes_tabs_->setCurrentIndex(page);
+void MainWindow::show_export_dock(int page) {
+    export_dock_->show();
+    export_dock_->raise();
+    export_tabs_->setCurrentIndex(page);
 }
 
 void MainWindow::create_docks() {
@@ -621,12 +639,13 @@ void MainWindow::create_docks() {
     events_ = new EventsList(*session_, this);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
-    transport_ = new Transport(*session_, *playback_, this);
+    player_ = new Transport(*session_, *playback_, this);
 
     explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
     events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
-    notes_dock_ = add_notes_dock();
-    transport_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainTransport), QStringLiteral("play"), transport_);
+    export_dock_ = add_export_dock();
+    // "transport": the key of the saved layout
+    player_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainPlayer), QStringLiteral("play"), player_);
 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
@@ -645,7 +664,7 @@ void MainWindow::watch_layout() {
     layout_timer_->setInterval(500);
     connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
     const auto changed = [this] { layout_timer_->start(); };
-    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
         dock->installEventFilter(this);  // floating: moved and resized on its own
         connect(dock, &QDockWidget::dockLocationChanged, this, changed);
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
@@ -675,7 +694,7 @@ void MainWindow::reset_layout() {
 }
 
 void MainWindow::default_layout() {
-    for (auto* dock : {explorer_dock_, events_dock_, notes_dock_, transport_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
         dock->setFloating(false);
         dock->show();
     }
@@ -686,12 +705,12 @@ void MainWindow::default_layout() {
     }
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
-    addDockWidget(Qt::RightDockWidgetArea, notes_dock_);
-    splitDockWidget(notes_dock_, transport_dock_, Qt::Vertical);
-    notes_tabs_->setCurrentIndex(ChangesPage);
-    resizeDocks({explorer_dock_, notes_dock_}, {320, 330}, Qt::Horizontal);
+    addDockWidget(Qt::RightDockWidgetArea, export_dock_);
+    splitDockWidget(export_dock_, player_dock_, Qt::Vertical);
+    export_tabs_->setCurrentIndex(ChangesPage);
+    resizeDocks({explorer_dock_, export_dock_}, {320, 330}, Qt::Horizontal);
     resizeDocks({explorer_dock_, events_dock_}, {460, 360}, Qt::Vertical);
-    resizeDocks({notes_dock_, transport_dock_}, {420, 400}, Qt::Vertical);
+    resizeDocks({export_dock_, player_dock_}, {420, 400}, Qt::Vertical);
 }
 
 // ---------------------------------------------------------------- selection
@@ -708,7 +727,7 @@ void MainWindow::select(const Target& target, Origin origin) {
     if (origin != Origin::Contents) {
         contents_->show_target(target);
     }
-    transport_->choose(target);
+    player_->choose(target);
     if (origin == Origin::Link && target.kind == Target::Kind::Object) {
         explorer_->reveal(*target.object);
     }
@@ -716,9 +735,26 @@ void MainWindow::select(const Target& target, Origin origin) {
 
 // ---------------------------------------------------------------- files
 
+// From the command line (a file association) or dropped on the window:
+// banks, packages, .wem and folders are added to what is open; a mod project
+// opens in place of it, the first one if there are several.
 void MainWindow::open(const QStringList& paths) {
-    if (!paths.isEmpty()) {
-        session_->open(paths);
+    QStringList files;
+    QString mod_project;
+    for (const QString& path : paths) {
+        if (is_mod_project(path)) {
+            if (mod_project.isEmpty()) {
+                mod_project = path;
+            }
+        } else {
+            files << path;
+        }
+    }
+    if (!mod_project.isEmpty()) {
+        open_mod_project_file(mod_project);
+    }
+    if (!files.isEmpty()) {
+        session_->open(files);
     }
 }
 
@@ -749,15 +785,33 @@ void MainWindow::add_folders() {
     }
 }
 
+bool MainWindow::may_drop_edits(Text title, Text question) {
+    return !session_->has_unsaved_edits() || QMessageBox::question(this, tx(title), tx(question)) == QMessageBox::Yes;
+}
+
 // False if the files stay open: the unsaved changes are kept, or a load runs.
 bool MainWindow::close_all() {
-    if (session_->workspace().unsaved() &&
-        QMessageBox::question(this, tx(Text::MainCloseAllTool), tx(Text::MainThereAreUnsavedChangesCloseWithout)) !=
-            QMessageBox::Yes) {
+    if (!may_drop_edits(Text::MainCloseAllTool, Text::MainThereAreUnsavedChangesCloseWithout)) {
         return false;
     }
     session_->close_all();
     return !session_->busy();
+}
+
+void MainWindow::open_mod_project() {
+    const QString file = QFileDialog::getOpenFileName(this, tx(Text::MainOpenModProject),
+                                                      last_folder(kModProjectFolder), tx(Text::MainModProjects));
+    if (!file.isEmpty()) {
+        open_mod_project_file(file);
+    }
+}
+
+void MainWindow::open_mod_project_file(const QString& file) {
+    if (!may_drop_edits(Text::MainCloseAllTool, Text::MainThereAreUnsavedChangesCloseWithout)) {
+        return;
+    }
+    remember_folder(kModProjectFolder, QFileInfo(file).absolutePath());
+    session_->open_mod_project(file);
 }
 
 void MainWindow::find_in_explorer() {
@@ -766,9 +820,28 @@ void MainWindow::find_in_explorer() {
     explorer_->focus_filter();
 }
 
+// Into the project's file; the first time, as save_as.
 void MainWindow::save() {
-    show_notes(ChangesPage);
-    changes_->save();
+    const auto& file = session_->mod_project_file();
+    if (file.empty()) {
+        save_as();
+        return;
+    }
+    session_->save_mod_project(qs(file), changes_->export_folder());
+}
+
+void MainWindow::save_as() {
+    const auto& current = session_->mod_project_file();
+    const QString start = current.empty() ? last_folder(kModProjectFolder) : qs(current);
+    QString file = QFileDialog::getSaveFileName(this, tx(Text::MainSaveProjectAs), start, tx(Text::MainModProjects));
+    if (file.isEmpty()) {
+        return;
+    }
+    if (!file.endsWith(qs(wq::kModProjectExtension), Qt::CaseInsensitive)) {
+        file += qs(wq::kModProjectExtension);
+    }
+    remember_folder(kModProjectFolder, QFileInfo(file).absolutePath());
+    session_->save_mod_project(file, changes_->export_folder());
 }
 
 void MainWindow::files_changed() {
@@ -776,7 +849,7 @@ void MainWindow::files_changed() {
     events_->rebuild();
     contents_->rebuild();
     properties_->rebuild();
-    transport_->rebuild();
+    player_->rebuild();
     changes_->refresh();
     update_title();
     update_status();
@@ -812,7 +885,7 @@ void MainWindow::busy_changed(bool) {
 // or a sound of the preview being mixed once it takes a while.
 void MainWindow::update_busy() {
     const bool loading = session_->busy();
-    const bool mixing = transport_->working() && !mixing_delay_->isActive();
+    const bool mixing = player_->working() && !mixing_delay_->isActive();
     busy_label_->setText(tx(loading ? Text::MainLoading : Text::MainMixingTheSound));
     busy_label_->setVisible(loading || mixing);
     busy_bar_->setVisible(loading || mixing);
@@ -848,10 +921,16 @@ void MainWindow::offer_linked_files(const wq::LinkedFiles& linked) {
 // What can't run while files load, or has nothing to work on.
 void MainWindow::update_actions() {
     const bool busy = session_->busy();
-    for (auto* action : {open_folder_action_, save_action_, close_selected_action_, close_all_action_,
+    for (auto* action : {open_folder_action_, open_mod_project_action_, close_selected_action_, close_all_action_,
                          batch_replace_action_}) {
         action->setEnabled(!busy);
     }
+    // Save works only while there are edits not in the project file, as
+    // undo and redo while there is something to undo; Save as works
+    // whenever files are open.
+    const bool has_files = !busy && !session_->workspace().empty();
+    save_action_->setEnabled(has_files && session_->has_unsaved_edits());
+    save_as_action_->setEnabled(has_files);
     undo_action_->setEnabled(!busy && session_->workspace().can_undo());
     redo_action_->setEnabled(!busy && session_->workspace().can_redo());
 }
@@ -859,13 +938,16 @@ void MainWindow::update_actions() {
 void MainWindow::update_title() {
     const auto& workspace = session_->workspace();
     const auto changes = workspace.changes().size();
-    notes_tabs_->setTabText(ChangesPage, changes == 0 ? tx(Text::MainChanges) : tx(Text::MainChangesCount).arg(changes));
+    export_tabs_->setTabText(ChangesPage,
+                             changes == 0 ? tx(Text::MainChangesTab) : tx(Text::MainChangesTabCount).arg(changes));
 
-    const auto files = workspace.saved_files().size();
-    save_action_->setText(!workspace.unsaved() || files == 0 ? tx(Text::MainSave) : tx(Text::MainSaveCount).arg(files));
-    set_button_tip(save_action_, tx(Text::MainWritesTheChangedFilesAsChosen));
-    const QString name = QGuiApplication::applicationDisplayName();
-    setWindowTitle(workspace.unsaved() ? name + QStringLiteral("  •") : name);
+    // "mod.wqmod — Wave Quench  •": the edits not saved in the project.
+    const auto& project = session_->mod_project_file();
+    QString title = QGuiApplication::applicationDisplayName();
+    if (!project.empty()) {
+        title = qs(project.filename()) + QStringLiteral(" — ") + title;
+    }
+    setWindowTitle(session_->has_unsaved_edits() ? title + QStringLiteral("  •") : title);
 
     const auto coverage = workspace.coverage();
     coverage_->setText(coverage.total == 0
@@ -934,9 +1016,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (session_->workspace().unsaved() &&
-        QMessageBox::question(this, tx(Text::MainExitTitle), tx(Text::MainThereAreUnsavedChangesExitWithout)) !=
-            QMessageBox::Yes) {
+    if (!may_drop_edits(Text::MainExitTitle, Text::MainThereAreUnsavedChangesExitWithout)) {
         event->ignore();
         return;
     }

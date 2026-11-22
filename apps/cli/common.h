@@ -36,6 +36,10 @@ wq::EventIndex event_index(const std::filesystem::path& folder);
 
 wq::Workspace open_workspace(const Options& options);
 
+// --language: one of the open languages by its name; a note lists them if
+// the name isn't one.
+void choose_language(wq::Workspace& workspace, const std::string& name);
+
 std::string wem_text(std::span<const std::uint8_t> bytes);
 
 std::string issue_text(const wq::Issue& issue);

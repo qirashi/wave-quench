@@ -19,5 +19,6 @@ int dump(const wq::Workspace& workspace, const Options& options);
 int wav(const wq::Workspace& workspace, const Options& options);
 int project(const wq::Workspace& workspace, const Options& options);
 int convert(const Options& options);
+int apply(const Options& options);
 
 }  // namespace wq::cli

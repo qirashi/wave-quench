@@ -39,16 +39,19 @@ bool same_block(const Change& change, std::optional<std::size_t> offset) {
 
 // Every edit of the list goes through these three, so the history gets it.
 void Workspace::insert_change(std::size_t index, Change change) {
+    ++edit_count_;
     history_.record({index, std::nullopt, change});
     changes_.insert(changes_.begin() + static_cast<std::ptrdiff_t>(index), std::move(change));
 }
 
 void Workspace::erase_change(std::size_t index, Change before) {
+    ++edit_count_;
     history_.record({index, std::move(before), std::nullopt});
     changes_.erase(changes_.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
 void Workspace::update_change(std::size_t index, Change change) {
+    ++edit_count_;
     history_.record({index, changes_.at(index), change});
     changes_[index] = std::move(change);
 }
@@ -105,6 +108,7 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
         change.kind = ChangeKind::Field;
         change.file = {FileKind::Bank, *bank};
         change.field = std::move(address);
+        change.path = field_path_of(field);
         change.field_name = block ? block->name : std::string(field.name());
         if (const auto* owner = field_owner(field.field())) {
             change.owner = owner_text(*owner);
@@ -223,6 +227,7 @@ std::optional<StepSummary> Workspace::undo() {
     if (!step) {
         return std::nullopt;
     }
+    ++edit_count_;
     replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.after, edit.before, edit.index); }, true);
     const StepSummary summary{step->structure(), step->container()};
     history_.add_redo(std::move(*step));
@@ -234,6 +239,7 @@ std::optional<StepSummary> Workspace::redo() {
     if (!step) {
         return std::nullopt;
     }
+    ++edit_count_;
     replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.before, edit.after, edit.index); }, false);
     const StepSummary summary{step->structure(), step->container()};
     history_.add_undo(std::move(*step));

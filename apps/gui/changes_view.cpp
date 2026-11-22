@@ -278,13 +278,13 @@ QWidget* ChangesView::make_options() {
 
     keep_structure_ = new QCheckBox(tx(Text::ChangesKeepTheGamesFolderStructure), panel);
     verify_ = new QCheckBox(tx(Text::ChangesReloadTheFilesAfterWriting), panel);
-    save_ = new QPushButton(icons::get(QStringLiteral("save")), QString(), panel);
-    save_->setDefault(true);
-    save_->setObjectName(QStringLiteral("primaryButton"));
-    save_->setCursor(Qt::PointingHandCursor);
+    export_ = new QPushButton(icons::get(QStringLiteral("extract")), QString(), panel);
+    export_->setDefault(true);
+    export_->setObjectName(QStringLiteral("primaryButton"));
+    export_->setCursor(Qt::PointingHandCursor);
 
     // Folded: the button says where the files go, a click shows the options.
-    target_group_ = new QGroupBox(tx(Text::ChangesWhereToSave), panel);
+    target_group_ = new QGroupBox(tx(Text::ChangesWhereToExport), panel);
     target_group_->hide();
     auto* target_layout = new QVBoxLayout(target_group_);
     target_layout->setContentsMargins(10, 0, 10, 8);
@@ -296,11 +296,11 @@ QWidget* ChangesView::make_options() {
     where_ = chip(QString(), panel);
     where_->setIcon(icons::get(QStringLiteral("open-folder")));
     where_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    where_->setToolTip(tx(Text::ChangesWhereAndHowToSave));
+    where_->setToolTip(tx(Text::ChangesWhereAndHowToExport));
     auto* save_row = new QHBoxLayout();
     save_row->setSpacing(6);
     save_row->addWidget(where_);
-    save_row->addWidget(save_, 1);
+    save_row->addWidget(export_, 1);
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -321,7 +321,8 @@ QWidget* ChangesView::make_options() {
     connect(keep_structure_, &QCheckBox::toggled, this, changed);
     connect(verify_, &QCheckBox::toggled, this, changed);
     connect(browse_, &QPushButton::clicked, this, &ChangesView::choose_folder);
-    connect(save_, &QPushButton::clicked, this, &ChangesView::save);
+    connect(export_, &QPushButton::clicked, this, &ChangesView::export_mod);
+    connect(&session_, &Session::mod_project_opened, this, &ChangesView::set_export_folder);
     return panel;
 }
 
@@ -355,6 +356,16 @@ void ChangesView::store_settings() const {
 
 void ChangesView::choose_folder() {
     const QString folder = QFileDialog::getExistingDirectory(this, tx(Text::ChangesModFolder), folder_->text());
+    if (!folder.isEmpty()) {
+        folder_->setText(QDir::toNativeSeparators(folder));
+    }
+}
+
+std::filesystem::path ChangesView::export_folder() const {
+    return options().folder;
+}
+
+void ChangesView::set_export_folder(const QString& folder) {
     if (!folder.isEmpty()) {
         folder_->setText(QDir::toNativeSeparators(folder));
     }
@@ -505,14 +516,14 @@ void ChangesView::fill_outputs() {
                     : no_folder ? tx(Text::ChangesNoModFolderSelected)
                                 : tx(Text::ChangesSaveTo).arg(qs(settings.folder.filename())));
     // The paths are long for the panel: they are on the button.
-    save_->setToolTip(files.empty() ? QString()
-                      : no_folder   ? tx(Text::ChangesSelectTheModFolder)
-                                    : tx(Text::ChangesToBeWritten).arg(lines.join(QLatin1Char('\n'))));
-    save_->setText(files.empty() ? tx(Text::ChangesSave) : tx(Text::ChangesSaveFiles).arg(files.size()));
-    save_->setEnabled(!files.empty());
+    export_->setToolTip(files.empty() ? QString()
+                        : no_folder   ? tx(Text::ChangesSelectTheModFolder)
+                                      : tx(Text::ChangesToBeWritten).arg(lines.join(QLatin1Char('\n'))));
+    export_->setText(files.empty() ? tx(Text::ChangesExport) : tx(Text::ChangesExportFiles).arg(files.size()));
+    export_->setEnabled(!files.empty());
 }
 
-bool ChangesView::save() {
+bool ChangesView::export_mod() {
     const auto& workspace = session_.workspace();
     if (workspace.changes().empty()) {
         return false;
@@ -526,14 +537,12 @@ bool ChangesView::save() {
     }
     const bool has_errors = std::ranges::any_of(
         workspace.check(), [](const wq::Issue& issue) { return issue.kind == wq::IssueKind::NotWem; });
-    if (has_errors && QMessageBox::question(this, tx(Text::ChangesSaving),
-                                            tx(Text::ChangesSomeNewFilesAreNotWem)) !=
+    if (has_errors && QMessageBox::question(this, tx(Text::ChangesExporting), tx(Text::ChangesSomeNewFilesAreNotWem)) !=
                           QMessageBox::Yes) {
         return false;
     }
-    if (in_place() &&
-        QMessageBox::question(this, tx(Text::ChangesSaving),
-                              tx(Text::ChangesWriteOverTheOriginalsACopy)) != QMessageBox::Yes) {
+    if (in_place() && QMessageBox::question(this, tx(Text::ChangesExporting),
+                                            tx(Text::ChangesWriteOverTheOriginalsACopy)) != QMessageBox::Yes) {
         return false;
     }
     const auto report = session_.save(options());
@@ -542,10 +551,10 @@ bool ChangesView::save() {
         for (const auto& error : report.errors) {
             errors << qs(error);
         }
-        QMessageBox::warning(this, tx(Text::ChangesSaving), errors.join(QLatin1Char('\n')));
+        QMessageBox::warning(this, tx(Text::ChangesExporting), errors.join(QLatin1Char('\n')));
         return false;
     }
-    session_.log(wwiser::LogLevel::Info, tx(Text::ChangesFilesSaved).arg(report.written.size()));
+    session_.log(wwiser::LogLevel::Info, tx(Text::ChangesFilesExported).arg(report.written.size()));
     return true;
 }
 

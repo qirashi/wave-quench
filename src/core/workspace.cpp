@@ -169,6 +169,7 @@ void Workspace::clear() {
     names_.reset();
     coverage_ = {};
     unsaved_ = false;
+    ++edit_count_;
     reindex();
 }
 

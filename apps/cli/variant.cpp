@@ -76,9 +76,10 @@ int variant(wq::Workspace& workspace, const Options& options) {
         const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
         auto data = wq::audio::replacement_wem(workspace, media, wq::read_bytes(sound), sound);
         std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
+        const auto like_id = wwiser::Hierarchy::id(*like).value_or(0);  // `like` is stale after the edit
         const auto id =
             workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
-        std::cout << std::format("added sound {} (like {})\n", id, *wwiser::Hierarchy::id(*like));
+        std::cout << std::format("added sound {} (like {})\n", id, like_id);
     }
     for (const auto id : options.remove) {
         const auto* sound = workspace.hierarchy().object(id);

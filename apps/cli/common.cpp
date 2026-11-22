@@ -2,6 +2,7 @@
 
 #include "core/linked_files.h"
 #include "core/loader.h"
+#include "core/mod_project.h"
 #include "core/strings.h"
 
 #include <wwiser/parser.h>
@@ -91,8 +92,6 @@ void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, b
                              linked.found, linked.missing, files);
 }
 
-// --language: one of the open languages by its name; a note lists them if
-// the name isn't one.
 void choose_language(wq::Workspace& workspace, const std::string& name) {
     const auto languages = workspace.voice_languages();
     const auto it = std::ranges::find_if(languages, [&name](const wq::VoiceLanguage& language) {
@@ -239,6 +238,18 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
     const auto report = workspace.save(save);
     for (const auto& file : report.written) {
         std::cout << "written " << path_to_utf8(file) << '\n';
+    }
+    if (!options.save_project.empty()) {
+        wq::ProjectSource source;
+        source.game_folder = wq::common_folder(workspace);
+        source.mod_folder = std::filesystem::absolute(options.output);
+        source.voice_language = options.language.value_or("");
+        std::vector<std::filesystem::path> missing;
+        wq::save_mod_project(workspace, source, options.save_project, missing);
+        for (const auto& sound : missing) {
+            std::cerr << "warning: " << path_to_utf8(sound) << ": not found, its .wem is kept without it\n";
+        }
+        std::cout << "written " << path_to_utf8(options.save_project) << '\n';
     }
     return report.errors.empty() ? 0 : 1;
 }

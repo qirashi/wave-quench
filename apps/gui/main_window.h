@@ -2,6 +2,8 @@
 
 #include "target.h"
 
+#include "i18n/texts.h"
+
 #include <QMainWindow>
 #include <QPointer>
 
@@ -19,8 +21,8 @@ class QToolButton;
 
 // The window: the property editor and the contents in
 // the middle; around them widgets that can be moved, put in tabs, floated and
-// closed: the explorer and the events on the left, the changes with the log
-// (one widget, two tabs) and the transport on the right. The title bar with the menus, the tool bar
+// closed: the explorer and the events on the left, the export (the
+// changes and the log in two tabs) and the player on the right. The title bar with the menus, the tool bar
 // and the status bar are Texture Core's.
 
 namespace wq {
@@ -75,8 +77,8 @@ private:
     void create_status_bar();
     void create_docks();
     QDockWidget* add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content);
-    QDockWidget* add_notes_dock();
-    void show_notes(int page);
+    QDockWidget* add_export_dock();
+    void show_export_dock(int page);
     void default_layout();
     void reset_layout();
     void watch_layout();
@@ -95,8 +97,13 @@ private:
     void add_banks();
     void add_folders();
     bool close_all();
+    // False if the user keeps the edits not saved in the mod project.
+    bool may_drop_edits(i18n::Text title, i18n::Text question);
     void find_in_explorer();
+    void open_mod_project();
+    void open_mod_project_file(const QString& file);
     void save();
+    void save_as();
     void show_converter();
     void create_language_menu(QMenu* settings_menu);
     void create_voice_toolbar();
@@ -115,15 +122,15 @@ private:
     ContentsView* contents_ = nullptr;
     ChangesView* changes_ = nullptr;
     LogView* log_ = nullptr;
-    Transport* transport_ = nullptr;
+    Transport* player_ = nullptr;
 
     QDockWidget* explorer_dock_ = nullptr;
     QDockWidget* events_dock_ = nullptr;
-    QDockWidget* notes_dock_ = nullptr;  // the changes and the log
-    QTabBar* notes_tabs_ = nullptr;
-    QStackedWidget* notes_pages_ = nullptr;
+    QDockWidget* export_dock_ = nullptr;  // the changes to export and the log
+    QTabBar* export_tabs_ = nullptr;
+    QStackedWidget* export_pages_ = nullptr;
     QSplitter* center_ = nullptr;  // the property editor over the contents
-    QDockWidget* transport_dock_ = nullptr;
+    QDockWidget* player_dock_ = nullptr;
 
     QLabel* status_ = nullptr;
     QLabel* coverage_ = nullptr;
@@ -139,7 +146,9 @@ private:
     QAction* open_folder_action_ = nullptr;
     QAction* add_banks_action_ = nullptr;
     QAction* add_folders_action_ = nullptr;
+    QAction* open_mod_project_action_ = nullptr;
     QAction* save_action_ = nullptr;
+    QAction* save_as_action_ = nullptr;
     QAction* close_selected_action_ = nullptr;
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;

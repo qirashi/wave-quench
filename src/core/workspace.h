@@ -51,12 +51,13 @@ struct ReplaceScope {
     std::optional<std::uint32_t> language;
 };
 
-// A new .wem for the copies of `id` that `scope` takes.
+// A new .wem for the copies of `id` that `scope` takes, or for `copies`.
 struct MediaReplacement {
     std::int64_t id = 0;
     std::vector<std::uint8_t> data;
     std::filesystem::path source;
     ReplaceScope scope;
+    std::optional<std::vector<MediaLocation>> copies;  // these instead of the scope's (a mod project)
 };
 
 struct MediaFile {
@@ -212,6 +213,10 @@ public:
         std::optional<std::int64_t> switch_id;  // Switch: the switch that plays it
         wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;
         std::optional<std::size_t> package;  // Prefetch, Streamed: index in packages()
+        // The ids of the sound and its .wem, if they are free (a mod project
+        // adds it again); else new ones.
+        std::optional<std::int64_t> sound_id;
+        std::optional<std::int64_t> media_id;
     };
     std::int64_t add_variant(const wwiser::Object& container, const wwiser::Object& like,
                              std::vector<std::uint8_t> wem, const std::filesystem::path& source,
@@ -262,6 +267,9 @@ public:
     // in a package (the package is written instead).
     std::vector<FileRef> saved_files() const;
     bool unsaved() const noexcept { return unsaved_; }
+    // Grows with every edit of the list of changes, undo and redo: a mod
+    // project saved at one count is out of date at another.
+    std::uint64_t edit_count() const noexcept { return edit_count_; }
 
     // Undo and redo of the edits (core/history.h): each edit, revert and
     // replacement is a step. Nothing if there is no step; throws
@@ -354,6 +362,7 @@ private:
     };
     std::vector<PackedBank> packed_banks_;
     bool unsaved_ = false;
+    std::uint64_t edit_count_ = 0;
 };
 
 }  // namespace wq

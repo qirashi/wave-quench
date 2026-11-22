@@ -3,6 +3,7 @@
 #include "core/event_index.h"
 #include "core/linked_files.h"
 #include "core/loader.h"
+#include "core/mod_project.h"
 #include "core/workspace.h"
 
 #include <wwiser/log.h>
@@ -54,6 +55,22 @@ public:
     // The folder of open_project, empty if none; its files are opened with
     // it as their wq::InputFile::base.
     const std::filesystem::path& project_folder() const noexcept { return project_folder_; }
+    // The mod project (core/mod_project.h): its file, empty until it is
+    // saved or opened.
+    const std::filesystem::path& mod_project_file() const noexcept { return mod_project_file_; }
+    // Edits not kept in the mod project file: made since it was saved or
+    // opened. Without a file, only if there are changes to lose.
+    bool has_unsaved_edits() const noexcept {
+        const bool edited = workspace_.edit_count() != saved_edit_count_;
+        return edited && (!mod_project_file_.empty() || !workspace_.changes().empty());
+    }
+    // The files of the project in place of what is open; its changes are
+    // applied once they are loaded (mod_project_opened). Refused while a
+    // load is running.
+    void open_mod_project(const QString& file);
+    // The open files and the changes into `file`; `mod_folder` is where the
+    // mod is exported. An error as text.
+    std::optional<QString> save_mod_project(const QString& file, const std::filesystem::path& mod_folder);
     // Files found for the open banks (linked_files_found); queued the same way.
     void open_linked(const wq::LinkedFiles& linked);
     // The files of an event search (wq::EventIndex::opening), then the banks
@@ -126,6 +143,8 @@ signals:
     void focus(std::int64_t object);  // after a structure edit: the object to show
     void content_changed();  // an edit, a revert or a save: refresh them
     void message(wwiser::LogLevel level, const QString& text);
+    // A mod project is applied; `mod_folder` is where its mod was exported.
+    void mod_project_opened(const QString& mod_folder);
 
 private:
     void clear();
@@ -137,6 +156,8 @@ private:
     void find_linked(std::span<const std::size_t> banks);
     void start_queued();
     void open_pending_packed();
+    void apply_pending_project();
+    void log_apply_results(const wq::ModProject& project, std::span<const wq::ApplyResult> results);
     wwiser::Logger thread_logger();
     bool refuse_while_busy();
     // `edit` returns the id of the object to show after it.
@@ -145,6 +166,15 @@ private:
 
     wq::Workspace workspace_;
     std::filesystem::path project_folder_;
+    std::filesystem::path mod_project_file_;
+    std::uint64_t saved_edit_count_ = 0;
+    // A project being opened: applied when its files are loaded, after the
+    // banks it needs from the packages.
+    struct PendingProject {
+        wq::ModProject project;
+        bool packed_opened = false;
+    };
+    std::optional<PendingProject> pending_project_;
     QString chosen_voice_language_;  // as last chosen
     QString voice_language_;         // in use
     wq::NameSet names_;  // the names of the open banks, added to as more open

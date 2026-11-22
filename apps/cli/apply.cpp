@@ -1,0 +1,92 @@
+// WaveQuenchCLI apply: a mod project opened, its changes applied to the
+// files of the game and the mod written.
+
+#include "commands.h"
+#include "common.h"
+
+#include "core/mod_project.h"
+#include "core/zip_archive.h"
+
+#include "audio/replacement.h"
+
+#include <wwiser/parser.h>
+
+#include <format>
+#include <iostream>
+#include <string_view>
+
+namespace wq::cli {
+
+using wwiser::path_to_utf8;
+
+namespace {
+
+std::string_view reason_text(wq::ApplyReason reason) {
+    switch (reason) {
+        case wq::ApplyReason::None: return "";
+        case wq::ApplyReason::FileMissing: return "its file isn't open";
+        case wq::ApplyReason::ObjectMissing: return "no such object or .wem";
+        case wq::ApplyReason::FieldMissing: return "no such value in the bank";
+        case wq::ApplyReason::OriginalChanged: return "the game's original is another one now";
+        case wq::ApplyReason::Reencoded: return "the game's .wem changed, made again from its sound";
+        case wq::ApplyReason::IdChanged: return "added under another id";
+        case wq::ApplyReason::Failed: return "failed";
+    }
+    return {};
+}
+
+void print_results(const wq::ModProject& project, const std::vector<wq::ApplyResult>& results) {
+    std::size_t applied = 0;
+    for (const auto& result : results) {
+        if (result.status == wq::ApplyStatus::Applied) {
+            ++applied;
+            continue;
+        }
+        const auto& record = project.changes.at(result.record);
+        std::cerr << std::format("{}: change {} ({}): {}{}{}\n",
+                                 result.status == wq::ApplyStatus::Skipped ? "skipped" : "warning", result.record + 1,
+                                 record.file.path, reason_text(result.reason), result.detail.empty() ? "" : ": ",
+                                 result.detail);
+    }
+    std::cout << std::format("{} of {} changes applied as they were\n", applied, results.size());
+}
+
+}  // namespace
+
+int apply(const Options& options) {
+    if (options.inputs.size() != 1) {
+        return usage();
+    }
+    const auto& file = options.inputs.front();
+    const wq::ZipReader archive(file);
+    const auto project = wq::read_mod_project(archive, file);
+
+    wq::Workspace workspace(print_log);
+    workspace.add(wq::load_inputs(wq::project_inputs(project), print_log));
+    if (const auto packed = wq::missing_packed_banks(workspace, project); !packed.empty()) {
+        workspace.add(wq::load_packed_banks(packed, print_log));
+    }
+    if (workspace.empty()) {
+        std::cerr << "nothing loaded from " << path_to_utf8(project.game_folder) << '\n';
+        return 1;
+    }
+    const std::string language = options.language.value_or(project.voice_language);
+    if (!language.empty()) {
+        choose_language(workspace, language);
+    }
+    const auto results = wq::apply_mod_project(workspace, project, archive, wq::audio::encode_replacement);
+    print_results(project, results);
+
+    Options save = options;
+    if (save.output.empty()) {
+        save.output = project.mod_folder;
+    }
+    if (save.output.empty()) {
+        std::cerr << "the project has no mod folder: give one with -o\n";
+        return 1;
+    }
+    save.save_project.clear();
+    return save_changes(workspace, save);
+}
+
+}  // namespace wq::cli

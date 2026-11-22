@@ -11,6 +11,7 @@
 //   WaveQuenchCLI dump    <files...> -o <file.xml>
 //   WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]
 //   WaveQuenchCLI project <files...> -o <folder> [--wwise <version>]
+//   WaveQuenchCLI apply   <file.wqmod> [-o <folder>]
 //   WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3 [encoding]
 //                  [--top-only] [--skip-existing]
 // Encoding: --bits 16|24|32, --quality -1..10 (Ogg; .wem 0..10), --bitrate <kbps> or --vbr 0..9 (MP3),
@@ -50,6 +51,9 @@ int run(Options& options) {
     }
     if (options.command == "find") {
         return find(options);
+    }
+    if (options.command == "apply") {
+        return apply(options);
     }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "variant" && options.command != "encode" &&

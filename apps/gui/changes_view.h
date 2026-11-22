@@ -6,6 +6,8 @@
 
 #include <QWidget>
 
+#include <filesystem>
+
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
@@ -36,8 +38,12 @@ public:
     explicit ChangesView(Session& session, QWidget* parent = nullptr);
 
     void refresh();
-    // Saves with the options of this screen; asks for the mod folder if none is set.
-    bool save();
+    // Writes the changed files with the options of this screen; asks for the
+    // mod folder if none is set.
+    bool export_mod();
+    // The mod folder the export writes to; a mod project keeps it.
+    std::filesystem::path export_folder() const;
+    void set_export_folder(const QString& folder);
 
 signals:
     void selected(const Target& target);  // a change clicked: what it edited
@@ -69,7 +75,7 @@ private:
     QPushButton* browse_ = nullptr;
     QCheckBox* keep_structure_ = nullptr;
     QCheckBox* verify_ = nullptr;
-    QPushButton* save_ = nullptr;
+    QPushButton* export_ = nullptr;
 };
 
 }  // namespace wq::gui

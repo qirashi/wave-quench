@@ -18,7 +18,7 @@ class QSlider;
 class QToolButton;
 class QVBoxLayout;
 
-// The preview widget with its meter: the
+// The player widget with its meter: the
 // sound chosen last, its wave with the position, stop, play and pause as in
 // Wwise (Space stops, or plays from the start), the replacement or the
 // original, and the volume with the levels of the channels. Something chosen

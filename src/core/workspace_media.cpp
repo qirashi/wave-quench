@@ -237,7 +237,8 @@ void Workspace::replace_copy(const MediaLocation& location, const SharedBytes& d
 }
 
 std::size_t Workspace::replace_copies(MediaReplacement replacement) {
-    const auto copies = copies_to_replace(replacement.id, replacement.scope);
+    const auto copies =
+        replacement.copies ? std::move(*replacement.copies) : copies_to_replace(replacement.id, replacement.scope);
     const SharedBytes data(std::move(replacement.data));  // one buffer for every copy
     for (const auto& location : copies) {
         replace_copy(location, data, replacement.source);

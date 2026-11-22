@@ -32,6 +32,7 @@ int usage() {
                  "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
                  "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2]   (a Wwise project)\n"
+                 "  WaveQuenchCLI apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
                  "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
                  "                 [encoding] [--top-only] [--skip-existing]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
@@ -55,6 +56,7 @@ int usage() {
                  "          of such a bank is saved into its .pck\n"
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
                  "          that hold the streamed .wem of the banks\n"
+                 "--save-project <file.wqmod>: replace and variant also save the changes as a mod project\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
                  "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"
                  "--language <name>: of a voice in several languages, the copy of that one (\"ru\")\n"
@@ -187,6 +189,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             }
         } else if (arg == "--wqn" && has_value) {
             options.name_bases.push_back(args[++i]);
+        } else if (arg == "--save-project" && has_value) {
+            options.save_project = args[++i];
         } else if (arg == "--wwise" && has_value) {
             options.wwise = path_to_utf8(args[++i]);
         } else if (arg == "--packed-banks") {

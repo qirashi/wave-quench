@@ -59,6 +59,23 @@ else()
     target_compile_options(wavequench_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
+# miniz 3.0.2: the zip of a mod project (.wqmod). Built from its four sources;
+# its own CMake file installs the library. MINIZ_EXPORT is empty: static.
+set(MINIZ_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/miniz")
+if(NOT EXISTS "${MINIZ_DIR}/miniz_zip.c")
+    message(FATAL_ERROR "external/miniz is empty: git submodule update --init")
+endif()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/miniz/miniz_export.h"
+    CONTENT "#pragma once\n#define MINIZ_EXPORT\n")
+add_library(wavequench_miniz STATIC
+    "${MINIZ_DIR}/miniz.c" "${MINIZ_DIR}/miniz_tdef.c" "${MINIZ_DIR}/miniz_tinfl.c" "${MINIZ_DIR}/miniz_zip.c")
+target_include_directories(wavequench_miniz PUBLIC "${MINIZ_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz")
+target_compile_definitions(wavequench_miniz PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES PRIVATE _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+    target_compile_options(wavequench_miniz PRIVATE /W0)
+endif()
+install(FILES "${MINIZ_DIR}/LICENSE" DESTINATION "licenses" RENAME "miniz.txt")
+
 # ---------------------------------------------------------------------------
 # wavequench_core: loaded files, edits and saving. No Qt, so the command line
 # tool builds without it.
@@ -93,10 +110,14 @@ add_library(wavequench_core STATIC
     src/core/event_reports.h
     src/core/event_tree.cpp
     src/core/event_tree.h
+    src/core/field_path.cpp
+    src/core/field_path.h
     src/core/files.cpp
     src/core/files.h
     src/core/history.cpp
     src/core/history.h
+    src/core/json.cpp
+    src/core/json.h
     src/core/linked_files.cpp
     src/core/linked_files.h
     src/core/loader.cpp
@@ -105,6 +126,11 @@ add_library(wavequench_core STATIC
     src/core/media.h
     src/core/media_names.cpp
     src/core/media_names.h
+    src/core/mod_project.cpp
+    src/core/mod_project.h
+    src/core/mod_project_apply.cpp
+    src/core/mod_project_json.cpp
+    src/core/mod_project_json.h
     src/core/modulators.cpp
     src/core/modulators.h
     src/core/music.cpp
@@ -144,9 +170,11 @@ add_library(wavequench_core STATIC
     src/core/workspace_media.cpp
     src/core/workspace_save.cpp
     src/core/workspace_structure.cpp
+    src/core/zip_archive.cpp
+    src/core/zip_archive.h
 )
 target_include_directories(wavequench_core PUBLIC src)
-target_link_libraries(wavequench_core PUBLIC wwiser::wwiser wavequench_i18n PRIVATE wavequench_warnings)
+target_link_libraries(wavequench_core PUBLIC wwiser::wwiser wavequench_i18n PRIVATE wavequench_miniz wavequench_warnings)
 
 # ---------------------------------------------------------------------------
 # wavequench_i18n: every text the program shows, as keys, and their tables for
@@ -273,6 +301,7 @@ target_link_libraries(wavequench_project PUBLIC wavequench_core wavequench_i18n 
 
 add_executable(wavequench_cli
     apps/cli/commands.h
+    apps/cli/apply.cpp
     apps/cli/common.cpp
     apps/cli/common.h
     apps/cli/convert.cpp
