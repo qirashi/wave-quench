@@ -197,6 +197,12 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
                             wwiser::path_to_utf8(file.filename()), base.rejected_lines.size(),
                             base.rejected_lines.front()));
         }
+        if (!base.unknown_tag_lines.empty()) {
+            log(logger, wwiser::LogLevel::Warning,
+                std::format("names: {}: {} lines with unknown tags skipped (the first is line {})",
+                            wwiser::path_to_utf8(file.filename()), base.unknown_tag_lines.size(),
+                            base.unknown_tag_lines.front()));
+        }
     } catch (const std::exception& e) {
         log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
     }

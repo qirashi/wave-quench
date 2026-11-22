@@ -7,7 +7,6 @@
 #include <wwiser/value.h>
 
 #include <algorithm>
-#include <format>
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
@@ -32,23 +31,44 @@ bool hashable(std::string_view name) {
     return wwiser::fnv::is_hashable(lowname) || wwiser::fnv::is_hashable_extended(lowname);
 }
 
-// "@key value": the title or the game of the base.
+// "@tag value" or "@tag:language value". Other tags are skipped, so a base
+// written for a newer version still loads.
 void read_tag(std::string_view line, std::size_t number, NameBase& base) {
     const auto space = line.find_first_of(kSpaces);
     const std::string_view key = line.substr(1, space == std::string_view::npos ? line.size() - 1 : space - 1);
     const std::string_view value = space == std::string_view::npos ? std::string_view{} : trim(line.substr(space));
-    if (key == "title") {
-        base.title = value;
-    } else if (key == "game") {
-        base.game = value;
-    } else if (key == "kind") {
-        base.kind = value;
+    const auto colon = key.find(':');
+    const std::string_view tag = key.substr(0, colon);
+    const std::string_view language = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
+    if (tag == "name") {
+        base.name.set(language, value);
+    } else if (tag == "title") {
+        base.title.set(language, value);
     } else {
-        throw std::runtime_error(std::format("line {}: unknown tag \"@{}\" (@title, @game, @kind)", number, key));
+        base.unknown_tag_lines.push_back(number);
     }
 }
 
 }  // namespace
+
+void LocalizedText::set(std::string_view language, std::string_view text) {
+    const auto same = std::ranges::find(values, language, &std::pair<std::string, std::string>::first);
+    if (same != values.end()) {
+        same->second = text;
+    } else {
+        values.emplace_back(language, text);
+    }
+}
+
+std::string_view LocalizedText::in(std::string_view language) const {
+    for (const std::string_view wanted : {language, std::string_view{}}) {
+        const auto found = std::ranges::find(values, wanted, &std::pair<std::string, std::string>::first);
+        if (found != values.end()) {
+            return found->second;
+        }
+    }
+    return values.empty() ? std::string_view{} : std::string_view(values.front().second);
+}
 
 NameBase read_name_base(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -81,8 +101,8 @@ NameBase read_name_base(const std::filesystem::path& file) {
             base.names.emplace_back(text);
         }
     }
-    if (base.title.empty()) {
-        base.title = wwiser::path_to_utf8(file.stem());
+    if (base.name.values.empty()) {
+        base.name.set({}, wwiser::path_to_utf8(file.stem()));
     }
     return base;
 }

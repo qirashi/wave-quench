@@ -944,12 +944,11 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesAddNameBases, "Add name bases"},
     {Text::NameBasesBase, "Base"},
     {Text::NameBasesBaseAlreadyExistsReplaceIt, "Base %1 already exists. Replace it?"},
-    {Text::NameBasesContents, "Contents"},
     {Text::NameBasesCopyWqnFilesToTheFolder, "Copy .wqn files to the folder of your bases"},
     {Text::NameBasesCouldntCreateFolder, "Couldn’t create folder %1"},
+    {Text::NameBasesDescription, "Description"},
     {Text::NameBasesError, "error"},
     {Text::NameBasesFound, "Found"},
-    {Text::NameBasesGame, "Game: %1"},
     {Text::NameBasesNameBases, "Name bases"},
     {Text::NameBasesNameBasesNotCopied, "Name bases not copied: %1"},
     {Text::NameBasesNameBasesWqn, "Name bases (*.wqn)"},
@@ -963,6 +962,7 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesReadTheListAndContentsOf,
      "Read the list and contents of the bases again, if the files were edited"},
     {Text::NameBasesReload, "Reload"},
+    {Text::NameBasesUnknownTagsSkipped, "Unknown tags skipped: %1 lines, the first is %2"},
     {Text::NameBasesWithTheProgram, " (with the program)"},
 
     // Sounds in containers

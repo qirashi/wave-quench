@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Name bases (.wqn): lists of names kept by hand for the IDs that are
@@ -19,17 +21,27 @@ namespace wq {
 
 inline constexpr std::string_view kNameBaseExtension = ".wqn";
 
-struct NameBase {
-    std::filesystem::path file;
-    std::string title;  // "@title", else the file name without the extension
-    std::string game;   // "@game", may be empty
-    std::string kind;   // "@kind": what the names are, e.g. events; may be empty
-    std::vector<std::string> names;          // in file order, without repeats
-    std::vector<std::size_t> rejected_lines;  // lines that can't be hashed (1-based)
+// A tag in several languages: "@name Text" and "@name:en Text".
+struct LocalizedText {
+    // Language code ("ru", "en"; empty without one) and text, in file order.
+    std::vector<std::pair<std::string, std::string>> values;
+
+    void set(std::string_view language, std::string_view text);
+    // The text in `language`, else the one without a code, else the first;
+    // empty if there's none.
+    std::string_view in(std::string_view language) const;
 };
 
-// Reads a base; throws std::runtime_error with the line on a bad "@" line or
-// if the file can't be read.
+struct NameBase {
+    std::filesystem::path file;
+    LocalizedText name;                          // "@name", else the file name without the extension
+    LocalizedText title;                         // "@title": what the names are, e.g. events; may be empty
+    std::vector<std::string> names;              // in file order, without repeats
+    std::vector<std::size_t> rejected_lines;     // lines that can't be hashed (1-based)
+    std::vector<std::size_t> unknown_tag_lines;  // "@" lines of other tags, skipped
+};
+
+// Reads a base; throws std::runtime_error if the file can't be read.
 NameBase read_name_base(const std::filesystem::path& file);
 
 // The *.wqn of a folder, sorted by name; none if there's no folder.

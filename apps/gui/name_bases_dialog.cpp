@@ -8,6 +8,7 @@
 #include "title_bar.h"
 
 #include "core/name_bases.h"
+#include "i18n/language.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -20,16 +21,18 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStringList>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <exception>
+#include <string_view>
 
 namespace wq::gui {
 namespace {
 
-enum Column { Title, Kind, File, Names, Found, Columns };
+enum Column { Title, Description, File, Names, Found, Columns };
 constexpr int kKeyRole = Qt::UserRole;
 
 QLabel* note_label(const QString& text, QWidget* parent) {
@@ -56,6 +59,22 @@ bool copy_base(QWidget* parent, const QString& source, const QString& folder) {
     return QFile::copy(source, target);
 }
 
+// The lines of the base that were skipped, for a tooltip; empty if none.
+QString skipped_lines(const NameBase& base) {
+    QStringList lines;
+    if (!base.rejected_lines.empty()) {
+        lines << tx(Text::NameBasesNotNamesLinesTheFirst)
+                     .arg(base.rejected_lines.size())
+                     .arg(base.rejected_lines.front());
+    }
+    if (!base.unknown_tag_lines.empty()) {
+        lines << tx(Text::NameBasesUnknownTagsSkipped)
+                     .arg(base.unknown_tag_lines.size())
+                     .arg(base.unknown_tag_lines.front());
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 }  // namespace
 
 NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(parent), session_(session) {
@@ -65,11 +84,12 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
 
     list_ = new QTreeWidget(this);
     list_->setColumnCount(Columns);
-    list_->setHeaderLabels({tx(Text::NameBasesBase), tx(Text::NameBasesContents), tx(Text::CommonFile), tx(Text::NameBasesNames), tx(Text::NameBasesFound)});
+    list_->setHeaderLabels({tx(Text::NameBasesBase), tx(Text::NameBasesDescription), tx(Text::CommonFile),
+                            tx(Text::NameBasesNames), tx(Text::NameBasesFound)});
     list_->setRootIsDecorated(false);
     list_->setUniformRowHeights(true);
     list_->header()->setStretchLastSection(false);
-    list_->header()->setSectionResizeMode(Kind, QHeaderView::Stretch);
+    list_->header()->setSectionResizeMode(Description, QHeaderView::Stretch);
     for (const int column : {Title, File, Names, Found}) {
         list_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
@@ -134,18 +154,12 @@ void NameBasesDialog::fill() {
         item->setTextAlignment(Found, Qt::AlignRight | Qt::AlignVCenter);
         try {
             const auto base = wq::read_name_base(entry.file);
-            item->setText(Title, qs(base.title));
-            if (!base.game.empty()) {
-                item->setToolTip(Title, tx(Text::NameBasesGame).arg(qs(base.game)));
-            }
-            item->setText(Kind, qs(base.kind));
+            const std::string_view language = i18n::code(ui_language());
+            item->setText(Title, qs(base.name.in(language)));
+            item->setText(Description, qs(base.title.in(language)));
             item->setText(Names, QString::number(base.names.size()));
             item->setText(Found, ids.empty() ? QStringLiteral("—") : QString::number(wq::count_found(base, ids)));
-            if (!base.rejected_lines.empty()) {
-                item->setToolTip(Names, tx(Text::NameBasesNotNamesLinesTheFirst)
-                                            .arg(base.rejected_lines.size())
-                                            .arg(base.rejected_lines.front()));
-            }
+            item->setToolTip(Names, skipped_lines(base));
         } catch (const std::exception& e) {
             item->setText(Title, qs(wwiser::path_to_utf8(entry.file.stem())));
             item->setText(Names, tx(Text::NameBasesError));

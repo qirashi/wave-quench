@@ -3,9 +3,10 @@
 # «Мира танков» 1.44 (слово взято, если его хеш — ID события в банках).
 # Секция — банк, где событие есть (сначала WoT); в конце — события
 # шаблонов, которых нет ни в одном банке.
-@title World of Tanks + Мир танков
-@game  WoT, MT
-@kind  События
+@name     World of Tanks + Мир танков
+@name:en  World of Tanks + Mir Tankov
+@title    События
+@title:en Events
 
 [abilities]
 abl_power_activation

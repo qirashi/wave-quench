@@ -1,8 +1,8 @@
 # События Tanks Blitz (Lesta) по банкам: SoundbanksInfo.json текущей версии
 # и версий 9.5–26.6. Секция — банк, где событие встретилось первым.
-@title Tanks Blitz
-@game  TB
-@kind  События
+@name     Tanks Blitz
+@title    События
+@title:en Events
 
 [ability_halloween_2018]
 GUI_halloween_2018_perk_afterburner

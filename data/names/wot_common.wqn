@@ -5,9 +5,10 @@
 # файлов игр WoT 2.4.1 и «Мира танков» 1.44: слово из файла игры взято,
 # только если его хеш стоит в банке в поле для этого вида имён.
 # Отступ — значения группы или вложенные шины.
-@title World of Tanks + Мир танков
-@game  WoT, MT
-@kind  Переключатели, состояния, параметры, шины, эффекты, банки
+@name     World of Tanks + Мир танков
+@name:en  World of Tanks + Mir Tankov
+@title    Переключатели, состояния, параметры, шины, эффекты, банки
+@title:en Switches, states, parameters, buses, effects, banks
 
 [Switches]
 SWITCH_int_reflectTail

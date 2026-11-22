@@ -3,9 +3,9 @@
 # Из проекта Wwise с именами (Tanks Blitz), SoundbanksInfo.json обеих игр
 # и проектов модов (стандартные эффекты и устройства Wwise). Отступ —
 # значения группы или вложенные шины.
-@title Tanks Blitz + WoT Blitz
-@game  TB, WoTB
-@kind  Переключатели, состояния, параметры, шины, эффекты
+@name     Tanks Blitz + WoT Blitz
+@title    Переключатели, состояния, параметры, шины, эффекты
+@title:en Switches, states, parameters, buses, effects
 
 [Switches]
 SWITCH_int_collision_hit

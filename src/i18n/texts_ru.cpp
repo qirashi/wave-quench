@@ -931,12 +931,11 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesAddNameBases, "Добавить базы имён"},
     {Text::NameBasesBase, "База"},
     {Text::NameBasesBaseAlreadyExistsReplaceIt, "База %1 уже есть. Заменить?"},
-    {Text::NameBasesContents, "Что внутри"},
     {Text::NameBasesCopyWqnFilesToTheFolder, "Скопировать файлы .wqn в папку своих баз"},
     {Text::NameBasesCouldntCreateFolder, "Не удалось создать папку %1"},
+    {Text::NameBasesDescription, "Описание"},
     {Text::NameBasesError, "ошибка"},
     {Text::NameBasesFound, "Найдено"},
-    {Text::NameBasesGame, "Игра: %1"},
     {Text::NameBasesNameBases, "Базы имён"},
     {Text::NameBasesNameBasesNotCopied, "Не скопированы базы имён: %1"},
     {Text::NameBasesNameBasesWqn, "Базы имён (*.wqn)"},
@@ -949,6 +948,7 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesNotNamesLinesTheFirst, "Недопустимые имена: %1 строк, первая — %2"},
     {Text::NameBasesReadTheListAndContentsOf, "Список и содержимое баз ещё раз, если файлы правились"},
     {Text::NameBasesReload, "Перечитать"},
+    {Text::NameBasesUnknownTagsSkipped, "Пропущены неизвестные теги: %1 строк, первая — %2"},
     {Text::NameBasesWithTheProgram, " (с программой)"},
 
     // Sounds in containers

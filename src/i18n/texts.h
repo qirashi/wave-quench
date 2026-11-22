@@ -859,12 +859,11 @@ enum class Text : std::uint16_t {
     NameBasesAddNameBases,
     NameBasesBase,
     NameBasesBaseAlreadyExistsReplaceIt,
-    NameBasesContents,
     NameBasesCopyWqnFilesToTheFolder,
     NameBasesCouldntCreateFolder,
+    NameBasesDescription,
     NameBasesError,
     NameBasesFound,
-    NameBasesGame,
     NameBasesNameBases,
     NameBasesNameBasesNotCopied,
     NameBasesNameBasesWqn,
@@ -874,6 +873,7 @@ enum class Text : std::uint16_t {
     NameBasesNotNamesLinesTheFirst,
     NameBasesReadTheListAndContentsOf,
     NameBasesReload,
+    NameBasesUnknownTagsSkipped,
     NameBasesWithTheProgram,
 
     // Sounds in containers

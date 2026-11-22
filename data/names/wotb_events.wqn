@@ -1,8 +1,8 @@
 # События World of Tanks Blitz (Wargaming) по банкам: SoundbanksInfo.json
 # текущей версии и 11.4. Секция — банк, где событие встретилось первым.
-@title WoT Blitz
-@game  WoTB
-@kind  События
+@name     WoT Blitz
+@title    События
+@title:en Events
 
 [ability_halloween_2018]
 GUI_halloween_2018_perk_afterburner
