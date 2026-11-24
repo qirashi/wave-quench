@@ -25,6 +25,18 @@ wwiser::FieldRef value_at(const wwiser::Root& bank, const FieldAddress& address)
     return *address.part < field.parts().size() ? wwiser::FieldRef(field, *address.part) : wwiser::FieldRef{};
 }
 
+bool is_error(IssueKind kind) noexcept {
+    switch (kind) {
+        case IssueKind::NotWem:
+        case IssueKind::MediaEntryBroken:
+        case IssueKind::SourceSizeMismatch:
+        case IssueKind::SourceCodecMismatch:
+        case IssueKind::StreamedSizeOutside:
+        case IssueKind::PrefetchStartMismatch: return true;
+        default: return false;
+    }
+}
+
 std::vector<Issue> check_change(const Change& change, std::size_t index) {
     std::vector<Issue> issues;
     if (change.kind != ChangeKind::Media) {

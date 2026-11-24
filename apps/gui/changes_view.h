@@ -8,13 +8,13 @@
 
 #include <filesystem>
 
+class QAbstractButton;
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
 class QLabel;
 class QToolButton;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -54,6 +54,8 @@ private:
     void fill_changes();
     void show_change(const QTreeWidgetItem* item);
     void fill_issues();
+    QWidget* issue_actions(std::size_t index);
+    void connect_revert(QAbstractButton* button, std::size_t index);
     bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
     int add_new_media(QTreeWidgetItem* group, wq::FileRef package);
     void fill_outputs();
@@ -65,7 +67,7 @@ private:
 
     Session& session_;
     QTreeWidget* changes_ = nullptr;
-    QListWidget* issues_ = nullptr;
+    QTreeWidget* issues_ = nullptr;
     QWidget* checks_ = nullptr;  // the block of the issues, hidden while there are none
     QLabel* summary_ = nullptr;
     QToolButton* where_ = nullptr;  // unfolds the options

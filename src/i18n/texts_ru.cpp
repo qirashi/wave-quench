@@ -602,6 +602,7 @@ constexpr Entry kRussian[] = {
     {Text::FieldEditChangesLayout,
      "от этого значения зависит, какие поля читаются дальше, объект прочитался бы иначе: не записано"},
     {Text::FieldEditUnknownValue, "%1: значения %2 нет в списке поля, игра может его не знать"},
+    {Text::FieldEditMediaOutsideData, "запись DIDX указывала бы за пределы DATA: не записано"},
 
     // .wem inspector
     {Text::InspectorChannels, "Каналы"},
@@ -647,6 +648,8 @@ constexpr Entry kRussian[] = {
     {Text::ChangesReferencesToItRemoved, " · убрано ссылок на него: %1"},
     {Text::ChangesReloadTheFilesAfterWriting, "Перечитать файлы после записи"},
     {Text::ChangesRevert, "Откатить"},
+    {Text::ChangesRevertTheChange, "Откатить правку"},
+    {Text::ChangesGoToTheObject, "Перейти к объекту"},
     {Text::ChangesRevertedWithTheEditOfBank, "Откат — у правки банка %1"},
     {Text::ChangesExport, "Экспорт"},
     {Text::ChangesExportFiles, "Экспортировать файлов: %1"},
@@ -654,7 +657,8 @@ constexpr Entry kRussian[] = {
     {Text::ChangesExporting, "Экспорт"},
     {Text::ChangesSelectFolder, "Выбрать папку"},
     {Text::ChangesSelectTheModFolder, "Выберите папку мода"},
-    {Text::ChangesSomeNewFilesAreNotWem, "Некоторые новые файлы — не .wem. Всё равно сохранить?"},
+    {Text::ChangesSomeChangesBreakFiles,
+     "После некоторых правок игра прочитает файлы неверно (красные строки в проверке). Всё равно сохранить?"},
     {Text::ChangesSwitchMoved, "%1 в Switch %2: играет значение %4 вместо %3"},
     {Text::ChangesRuleCopied, "Правило перехода %1 в %2 скопировано в конец"},
     {Text::ChangesRuleRemoved, "Правило перехода %1 удалено из %2"},
@@ -668,6 +672,21 @@ constexpr Entry kRussian[] = {
      "%1: первый потоковый звук банка %2. Игра, которая открывает пакеты по SoundbanksInfo, может не "
      "открыть пакет этого банка, и звук будет молчать. Тогда оставьте звук в банке"},
     {Text::ChangesUnknownValue, "%1 · %2: значения %3 нет в списке поля (было %4). Игра может его не знать"},
+    {Text::ChangesMediaEntryBroken,
+     "%1: запись DIDX %2.wem (смещение %3, размер %4) не указывает на целый .wem внутри DATA. Игра прочитает "
+     "вместо звука другие байты"},
+    {Text::ChangesSourceMediaMissing,
+     "%1: %2.wem нет ни в одном открытом банке. Если он в другом банке игры, всё в порядке, иначе звук будет "
+     "молчать"},
+    {Text::ChangesSourceSizeMismatch,
+     "%1: источник хранит размер %2.wem %3 байт, а в банке он %4. Игра прочитает звук неверно"},
+    {Text::ChangesSourceCodecMismatch,
+     "%1: источник называет кодек %2, а %3.wem — %4. Игра не сможет правильно декодировать звук"},
+    {Text::ChangesStreamedSizeOutside,
+     "%1: потоковый источник хранит размер %3 для %2.wem, а он должен быть от заголовка (%4 байт) до размера "
+     "файла (%5 байт)"},
+    {Text::ChangesPrefetchStartMismatch,
+     "%1: начало %2.wem в банке не совпадает с началом его потокового файла. Игра сыграет начало другого звука"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "Копия %1 обновится при сохранении"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 записывается в пакет"},
     {Text::ChangesThePackageHoldsACopyOf,

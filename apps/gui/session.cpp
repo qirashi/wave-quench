@@ -539,6 +539,8 @@ std::optional<QString> Session::set_field(const wwiser::FieldRef& field, wwiser:
         workspace_.set_field(field, std::move(value));
     } catch (const wq::LayoutChangedError&) {
         return tx(Text::FieldEditChangesLayout);
+    } catch (const wq::MediaOutsideDataError&) {
+        return tx(Text::FieldEditMediaOutsideData);
     } catch (const std::exception& e) {
         return qs(e.what());
     }

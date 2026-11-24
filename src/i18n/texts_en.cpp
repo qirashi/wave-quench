@@ -608,6 +608,7 @@ constexpr Entry kEnglish[] = {
     {Text::FieldEditChangesLayout,
      "the fields after this one depend on its value, the object would read as other fields: not written"},
     {Text::FieldEditUnknownValue, "%1: %2 isn't a value the field's list names, the game may not know it"},
+    {Text::FieldEditMediaOutsideData, "the DIDX entry would point outside DATA: not written"},
 
     // .wem inspector
     {Text::InspectorChannels, "Channels"},
@@ -653,6 +654,8 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesReferencesToItRemoved, " · references to it removed: %1"},
     {Text::ChangesReloadTheFilesAfterWriting, "Reload the files after writing"},
     {Text::ChangesRevert, "Revert"},
+    {Text::ChangesRevertTheChange, "Revert the change"},
+    {Text::ChangesGoToTheObject, "Go to the object"},
     {Text::ChangesRevertedWithTheEditOfBank, "Reverted with the edit of bank %1"},
     {Text::ChangesExport, "Export"},
     {Text::ChangesExportFiles, "Export files: %1"},
@@ -660,7 +663,8 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesExporting, "Exporting"},
     {Text::ChangesSelectFolder, "Select folder"},
     {Text::ChangesSelectTheModFolder, "Select the mod folder"},
-    {Text::ChangesSomeNewFilesAreNotWem, "Some new files are not .wem. Save anyway?"},
+    {Text::ChangesSomeChangesBreakFiles,
+     "Some changes leave files the game won't read right (marked red in the checks). Save anyway?"},
     {Text::ChangesSwitchMoved, "%1 of Switch %2: played by switch %4 instead of %3"},
     {Text::ChangesRuleCopied, "Transition rule %1 of %2 copied to the end"},
     {Text::ChangesRuleRemoved, "Transition rule %1 removed from %2"},
@@ -675,6 +679,22 @@ constexpr Entry kEnglish[] = {
      "for this bank, and the sound will be silent. If so, keep it in the bank"},
     {Text::ChangesUnknownValue,
      "%1 · %2: %3 isn't a value the field's list names (it was %4). The game may not know it"},
+    {Text::ChangesMediaEntryBroken,
+     "%1: the DIDX entry of %2.wem (offset %3, size %4) doesn't point to a whole .wem inside DATA. The game will "
+     "read other bytes instead of the sound"},
+    {Text::ChangesSourceMediaMissing,
+     "%1: no open bank has %2.wem. If another bank of the game has it, all is well, else the sound will be "
+     "silent"},
+    {Text::ChangesSourceSizeMismatch,
+     "%1: the source keeps %3 bytes as the size of %2.wem, the bank has %4. The game will read the sound wrong"},
+    {Text::ChangesSourceCodecMismatch,
+     "%1: the source names codec %2, %3.wem has %4. The game won't decode the sound right"},
+    {Text::ChangesStreamedSizeOutside,
+     "%1: the streamed source keeps %3 as the size of %2.wem; it must be from its header (%4 bytes) to the file "
+     "size (%5 bytes)"},
+    {Text::ChangesPrefetchStartMismatch,
+     "%1: the start of %2.wem in the bank isn't the start of its streamed file. The game will play the start of "
+     "another sound"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "The copy of %1 is updated on saving"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 is written into the package"},
     {Text::ChangesThePackageHoldsACopyOf,

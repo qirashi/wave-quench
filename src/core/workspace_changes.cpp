@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace wq {
@@ -41,13 +42,34 @@ bool reads_like(const wwiser::Root& before, const wwiser::Node& node) {
     }
 }
 
+// A DIDX entry stays inside DATA: the links of the loaded banks read every
+// .wem through it, a bank whose entry points outside can't be worked with.
+void keep_media_inside(const wwiser::Field& field) {
+    if (!media_entry_of(field)) {
+        return;
+    }
+    try {
+        wwiser::bank_media(field.root());
+    } catch (const wwiser::Error& e) {
+        throw MediaOutsideDataError(e.what());
+    }
+}
+
 // Writes the value unless the object of the field would read as other fields then.
 void write_keeping_layout(const wwiser::FieldRef& field, const std::optional<BlockValue>& block,
                           const wwiser::FieldValue& value) {
     const auto before = wwiser::parse_part_again(field.field());
     const auto previous = current_value(field, block);
     write_value(field, block, value);
-    if (!reads_like(*before, field.field())) {
+    bool same = false;
+    try {
+        same = reads_like(*before, field.field());
+        keep_media_inside(field.field());
+    } catch (...) {
+        write_value(field, block, previous);  // the bank can't be written with it: a DIDX entry outside DATA
+        throw;
+    }
+    if (!same) {
         write_value(field, block, previous);
         throw LayoutChangedError(std::format("{} decides which fields are read after it", field.name()));
     }
@@ -482,7 +504,9 @@ std::vector<FileRef> Workspace::saved_files() const {
 
 std::vector<Issue> Workspace::check() const {
     std::vector<Issue> issues;
+    std::unordered_set<const wwiser::Node*> checked_media;
     for (std::size_t i = 0; i < changes_.size(); ++i) {
+        check_media_field(changes_[i], i, checked_media, issues);
         const auto found = check_change(changes_[i], i);
         issues.insert(issues.end(), found.begin(), found.end());
         if (changes_[i].kind == ChangeKind::Media && changes_[i].location.prefetch) {
@@ -501,6 +525,74 @@ std::vector<Issue> Workspace::check() const {
         }
     }
     return issues;
+}
+
+// A field change of a DIDX entry or of an audio source: the .wem and the
+// source still go together (media_checks.h). Each entry and source once.
+void Workspace::check_media_field(const Change& change, std::size_t index,
+                                  std::unordered_set<const wwiser::Node*>& checked, std::vector<Issue>& issues) const {
+    if (change.kind != ChangeKind::Field || change.block) {
+        return;
+    }
+    const auto& bank = *banks_.at(change.file.index).root;
+    const auto field = field_at(bank, change.path);
+    if (!field) {
+        return;
+    }
+    const auto add = [&](const std::optional<MediaProblem>& problem) {
+        if (problem) {
+            issues.push_back(
+                {problem->kind, index, std::nullopt, problem->wem, problem->media, problem->found, problem->expected});
+        }
+    };
+    const auto check_once = [&](const wwiser::MediaRef& source) {
+        if (!checked.insert(source.source).second) {
+            return;
+        }
+        auto problem = check_source(source, hierarchy());
+        if (!problem) {
+            problem = check_streamed_source(source, streamed_copies(source));
+        }
+        add(problem);
+    };
+    if (const auto* entry = media_entry_of(field.field())) {
+        if (!checked.insert(entry).second) {
+            return;
+        }
+        // the sources that play it keep its size: a prefetched start may be shorter than the file
+        const auto id = media_entry_id(*entry);
+        const auto owners = media_owners(id);
+        const auto problem = check_media_entry(bank, *entry, !owners.empty());
+        add(problem);
+        for (const auto* owner : problem ? std::vector<const wwiser::Object*>{} : owners) {
+            for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
+                if (source.source_id == id) {
+                    check_once(source);
+                }
+            }
+        }
+    } else if (const auto source = source_of(field.field())) {
+        check_once(*source);
+    }
+}
+
+// The open streamed copies of a source's .wem, in the language of its bank
+// if one is in it, else all of them.
+std::vector<StreamedCopy> Workspace::streamed_copies(const wwiser::MediaRef& source) const {
+    const auto language = bank_language(source.source->root());
+    std::vector<MediaLocation> streamed;
+    std::ranges::copy_if(locate_media(source.source_id), std::back_inserter(streamed),
+                         [](const MediaLocation& copy) { return copy.file.kind != FileKind::Bank; });
+    const bool in_language =
+        std::ranges::any_of(streamed, [&](const MediaLocation& copy) { return copy_language(copy) == language; });
+    std::vector<StreamedCopy> copies;
+    for (const auto& location : streamed) {
+        if (!in_language || copy_language(location) == language) {
+            auto bytes = media_bytes(location);
+            copies.push_back({bytes.size(), std::move(bytes)});
+        }
+    }
+    return copies;
 }
 
 // A value the table of the field doesn't name, while it named the original:

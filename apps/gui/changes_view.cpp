@@ -23,7 +23,6 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
@@ -47,11 +46,19 @@ constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
 constexpr int kIssueRows = 4;              // shown at once, the rest scroll
 
 // As high as its rows, up to `rows` of them; the rows are one line each.
-void fit_rows(QListWidget* list, int rows) {
+void fit_rows(QTreeWidget* list, int rows) {
     list->ensurePolished();  // the style sheet's padding is part of the frame
     const int chrome = list->height() - list->contentsRect().height();
-    const int shown = std::min(list->count(), rows);
+    const int shown = std::min(list->topLevelItemCount(), rows);
     list->setFixedHeight(chrome + (shown > 0 ? shown * list->sizeHintForRow(0) : 0));
+}
+
+QToolButton* row_button(const QString& icon, const QString& tip, QWidget* parent) {
+    auto* button = new QToolButton(parent);
+    button->setIcon(icons::get(icon));
+    button->setAutoRaise(true);
+    button->setToolTip(tip);
+    return button;
 }
 
 // The object with this id in the bank as it is now: a structure change parses
@@ -216,6 +223,26 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
             return tx(Text::ChangesUnknownValue)
                 .arg(qs(change.owner), qs(change.field_name), qs(wwiser::python_str(change.value)),
                      qs(wwiser::python_str(change.original_value)));
+        case wq::IssueKind::MediaEntryBroken:
+            return tx(Text::ChangesMediaEntryBroken)
+                .arg(qs(workspace.file_name(change.file)), QString::number(issue.media), QString::number(issue.found),
+                     QString::number(issue.expected));
+        case wq::IssueKind::SourceMediaMissing:
+            return tx(Text::ChangesSourceMediaMissing).arg(qs(change.owner), QString::number(issue.media));
+        case wq::IssueKind::SourceSizeMismatch:
+            return tx(Text::ChangesSourceSizeMismatch)
+                .arg(qs(change.owner), QString::number(issue.media), QString::number(issue.found),
+                     QString::number(issue.expected));
+        case wq::IssueKind::SourceCodecMismatch:
+            return tx(Text::ChangesSourceCodecMismatch)
+                .arg(qs(change.owner), QStringLiteral("0x%1").arg(issue.found, 8, 16, QLatin1Char('0')),
+                     QString::number(issue.media), qs(issue.after ? issue.after->codec() : std::string_view{}));
+        case wq::IssueKind::StreamedSizeOutside:
+            return tx(Text::ChangesStreamedSizeOutside)
+                .arg(qs(change.owner), QString::number(issue.media), QString::number(issue.found),
+                     QString::number(issue.after ? issue.after->data_offset : 0), QString::number(issue.expected));
+        case wq::IssueKind::PrefetchStartMismatch:
+            return tx(Text::ChangesPrefetchStartMismatch).arg(qs(change.owner), QString::number(issue.media));
     }
     return {};
 }
@@ -250,10 +277,18 @@ QWidget* ChangesView::make_list() {
     changes_->setSelectionMode(QAbstractItemView::SingleSelection);
     connect(changes_, &QTreeWidget::itemClicked, this, &ChangesView::show_change);
 
-    // One line per issue, the whole text in its tool tip.
-    issues_ = new QListWidget(panel);
+    // One line per issue, the whole text in its tool tip; a click opens what the change edited.
+    issues_ = new QTreeWidget(panel);
+    issues_->setColumnCount(2);
+    issues_->setHeaderHidden(true);
+    issues_->setRootIsDecorated(false);
     issues_->setWordWrap(false);
     issues_->setTextElideMode(Qt::ElideRight);
+    issues_->header()->setStretchLastSection(false);
+    issues_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    issues_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    issues_->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(issues_, &QTreeWidget::itemClicked, this, &ChangesView::show_change);
     checks_ = list_block(issues_, panel);
 
     auto* layout = new QVBoxLayout(panel);
@@ -384,6 +419,38 @@ wq::SaveOptions ChangesView::options() const {
     return options;
 }
 
+// Reverts the change on a click, or tells which later change of its bank goes first.
+void ChangesView::connect_revert(QAbstractButton* button, std::size_t index) {
+    const auto& workspace = session_.workspace();
+    if (const auto blocker = workspace.revert_blocker(index)) {
+        // A structure change keeps the tree of the edits before it.
+        button->setEnabled(false);
+        button->setToolTip(
+            tx(Text::ChangesFirstRevertTheLaterChangeOf).arg(change_text(workspace, workspace.changes()[*blocker])));
+    }
+    // queued: the refresh after the revert deletes this button
+    connect(button, &QAbstractButton::clicked, this, [this, index] { session_.revert(index); }, Qt::QueuedConnection);
+}
+
+// The buttons of an issue's row: open what its change edited, revert the change.
+QWidget* ChangesView::issue_actions(std::size_t index) {
+    auto* actions = new QWidget;
+    auto* go = row_button(QStringLiteral("chevron-right"), tx(Text::ChangesGoToTheObject), actions);
+    if (const auto target = change_target(session_.workspace(), session_.workspace().changes()[index])) {
+        connect(go, &QToolButton::clicked, this, [this, target = *target] { emit selected(target); });
+    } else {
+        go->setEnabled(false);
+    }
+    auto* revert = row_button(QStringLiteral("undo"), tx(Text::ChangesRevertTheChange), actions);
+    connect_revert(revert, index);
+    auto* row = new QHBoxLayout(actions);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(2);
+    row->addWidget(go);
+    row->addWidget(revert);
+    return actions;
+}
+
 void ChangesView::show_change(const QTreeWidgetItem* item) {
     const QVariant index = item->data(0, kChangeRole);
     const auto& workspace = session_.workspace();
@@ -421,14 +488,7 @@ void ChangesView::fill_changes() {
             item->setToolTip(0, qs(changes[i].source));
             item->setData(0, kChangeRole, QVariant::fromValue(i));
             auto* revert = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::ChangesRevert));
-            if (const auto blocker = workspace.revert_blocker(i)) {
-                // A structure change keeps the tree of the edits before it.
-                revert->setEnabled(false);
-                revert->setToolTip(tx(Text::ChangesFirstRevertTheLaterChangeOf)
-                                       .arg(change_text(workspace, changes[*blocker])));
-            }
-            // queued: the refresh after the revert deletes this button
-            connect(revert, &QPushButton::clicked, this, [this, i] { session_.revert(i); }, Qt::QueuedConnection);
+            connect_revert(revert, i);
             changes_->setItemWidget(item, 1, revert);
         }
         bool home_banks = false;  // banks opened from the package, not copies
@@ -497,9 +557,12 @@ void ChangesView::fill_issues() {
     const auto issues = workspace.changes().empty() ? std::vector<wq::Issue>{} : workspace.check();
     for (const auto& issue : issues) {
         const QString text = issue_text(workspace, issue);
-        auto* item = new QListWidgetItem(QStringLiteral("⚠  ") + text, issues_);
-        item->setToolTip(text);
-        item->setForeground(issue.kind == wq::IssueKind::NotWem ? colors::error() : colors::modified());
+        auto* item = new QTreeWidgetItem(issues_);
+        item->setText(0, QStringLiteral("⚠  ") + text);
+        item->setToolTip(0, text);
+        item->setForeground(0, wq::is_error(issue.kind) ? colors::error() : colors::modified());
+        item->setData(0, kChangeRole, QVariant::fromValue(issue.change));
+        issues_->setItemWidget(item, 1, issue_actions(issue.change));
     }
     checks_->setVisible(!issues.empty());
     fit_rows(issues_, kIssueRows);
@@ -539,9 +602,9 @@ bool ChangesView::export_mod() {
             return false;
         }
     }
-    const bool has_errors = std::ranges::any_of(
-        workspace.check(), [](const wq::Issue& issue) { return issue.kind == wq::IssueKind::NotWem; });
-    if (has_errors && QMessageBox::question(this, tx(Text::ChangesExporting), tx(Text::ChangesSomeNewFilesAreNotWem)) !=
+    const bool has_errors =
+        std::ranges::any_of(workspace.check(), [](const wq::Issue& issue) { return wq::is_error(issue.kind); });
+    if (has_errors && QMessageBox::question(this, tx(Text::ChangesExporting), tx(Text::ChangesSomeChangesBreakFiles)) !=
                           QMessageBox::Yes) {
         return false;
     }

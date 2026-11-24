@@ -3,6 +3,7 @@
 #include "core/changes.h"
 #include "core/history.h"
 #include "core/loader.h"
+#include "core/media_checks.h"
 #include "core/variants.h"
 
 #include <wwiser/errors.h>
@@ -87,6 +88,12 @@ NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::N
 // A field edit refused: the value decides what is read after it (a count, a
 // flag, a type), and its object would read as other fields.
 class LayoutChangedError final : public wwiser::Error {
+public:
+    using wwiser::Error::Error;
+};
+
+// A DIDX entry edit refused: the entry would point outside DATA.
+class MediaOutsideDataError final : public wwiser::Error {
 public:
     using wwiser::Error::Error;
 };
@@ -200,7 +207,8 @@ public:
     // of each.
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
     // A field or a part of one. Throws wwiser::Error if the value doesn't fit
-    // it, LayoutChangedError if its object would read as other fields.
+    // it, LayoutChangedError if its object would read as other fields,
+    // MediaOutsideDataError if a DIDX entry would point outside DATA.
     void set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
     // A value in the bytes of a gap field (a plugin block the tree keeps as
     // bytes). Throws wwiser::Error if it doesn't fit there, LayoutChangedError
@@ -336,6 +344,9 @@ private:
     bool bank_changed(std::size_t bank) const;
     bool first_streamed_in_bank(const Change& change) const;
     bool unknown_value(const Change& change) const;
+    void check_media_field(const Change& change, std::size_t index, std::unordered_set<const wwiser::Node*>& checked,
+                           std::vector<Issue>& issues) const;
+    std::vector<StreamedCopy> streamed_copies(const wwiser::MediaRef& source) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,
                       const std::filesystem::path& source);

@@ -199,6 +199,25 @@ std::string issue_text(const wq::Issue& issue) {
         case wq::IssueKind::UnknownValue:
             return "the field's list of values doesn't name the new value (it named the old one): "
                    "the game may not know it";
+        case wq::IssueKind::MediaEntryBroken:
+            return std::format("the DIDX entry of {}.wem (offset {}, size {}) isn't a whole .wem inside DATA",
+                               issue.media, issue.found, issue.expected);
+        case wq::IssueKind::SourceMediaMissing:
+            return std::format("no open bank has {}.wem: the sound is silent unless another bank of the game has it",
+                               issue.media);
+        case wq::IssueKind::SourceSizeMismatch:
+            return std::format("the source keeps {} bytes as the size of {}.wem, the bank has {}", issue.found,
+                               issue.media, issue.expected);
+        case wq::IssueKind::SourceCodecMismatch:
+            return std::format("the source names codec 0x{:08x}, {}.wem has {}", issue.found, issue.media,
+                               issue.after ? issue.after->codec() : std::string_view{});
+        case wq::IssueKind::StreamedSizeOutside:
+            return std::format(
+                "the streamed source keeps {} as the size of {}.wem; it must be from its header ({}) "
+                "to the file size ({})",
+                issue.found, issue.media, issue.after ? issue.after->data_offset : 0, issue.expected);
+        case wq::IssueKind::PrefetchStartMismatch:
+            return std::format("the start of {}.wem in the bank isn't the start of its streamed file", issue.media);
     }
     return {};
 }
@@ -237,7 +256,8 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
         const auto subject = change.kind == wq::ChangeKind::Field
                                  ? std::format("{} {}", change.owner, change.field_name)
                                  : std::format("{}.wem", media);
-        std::cerr << std::format("warning: {}: {}\n", subject, issue_text(issue));
+        std::cerr << std::format("{}: {}: {}\n", wq::is_error(issue.kind) ? "error" : "warning", subject,
+                                 issue_text(issue));
     }
     wq::SaveOptions save;
     save.folder = options.output;
