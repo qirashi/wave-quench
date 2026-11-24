@@ -507,6 +507,7 @@ std::vector<Issue> Workspace::check() const {
     std::unordered_set<const wwiser::Node*> checked_media;
     for (std::size_t i = 0; i < changes_.size(); ++i) {
         check_media_field(changes_[i], i, checked_media, issues);
+        check_outside_media(changes_[i], i, checked_media, issues);
         const auto found = check_change(changes_[i], i);
         issues.insert(issues.end(), found.begin(), found.end());
         if (changes_[i].kind == ChangeKind::Media && changes_[i].location.prefetch) {
@@ -539,22 +540,6 @@ void Workspace::check_media_field(const Change& change, std::size_t index,
     if (!field) {
         return;
     }
-    const auto add = [&](const std::optional<MediaProblem>& problem) {
-        if (problem) {
-            issues.push_back(
-                {problem->kind, index, std::nullopt, problem->wem, problem->media, problem->found, problem->expected});
-        }
-    };
-    const auto check_once = [&](const wwiser::MediaRef& source) {
-        if (!checked.insert(source.source).second) {
-            return;
-        }
-        auto problem = check_source(source, hierarchy());
-        if (!problem) {
-            problem = check_streamed_source(source, streamed_copies(source));
-        }
-        add(problem);
-    };
     if (const auto* entry = media_entry_of(field.field())) {
         if (!checked.insert(entry).second) {
             return;
@@ -562,17 +547,55 @@ void Workspace::check_media_field(const Change& change, std::size_t index,
         // the sources that play it keep its size: a prefetched start may be shorter than the file
         const auto id = media_entry_id(*entry);
         const auto owners = media_owners(id);
-        const auto problem = check_media_entry(bank, *entry, !owners.empty());
-        add(problem);
-        for (const auto* owner : problem ? std::vector<const wwiser::Object*>{} : owners) {
-            for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
-                if (source.source_id == id) {
-                    check_once(source);
-                }
+        if (const auto problem = check_media_entry(bank, *entry, !owners.empty())) {
+            issues.push_back(
+                {problem->kind, index, std::nullopt, problem->wem, problem->media, problem->found, problem->expected});
+            return;
+        }
+        check_media_sources(id, index, checked, issues);
+    } else if (const auto source = source_of(field.field())) {
+        check_media_source(*source, index, checked, issues);
+    }
+}
+
+// A .wem replaced outside banks that no loaded bank keeps, against the
+// in-memory and prefetched sources that play it from the file (a game that
+// loads it itself, as Unreal's event packages do).
+void Workspace::check_outside_media(const Change& change, std::size_t index,
+                                    std::unordered_set<const wwiser::Node*>& checked,
+                                    std::vector<Issue>& issues) const {
+    if (change.kind == ChangeKind::Media && change.location.file.kind != FileKind::Bank &&
+        !hierarchy().find_media(change.location.id)) {
+        check_media_sources(change.location.id, index, checked, issues);
+    }
+}
+
+void Workspace::check_media_sources(std::int64_t id, std::size_t index,
+                                    std::unordered_set<const wwiser::Node*>& checked,
+                                    std::vector<Issue>& issues) const {
+    for (const auto* owner : media_owners(id)) {
+        for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
+            if (source.source_id == id) {
+                check_media_source(source, index, checked, issues);
             }
         }
-    } else if (const auto source = source_of(field.field())) {
-        check_once(*source);
+    }
+}
+
+// A source and its .wem still go together (media_checks.h); each source once.
+void Workspace::check_media_source(const wwiser::MediaRef& source, std::size_t index,
+                                   std::unordered_set<const wwiser::Node*>& checked, std::vector<Issue>& issues) const {
+    if (!checked.insert(source.source).second) {
+        return;
+    }
+    const auto outside = streamed_copies(source);
+    auto problem = check_source(source, hierarchy(), outside);
+    if (!problem) {
+        problem = check_streamed_source(source, outside);
+    }
+    if (problem) {
+        issues.push_back({problem->kind, index, std::nullopt, problem->wem, problem->media, problem->found,
+                          problem->expected, owner_text(*source.owner)});
     }
 }
 

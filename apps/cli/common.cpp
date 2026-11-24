@@ -87,9 +87,10 @@ void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, b
     if (!linked.media.empty()) {
         files += std::format("{}{} loose .wem", files.empty() ? "" : ", ", linked.media.size());
     }
-    std::cerr << std::format("note: {} of the {} streamed .wem the open files lack lie next to the banks: {} "
-                             "(--linked opens them)\n",
-                             linked.found, linked.missing, files);
+    std::cerr << std::format(
+        "note: {} of the {} .wem the open files lack lie next to the banks: {} "
+        "(--linked opens them)\n",
+        linked.found, linked.missing, files);
 }
 
 void choose_language(wq::Workspace& workspace, const std::string& name) {
@@ -203,10 +204,11 @@ std::string issue_text(const wq::Issue& issue) {
             return std::format("the DIDX entry of {}.wem (offset {}, size {}) isn't a whole .wem inside DATA",
                                issue.media, issue.found, issue.expected);
         case wq::IssueKind::SourceMediaMissing:
-            return std::format("no open bank has {}.wem: the sound is silent unless another bank of the game has it",
-                               issue.media);
+            return std::format(
+                "no open bank or file has {}.wem: the sound is silent unless another bank of the game has it",
+                issue.media);
         case wq::IssueKind::SourceSizeMismatch:
-            return std::format("the source keeps {} bytes as the size of {}.wem, the bank has {}", issue.found,
+            return std::format("the source keeps {} bytes as the size of {}.wem, the .wem has {}", issue.found,
                                issue.media, issue.expected);
         case wq::IssueKind::SourceCodecMismatch:
             return std::format("the source names codec 0x{:08x}, {}.wem has {}", issue.found, issue.media,
@@ -253,9 +255,11 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
     for (const auto& issue : workspace.check()) {
         const auto& change = workspace.changes().at(issue.change);
         const auto media = change.kind == wq::ChangeKind::Structure ? change.media : change.location.id;
-        const auto subject = change.kind == wq::ChangeKind::Field
-                                 ? std::format("{} {}", change.owner, change.field_name)
-                                 : std::format("{}.wem", media);
+        auto subject = change.kind == wq::ChangeKind::Field ? std::format("{} {}", change.owner, change.field_name)
+                                                            : std::format("{}.wem", media);
+        if (!issue.owner.empty() && issue.owner != change.owner) {
+            subject += std::format(" ({})", issue.owner);  // the source checked
+        }
         std::cerr << std::format("{}: {}: {}\n", wq::is_error(issue.kind) ? "error" : "warning", subject,
                                  issue_text(issue));
     }

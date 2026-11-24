@@ -147,7 +147,39 @@ std::optional<MediaProblem> check_media_entry(const wwiser::Root& bank, const ww
     return std::nullopt;
 }
 
-std::optional<MediaProblem> check_source(const wwiser::MediaRef& source, const wwiser::Hierarchy& loaded) {
+namespace {
+
+// A source whose .wem no loaded bank keeps, against the copies outside banks:
+// an in-memory one keeps the size of the whole file, a prefetched one a start
+// from its header to the whole file; both name its codec.
+std::optional<MediaProblem> check_outside_banks(const wwiser::MediaRef& source, const wwiser::Field& kept,
+                                                std::span<const StreamedCopy> copies) {
+    const auto size = kept.int_value();
+    for (const auto& copy : copies) {
+        const auto wem = wwiser::read_wem_info(copy.bytes);
+        if (!wem) {
+            continue;  // not a .wem: the check of its replacement tells
+        }
+        const auto plugin = codec_plugin(wem->format_tag);
+        if (plugin && *plugin != source.plugin_id) {
+            return MediaProblem{IssueKind::SourceCodecMismatch, source.source_id, source.plugin_id, *plugin, wem};
+        }
+        const auto whole = static_cast<std::int64_t>(copy.size);
+        if (source.storage == wwiser::MediaStorage::Bank && size != whole) {
+            return MediaProblem{IssueKind::SourceSizeMismatch, source.source_id, size, whole, wem};
+        }
+        if (source.storage == wwiser::MediaStorage::Prefetch &&
+            (size < static_cast<std::int64_t>(wem->data_offset) || size > whole)) {
+            return MediaProblem{IssueKind::StreamedSizeOutside, source.source_id, size, whole, wem};
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<MediaProblem> check_source(const wwiser::MediaRef& source, const wwiser::Hierarchy& loaded,
+                                         std::span<const StreamedCopy> outside) {
     if (source.storage == wwiser::MediaStorage::Streamed) {
         return std::nullopt;
     }
@@ -162,7 +194,10 @@ std::optional<MediaProblem> check_source(const wwiser::MediaRef& source, const w
         return std::nullopt;  // the DIDX of the bank is broken: check_media_entry tells
     }
     if (!stored) {
-        return MediaProblem{IssueKind::SourceMediaMissing, source.source_id};
+        if (outside.empty()) {
+            return MediaProblem{IssueKind::SourceMediaMissing, source.source_id};
+        }
+        return check_outside_banks(source, *kept, outside);
     }
     const auto size = static_cast<std::int64_t>(stored->media.size);
     if (kept->int_value() != size) {

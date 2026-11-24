@@ -199,7 +199,9 @@ public:
 
     // Replaces the copies of the .wem (copies_to_replace with `scope`); a
     // prefetched copy gets the start of the new file. Music tracks that
-    // play it get its length (music_length.h), reverted with the .wem.
+    // play it get its length (music_length.h), its sources its codec, and
+    // in-memory sources whose bank doesn't keep it its size; these are
+    // reverted with the .wem.
     // Returns the number of copies replaced.
     std::size_t replace_media(std::int64_t id, std::vector<std::uint8_t> data, const std::filesystem::path& source,
                               const ReplaceScope& scope = {});
@@ -318,6 +320,9 @@ private:
     std::size_t replace_copies(MediaReplacement replacement);
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
     void fit_codec(std::int64_t id, std::span<const std::uint8_t> wem);
+    std::vector<MediaLocation> played_copies(const wwiser::MediaRef& source) const;
+    void fit_in_memory_size(std::int64_t id, std::span<const std::uint8_t> wem,
+                            std::span<const MediaLocation> replaced);
     void record_field(const wwiser::FieldRef& field, wwiser::FieldValue value, std::int64_t media_id,
                       const std::optional<BlockValue>& block = std::nullopt);
     void insert_change(std::size_t index, Change change);
@@ -346,6 +351,12 @@ private:
     bool unknown_value(const Change& change) const;
     void check_media_field(const Change& change, std::size_t index, std::unordered_set<const wwiser::Node*>& checked,
                            std::vector<Issue>& issues) const;
+    void check_outside_media(const Change& change, std::size_t index, std::unordered_set<const wwiser::Node*>& checked,
+                             std::vector<Issue>& issues) const;
+    void check_media_sources(std::int64_t id, std::size_t index, std::unordered_set<const wwiser::Node*>& checked,
+                             std::vector<Issue>& issues) const;
+    void check_media_source(const wwiser::MediaRef& source, std::size_t index,
+                            std::unordered_set<const wwiser::Node*>& checked, std::vector<Issue>& issues) const;
     std::vector<StreamedCopy> streamed_copies(const wwiser::MediaRef& source) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,

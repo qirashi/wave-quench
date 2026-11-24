@@ -148,8 +148,8 @@ enum class IssueKind : std::uint8_t {
     FirstStreamedInBank,    // a streamed sound added to a bank that streamed nothing before
     UnknownValue,           // a field set to a value its table doesn't name, while it named the original
     MediaEntryBroken,       // a DIDX entry doesn't hold its .wem whole and aligned inside DATA
-    SourceMediaMissing,     // an in-bank source whose .wem no loaded bank has
-    SourceSizeMismatch,     // a source keeps another size than its .wem has in the bank
+    SourceMediaMissing,     // an in-bank source whose .wem no loaded bank or file has
+    SourceSizeMismatch,     // a source keeps another size than its .wem has (in a bank or a file)
     SourceCodecMismatch,    // a source names another codec than its .wem has
     StreamedSizeOutside,    // a streamed source keeps a size outside its .wem: below its header or past its end
     PrefetchStartMismatch,  // the start of a prefetched .wem in the bank isn't the start of its streamed file
@@ -166,6 +166,7 @@ struct Issue {
     std::int64_t media = 0;     // the .wem of a field change
     std::int64_t found = 0;     // what the bank says (media_checks.h)
     std::int64_t expected = 0;  // what the .wem says
+    std::string owner;          // the object of the source checked (media_checks.h), as shown
 };
 
 // Problems of one media change (none for field changes).

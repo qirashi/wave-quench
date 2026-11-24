@@ -40,15 +40,20 @@ std::optional<wwiser::MediaRef> source_of(const wwiser::Field& field);
 // .wem, or its start if the bank prefetches it.
 std::optional<MediaProblem> check_media_entry(const wwiser::Root& bank, const wwiser::Object& entry, bool played);
 
-// An in-bank or prefetched source finds its .wem in the loaded banks (its own
-// bank first), keeps its size and names its codec. Streamed sources aren't checked.
-std::optional<MediaProblem> check_source(const wwiser::MediaRef& source, const wwiser::Hierarchy& loaded);
-
-// A streamed .wem of a source: in a package or a loose file.
+// A copy of a .wem outside banks: in a package or a loose file.
 struct StreamedCopy {
     std::uint64_t size = 0;
     std::vector<std::uint8_t> bytes;
 };
+
+// An in-bank or prefetched source finds its .wem in the loaded banks (its own
+// bank first), keeps its size and names its codec. If no loaded bank keeps
+// it, it plays one of the copies `outside` banks (a game that loads it
+// itself, as Unreal's event packages do): an in-memory source keeps the size
+// of the file, a prefetched one a size from its header to the file. Streamed
+// sources aren't checked.
+std::optional<MediaProblem> check_source(const wwiser::MediaRef& source, const wwiser::Hierarchy& loaded,
+                                         std::span<const StreamedCopy> outside);
 
 // A streamed or prefetched source against its streamed .wem: it names its
 // codec, a streamed one keeps a size from the end of its header to the whole

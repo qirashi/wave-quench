@@ -55,7 +55,7 @@ int usage() {
                  "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
                  "          of such a bank is saved into its .pck\n"
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
-                 "          that hold the streamed .wem of the banks\n"
+                 "          that hold the .wem the banks stream or play from outside them\n"
                  "--save-project <file.wqmod>: replace and variant also save the changes as a mod project\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
                  "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"

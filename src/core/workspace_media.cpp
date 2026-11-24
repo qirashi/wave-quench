@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <tuple>
 #include <utility>
 
@@ -246,6 +247,7 @@ std::size_t Workspace::replace_copies(MediaReplacement replacement) {
     if (!copies.empty()) {
         fit_music_length(replacement.id, data);
         fit_codec(replacement.id, data);
+        fit_in_memory_size(replacement.id, data, copies);
     }
     return copies.size();
 }
@@ -309,6 +311,48 @@ void Workspace::fit_codec(std::int64_t id, std::span<const std::uint8_t> wem) {
     }
     if (count != 0) {
         log(LogLevel::Info, std::format("{}.wem: codec {} in {} sources", id, info->codec(), count));
+    }
+}
+
+// The whole copies a source outside them plays: those in the language of its
+// bank if one is in it, else all of them. A prefetched start isn't one.
+std::vector<MediaLocation> Workspace::played_copies(const wwiser::MediaRef& source) const {
+    std::vector<MediaLocation> whole;
+    std::ranges::copy_if(locate_media(source.source_id), std::back_inserter(whole),
+                         [](const MediaLocation& copy) { return !copy.prefetch; });
+    const auto language = bank_language(source.source->root());
+    const auto in_language = [&](const MediaLocation& copy) { return copy_language(copy) == language; };
+    if (std::ranges::any_of(whole, in_language)) {
+        std::erase_if(whole, [&](const MediaLocation& copy) { return !in_language(copy); });
+    }
+    return whole;
+}
+
+// An in-memory source whose bank doesn't keep its .wem plays it from another
+// bank or a file the game loads itself (Unreal's event packages); it keeps
+// the size of the whole file. Its own bank's sources replace_media sets.
+void Workspace::fit_in_memory_size(std::int64_t id, std::span<const std::uint8_t> wem,
+                                   std::span<const MediaLocation> replaced) {
+    const auto size = static_cast<std::int64_t>(wem.size());
+    const auto is_replaced = [&](const MediaLocation& copy) {
+        return std::ranges::any_of(replaced, [&](const MediaLocation& other) { return same_copy(other, copy); });
+    };
+    std::size_t count = 0;
+    for (const auto* owner : media_owners(id)) {
+        for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
+            if (source.source_id != id || source.storage != wwiser::MediaStorage::Bank ||
+                find_entry(source.source->root(), id)) {
+                continue;
+            }
+            const wwiser::Field* field = wwiser::find_field(*source.source, "uInMemoryMediaSize");
+            if (field && field->int_value() != size && std::ranges::any_of(played_copies(source), is_replaced)) {
+                record_field(*field, size, id);
+                ++count;
+            }
+        }
+    }
+    if (count != 0) {
+        log(LogLevel::Info, std::format("{}.wem: in-memory size {} in {} sources", id, size, count));
     }
 }
 

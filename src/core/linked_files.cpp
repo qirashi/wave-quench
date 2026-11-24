@@ -23,13 +23,22 @@ bool streamed_copy_open(const Workspace& workspace, std::int64_t id) {
                                [](const MediaLocation& copy) { return copy.file.kind != FileKind::Bank; });
 }
 
-// Streamed .wem of a bank that no open package or loose file holds.
-Ids missing_streams(const Workspace& workspace, const wwiser::Root& bank) {
+// Whether an open file holds what the source plays: a streamed copy for a
+// streamed or prefetched source; any copy for an in-memory one, which a game
+// may also load itself from a loose file (Unreal's event packages).
+bool source_media_open(const Workspace& workspace, const wwiser::MediaRef& source) {
+    if (source.storage != wwiser::MediaStorage::Bank) {
+        return streamed_copy_open(workspace, source.source_id);
+    }
+    return !workspace.locate_media(source.source_id).empty();
+}
+
+// .wem the sources of a bank play that no open file holds.
+Ids missing_media(const Workspace& workspace, const wwiser::Root& bank) {
     Ids ids;
     for (const auto* item : wwiser::hirc_items(bank)) {
         for (const auto& source : wwiser::Hierarchy::sources(*item)) {
-            if (source.storage != wwiser::MediaStorage::Bank && source.source_id > 0 &&
-                !streamed_copy_open(workspace, source.source_id)) {
+            if (source.source_id > 0 && !source_media_open(workspace, source)) {
                 ids.insert(source.source_id);
             }
         }
@@ -49,7 +58,7 @@ std::map<std::string, Search> searches(const Workspace& workspace, std::span<con
     std::map<std::string, Search> found;
     for (const std::size_t index : banks) {
         const auto& bank = workspace.banks().at(index);
-        const auto missing = missing_streams(workspace, *bank.root);
+        const auto missing = missing_media(workspace, *bank.root);
         if (missing.empty()) {
             continue;
         }

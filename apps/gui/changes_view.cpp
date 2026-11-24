@@ -197,6 +197,7 @@ QString change_text(const wq::Workspace& workspace, const wq::Change& change) {
 QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
     const auto& change = workspace.changes()[issue.change];
     const QString wem = QStringLiteral("%1.wem").arg(change.location.id);
+    const QString owner = qs(issue.owner.empty() ? change.owner : issue.owner);  // of the source checked
     switch (issue.kind) {
         case wq::IssueKind::NotWem:
             return tx(Text::ChangesIsNotARIFFWemThe)
@@ -228,21 +229,21 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
                 .arg(qs(workspace.file_name(change.file)), QString::number(issue.media), QString::number(issue.found),
                      QString::number(issue.expected));
         case wq::IssueKind::SourceMediaMissing:
-            return tx(Text::ChangesSourceMediaMissing).arg(qs(change.owner), QString::number(issue.media));
+            return tx(Text::ChangesSourceMediaMissing).arg(owner, QString::number(issue.media));
         case wq::IssueKind::SourceSizeMismatch:
             return tx(Text::ChangesSourceSizeMismatch)
-                .arg(qs(change.owner), QString::number(issue.media), QString::number(issue.found),
+                .arg(owner, QString::number(issue.media), QString::number(issue.found),
                      QString::number(issue.expected));
         case wq::IssueKind::SourceCodecMismatch:
             return tx(Text::ChangesSourceCodecMismatch)
-                .arg(qs(change.owner), QStringLiteral("0x%1").arg(issue.found, 8, 16, QLatin1Char('0')),
+                .arg(owner, QStringLiteral("0x%1").arg(issue.found, 8, 16, QLatin1Char('0')),
                      QString::number(issue.media), qs(issue.after ? issue.after->codec() : std::string_view{}));
         case wq::IssueKind::StreamedSizeOutside:
             return tx(Text::ChangesStreamedSizeOutside)
-                .arg(qs(change.owner), QString::number(issue.media), QString::number(issue.found),
+                .arg(owner, QString::number(issue.media), QString::number(issue.found),
                      QString::number(issue.after ? issue.after->data_offset : 0), QString::number(issue.expected));
         case wq::IssueKind::PrefetchStartMismatch:
-            return tx(Text::ChangesPrefetchStartMismatch).arg(qs(change.owner), QString::number(issue.media));
+            return tx(Text::ChangesPrefetchStartMismatch).arg(owner, QString::number(issue.media));
     }
     return {};
 }

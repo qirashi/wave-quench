@@ -683,10 +683,10 @@ constexpr Entry kEnglish[] = {
      "%1: the DIDX entry of %2.wem (offset %3, size %4) doesn't point to a whole .wem inside DATA. The game will "
      "read other bytes instead of the sound"},
     {Text::ChangesSourceMediaMissing,
-     "%1: no open bank has %2.wem. If another bank of the game has it, all is well, else the sound will be "
+     "%1: no open bank or file has %2.wem. If another bank of the game has it, all is well, else the sound will be "
      "silent"},
     {Text::ChangesSourceSizeMismatch,
-     "%1: the source keeps %3 bytes as the size of %2.wem, the bank has %4. The game will read the sound wrong"},
+     "%1: the source keeps %3 bytes as the size of %2.wem, the .wem has %4. The game will read the sound wrong"},
     {Text::ChangesSourceCodecMismatch,
      "%1: the source names codec %2, %3.wem has %4. The game won't decode the sound right"},
     {Text::ChangesStreamedSizeOutside,
@@ -781,13 +781,13 @@ constexpr Entry kEnglish[] = {
      "These files have unsaved changes. Save or revert them in Changes of the Export panel, "
      "then the files can be closed."},
     {Text::SessionWithErrors, ", failed %1"},
-    {Text::SessionLinkedTitle, "Streamed sounds next to the banks"},
+    {Text::SessionLinkedTitle, "Sounds next to the banks"},
     {Text::SessionLinkedFound,
-     "The open banks stream %1 .wem that no open file holds. %2 of them lie next to the banks:"},
+     "The open banks play %1 .wem that no open file holds. %2 of them lie next to the banks:"},
     {Text::SessionLinkedLooseWem, "loose <id>.wem files: %1"},
     {Text::SessionLinkedMore, "and %1 more packages"},
     {Text::SessionLinkedQuestion,
-     "Open them? Without them only the start the bank keeps plays, or nothing, and a replaced streamed sound won't "
+     "Open them? Without them only the start the bank keeps plays, or nothing, and a replaced sound won't "
      "reach the game whole."},
     {Text::SessionLinkedOpen, "Open"},
     {Text::SessionLinkedSkip, "Don't open"},
