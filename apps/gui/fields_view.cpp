@@ -15,10 +15,12 @@
 #include "core/node_text.h"
 #include "icons/icons.h"
 
+#include <wwiser/format.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/reader.h>
 #include <wwiser/writer.h>
 
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -38,6 +40,16 @@ namespace wq::gui {
 namespace {
 
 constexpr std::size_t kHexLimit = 64;
+
+// The names of the values of a numeric field, if it has a table of them.
+const wwiser::LutFormatter* value_names(const wwiser::FieldRef& field) {
+    const auto value = field.value();
+    if (!std::holds_alternative<std::int64_t>(value) && !std::holds_alternative<std::uint64_t>(value)) {
+        return nullptr;
+    }
+    const auto* format = field.formatter();
+    return format ? format->lookup_table() : nullptr;
+}
 
 QString hex(std::span<const std::uint8_t> bytes) {
     QStringList parts;
@@ -248,6 +260,20 @@ void FieldsView::add_hex(const wwiser::Field& field) {
     }
 }
 
+// The values the table names, to pick one; a value it doesn't name is typed
+// in the field below.
+QComboBox* FieldsView::value_list(const wwiser::FieldRef& field, const wwiser::LutFormatter& names) {
+    auto* list = new QComboBox;
+    for (const auto& entry : names.entries()) {
+        list->addItem(QStringLiteral("%1 (%2)").arg(qs(entry.text)).arg(entry.key), QString::number(entry.key));
+    }
+    list->setPlaceholderText(tx(Text::FieldsNotInTheList));
+    list->setCurrentIndex(list->findData(edit_text(field.value())));
+    connect(list, &QComboBox::activated, this,
+            [this, field, list](int index) { apply_text(session_, field, list->itemData(index).toString()); });
+    return list;
+}
+
 void FieldsView::show_field(const wwiser::FieldRef& field) {
     const auto& workspace = session_.workspace();
     const auto* change = workspace.field_change(field);
@@ -282,6 +308,9 @@ void FieldsView::show_field(const wwiser::FieldRef& field) {
 
     if (editable(field)) {
         inspector_->add_section(tx(Text::FieldsChange));
+        if (const auto* names = value_names(field)) {
+            inspector_->add_widget(value_list(field, *names), true);
+        }
         auto* editor = new QWidget;
         auto* input = new QLineEdit(edit_text(field.value()), editor);
         input->setFont(mono_font());

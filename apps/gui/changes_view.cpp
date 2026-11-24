@@ -212,6 +212,10 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
         case wq::IssueKind::FirstStreamedInBank:
             return tx(Text::ChangesFirstStreamedInBank)
                 .arg(QStringLiteral("%1.wem").arg(change.media), qs(workspace.file_name(change.file)));
+        case wq::IssueKind::UnknownValue:
+            return tx(Text::ChangesUnknownValue)
+                .arg(qs(change.owner), qs(change.field_name), qs(wwiser::python_str(change.value)),
+                     qs(wwiser::python_str(change.original_value)));
     }
     return {};
 }

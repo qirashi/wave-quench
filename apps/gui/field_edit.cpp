@@ -4,11 +4,25 @@
 #include "qt_text.h"
 #include "session.h"
 
+#include <wwiser/format.h>
+
 #include <cstdint>
 #include <variant>
 
 namespace wq::gui {
 namespace {
+
+// A value the field's table of names doesn't have, set over one it has: the
+// game may not know it. Logged, not refused: the tables miss values real banks use.
+void warn_unknown_value(Session& session, const EditTarget& target, const wwiser::FieldValue& before,
+                        const wwiser::FieldValue& after) {
+    const auto* format = target.block ? nullptr : target.field.formatter();
+    const auto* names = format ? format->lookup_table() : nullptr;
+    if (names && names->name_of(before) && !names->name_of(after)) {
+        session.log(wwiser::LogLevel::Warning,
+                    tx(Text::FieldEditUnknownValue).arg(target.name(), qs(wwiser::python_str(after))));
+    }
+}
 
 std::optional<double> number_of(const wwiser::FieldValue& value) {
     if (const auto* integer = std::get_if<std::int64_t>(&value)) {
@@ -119,6 +133,7 @@ bool apply_text(Session& session, const EditTarget& target, const QString& text,
         session.log(wwiser::LogLevel::Warning, QStringLiteral("%1: %2").arg(target.name(), *error));
         return false;
     }
+    warn_unknown_value(session, target, current, *value);
     return true;
 }
 

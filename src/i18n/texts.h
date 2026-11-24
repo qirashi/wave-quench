@@ -551,6 +551,7 @@ enum class Text : std::uint16_t {
     FieldsList,
     FieldsNode,
     FieldsNotFound,
+    FieldsNotInTheList,
     FieldsOpenObject,
     FieldsPartOf,
     FieldsReset,
@@ -564,6 +565,7 @@ enum class Text : std::uint16_t {
     FieldEditDoesntFitType,
     FieldEditOutOfRange,
     FieldEditChangesLayout,
+    FieldEditUnknownValue,
 
     // .wem inspector
     InspectorChannels,
@@ -625,6 +627,7 @@ enum class Text : std::uint16_t {
     ChangesPathRemoved,
     ChangesTheBankHoldsOnlyTheStart,
     ChangesFirstStreamedInBank,
+    ChangesUnknownValue,
     ChangesTheCopyOfIsUpdatedOn,
     ChangesBankIsWrittenIntoThePackage,
     ChangesThePackageHoldsACopyOf,

@@ -140,12 +140,13 @@ struct Change {
 
 // Something to look at before saving a change.
 enum class IssueKind : std::uint8_t {
-    NotWem,           // the new file has no RIFF header
+    NotWem,  // the new file has no RIFF header
     CodecChanged,
     ChannelsChanged,
     SampleRateChanged,
     StreamedPartMissing,  // a prefetched start was replaced, but no streamed copy is loaded
     FirstStreamedInBank,  // a streamed sound added to a bank that streamed nothing before
+    UnknownValue,         // a field set to a value its table doesn't name, while it named the original
 };
 
 struct Issue {

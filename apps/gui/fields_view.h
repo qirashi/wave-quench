@@ -4,6 +4,7 @@
 
 #include <cstdint>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QTreeView;
@@ -11,6 +12,7 @@ class QTreeView;
 namespace wwiser {
 class Field;
 class FieldRef;
+class LutFormatter;
 class Node;
 class Object;
 }  // namespace wwiser
@@ -44,6 +46,7 @@ private:
     void find_next();
     void show_details();
     void show_field(const wwiser::FieldRef& field);
+    QComboBox* value_list(const wwiser::FieldRef& field, const wwiser::LutFormatter& names);
     void show_node(const wwiser::Node& node);
     void add_hex(const wwiser::Field& field);
 

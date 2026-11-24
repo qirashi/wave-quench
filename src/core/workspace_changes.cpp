@@ -3,11 +3,13 @@
 
 #include "core/workspace.h"
 
+#include "core/field_path.h"
 #include "core/media.h"
 #include "core/node_text.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
+#include <wwiser/format.h>
 
 #include <algorithm>
 #include <format>
@@ -494,8 +496,24 @@ std::vector<Issue> Workspace::check() const {
         if (first_streamed_in_bank(changes_[i])) {
             issues.push_back({IssueKind::FirstStreamedInBank, i, std::nullopt, std::nullopt});
         }
+        if (unknown_value(changes_[i])) {
+            issues.push_back({IssueKind::UnknownValue, i, std::nullopt, std::nullopt});
+        }
     }
     return issues;
+}
+
+// A value the table of the field doesn't name, while it named the original:
+// the game may not know it. The tables come from wwiser and miss values real
+// banks use, so a field whose original was already unknown isn't reported.
+bool Workspace::unknown_value(const Change& change) const {
+    if (change.kind != ChangeKind::Field || change.block) {
+        return false;
+    }
+    const auto field = field_at(*banks_.at(change.file.index).root, change.path);
+    const auto* format = field ? field.formatter() : nullptr;
+    const auto* table = format ? format->lookup_table() : nullptr;
+    return table && table->name_of(change.original_value) && !table->name_of(change.value);
 }
 
 // A streamed sound added to a bank whose loaded version streamed nothing.

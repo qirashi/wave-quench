@@ -335,6 +335,7 @@ private:
     std::size_t bank_of(const wwiser::Object& object) const;
     bool bank_changed(std::size_t bank) const;
     bool first_streamed_in_bank(const Change& change) const;
+    bool unknown_value(const Change& change) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,
                       const std::filesystem::path& source);

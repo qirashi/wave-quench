@@ -584,6 +584,7 @@ constexpr Entry kRussian[] = {
     {Text::FieldsList, "list · %1"},
     {Text::FieldsNode, "Узел"},
     {Text::FieldsNotFound, "не найдено"},
+    {Text::FieldsNotInTheList, "нет в списке"},
     {Text::FieldsOpenObject, "Открыть объект"},
     {Text::FieldsPartOf, "Часть поля"},
     {Text::FieldsReset, "Сбросить"},
@@ -600,6 +601,7 @@ constexpr Entry kRussian[] = {
     {Text::FieldEditOutOfRange, "%1: %2 — вне допустимого, от %3 до %4"},
     {Text::FieldEditChangesLayout,
      "от этого значения зависит, какие поля читаются дальше, объект прочитался бы иначе: не записано"},
+    {Text::FieldEditUnknownValue, "%1: значения %2 нет в списке поля, игра может его не знать"},
 
     // .wem inspector
     {Text::InspectorChannels, "Каналы"},
@@ -665,6 +667,7 @@ constexpr Entry kRussian[] = {
     {Text::ChangesFirstStreamedInBank,
      "%1: первый потоковый звук банка %2. Игра, которая открывает пакеты по SoundbanksInfo, может не "
      "открыть пакет этого банка, и звук будет молчать. Тогда оставьте звук в банке"},
+    {Text::ChangesUnknownValue, "%1 · %2: значения %3 нет в списке поля (было %4). Игра может его не знать"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "Копия %1 обновится при сохранении"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 записывается в пакет"},
     {Text::ChangesThePackageHoldsACopyOf,

@@ -591,6 +591,7 @@ constexpr Entry kEnglish[] = {
     {Text::FieldsList, "list · %1"},
     {Text::FieldsNode, "Node"},
     {Text::FieldsNotFound, "not found"},
+    {Text::FieldsNotInTheList, "not in the list"},
     {Text::FieldsOpenObject, "Open object"},
     {Text::FieldsPartOf, "Part of"},
     {Text::FieldsReset, "Reset"},
@@ -606,6 +607,7 @@ constexpr Entry kEnglish[] = {
     {Text::FieldEditOutOfRange, "%1: %2 is out of range, from %3 to %4"},
     {Text::FieldEditChangesLayout,
      "the fields after this one depend on its value, the object would read as other fields: not written"},
+    {Text::FieldEditUnknownValue, "%1: %2 isn't a value the field's list names, the game may not know it"},
 
     // .wem inspector
     {Text::InspectorChannels, "Channels"},
@@ -671,6 +673,8 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesFirstStreamedInBank,
      "%1: the first streamed sound of %2. A game that opens packages by SoundbanksInfo may not open one "
      "for this bank, and the sound will be silent. If so, keep it in the bank"},
+    {Text::ChangesUnknownValue,
+     "%1 · %2: %3 isn't a value the field's list names (it was %4). The game may not know it"},
     {Text::ChangesTheCopyOfIsUpdatedOn, "The copy of %1 is updated on saving"},
     {Text::ChangesBankIsWrittenIntoThePackage, "%1 is written into the package"},
     {Text::ChangesThePackageHoldsACopyOf,
