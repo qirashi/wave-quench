@@ -388,6 +388,7 @@ void Session::log_apply_results(const wq::ModProject& project, std::span<const w
             case wq::ApplyReason::FileMissing: return tx(Text::SessionApplyFileMissing);
             case wq::ApplyReason::ObjectMissing: return tx(Text::SessionApplyObjectMissing);
             case wq::ApplyReason::FieldMissing: return tx(Text::SessionApplyFieldMissing);
+            case wq::ApplyReason::LayoutChanged: return tx(Text::SessionApplyLayoutChanged);
             case wq::ApplyReason::OriginalChanged: return tx(Text::SessionApplyOriginalChanged);
             case wq::ApplyReason::Reencoded: return tx(Text::SessionApplyReencoded);
             case wq::ApplyReason::IdChanged: return tx(Text::SessionApplyIdChanged).arg(qs(result.detail));
@@ -536,6 +537,8 @@ std::optional<QString> Session::set_field(const wwiser::FieldRef& field, wwiser:
     }
     try {
         workspace_.set_field(field, std::move(value));
+    } catch (const wq::LayoutChangedError&) {
+        return tx(Text::FieldEditChangesLayout);
     } catch (const std::exception& e) {
         return qs(e.what());
     }
@@ -550,6 +553,8 @@ std::optional<QString> Session::set_block_value(const wwiser::Field& field, cons
     }
     try {
         workspace_.set_block_value(field, at, std::move(value));
+    } catch (const wq::LayoutChangedError&) {
+        return tx(Text::FieldEditChangesLayout);
     } catch (const std::exception& e) {
         return qs(e.what());
     }

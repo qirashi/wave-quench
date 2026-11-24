@@ -563,6 +563,7 @@ enum class Text : std::uint16_t {
     // Field editing
     FieldEditDoesntFitType,
     FieldEditOutOfRange,
+    FieldEditChangesLayout,
 
     // .wem inspector
     InspectorChannels,
@@ -715,6 +716,7 @@ enum class Text : std::uint16_t {
     SessionApplyFileMissing,
     SessionApplyObjectMissing,
     SessionApplyFieldMissing,
+    SessionApplyLayoutChanged,
     SessionApplyOriginalChanged,
     SessionApplyReencoded,
     SessionApplyIdChanged,

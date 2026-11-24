@@ -175,10 +175,14 @@ private:
         }
         const auto current = at ? read_block_value(field.field(), *at) : field.value();
         const bool same = record.original_value && current == *record.original_value;
-        if (at) {
-            workspace_.set_block_value(field.field(), *at, *record.value);
-        } else {
-            workspace_.set_field(field, *record.value);
+        try {
+            if (at) {
+                workspace_.set_block_value(field.field(), *at, *record.value);
+            } else {
+                workspace_.set_field(field, *record.value);
+            }
+        } catch (const LayoutChangedError&) {
+            throw Skip{ApplyReason::LayoutChanged};
         }
         return same ? ApplyResult{index} : ApplyResult{index, ApplyStatus::Warning, ApplyReason::OriginalChanged, {}};
     }

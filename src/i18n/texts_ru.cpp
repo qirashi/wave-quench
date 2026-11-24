@@ -598,6 +598,8 @@ constexpr Entry kRussian[] = {
     // Field editing
     {Text::FieldEditDoesntFitType, "%1: «%2» не подходит для типа %3"},
     {Text::FieldEditOutOfRange, "%1: %2 — вне допустимого, от %3 до %4"},
+    {Text::FieldEditChangesLayout,
+     "от этого значения зависит, какие поля читаются дальше, объект прочитался бы иначе: не записано"},
 
     // .wem inspector
     {Text::InspectorChannels, "Каналы"},
@@ -770,6 +772,7 @@ constexpr Entry kRussian[] = {
     {Text::SessionApplyFileMissing, "файл не открыт"},
     {Text::SessionApplyObjectMissing, "нет такого объекта или .wem"},
     {Text::SessionApplyFieldMissing, "в банке нет такого значения"},
+    {Text::SessionApplyLayoutChanged, "с этим значением объект прочитался бы иначе"},
     {Text::SessionApplyOriginalChanged, "оригинал в игре теперь другой"},
     {Text::SessionApplyReencoded, ".wem в игре изменился, звук закодирован заново"},
     {Text::SessionApplyIdChanged, "звук добавлен с другим ID: %1"},

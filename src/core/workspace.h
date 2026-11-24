@@ -5,6 +5,7 @@
 #include "core/loader.h"
 #include "core/variants.h"
 
+#include <wwiser/errors.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/log.h>
 #include <wwiser/names.h>
@@ -82,6 +83,13 @@ struct NameCoverage {
 };
 
 NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::Names& names);
+
+// A field edit refused: the value decides what is read after it (a count, a
+// flag, a type), and its object would read as other fields.
+class LayoutChangedError final : public wwiser::Error {
+public:
+    using wwiser::Error::Error;
+};
 
 class Workspace {
 public:
@@ -191,10 +199,12 @@ public:
     // The same for many .wem, the links rebuilt once. The number of copies
     // of each.
     std::vector<std::size_t> replace_media(std::vector<MediaReplacement> replacements);
-    // A field or a part of one. Throws wwiser::Error if the value doesn't fit it.
+    // A field or a part of one. Throws wwiser::Error if the value doesn't fit
+    // it, LayoutChangedError if its object would read as other fields.
     void set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
     // A value in the bytes of a gap field (a plugin block the tree keeps as
-    // bytes). Throws wwiser::Error if it doesn't fit there.
+    // bytes). Throws wwiser::Error if it doesn't fit there, LayoutChangedError
+    // as set_field.
     void set_block_value(const wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value);
     // The weight of a sound in the playlist of a Random/Sequence container,
     // as Wwise shows it (weight_value); Random mode plays by the weights

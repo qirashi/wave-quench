@@ -6,6 +6,7 @@
 #include "core/media.h"
 #include "core/node_text.h"
 
+#include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
 
 #include <algorithm>
@@ -26,6 +27,27 @@ void write_value(const wwiser::FieldRef& field, const std::optional<BlockValue>&
         field.field().set_bytes(with_block_value(field.field(), *block, value));
     } else {
         field.set_value(value);
+    }
+}
+
+// Whether the part of the bank `node` is in still reads as `before` (parse_part_again).
+bool reads_like(const wwiser::Root& before, const wwiser::Node& node) {
+    try {
+        return wwiser::same_layout(before, *wwiser::parse_part_again(node));
+    } catch (const wwiser::ReaderError&) {
+        return false;  // the bytes don't read at all now
+    }
+}
+
+// Writes the value unless the object of the field would read as other fields then.
+void write_keeping_layout(const wwiser::FieldRef& field, const std::optional<BlockValue>& block,
+                          const wwiser::FieldValue& value) {
+    const auto before = wwiser::parse_part_again(field.field());
+    const auto previous = current_value(field, block);
+    write_value(field, block, value);
+    if (!reads_like(*before, field.field())) {
+        write_value(field, block, previous);
+        throw LayoutChangedError(std::format("{} decides which fields are read after it", field.name()));
     }
 }
 
@@ -90,7 +112,7 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
     const auto existing = live_field_change(
         *bank, [&](const Change& change) { return change.field == address && same_block(change, offset); });
     const auto original = existing ? changes_[*existing].original_value : current_value(field, block);
-    write_value(field, block, value);
+    write_keeping_layout(field, block, value);
     if (block) {
         value = current_value(field, block);  // as stored: -96.3 comes back as a float
     }

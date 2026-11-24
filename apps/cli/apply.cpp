@@ -27,6 +27,7 @@ std::string_view reason_text(wq::ApplyReason reason) {
         case wq::ApplyReason::FileMissing: return "its file isn't open";
         case wq::ApplyReason::ObjectMissing: return "no such object or .wem";
         case wq::ApplyReason::FieldMissing: return "no such value in the bank";
+        case wq::ApplyReason::LayoutChanged: return "the value would make the object read as other fields";
         case wq::ApplyReason::OriginalChanged: return "the game's original is another one now";
         case wq::ApplyReason::Reencoded: return "the game's .wem changed, made again from its sound";
         case wq::ApplyReason::IdChanged: return "added under another id";

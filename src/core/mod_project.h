@@ -157,6 +157,7 @@ enum class ApplyReason : std::uint8_t {
     FileMissing,      // the bank or package isn't open
     ObjectMissing,    // the object or the copy of the .wem isn't there
     FieldMissing,     // the bank has no such value
+    LayoutChanged,    // the value would make its object read as other fields
     OriginalChanged,  // the game's value or .wem isn't the one the edit replaced
     Reencoded,        // the .wem was made again from its sound for the new original
     IdChanged,        // a sound added under another id (its id is taken): `detail`

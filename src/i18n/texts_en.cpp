@@ -604,6 +604,8 @@ constexpr Entry kEnglish[] = {
     // Field editing
     {Text::FieldEditDoesntFitType, "%1: “%2” doesn’t fit type %3"},
     {Text::FieldEditOutOfRange, "%1: %2 is out of range, from %3 to %4"},
+    {Text::FieldEditChangesLayout,
+     "the fields after this one depend on its value, the object would read as other fields: not written"},
 
     // .wem inspector
     {Text::InspectorChannels, "Channels"},
@@ -776,6 +778,7 @@ constexpr Entry kEnglish[] = {
     {Text::SessionApplyFileMissing, "its file is not open"},
     {Text::SessionApplyObjectMissing, "no such object or .wem"},
     {Text::SessionApplyFieldMissing, "the bank has no such value"},
+    {Text::SessionApplyLayoutChanged, "the value would make the object read as other fields"},
     {Text::SessionApplyOriginalChanged, "the original in the game is another one now"},
     {Text::SessionApplyReencoded, "the .wem in the game changed, the sound is encoded again"},
     {Text::SessionApplyIdChanged, "the sound is added with another ID: %1"},
