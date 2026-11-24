@@ -286,7 +286,13 @@ std::string Workspace::file_name(FileRef file) const {
     return path_to_utf8(input(file).file.filename());
 }
 
+// A bank switched for another since the last reindex() (undo of a structure
+// change) isn't in bank_indices_ yet and is looked for one by one.
 std::optional<std::size_t> Workspace::bank_index(const wwiser::Root& root) const {
+    if (const auto found = bank_indices_.find(&root);
+        found != bank_indices_.end() && found->second < banks_.size() && banks_[found->second].root.get() == &root) {
+        return found->second;
+    }
     for (std::size_t i = 0; i < banks_.size(); ++i) {
         if (banks_[i].root.get() == &root) {
             return i;
@@ -296,6 +302,10 @@ std::optional<std::size_t> Workspace::bank_index(const wwiser::Root& root) const
 }
 
 void Workspace::reindex() {
+    bank_indices_.clear();
+    for (std::size_t i = 0; i < banks_.size(); ++i) {
+        bank_indices_.emplace(banks_[i].root.get(), i);
+    }
     hierarchy_ = std::make_unique<wwiser::Hierarchy>(hierarchy_roots());
     index_languages();
     media_owners_.clear();

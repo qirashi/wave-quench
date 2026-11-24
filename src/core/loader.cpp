@@ -15,6 +15,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 
 namespace wq {
 namespace {
@@ -150,14 +151,21 @@ bool is_file(const std::filesystem::path& file) {
 }
 
 // SoundbanksInfo in the folders of the banks and packages and one level up
-// (the banks of a language lie in a subfolder), each file once.
+// (the banks of a language lie in a subfolder), each file once. Each folder
+// is looked in once: a game may keep tens of thousands of banks in one.
 std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks,
                                                          std::span<const std::filesystem::path> package_folders) {
     std::vector<std::filesystem::path> folders;
+    std::unordered_set<std::string> seen;
+    const auto add_folder = [&](const std::filesystem::path& folder) {
+        if (seen.insert(wwiser::path_to_utf8(folder)).second) {
+            folders.push_back(folder);
+        }
+    };
     for (const wwiser::Root* bank : banks) {
-        folders.push_back(wwiser::utf8_to_path(bank->path()));
+        add_folder(wwiser::utf8_to_path(bank->path()));
     }
-    folders.insert(folders.end(), package_folders.begin(), package_folders.end());
+    std::ranges::for_each(package_folders, add_folder);
     std::vector<std::filesystem::path> files;
     std::vector<std::string> keys;
     for (const auto& folder : folders) {

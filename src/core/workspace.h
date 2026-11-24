@@ -380,6 +380,7 @@ private:
     std::vector<MediaFile> media_;
     std::shared_ptr<wwiser::Names> names_;
     NameCoverage coverage_;
+    std::unordered_map<const wwiser::Root*, std::size_t> bank_indices_;  // bank_index() as of reindex()
     std::unique_ptr<wwiser::Hierarchy> hierarchy_;
     std::unordered_multimap<std::int64_t, MediaLocation> media_index_;
     std::unordered_multimap<std::int64_t, const wwiser::Object*> media_owners_;
