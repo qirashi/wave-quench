@@ -272,7 +272,7 @@ void MainWindow::create_actions() {
     set_button_tip(save_action_, tx(Text::MainSaveProjectTip));
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
-    save_as_action_ = new QAction(tx(Text::MainSaveProjectAs), this);
+    save_as_action_ = new QAction(icons::get(QStringLiteral("save-as")), tx(Text::MainSaveProjectAs), this);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
     connect(save_as_action_, &QAction::triggered, this, &MainWindow::save_as);
 
@@ -281,7 +281,7 @@ void MainWindow::create_actions() {
     close_selected_action_->setToolTip(tx(Text::MainCloseSelectedTip));
     connect(close_selected_action_, &QAction::triggered, this, [this] { explorer_->close_selected(); });
 
-    close_all_action_ = new QAction(tx(Text::MainCloseAll), this);
+    close_all_action_ = new QAction(icons::get(QStringLiteral("close-all")), tx(Text::MainCloseAll), this);
     connect(close_all_action_, &QAction::triggered, this, &MainWindow::close_all);
 
     extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainExtractSounds), this);
@@ -341,6 +341,7 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
 
     // Tools that work without the open files.
     QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
+    tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
     tools_menu->addAction(name_bases_action_);
 
@@ -357,9 +358,9 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainFile));
     menu->addAction(open_folder_action_);
     menu->addAction(open_mod_project_action_);
+    menu->addSeparator();
     menu->addAction(add_banks_action_);
     menu->addAction(add_folders_action_);
-    menu->addAction(event_search_action_);
     menu->addSeparator();
     menu->addAction(save_action_);
     menu->addAction(save_as_action_);
