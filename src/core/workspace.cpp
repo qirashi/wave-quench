@@ -306,14 +306,8 @@ void Workspace::reindex() {
     for (std::size_t i = 0; i < banks_.size(); ++i) {
         bank_indices_.emplace(banks_[i].root.get(), i);
     }
-    hierarchy_ = std::make_unique<wwiser::Hierarchy>(hierarchy_roots());
     index_languages();
-    media_owners_.clear();
-    for (const auto* object : hierarchy_->objects()) {
-        for (const auto& source : wwiser::Hierarchy::sources(*object)) {
-            media_owners_.emplace(source.source_id, object);
-        }
-    }
+    index_hierarchy();
     media_index_.clear();
     for (std::size_t i = 0; i < banks_.size(); ++i) {
         for (const auto& location : file_media({FileKind::Bank, i})) {
@@ -332,5 +326,17 @@ void Workspace::reindex() {
     }
 }
 
+// What depends on the order of the banks (hierarchy_roots()): the copy of an
+// object linked and the order of the owners of a .wem.
+void Workspace::index_hierarchy() {
+    hierarchy_banks_ = hierarchy_roots();
+    hierarchy_ = std::make_unique<wwiser::Hierarchy>(hierarchy_banks_);
+    media_owners_.clear();
+    for (const auto* object : hierarchy_->objects()) {
+        for (const auto& source : wwiser::Hierarchy::sources(*object)) {
+            media_owners_.emplace(source.source_id, object);
+        }
+    }
+}
 
 }  // namespace wq

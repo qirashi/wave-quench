@@ -310,6 +310,7 @@ public:
 
 private:
     void reindex();
+    void index_hierarchy();
     void index_languages();
     std::vector<const wwiser::Root*> hierarchy_roots() const;
     std::uint32_t bank_language(std::size_t bank) const;
@@ -382,6 +383,7 @@ private:
     NameCoverage coverage_;
     std::unordered_map<const wwiser::Root*, std::size_t> bank_indices_;  // bank_index() as of reindex()
     std::unique_ptr<wwiser::Hierarchy> hierarchy_;
+    std::vector<const wwiser::Root*> hierarchy_banks_;  // in the order hierarchy_ has them
     std::unordered_multimap<std::int64_t, MediaLocation> media_index_;
     std::unordered_multimap<std::int64_t, const wwiser::Object*> media_owners_;
     std::map<std::uint32_t, std::string> language_names_;  // voice_languages() by id

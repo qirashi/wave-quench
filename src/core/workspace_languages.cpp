@@ -68,9 +68,14 @@ void Workspace::set_voice_language(std::optional<std::uint32_t> language) {
     if (language == 0u) {
         language.reset();
     }
-    if (language != voice_language_) {
-        voice_language_ = language;
-        reindex();
+    if (language == voice_language_) {
+        return;
+    }
+    voice_language_ = language;
+    // Only the order of the banks depends on it; after opening a folder it
+    // often stays the same.
+    if (hierarchy_roots() != hierarchy_banks_) {
+        index_hierarchy();
     }
 }
 

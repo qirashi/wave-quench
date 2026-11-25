@@ -402,6 +402,9 @@ QStandardItem* EventsList::add_event(QStandardItem& parent, const wwiser::Object
 }
 
 void EventsList::rebuild() {
+    // Filled apart from the filter: under a recursive filter every added row
+    // is checked up to the root, which takes 25 s on 17 thousand events.
+    filter_->setSourceModel(nullptr);
     model_->clear();
     media_.clear();
     const auto rows = merged_events(session_.workspace());
@@ -413,6 +416,7 @@ void EventsList::rebuild() {
     } else {
         add_in_folders(rows, used);
     }
+    filter_->setSourceModel(model_);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (int column = 1; column < model_->columnCount(); ++column) {
         tree_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
