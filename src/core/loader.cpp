@@ -205,6 +205,27 @@ void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, co
     add_soundbanks_info_names(*set.names, banks, sources.package_folders);
 }
 
+// The names, then the event reports: the reports the name files include
+// are taken from them, not read again (a big game's SoundbanksInfo is
+// hundreds of MB, an Unreal game has a report for each bank).
+void add_names_and_reports(NameSet& set, std::span<const wwiser::Root* const> banks, const NameSources& sources,
+                           const wwiser::Logger& logger) {
+    if (!sources.reports) {
+        add_bank_names(set, banks, sources);
+        return;
+    }
+    set.reports->expect(banks);
+    struct HookScope {
+        wwiser::Names& names;
+        ~HookScope() { names.set_text_hook({}); }
+    } scope{*set.names};
+    set.names->set_text_hook([&reports = *set.reports](const std::filesystem::path& file, std::string_view text) {
+        reports.take(file, text);
+    });
+    add_bank_names(set, banks, sources);
+    set.reports->add_expected(logger);
+}
+
 }  // namespace
 
 // The game keeps one xorpad.bin for all its banks, while the banks of a
@@ -308,10 +329,7 @@ NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources
     NameSet set{std::make_shared<wwiser::Names>(logger), std::make_shared<EventReports>()};
     set.names->set_database(sources.database);
     set.names->set_unescape_json(true);  // file paths as the .xml has them
-    add_bank_names(set, banks, sources);
-    if (sources.reports) {
-        set.reports->add(banks, logger);
-    }
+    add_names_and_reports(set, banks, sources, logger);
     for (const auto& base : sources.bases) {
         add_base_names(*set.names, base, logger);
     }
@@ -325,13 +343,10 @@ NameSet NameSet::copy() const {
 
 void add_names(NameSet& set, std::span<const wwiser::Root* const> added, const NameSources& sources,
                const wwiser::Logger& logger) {
-    add_bank_names(set, added, sources);
     if (!set.reports) {
         set.reports = std::make_shared<EventReports>();
     }
-    if (sources.reports) {
-        set.reports->add(added, logger);
-    }
+    add_names_and_reports(set, added, sources, logger);
 }
 
 }  // namespace wq

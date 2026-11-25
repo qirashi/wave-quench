@@ -51,36 +51,73 @@ void add_media(const wwiser::InfoSwitchNode& node, std::vector<std::uint32_t>& m
 }  // namespace
 
 void EventReports::add(std::span<const wwiser::Root* const> banks, const wwiser::Logger& logger) {
+    expect(banks);
+    add_expected(logger);
+}
+
+void EventReports::expect(std::span<const wwiser::Root* const> banks) {
+    expected_.clear();  // what a load that failed midway left
+    expected_keys_.clear();
     for (const wwiser::Root* bank : banks) {
-        if (const auto report = report_of(*bank)) {
-            read(*report, logger);
+        if (auto report = report_of(*bank)) {
+            auto key = file_key(*report);
+            if (!read_.contains(key) && expected_keys_.emplace(std::move(key), expected_.size()).second) {
+                expected_.push_back({std::move(*report), std::nullopt, {}});
+            }
         }
     }
 }
 
-void EventReports::read(const fs::path& report, const wwiser::Logger& logger) {
-    if (!read_.insert(file_key(report)).second) {
+void EventReports::take(const fs::path& file, std::string_view text) {
+    const auto found = expected_keys_.find(file_key(file));
+    if (found == expected_keys_.end()) {
+        return;
+    }
+    Expected& report = expected_[found->second];
+    if (report.banks || !report.error.empty()) {
         return;
     }
     try {
-        for (auto& bank : wwiser::read_info_banks(report)) {
-            for (auto& event : bank.events) {
-                if (event.switches.empty() && !event.duration) {
-                    continue;
-                }
-                // The first report with the event keeps it: its bank's own.
-                auto& kept = events_[event.id];
-                if (kept.switches.empty()) {
-                    kept.switches = std::move(event.switches);
-                }
-                if (!kept.duration) {
-                    kept.duration = event.duration;
-                }
-            }
-        }
+        report.banks = wwiser::read_info_banks(report.file, text);
     } catch (const std::exception& e) {
-        if (logger) {
-            logger(wwiser::LogLevel::Warning, e.what());
+        report.error = e.what();
+    }
+}
+
+void EventReports::add_expected(const wwiser::Logger& logger) {
+    for (Expected& report : expected_) {
+        read_.insert(file_key(report.file));  // also on error: a broken report is read once
+        try {
+            if (!report.banks && report.error.empty()) {
+                report.banks = wwiser::read_info_banks(report.file);
+            }
+        } catch (const std::exception& e) {
+            report.error = e.what();
+        }
+        if (report.banks) {
+            merge(std::move(*report.banks));
+        } else if (logger) {
+            logger(wwiser::LogLevel::Warning, report.error);
+        }
+    }
+    expected_.clear();
+    expected_keys_.clear();
+}
+
+void EventReports::merge(std::vector<wwiser::InfoBank> banks) {
+    for (auto& bank : banks) {
+        for (auto& event : bank.events) {
+            if (event.switches.empty() && !event.duration) {
+                continue;
+            }
+            // The first report with the event keeps it: its bank's own.
+            auto& kept = events_[event.id];
+            if (kept.switches.empty()) {
+                kept.switches = std::move(event.switches);
+            }
+            if (!kept.duration) {
+                kept.duration = event.duration;
+            }
         }
     }
 }

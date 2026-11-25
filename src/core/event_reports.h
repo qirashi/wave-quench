@@ -5,9 +5,11 @@
 #include <wwiser/soundbanks_info.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -29,6 +31,14 @@ public:
     // read is logged and skipped.
     void add(std::span<const wwiser::Root* const> banks, const wwiser::Logger& logger);
 
+    // add() in steps, so that a report the names read too (a bank's own
+    // .json, SoundbanksInfo) is read once: expect() before the name files
+    // are read, take() with each of them (wwiser::Names::set_text_hook),
+    // add_expected() after; it reads the reports not taken.
+    void expect(std::span<const wwiser::Root* const> banks);
+    void take(const std::filesystem::path& file, std::string_view text);
+    void add_expected(const wwiser::Logger& logger);
+
     // The values of an event, empty when no report has them.
     std::span<const wwiser::InfoSwitchNode> switches(std::uint32_t event) const;
 
@@ -40,10 +50,19 @@ private:
         std::optional<wwiser::InfoDuration> duration;
     };
 
-    void read(const std::filesystem::path& report, const wwiser::Logger& logger);
+    // A report expect() found, and what take() read of it.
+    struct Expected {
+        std::filesystem::path file;
+        std::optional<std::vector<wwiser::InfoBank>> banks;
+        std::string error;
+    };
+
+    void merge(std::vector<wwiser::InfoBank> banks);
 
     std::unordered_map<std::uint32_t, Event> events_;
     std::unordered_set<std::string> read_;  // file_key of the reports read
+    std::vector<Expected> expected_;        // in the order they count
+    std::unordered_map<std::string, std::size_t> expected_keys_;
 };
 
 // "Group: value" of a node, or its GUID when the report doesn't list it.
