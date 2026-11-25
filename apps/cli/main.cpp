@@ -25,6 +25,8 @@
 // --packed-banks opens the banks a package keeps without a .bnk next to it;
 // --linked opens the .pck and <id>.wem next to the banks that hold their
 // streamed .wem (core/linked_files.h), else a note names them.
+// replace --other-banks opens the banks next to them that keep or play the
+// replaced .wem too (load_sharing_banks), else a note names them.
 // --event <text> opens of the folders only the banks with such an event, by
 // their SoundbanksInfo reports (core/event_index.h); find lists them.
 // --language <name> picks the voices of one language (Workspace::voice_language).

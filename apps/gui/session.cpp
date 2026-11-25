@@ -76,6 +76,22 @@ QString pick_language(const std::vector<wq::VoiceLanguage>& languages, const QSt
     return names.isEmpty() ? QString() : names.front();
 }
 
+// Where the names of the banks are looked up; the folders of the packages
+// of `batch` are added to `package_folders`.
+wq::NameSources name_sources(std::shared_ptr<const wwiser::NameDb> database, std::vector<std::filesystem::path> bases,
+                             std::vector<std::filesystem::path> package_folders, const wq::LoadBatch& batch) {
+    wq::NameSources sources;
+    sources.lists.push_back(program_folder() / "wwnames.txt");
+    sources.database = std::move(database);
+    sources.bases = std::move(bases);
+    sources.package_folders = std::move(package_folders);
+    sources.reports = true;
+    for (const auto& package : batch.packages) {
+        sources.package_folders.push_back(package.input.file.parent_path());
+    }
+    return sources;
+}
+
 }  // namespace
 
 Session::Session(QObject* parent)
@@ -235,15 +251,7 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
         }
         std::vector<const wwiser::Root*> banks = existing;
         banks.insert(banks.end(), added.begin(), added.end());
-        wq::NameSources sources;
-        sources.lists.push_back(program_folder() / "wwnames.txt");
-        sources.database = job->name_db;
-        sources.bases = bases;
-        sources.package_folders = package_folders;
-        sources.reports = true;
-        for (const auto& package : job->batch.packages) {
-            sources.package_folders.push_back(package.input.file.parent_path());
-        }
+        const auto sources = name_sources(job->name_db, bases, package_folders, job->batch);
         if (names.names) {
             wq::add_names(names, added, sources, logger);
             job->names = std::move(names);
@@ -288,6 +296,31 @@ void Session::finish_load() {
     emit files_changed();
     find_linked(added);
     start_queued();
+}
+
+void Session::add_banks(wq::LoadBatch batch) {
+    if (busy() || batch.banks.empty()) {
+        return;
+    }
+    if (names_.names) {
+        std::vector<const wwiser::Root*> added;
+        for (const auto& bank : batch.banks) {
+            added.push_back(bank.root.get());
+        }
+        auto names = names_.copy();  // lookups of the views add to the names in use
+        wq::add_names(names, added, name_sources(name_db_, enabled_base_files(), workspace_.package_folders(), batch),
+                      thread_logger());
+        names_ = std::move(names);
+    }
+    const auto banks = workspace_.add(std::move(batch));
+    if (names_.names) {
+        workspace_.set_names(names_.names, wq::name_coverage(workspace_.roots(), *names_.names));
+    }
+    hashed_ids_ = wq::hashed_ids(workspace_.roots());
+    use_voice_language();
+    log(wwiser::LogLevel::Info, tx(Text::SessionOpenedBanksWithTheWem).arg(banks.size()));
+    emit files_changed();
+    find_linked(banks);
 }
 
 void Session::find_linked(std::span<const std::size_t> banks) {

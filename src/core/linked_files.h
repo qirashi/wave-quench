@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 // Files next to opened banks that hold the rest of their streamed .wem: the
@@ -38,5 +39,16 @@ struct LinkedFiles {
 // keeps that folder as its base (InputFile::base).
 LinkedFiles find_linked_files(const Workspace& workspace, std::span<const std::size_t> banks,
                               const wwiser::Logger& logger);
+
+// The banks next to the open ones (in the folder of each open bank and one
+// up) that aren't open and keep or play some of the .wem of `ids`: a game
+// keeps one .wem in many banks (Unreal's event packages: in every bank of an
+// event that plays it), and a replacement has to reach them all. A quick
+// pass looks for the ids in the bytes of each bank without its DATA; the
+// banks where one turns up are parsed, and those whose sources or DIDX name
+// one are kept. A bank that can't be read is logged and skipped. Stopped,
+// it finds nothing.
+LoadBatch load_sharing_banks(const Workspace& workspace, std::span<const std::int64_t> ids,
+                             const wwiser::Logger& logger, std::stop_token stop = {});
 
 }  // namespace wq

@@ -792,6 +792,7 @@ constexpr Entry kEnglish[] = {
     {Text::SessionLinkedOpen, "Open"},
     {Text::SessionLinkedSkip, "Don't open"},
     {Text::SessionLinkedNotFound, "The banks stream %1 .wem that are neither in the open files nor next to the banks"},
+    {Text::SessionOpenedBanksWithTheWem, "Opened %1 more banks with the replaced .wem"},
     {Text::SessionModProjectSaved, "Project saved: %1"},
     {Text::SessionModProjectNotSaved, "Project not saved: %1"},
     {Text::SessionModProjectNotOpened, "Project not opened: %1"},
@@ -877,6 +878,13 @@ constexpr Entry kEnglish[] = {
      "%1.wem: %2 holds only the start of the sound and the streamed copy isn’t open: open the .pck or .wem, "
      "or only the start will play in the game"},
     {Text::MediaWemIsNotInTheOpen, "%1.wem is not in the open files"},
+    {Text::MediaLookingForOtherBanks, "Looking for other banks with these .wem…"},
+    {Text::MediaOtherBanksHaveTheWem,
+     "%1 more banks next to the open ones have the .wem being replaced:\n%2\n\nWithout them the game keeps the old "
+     "sound or a wrong size there. Open them and replace the sound there too?"},
+    {Text::MediaOpenAndReplaceThere, "Open and replace there too"},
+    {Text::MediaOnlyInTheOpenFiles, "Only in the open files"},
+    {Text::MediaOtherBanksNotSearched, "Other banks with these .wem were not looked for: %1"},
     {Text::MediaWemNotExtracted, "%1.wem not extracted: %2"},
     {Text::MediaWemReplacedS, "%1: .wem replaced: %2 (%3 s)"},
     {Text::MediaWemSound, "Wwise sound (*.wem)"},

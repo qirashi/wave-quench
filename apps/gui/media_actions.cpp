@@ -10,6 +10,7 @@
 #include "audio/batch_replace.h"
 #include "audio/media_export.h"
 #include "audio/replacement.h"
+#include "core/linked_files.h"
 
 #include <wwiser/xml_dumper.h>
 
@@ -24,10 +25,14 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <chrono>
 #include <exception>
+#include <memory>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <utility>
@@ -52,18 +57,21 @@ QString replacement_filter() {
 // Work on a worker under the modal progress window: the open files stay as
 // they are while it reads them. `counter` has %1 done of %2; a single job
 // has the gliding bar and `text`. An exception becomes the error text.
+// With `show_after`, work done sooner shows no window; until then the
+// window takes no input either.
 template <class Result, class Work>
 Result run_with_progress(QWidget* parent, const QString& title, const QString& text, const QString& counter,
-                         std::size_t total, Work work) {
+                         std::size_t total, Work work, std::chrono::milliseconds show_after = {}) {
     std::stop_source stop;
     ProgressWindow progress(title, total > 1 ? counter.arg(0).arg(total) : text, parent,
                             [&stop] { stop.request_stop(); });
     progress.set_progress(0, total > 1 ? static_cast<qint64>(total) : 0);
-    progress.show();
 
     QFutureWatcher<Result> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
+    QEventLoop wait;
+    QObject::connect(&watcher, &QFutureWatcherBase::finished, &wait, &QEventLoop::quit);
     ProgressWindow* dialog = &progress;
     const auto report = [dialog, counter](std::size_t done, std::size_t all) {
         if (all < 2) {
@@ -85,7 +93,14 @@ Result run_with_progress(QWidget* parent, const QString& title, const QString& t
             return std::string(e.what());
         }
     }));
-    loop.exec();
+    if (show_after.count() > 0) {
+        QTimer::singleShot(show_after, &wait, &QEventLoop::quit);
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+    }
+    if (!watcher.isFinished()) {
+        progress.show();
+        loop.exec();
+    }
     progress.finish();
     return watcher.result();
 }
@@ -216,6 +231,53 @@ void log_prefetch(Session& session, std::int64_t id, const wq::ReplaceScope& sco
     }
 }
 
+using SharingResult = std::variant<std::shared_ptr<wq::LoadBatch>, std::string>;
+
+// The banks next to the open ones that have the .wem of `ids` too
+// (wq::load_sharing_banks), opened if the user wants them replaced as well.
+// The window of the search shows only if it takes long.
+void offer_other_banks(QWidget* parent, Session& session, std::span<const std::int64_t> ids, const QString& title) {
+    if (ids.empty()) {
+        return;
+    }
+    const auto& workspace = session.workspace();
+    const auto logger = session.thread_logger();
+    const std::vector<std::int64_t> wanted(ids.begin(), ids.end());
+    constexpr std::chrono::milliseconds kShowAfter{300};
+    const SharingResult result = run_with_progress<SharingResult>(
+        parent, title, tx(Text::MediaLookingForOtherBanks), QString(), 1,
+        [&workspace, wanted, logger](const wq::audio::ConvertProgress&, std::stop_token token) -> SharingResult {
+            return std::make_shared<wq::LoadBatch>(wq::load_sharing_banks(workspace, wanted, logger, token));
+        },
+        kShowAfter);
+    if (const auto* error = std::get_if<std::string>(&result)) {
+        session.log(wwiser::LogLevel::Warning, tx(Text::MediaOtherBanksNotSearched).arg(qs(*error)));
+        return;
+    }
+    const auto& batch = std::get<std::shared_ptr<wq::LoadBatch>>(result);
+    if (batch->banks.empty()) {
+        return;
+    }
+    constexpr std::size_t kNamed = 10;
+    QStringList names;
+    for (std::size_t i = 0; i < batch->banks.size() && i < kNamed; ++i) {
+        names << qs(batch->banks[i].input.file.filename());
+    }
+    if (batch->banks.size() > kNamed) {
+        names << QStringLiteral("…");
+    }
+    QMessageBox box(QMessageBox::Question, title,
+                    tx(Text::MediaOtherBanksHaveTheWem).arg(batch->banks.size()).arg(names.join(QLatin1Char('\n'))),
+                    QMessageBox::NoButton, parent);
+    QPushButton* open = box.addButton(tx(Text::MediaOpenAndReplaceThere), QMessageBox::AcceptRole);
+    box.addButton(tx(Text::MediaOnlyInTheOpenFiles), QMessageBox::RejectRole);
+    box.setDefaultButton(open);
+    box.exec();
+    if (box.clickedButton() == open) {
+        session.add_banks(std::move(*batch));
+    }
+}
+
 struct ReplaceOutcome {
     std::size_t replaced = 0;  // .wem
     std::size_t failed = 0;
@@ -249,9 +311,12 @@ ReplaceOutcome replace_jobs(QWidget* parent, Session& session, const ReplaceJobs
         fail(tx(Text::MediaReplacedLine).arg(qs(failure.file.filename())).arg(failure.id).arg(qs(failure.error)));
     }
     std::vector<std::pair<std::int64_t, wq::ReplaceScope>> ids;
+    std::vector<std::int64_t> media;
     for (const auto& replacement : prepared.ready) {
         ids.emplace_back(replacement.id, replacement.scope);
+        media.push_back(replacement.id);
     }
+    offer_other_banks(parent, session, media, title);
     std::vector<std::size_t> copies;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const auto error = session.replace_media(std::move(prepared.ready), &copies);

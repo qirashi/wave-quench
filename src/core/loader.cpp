@@ -50,24 +50,6 @@ void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inp
     inputs.insert(inputs.end(), found.begin(), found.end());
 }
 
-// The game keeps one xorpad.bin for all its banks, while the banks of a
-// voice lie in subfolders (Aria/Aria_crew). The library looks only next to
-// the bank, so the nearest key in the bank's folder or above is passed.
-wwiser::ParseOptions bank_options(const std::filesystem::path& bank) {
-    std::error_code error;
-    const auto absolute = std::filesystem::absolute(bank, error);
-    for (auto folder = (error ? bank : absolute).parent_path(); !folder.empty(); folder = folder.parent_path()) {
-        const auto key = folder / "xorpad.bin";
-        if (std::filesystem::is_regular_file(key, error)) {
-            return {read_bytes(key)};
-        }
-        if (folder == folder.parent_path()) {
-            break;  // the root of the drive
-        }
-    }
-    return {};
-}
-
 void log(const wwiser::Logger& logger, wwiser::LogLevel level, std::string_view message) {
     if (logger) {
         logger(level, message);
@@ -224,6 +206,24 @@ void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, co
 }
 
 }  // namespace
+
+// The game keeps one xorpad.bin for all its banks, while the banks of a
+// voice lie in subfolders (Aria/Aria_crew). The library looks only next to
+// the bank, so the nearest key in the bank's folder or above is passed.
+wwiser::ParseOptions bank_options(const std::filesystem::path& bank) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(bank, error);
+    for (auto folder = (error ? bank : absolute).parent_path(); !folder.empty(); folder = folder.parent_path()) {
+        const auto key = folder / "xorpad.bin";
+        if (std::filesystem::is_regular_file(key, error)) {
+            return {read_bytes(key)};
+        }
+        if (folder == folder.parent_path()) {
+            break;  // the root of the drive
+        }
+    }
+    return {};
+}
 
 std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder) {
     for (const char* name : {"SoundbanksInfo.json", "SoundbanksInfo.xml"}) {

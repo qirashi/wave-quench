@@ -4,6 +4,7 @@
 #include "common.h"
 
 #include "core/files.h"
+#include "core/linked_files.h"
 #include "core/replace_matching.h"
 
 #include "audio/batch_replace.h"
@@ -15,6 +16,7 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,10 +68,44 @@ std::string copies_text(const wq::Workspace& workspace, std::int64_t id) {
     return text;
 }
 
+// The banks next to the open ones that keep or play the .wem too: opened
+// with --other-banks, so that the replacement reaches them (with the files
+// of their streamed .wem as --linked says), else named in a note.
+void open_other_banks(wq::Workspace& workspace, std::span<const std::int64_t> ids, const Options& options) {
+    auto batch = wq::load_sharing_banks(workspace, ids, print_log);
+    if (batch.banks.empty()) {
+        return;
+    }
+    const auto banks = std::format("{} more bank{}", batch.banks.size(), batch.banks.size() == 1 ? "" : "s");
+    std::string names;
+    constexpr std::size_t kNamed = 10;
+    for (std::size_t i = 0; i < batch.banks.size() && i < kNamed; ++i) {
+        names += std::format("{}{}", i == 0 ? "" : ", ", path_to_utf8(batch.banks[i].input.file.filename()));
+    }
+    if (batch.banks.size() > kNamed) {
+        names += std::format(" and {} more", batch.banks.size() - kNamed);
+    }
+    if (!options.other_banks) {
+        std::cerr << std::format(
+            "note: {} next to the open ones have these .wem: {} "
+            "(--other-banks replaces them there too)\n",
+            banks, names);
+        return;
+    }
+    std::cerr << std::format("opened {} with these .wem: {}\n", banks, names);
+    const auto added = workspace.add(std::move(batch));
+    open_linked(workspace, added, options.linked);
+}
+
 // Every sound of a folder in place of the .wem it names.
 int replace_folder(wq::Workspace& workspace, const Options& options) {
     const auto files = wq::audio::replacement_files(options.folder, !options.top_only);
     const auto plan = wq::match_files(workspace, files, options.every_wem);
+    std::vector<std::int64_t> ids;
+    for (const auto& match : plan.matches) {
+        ids.push_back(match.id);
+    }
+    open_other_banks(workspace, ids, options);
     for (const auto& miss : plan.misses) {
         std::cerr << std::format("skipped {}: {}\n", path_to_utf8(miss.file.lexically_relative(options.folder)),
                                  miss_text(miss));
@@ -105,6 +141,7 @@ int replace(wq::Workspace& workspace, const Options& options) {
     if (!options.folder.empty()) {
         return replace_folder(workspace, options);
     }
+    open_other_banks(workspace, std::span(&*options.id, 1), options);
     auto data = wq::audio::replacement_wem(workspace, *options.id, wq::read_bytes(options.wem), options.wem);
     std::cout << std::format("new: {}\n", wem_text(data));
     const auto copies = workspace.replace_media(*options.id, std::move(data), options.wem);

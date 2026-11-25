@@ -1,15 +1,20 @@
 #include "core/linked_files.h"
 
+#include "core/parallel.h"
+
+#include <wwiser/bank_edit.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/package.h>
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <bitset>
 #include <cstdint>
 #include <exception>
 #include <format>
 #include <map>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <unordered_set>
 
@@ -84,16 +89,17 @@ bool is_file(const std::filesystem::path& file) {
     return std::filesystem::is_regular_file(file, error);
 }
 
-std::vector<std::filesystem::path> packages_in(const std::filesystem::path& folder) {
-    std::vector<std::filesystem::path> packages;
+// The files of a kind in a folder (not below it), sorted.
+std::vector<std::filesystem::path> files_in(const std::filesystem::path& folder, FileKind kind) {
+    std::vector<std::filesystem::path> files;
     std::error_code error;
     for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-        if (it->is_regular_file(error) && file_kind(it->path()) == FileKind::Package) {
-            packages.push_back(it->path());
+        if (it->is_regular_file(error) && file_kind(it->path()) == kind) {
+            files.push_back(it->path());
         }
     }
-    std::ranges::sort(packages);
-    return packages;
+    std::ranges::sort(files);
+    return files;
 }
 
 // The streamed .wem of `wanted` that a package lists.
@@ -114,7 +120,7 @@ public:
         : open_(workspace.open_files()), logger_(logger) {}
 
     void find_packages(const Search& search) {
-        for (const auto& package : packages_in(search.folder)) {
+        for (const auto& package : files_in(search.folder, FileKind::Package)) {
             if (!open_.insert(file_key(package)).second) {
                 continue;  // open, or found for another folder
             }
@@ -159,6 +165,129 @@ private:
     Ids found_;
 };
 
+// A folder of open banks: the folder its first bank was opened from and how
+// its banks are read.
+struct BankFolder {
+    std::filesystem::path folder;
+    std::filesystem::path base;
+    wwiser::ParseOptions options;
+};
+
+// The folder of each open bank file and the one above, by file_key.
+std::map<std::string, BankFolder> bank_folders(const Workspace& workspace) {
+    std::map<std::string, BankFolder> found;
+    for (const auto& bank : workspace.banks()) {
+        if (bank.in_package) {
+            continue;
+        }
+        const auto folder = bank.input.file.parent_path();
+        for (const auto& dir : {folder, folder.parent_path()}) {
+            if (const auto key = file_key(dir); !found.contains(key)) {
+                found.emplace(key, BankFolder{dir, bank.input.base, bank_options(dir / bank.input.file.filename())});
+            }
+        }
+    }
+    return found;
+}
+
+// A bank that isn't open and how to read it.
+struct ClosedBank {
+    InputFile input;
+    const wwiser::ParseOptions* options;
+};
+
+std::vector<ClosedBank> closed_banks(const Workspace& workspace, const std::map<std::string, BankFolder>& folders) {
+    auto seen = workspace.open_files();
+    std::vector<ClosedBank> banks;
+    for (const auto& [key, folder] : folders) {
+        for (auto& file : files_in(folder.folder, FileKind::Bank)) {
+            if (seen.insert(file_key(file)).second) {
+                auto base = base_for(file, folder.base);
+                banks.push_back({{std::move(file), std::move(base), FileKind::Bank}, &folder.options});
+            }
+        }
+    }
+    return banks;
+}
+
+std::uint32_t byte_swapped(std::uint32_t value) {
+    return (value >> 24) | ((value >> 8) & 0xFF00u) | ((value << 8) & 0xFF0000u) | (value << 24);
+}
+
+// Looks for any of the ids as 4 bytes in either byte order. Most positions
+// are told apart by their low 16 bits alone.
+class IdBytes {
+public:
+    explicit IdBytes(std::span<const std::int64_t> ids) {
+        for (const auto id : ids) {
+            const auto value = static_cast<std::uint32_t>(id);
+            add(value);
+            add(byte_swapped(value));
+        }
+    }
+
+    bool found_in(std::span<const std::uint8_t> bytes) const {
+        for (std::size_t i = 0; i + 4 <= bytes.size(); ++i) {
+            const auto value = static_cast<std::uint32_t>(bytes[i]) | (static_cast<std::uint32_t>(bytes[i + 1]) << 8) |
+                               (static_cast<std::uint32_t>(bytes[i + 2]) << 16) |
+                               (static_cast<std::uint32_t>(bytes[i + 3]) << 24);
+            if (low_[value & 0xFFFFu] && values_.contains(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+private:
+    void add(std::uint32_t value) {
+        values_.insert(value);
+        low_.set(value & 0xFFFFu);
+    }
+
+    std::unordered_set<std::uint32_t> values_;
+    std::bitset<0x10000> low_;
+};
+
+// The banks whose bytes hold one of the ids; a bank that can't be read is logged.
+std::vector<InputFile> banks_with_bytes(std::span<const ClosedBank> banks, const IdBytes& ids,
+                                        const wwiser::Logger& logger, std::stop_token stop) {
+    std::vector<char> hits(banks.size());
+    std::vector<std::string> errors(banks.size());
+    const auto look = [&](std::size_t i) {
+        try {
+            hits[i] = ids.found_in(wwiser::read_bank_without_media(banks[i].input.file, *banks[i].options));
+        } catch (const std::exception& e) {
+            errors[i] = std::format("{}: {}", wwiser::path_to_utf8(banks[i].input.file.filename()), e.what());
+        }
+    };
+    parallel_for(banks.size(), look, stop);
+    if (stop.stop_requested()) {
+        return {};
+    }
+    std::vector<InputFile> found;
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (hits[i]) {
+            found.push_back(banks[i].input);
+        } else if (!errors[i].empty() && logger) {
+            logger(wwiser::LogLevel::Warning, errors[i]);
+        }
+    }
+    return found;
+}
+
+// Whether a source or the DIDX of the bank names one of the ids.
+bool names_media(const wwiser::Root& bank, const std::unordered_set<std::int64_t>& ids) {
+    for (const auto* item : wwiser::hirc_items(bank)) {
+        for (const auto& source : wwiser::Hierarchy::sources(*item)) {
+            if (ids.contains(source.source_id)) {
+                return true;
+            }
+        }
+    }
+    return std::ranges::any_of(wwiser::bank_media(bank),
+                               [&ids](const wwiser::BankMedia& media) { return ids.contains(media.id); });
+}
+
 }  // namespace
 
 std::vector<InputFile> LinkedFiles::inputs() const {
@@ -182,6 +311,29 @@ LinkedFiles find_linked_files(const Workspace& workspace, std::span<const std::s
         finder.find_media(search);
     }
     return finder.result(missing.size());
+}
+
+LoadBatch load_sharing_banks(const Workspace& workspace, std::span<const std::int64_t> ids,
+                             const wwiser::Logger& logger, std::stop_token stop) {
+    if (ids.empty()) {
+        return {};
+    }
+    const auto folders = bank_folders(workspace);
+    const auto banks = closed_banks(workspace, folders);
+    auto batch = load_inputs(banks_with_bytes(banks, IdBytes(ids), logger, stop), logger);
+    const std::unordered_set<std::int64_t> wanted(ids.begin(), ids.end());
+    std::erase_if(batch.banks, [&](const LoadedBank& bank) {
+        try {
+            return !names_media(*bank.root, wanted);
+        } catch (const std::exception& e) {
+            if (logger) {
+                logger(wwiser::LogLevel::Warning,
+                       std::format("{}: {}", wwiser::path_to_utf8(bank.input.file.filename()), e.what()));
+            }
+            return true;
+        }
+    });
+    return batch;
 }
 
 }  // namespace wq

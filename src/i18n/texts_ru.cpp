@@ -784,6 +784,7 @@ constexpr Entry kRussian[] = {
     {Text::SessionLinkedOpen, "Открыть"},
     {Text::SessionLinkedSkip, "Не открывать"},
     {Text::SessionLinkedNotFound, "Банки играют потоком %1 .wem, которых нет ни в открытых файлах, ни рядом с банками"},
+    {Text::SessionOpenedBanksWithTheWem, "Открыто ещё банков с заменяемыми .wem: %1"},
     {Text::SessionModProjectSaved, "Проект сохранён: %1"},
     {Text::SessionModProjectNotSaved, "Проект не сохранён: %1"},
     {Text::SessionModProjectNotOpened, "Проект не открыт: %1"},
@@ -865,6 +866,13 @@ constexpr Entry kRussian[] = {
      "%1.wem: %2 хранит только начало звука, а потоковая копия не открыта: откройте .pck или .wem, иначе в "
      "игре прозвучит только начало"},
     {Text::MediaWemIsNotInTheOpen, "%1.wem нет в открытых файлах"},
+    {Text::MediaLookingForOtherBanks, "Ищу другие банки с этими .wem…"},
+    {Text::MediaOtherBanksHaveTheWem,
+     "Ещё банков рядом с открытыми, где есть заменяемые .wem: %1\n%2\n\nБез них в игре там останется старый звук или "
+     "неверный размер. Открыть их и заменить звук и в них?"},
+    {Text::MediaOpenAndReplaceThere, "Открыть и заменить и в них"},
+    {Text::MediaOnlyInTheOpenFiles, "Только в открытых"},
+    {Text::MediaOtherBanksNotSearched, "Другие банки с этими .wem не искались: %1"},
     {Text::MediaWemNotExtracted, "%1.wem не извлечён: %2"},
     {Text::MediaWemReplacedS, "%1: заменено .wem: %2 (%3 с)"},
     {Text::MediaWemSound, "Звук Wwise (*.wem)"},

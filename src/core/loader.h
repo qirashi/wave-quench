@@ -7,6 +7,7 @@
 #include <wwiser/names.h>
 #include <wwiser/node.h>
 #include <wwiser/package.h>
+#include <wwiser/parser.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -41,6 +42,9 @@ std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path
 // The same file under any spelling of its path (case, "..", separators),
 // without touching the disk.
 std::string file_key(const std::filesystem::path& file);
+
+// How to read a bank file: with the nearest xorpad.bin in its folder or above.
+wwiser::ParseOptions bank_options(const std::filesystem::path& bank);
 
 // Files and folders (searched recursively) as files to load, in a stable order.
 std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> paths);

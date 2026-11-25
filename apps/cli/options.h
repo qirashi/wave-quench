@@ -30,6 +30,7 @@ struct Options {
     std::vector<std::filesystem::path> name_bases;  // --wqn
     bool packed_banks = false;                      // the banks kept only in the packages too
     bool linked = false;                            // the files with the streamed .wem of the banks too
+    bool other_banks = false;                       // replace: the banks next to them with the .wem too
     std::optional<std::string> event;               // only the banks with such an event
     std::optional<std::string> language;            // the voice language (Workspace::voice_language)
     std::string wwise;                              // project: the version of Wwise

@@ -56,6 +56,8 @@ int usage() {
                  "          of such a bank is saved into its .pck\n"
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
                  "          that hold the .wem the banks stream or play from outside them\n"
+                 "replace --other-banks: also the banks next to the open ones (in their folder and one up)\n"
+                 "          that keep or play the replaced .wem; without it a note names them\n"
                  "--save-project <file.wqmod>: replace and variant also save the changes as a mod project\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
                  "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"
@@ -197,6 +199,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.packed_banks = true;
         } else if (arg == "--linked") {
             options.linked = true;
+        } else if (arg == "--other-banks") {
+            options.other_banks = true;
         } else if (arg == "--event" && has_value) {
             options.event = path_to_utf8(args[++i]);
         } else if (arg == "--language" && has_value) {

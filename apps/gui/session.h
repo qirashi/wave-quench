@@ -71,6 +71,10 @@ public:
     // The open files and the changes into `file`; `mod_folder` is where the
     // mod is exported. An error as text.
     std::optional<QString> save_mod_project(const QString& file, const std::filesystem::path& mod_folder);
+    // Banks read for an edit (wq::load_sharing_banks), added with their
+    // names now; the views are built anew (files_changed), then the files of
+    // their streamed .wem are looked for. Ignored while a load runs.
+    void add_banks(wq::LoadBatch batch);
     // Files found for the open banks (linked_files_found); queued the same way.
     void open_linked(const wq::LinkedFiles& linked);
     // The files of an event search (wq::EventIndex::opening), then the banks
@@ -133,6 +137,8 @@ public:
     wq::SaveReport save(const wq::SaveOptions& options);
 
     void log(wwiser::LogLevel level, const QString& text);
+    // A logger for work on other threads: its lines come to `message` on this one.
+    wwiser::Logger thread_logger();
 
 signals:
     void busy_changed(bool busy);
@@ -158,7 +164,6 @@ private:
     void open_pending_packed();
     void apply_pending_project();
     void log_apply_results(const wq::ModProject& project, std::span<const wq::ApplyResult> results);
-    wwiser::Logger thread_logger();
     bool refuse_while_busy();
     // `edit` returns the id of the object to show after it.
     template <class Edit>
