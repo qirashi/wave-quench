@@ -173,7 +173,6 @@ enum class Text : std::uint16_t {
     // Events list
     EventsListAll,
     EventsListShownOf,
-    EventsListWem,
     EventsListSeconds,
     EventsListSecondsRange,
     EventsListSecondsOrEndless,

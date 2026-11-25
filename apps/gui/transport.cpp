@@ -9,6 +9,7 @@
 #include "style.h"
 
 #include "audio/decoder.h"
+#include "core/parallel.h"
 #include "icons/icons.h"
 
 #include <QHBoxLayout>
@@ -24,7 +25,9 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
-#include <wwiser/wem.h>
+#include <functional>
+#include <memory>
+#include <span>
 
 namespace wq::gui {
 namespace {
@@ -33,27 +36,56 @@ const QString kFollowKey = QStringLiteral("transport/playOnSelect");
 constexpr int kWaveBuckets = 200;
 constexpr int kMeterMs = 40;
 
+constexpr std::size_t kWaveParts = 8;  // of a mix, made at once on several cores
 
-// The loudest sample of each part of the sound, 0..1. On a worker thread; an
-// undecodable sound has no wave (playing it reports why).
-std::vector<float> wave_peaks(std::vector<std::uint8_t> bytes, std::string name) {
-    std::vector<float> peaks(kWaveBuckets, 0.0f);
-    try {
-        wq::audio::Decoder decoder(std::move(bytes), std::move(name));
-        const auto& format = decoder.format();
-        const auto total = std::max<std::int64_t>(format.samples, 1);
-        const auto channels = static_cast<std::size_t>(format.channels);
-        std::vector<float> buffer(4096 * channels);
-        std::int64_t frame = 0;
-        while (const auto frames = decoder.read(buffer)) {
-            for (std::size_t i = 0; i < frames; ++i, ++frame) {
-                auto& peak = peaks[static_cast<std::size_t>(std::min<std::int64_t>(frame * kWaveBuckets / total,
-                                                                                     kWaveBuckets - 1))];
-                for (std::size_t c = 0; c < channels; ++c) {
-                    peak = std::max(peak, std::abs(buffer[i * channels + c]));
-                }
+using SoundMaker = std::function<std::unique_ptr<wq::audio::SoundSource>()>;
+
+// The loudest sample in each of the buckets [first, end) of the wave.
+void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end, std::vector<float>& peaks) {
+    const auto& format = sound.format();
+    const auto total = std::max<std::int64_t>(format.samples, 1);
+    const auto buckets = static_cast<std::int64_t>(peaks.size());
+    const auto frame_of = [&](std::size_t bucket) {
+        return (static_cast<std::int64_t>(bucket) * total + buckets - 1) / buckets;
+    };
+    std::int64_t frame = frame_of(first);
+    const std::int64_t last = frame_of(end);
+    if (frame > 0) {
+        sound.seek(frame);
+    }
+    const auto channels = static_cast<std::size_t>(format.channels);
+    std::vector<float> buffer(4096 * channels);
+    while (frame < last) {
+        const auto want = static_cast<std::size_t>(std::min<std::int64_t>(4096, last - frame));
+        const auto frames = sound.read(std::span(buffer).first(want * channels));
+        if (frames == 0) {
+            break;
+        }
+        for (std::size_t i = 0; i < frames; ++i, ++frame) {
+            const auto bucket = std::clamp<std::int64_t>(frame * buckets / total, static_cast<std::int64_t>(first),
+                                                         static_cast<std::int64_t>(end) - 1);
+            auto& peak = peaks[static_cast<std::size_t>(bucket)];
+            for (std::size_t c = 0; c < channels; ++c) {
+                peak = std::max(peak, std::abs(buffer[i * channels + c]));
             }
         }
+    }
+}
+
+// The loudest sample of each part of the sound, 0..1. On a worker thread; a
+// sound that can't be made has no wave (playing it reports why). A mix is
+// made in parts at once: it seeks without decoding.
+std::vector<float> wave_peaks(const SoundMaker& make, bool in_parts) {
+    std::vector<float> peaks(kWaveBuckets, 0.0f);
+    try {
+        const std::size_t parts = in_parts ? kWaveParts : 1;
+        std::vector<std::unique_ptr<wq::audio::SoundSource>> sounds;
+        for (std::size_t part = 0; part < parts; ++part) {
+            sounds.push_back(make());  // the first one decodes what a mix needs
+        }
+        wq::parallel_for(parts, [&](std::size_t part) {
+            add_peaks(*sounds[part], part * kWaveBuckets / parts, (part + 1) * kWaveBuckets / parts, peaks);
+        });
     } catch (const std::exception&) {
         return {};
     }
@@ -126,11 +158,11 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     plan_->setTextElideMode(Qt::ElideMiddle);
     plan_->hide();
     plan_->viewport()->installEventFilter(this);
-    // A change of a value picks again a moment later: not while a slider is
-    // dragged, nor from the signal of a list that the new pick replaces.
+    // A change of a value picks again a moment later, not from the signal of
+    // a list that the new pick replaces; a slider dragged as often as this.
     repick_timer_ = new QTimer(this);
     repick_timer_->setSingleShot(true);
-    repick_timer_->setInterval(120);
+    repick_timer_->setInterval(50);
 
     replacement_ = segment(tx(Text::CommonReplacement), this);
     original_ = segment(tx(Text::CommonOriginal), this);
@@ -183,11 +215,16 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         }
     });
     connect(wave_watcher_, &QFutureWatcher<std::vector<float>>::finished, this, [this] {
-        if (choice_ && chosen().key == wave_key_) {
+        if (wave_again_) {
+            wave_again_ = false;
+            load_wave(true);
+        } else if (choice_ && chosen().key == wave_key_) {
             wave_->set_peaks(wave_watcher_->result());
         }
         update_working();
     });
+    // The bytes of the .wem may have changed: decoded again.
+    connect(&session_, &Session::content_changed, this, [this] { sounds_.clear(); });
     connect(meter_timer_, &QTimer::timeout, this, &Transport::update_levels);
     connect(&playback_, &Playback::state_changed, this, &Transport::update_state);
     connect(&playback_, &Playback::position_changed, this, &Transport::update_position);
@@ -240,6 +277,7 @@ QWidget* Transport::make_volume() {
 void Transport::rebuild() {
     choice_.reset();
     history_.clear();
+    sounds_.clear();
     show_way();
     title_->set_full_text(tx(Text::CommonNothingSelected));
     subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
@@ -259,7 +297,7 @@ void Transport::set_choice(Choice choice) {
     title_->set_full_text(choice_->title);
     subtitle_->setText(choice_->subtitle);
     show_way();
-    load_wave();
+    load_wave(same_start);
     update_state();
 }
 
@@ -331,27 +369,30 @@ void Transport::choose_original(bool original) {
     update_state();
 }
 
-void Transport::load_wave() {
-    wave_->set_peaks({});
+void Transport::load_wave(bool keep) {
+    if (!keep || !choice_->playable) {
+        wave_->set_peaks({});
+    }
     if (!choice_->playable) {
         return;
     }
+    if (keep && wave_watcher_->isRunning()) {
+        wave_again_ = true;
+        return;
+    }
+    wave_again_ = false;
     wave_key_ = chosen().key;
     try {
         const auto& sound = chosen();
-        std::string name = sound.name.toStdString();
-        if (sound.any_thread) {
-            // A mix is made there too: it takes long.
-            wave_watcher_->setFuture(QtConcurrent::run([sound, name = std::move(name)] {
-                try {
-                    return wave_peaks(sound.bytes(), name);
-                } catch (const std::exception&) {
-                    return std::vector<float>{};  // reported by bytes(), and again when played
-                }
-            }));
-        } else {
-            wave_watcher_->setFuture(QtConcurrent::run(wave_peaks, sound.bytes(), std::move(name)));
+        if (sound.make) {
+            wave_watcher_->setFuture(QtConcurrent::run([make = sound.make] { return wave_peaks(make, true); }));
+            return;
         }
+        // The bytes of an open file are read here.
+        auto bytes = std::make_shared<std::vector<std::uint8_t>>(sound.bytes());
+        wave_watcher_->setFuture(QtConcurrent::run([bytes, name = sound.name.toStdString()] {
+            return wave_peaks([&] { return std::make_unique<wq::audio::Decoder>(std::move(*bytes), name); }, false);
+        }));
     } catch (const std::exception& e) {
         subtitle_->setText(qs(e.what()));
     }

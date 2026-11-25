@@ -50,6 +50,10 @@ bool volume_param(std::string_view name) {
     return name == "Volume" || name == "MakeUpGain";
 }
 
+bool pitch_param(std::string_view name) {
+    return name == "Pitch";
+}
+
 constexpr double kMinRamp = 0.005;  // seconds: a step of volume without a click
 
 // The curve goes to `db` at `at` over `ramp` seconds; a step before the
@@ -455,25 +459,20 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice) {
             values.push_back({state.state_id, nullptr});
         }
         const auto value = use_group(true, group.group_id, values);
-        const auto state = std::ranges::find(group.states, value.value_or(0), &StateAssignment::state_id);
-        if (state == group.states.end()) {
+        if (follows_changes()) {
+            // The pitch it starts with sets the length; apply_state_changes
+            // adds the volume and the changes after.
+            voice.pitch_cents += state_value(group, pitch_param, group_value_at(true, group.group_id, voice.start));
             continue;
         }
-        for (const StateValue& prop : state_values(*state, hierarchy_).value_or(std::vector<StateValue>{})) {
-            if (volume_param(prop.param)) {
-                if (!follows_changes()) {  // apply_state_changes: the volume by the time
-                    voice.volume_db += prop.value;
-                }
-            } else if (prop.param == "Pitch") {
-                voice.pitch_cents += prop.value;
-            }
-        }
+        voice.volume_db += state_value(group, volume_param, value);
+        voice.pitch_cents += state_value(group, pitch_param, value);
     }
 }
 
-// With a history, the volume each state group gives a voice goes by the
-// time: from the value the history starts with, each change over its
-// transition time, on music at the sync point of the group.
+// With a history, the volume and the pitch each state group gives a voice
+// go by the time: from the value the history starts with, each change over
+// its transition time, on music at the sync point of the group.
 void Picker::apply_state_changes() {
     if (!follows_changes()) {
         return;
@@ -492,24 +491,37 @@ void Picker::apply_state_changes(Voice& voice) {
             continue;
         }
         for (const StateGroupUse& group : read_state_chunk(chunk).groups) {
-            const auto steps = state_steps(*object, group, voice.start);
-            if (steps.size() == 1) {
-                voice.volume_db += steps.front().db;
-                continue;
-            }
-            Curve curve;
-            for (const VolumeStep& step : steps) {
-                add_ramp(curve, step.at, step.db, step.ramp);
-            }
-            voice.volume = sum_curves(voice.volume, curve);
+            add_state_curve(*object, group, volume_param, voice);
+            add_state_curve(*object, group, pitch_param, voice);
         }
     }
 }
 
-// The volume of the group from `from` on: what it has then, and a step at
+// The volume the group gives the voice, or the change of its pitch from
+// the one it starts with (apply_states has added that).
+void Picker::add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, Voice& voice) {
+    const bool volume = param == volume_param;
+    const auto steps = state_steps(object, group, param, voice.start);
+    if (steps.size() == 1) {
+        if (volume) {
+            voice.volume_db += steps.front().value;
+        }
+        return;
+    }
+    const double base = volume ? 0.0 : steps.front().value;
+    Curve curve;
+    for (const StateStep& step : steps) {
+        add_ramp(curve, step.at, step.value - base, step.ramp);
+    }
+    Curve& sum = volume ? voice.volume : voice.pitch;
+    sum = sum_curves(sum, curve);
+}
+
+// The value of the group from `from` on: what it has then, and a step at
 // each change after.
-std::vector<VolumeStep> Picker::state_steps(const wwiser::Object& object, const StateGroupUse& group, double from) {
-    std::vector<VolumeStep> steps{{from, state_volume(group, group_value_at(true, group.group_id, from)), 0.0}};
+std::vector<StateStep> Picker::state_steps(const wwiser::Object& object, const StateGroupUse& group, ParamTest param,
+                                           double from) {
+    std::vector<StateStep> steps{{from, state_value(group, param, group_value_at(true, group.group_id, from)), 0.0}};
     const bool synced =
         object.name().starts_with("CAkMusic") && static_cast<MusicSync>(group.sync_type) != MusicSync::Immediate;
     const auto times = game_.state_transitions.find(group.group_id);
@@ -525,29 +537,30 @@ std::vector<VolumeStep> Picker::state_steps(const wwiser::Object& object, const 
         const double ramp = times != game_.state_transitions.end()
                                 ? times->second.seconds(change.from.value_or(0), change.to.value_or(0))
                                 : 0.0;
-        const double db = state_volume(group, change.to);
+        const double value = state_value(group, param, change.to);
         if (time <= steps.back().at) {
-            steps.back().db = db;  // a later change at the same sync point wins
-        } else if (db != steps.back().db) {
-            steps.push_back({time, db, ramp});
+            steps.back().value = value;  // a later change at the same sync point wins
+        } else if (value != steps.back().value) {
+            steps.push_back({time, value, ramp});
         }
     }
     return steps;
 }
 
-// dB the state gives through the group; 0 for a state the object doesn't change.
-double Picker::state_volume(const StateGroupUse& group, std::optional<std::int64_t> state) const {
+// What the state gives the property through the group (dB, cents); 0 for a
+// state the object doesn't change.
+double Picker::state_value(const StateGroupUse& group, ParamTest param, std::optional<std::int64_t> state) const {
     const auto found = std::ranges::find(group.states, state.value_or(0), &StateAssignment::state_id);
     if (found == group.states.end()) {
         return 0;
     }
-    double db = 0;
+    double sum = 0;
     for (const StateValue& prop : state_values(*found, hierarchy_).value_or(std::vector<StateValue>{})) {
-        if (volume_param(prop.param)) {
-            db += prop.value;
+        if (param(prop.param)) {
+            sum += prop.value;
         }
     }
-    return db;
+    return sum;
 }
 
 // An endless loop is heard once after everything else has ended, and then

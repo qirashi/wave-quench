@@ -211,12 +211,12 @@ add_library(wavequench_audio STATIC
     src/audio/decoder.h
     src/audio/flac_encoder.cpp
     src/audio/flac_encoder.h
+    src/audio/live_mix.cpp
+    src/audio/live_mix.h
     src/audio/md5.cpp
     src/audio/md5.h
     src/audio/media_export.cpp
     src/audio/media_export.h
-    src/audio/mixdown.cpp
-    src/audio/mixdown.h
     src/audio/mp3_encoder.cpp
     src/audio/mp3_encoder.h
     src/audio/ogg_stream.cpp
@@ -235,6 +235,7 @@ add_library(wavequench_audio STATIC
     src/audio/riff_loop.h
     src/audio/riff_markers.cpp
     src/audio/riff_markers.h
+    src/audio/sound_source.h
     src/audio/sound_format.cpp
     src/audio/sound_format.h
     src/audio/vorbis_encoder.cpp

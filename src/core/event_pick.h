@@ -43,9 +43,9 @@
 // playback); a switch track changes sub-track at its sync point with its
 // fades; a Switch container with continuous validation stops or plays its
 // children to the end with their fades, as their settings say; a state
-// changes the volume over its transition time, on music at the sync point of
-// the group. Left out: buses, other actions, effects, positioning; a state
-// changes the pitch from the start.
+// changes the volume and the pitch over its transition time, on music at the
+// sync point of the group. Left out: buses, other actions, effects,
+// positioning.
 
 namespace wq {
 
@@ -142,6 +142,7 @@ struct Voice {
     CurveShape fade_out_shape = CurveShape::Linear;
     std::optional<double> end;  // cut here (a crossfade to the next one)
     Curve volume;               // dB by seconds of the mix (a music clip's automation); none: 0 dB
+    Curve pitch;                // cents by seconds of the mix, added (a state changing); none: 0
 
     double stop() const { return end.value_or(start + length * plays - offset); }
 };

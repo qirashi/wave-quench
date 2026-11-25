@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -123,12 +124,16 @@ struct SwitchChildPlay {
     std::size_t end_voice = 0;
 };
 
-// A volume a voice has from `at` on, reached over `ramp` seconds.
-struct VolumeStep {
+// A value a state gives a voice from `at` on (dB or cents), reached over
+// `ramp` seconds.
+struct StateStep {
     double at = 0;
-    double db = 0;
+    double value = 0;
     double ramp = 0;
 };
+
+// The property a state step is of: "Volume", "Pitch"...
+using ParamTest = bool (*)(std::string_view param);
 
 class Picker {
 public:
@@ -156,8 +161,10 @@ private:
     std::vector<GroupChange> group_changes(bool state, std::int64_t id, double after) const;
     void apply_state_changes();
     void apply_state_changes(Voice& voice);
-    std::vector<VolumeStep> state_steps(const wwiser::Object& object, const StateGroupUse& group, double from);
-    double state_volume(const StateGroupUse& group, std::optional<std::int64_t> state) const;
+    void add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, Voice& voice);
+    std::vector<StateStep> state_steps(const wwiser::Object& object, const StateGroupUse& group, ParamTest param,
+                                       double from);
+    double state_value(const StateGroupUse& group, ParamTest param, std::optional<std::int64_t> state) const;
     std::optional<double> action_play(const wwiser::Object& action, int depth, double at);
     void fade_in(std::size_t from, double seconds, CurveShape shape = CurveShape::Linear);
     std::optional<double> own_source(const wwiser::Object& object, double at);

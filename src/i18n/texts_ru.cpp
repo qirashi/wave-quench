@@ -184,7 +184,6 @@ constexpr Entry kRussian[] = {
     // Events list
     {Text::EventsListAll, "Все события"},
     {Text::EventsListShownOf, "Показано %1 из %2"},
-    {Text::EventsListWem, "%1 .wem"},
     {Text::EventsListSeconds, "%1 с"},
     {Text::EventsListSecondsRange, "%1–%2 с"},
     {Text::EventsListSecondsOrEndless, "%1 с или ∞"},

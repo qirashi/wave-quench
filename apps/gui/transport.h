@@ -3,11 +3,14 @@
 #include "playback.h"
 #include "target.h"
 
+#include "audio/live_mix.h"
 #include "core/event_pick.h"
 
 #include <QFutureWatcher>
+#include <QHash>
 #include <QWidget>
 
+#include <memory>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -23,15 +26,17 @@ class QVBoxLayout;
 // Wwise (Space stops, or plays from the start), the replacement or the
 // original, and the volume with the levels of the channels. Something chosen
 // with nothing to play is shown too, its buttons off.
-// An event or a container plays its sounds mixed into one, chosen as the game
-// would (wq::pick_sound): each play from the start after the first picks
-// again. Under the wave, in
-// one list: the switch and state groups and the game parameters the event
-// depends on, to choose (a change keeps the variants picked), the triggers
-// of the stingers of its music, the containers on the way, the transitions
-// of the music and the sounds with their start. A switch or state changed
-// while the music plays, or a trigger, comes from that moment: music
-// switches go over by their transition rules.
+// An event or a container plays its sounds mixed into one while it plays,
+// chosen as the game would (wq::pick_sound): each play from the start after
+// the first picks again. Under the wave, in one list: the switch and state
+// groups and the game parameters the event depends on, to choose (a change
+// keeps the variants picked), the triggers of the stingers of its music, the
+// containers on the way, the transitions of the music and the sounds with
+// their start. A change while it plays is heard at once, a game parameter
+// while its slider is dragged: the sounds playing go on with their new
+// volume and pitch. A switch or state changed while the music plays, or a
+// trigger, comes from that moment: music switches go over by their
+// transition rules.
 
 namespace wq::gui {
 
@@ -53,6 +58,9 @@ public:
     // Space in the lists: plays it from the start, or stops it if it's the
     // one playing.
     void play(const Target& target);
+    // Space in the panel and elsewhere in the window: stops the sound
+    // playing, else plays the chosen one from the start.
+    void stop_or_play();
     void rebuild();  // files changed: the chosen sound is gone
     // A sound or its wave is being made on a worker thread.
     bool working() const noexcept { return working_; }
@@ -81,13 +89,19 @@ private:
     Choice pick_choice(const wwiser::Object& start);
     // Shown by its name, with nothing to play.
     static Choice silent_choice(const wwiser::Object& object, QString subtitle);
-    // The voices of the pick mixed into one sound. Their .wem are read now; the
-    // mix is made once, for the wave on a worker thread or by the first play.
-    Playback::Sound mix_sound(const wq::Pick& pick, bool original, int serial);
+    // The sounds of the mixes, by the key of their Playback::Sound: decoded
+    // once for the plays of the event and their wave.
+    using MixSounds = QHash<QString, std::shared_ptr<wq::audio::MixSound>>;
+    // The voices of the pick mixed into one sound while it plays. Their .wem
+    // are read now, unless `sounds_` has them; they are decoded on a worker
+    // thread, by the first play or for the wave.
+    Playback::Sound mix_sound(const wq::Pick& pick, double seconds, bool original, int serial, MixSounds& used);
+    std::shared_ptr<wq::audio::MixSound> mix_source(const Playback::Sound& source, MixSounds& used) const;
     bool same_choice(const Target& target) const;
     bool same_sound(const Choice& choice) const;
     // The same variants with the new game values; keeps playing from the same place.
     void repick();
+    void schedule_repick();
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
     void choose_parameter(std::int64_t parameter, double value);
     void post_trigger(std::int64_t trigger);
@@ -113,7 +127,6 @@ private:
     void set_choice(Choice choice);
     const Playback::Sound& chosen() const;
     bool current() const;
-    void stop_or_play();
     void play_from_start();
     void play_at(double seconds);
     void resume_or_play();
@@ -123,7 +136,9 @@ private:
     void update_position(double seconds);
     void update_levels();
     void update_working();
-    void load_wave();
+    // `keep`: the wave shown stays until the new one is ready (the same event
+    // picked again); one wave is made at a time then.
+    void load_wave(bool keep = false);
     QWidget* make_volume();
 
     Session& session_;
@@ -148,6 +163,8 @@ private:
     QTimer* meter_timer_ = nullptr;
     QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
     QString wave_key_;
+    bool wave_again_ = false;  // the wave being made is behind: another one after it
+    MixSounds sounds_;         // of the mixes of the chosen sound
     bool working_ = false;
     wq::PickMemory memory_;
     wq::PickMemory memory_before_;  // before the last pick: the same variants again

@@ -185,7 +185,6 @@ constexpr Entry kEnglish[] = {
     // Events list
     {Text::EventsListAll, "All events"},
     {Text::EventsListShownOf, "Showing %1 of %2"},
-    {Text::EventsListWem, "%1 .wem"},
     {Text::EventsListSeconds, "%1 s"},
     {Text::EventsListSecondsRange, "%1–%2 s"},
     {Text::EventsListSecondsOrEndless, "%1 s or ∞"},

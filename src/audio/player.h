@@ -1,14 +1,12 @@
 #pragma once
 
-#include "audio/decoder.h"
+#include "audio/sound_source.h"
 
-#include <cstdint>
 #include <memory>
-#include <optional>
 
-// Plays one decoded sound on the default output device (miniaudio). The
-// device runs its own thread and pulls the frames from the decoder; the
-// methods may be called from one other thread.
+// Plays one sound on the default output device (miniaudio). The device runs
+// its own thread and pulls the frames from the sound; the methods may be
+// called from one other thread.
 
 namespace wq::audio {
 
@@ -19,24 +17,17 @@ public:
     Player(const Player&) = delete;
     Player& operator=(const Player&) = delete;
 
-    // Plays from the start; what was playing stops. Throws std::runtime_error
-    // if the device can't be opened.
-    void play(std::unique_ptr<Decoder> decoder);
+    // Plays from where the sound is; what was playing stops. Throws
+    // std::runtime_error if the device can't be opened.
+    void play(std::unique_ptr<SoundSource> sound);
     void stop();
     void set_paused(bool paused);
     void set_volume(float volume);  // 0..1
 
-    // Frames [start, end) that play again and again, with no gap; none: the
-    // sound plays to its end once. Kept for the next sounds too.
-    struct Loop {
-        std::int64_t start = 0;
-        std::int64_t end = 0;
-    };
-    void set_loop(std::optional<Loop> loop);
-    // Goes on with this sound in place of the one loaded, with no gap and
-    // the pause kept, if the output format is the same; else as play(),
-    // paused if it was. With its own loop, as set_loop.
-    void replace(std::unique_ptr<Decoder> decoder, std::optional<Loop> loop);
+    // Goes on with this sound in place of the one loaded, from where that
+    // one has got to (SoundSource::continue_from): with no gap and the pause
+    // kept if the output format is the same; else as play(), paused if it was.
+    void replace(std::unique_ptr<SoundSource> sound);
 
     bool loaded() const noexcept;    // a sound is loaded, finished or not
     bool paused() const noexcept;
@@ -59,7 +50,6 @@ private:
     struct Device;
     std::unique_ptr<Device> device_;
     float volume_ = 1.0f;
-    std::optional<Loop> loop_;
 };
 
 }  // namespace wq::audio

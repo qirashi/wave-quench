@@ -134,15 +134,12 @@ QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     row->setToolTip(tip);
     slider->setToolTip(tip);
     slider->setEnabled(!parameter.set_by_event);
-    connect(slider, &QSlider::valueChanged, this, [this, slider, value, value_at, id = parameter.id](int step) {
+    // Heard while it is dragged.
+    connect(slider, &QSlider::valueChanged, this, [this, value, value_at, id = parameter.id](int step) {
         const double x = value_at(step);
         value->setText(QString::number(x, 'g', 4));
-        if (!slider->isSliderDown()) {
-            choose_parameter(id, x);
-        }
+        choose_parameter(id, x);
     });
-    connect(slider, &QSlider::sliderReleased, this,
-            [this, slider, value_at, id = parameter.id] { choose_parameter(id, value_at(slider->value())); });
     slider->setMinimumWidth(40);
     layout->addWidget(label, 1);
     layout->addWidget(slider, 1);

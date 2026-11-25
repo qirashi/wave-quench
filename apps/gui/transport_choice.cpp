@@ -7,9 +7,7 @@
 #include "session.h"
 #include "style.h"
 
-#include "audio/decoder.h"
-#include "audio/mixdown.h"
-#include "audio/wav_file.h"
+#include "audio/live_mix.h"
 #include "icons/icons.h"
 
 #include <QListWidget>
@@ -19,9 +17,9 @@
 
 #include <wwiser/wem.h>
 #include <algorithm>
+#include <cstdint>
 #include <exception>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
 
@@ -29,33 +27,36 @@ namespace wq::gui {
 
 namespace {
 
-// The voices of a pick with their .wem, mixed once: for the wave on a worker
-// thread or by the first play, whichever comes first.
-struct PickMix {
-    std::mutex mutex;
-    std::vector<wq::audio::MixVoice> voices;
-    QStringList errors;  // .wem that could not be read
-    std::vector<std::uint8_t> wav;
+constexpr double kCutTolerance = 1e-3;      // seconds: an end at the loop's end isn't a cut
+constexpr double kOneChangeSeconds = 0.25;  // changes of the game closer than this are one
 
-    std::vector<std::uint8_t> wav_file(Session& session) {
-        const std::lock_guard lock(mutex);
-        if (wav.empty()) {
-            const auto made = wq::audio::mix_voices(voices);
-            for (const auto& error : errors) {
-                session.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(error));
-            }
-            for (const auto& error : made.errors) {
-                session.log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
-            }
-            if (made.pcm.samples.empty()) {
-                throw std::runtime_error("no sound of the event could be decoded");
-            }
-            wav = wq::audio::wav_file(made.pcm, wq::audio::WavSample::Pcm16);
-            voices.clear();  // mixed: the .wem are not needed any more
-        }
-        return wav;
-    }
-};
+// The same sound of the pick in the next mix, matched in their order.
+std::uint64_t voice_id(const wq::Voice& voice) {
+    const auto object = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(voice.sound));
+    return object * 0x9E3779B97F4A7C15ull ^ static_cast<std::uint64_t>(voice.media.source_id);
+}
+
+// A voice of the pick in the mix: an endless one repeats on its own through
+// the loop, cut only where the pick cuts it before the loop's end.
+wq::audio::MixVoice mix_voice(const wq::Voice& voice, const std::optional<wq::LoopRegion>& loop,
+                              std::shared_ptr<wq::audio::MixSound> sound) {
+    const bool cut = voice.end && (!loop || *voice.end < loop->end - kCutTolerance);
+    return {voice_id(voice),
+            std::move(sound),
+            voice.start,
+            voice.volume_db,
+            voice.pitch_cents,
+            voice.offset,
+            voice.plays,
+            voice.infinite,
+            voice.fade_in,
+            voice.fade_out,
+            voice.fade_in_shape,
+            voice.fade_out_shape,
+            voice.infinite && !cut ? std::nullopt : voice.end,
+            voice.volume,
+            voice.pitch};
+}
 
 // A sound or a music track plays its own .wem; events and containers pick one.
 bool plays_itself(const wwiser::Object& object) {
@@ -72,7 +73,8 @@ bool same_mix(const wq::Pick& a, const wq::Pick& b) {
     };
     const auto same_voice = [&same_point](const wq::Voice& x, const wq::Voice& y) {
         return x.media.source_id == y.media.source_id && x.start == y.start && x.length == y.length &&
-               std::ranges::equal(x.volume.points, y.volume.points, same_point) && x.offset == y.offset &&
+               std::ranges::equal(x.volume.points, y.volume.points, same_point) &&
+               std::ranges::equal(x.pitch.points, y.pitch.points, same_point) && x.offset == y.offset &&
                x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents && x.plays == y.plays &&
                x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
                x.fade_in_shape == y.fade_in_shape && x.fade_out_shape == y.fade_out_shape && x.end == y.end;
@@ -163,10 +165,12 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
             replaced = replaced || playback_.original_media(voice.media.source_id).has_value();
         }
         const int serial = ++mix_serial_;
-        choice.sound = mix_sound(pick, false, serial);
+        MixSounds used;
+        choice.sound = mix_sound(pick, end, false, serial, used);
         if (replaced) {
-            choice.original = mix_sound(pick, true, serial);
+            choice.original = mix_sound(pick, end, true, serial, used);
         }
+        sounds_ = std::move(used);  // the sounds of other events are let go
         choice.subtitle = where;
         choice.length = end;
     }
@@ -175,24 +179,55 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
     return choice;
 }
 
-Playback::Sound Transport::mix_sound(const wq::Pick& pick, bool original, int serial) {
-    auto mix = std::make_shared<PickMix>();
+Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool original, int serial, MixSounds& used) {
+    std::vector<wq::audio::MixVoice> voices;
     for (const auto& voice : pick.voices) {
         const auto id = voice.media.source_id;
         const auto source = original ? playback_.original_media(id).value_or(playback_.media(id)) : playback_.media(id);
-        try {
-            mix->voices.push_back({source.bytes(), source.name.toStdString(), voice.start, voice.volume_db,
-                                   voice.pitch_cents, voice.offset, voice.plays, voice.fade_in, voice.fade_out,
-                                   voice.fade_in_shape, voice.fade_out_shape, voice.end, voice.volume});
-        } catch (const std::exception& e) {
-            mix->errors << QStringLiteral("%1: %2").arg(source.name, qs(e.what()));
-        }
+        voices.push_back(mix_voice(voice, pick.loop, mix_source(source, used)));
+    }
+    std::optional<wq::audio::MixLoop> loop;
+    if (pick.loop) {
+        loop = wq::audio::MixLoop{pick.loop->start, pick.loop->end};
     }
     const QString key = QStringLiteral("mix:%1:%2").arg(serial).arg(original ? 1 : 0);
-    Playback::Sound sound{key, QStringLiteral("mix.wav"),
-                          [mix, session = &session_] { return mix->wav_file(*session); }, pick.loop};
+    Playback::Sound sound{key, QStringLiteral("mix"), {}};
+    sound.make = [voices = std::move(voices), seconds, loop,
+                  session = &session_]() -> std::unique_ptr<wq::audio::SoundSource> {
+        std::vector<std::shared_ptr<wq::audio::MixSound>> sounds;
+        for (const auto& voice : voices) {
+            sounds.push_back(voice.sound);
+        }
+        for (const auto& error : wq::audio::decode_sounds(sounds)) {
+            session->log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
+        }
+        if (std::ranges::none_of(sounds, [](const auto& sound) { return sound->pcm() != nullptr; })) {
+            throw std::runtime_error("no sound of the event could be decoded");
+        }
+        return std::make_unique<wq::audio::LiveMix>(voices, seconds, loop);
+    };
     sound.any_thread = true;
     return sound;
+}
+
+// The .wem of a mix: decoded before if the last mixes had it; read now
+// otherwise, the error told when it's decoded.
+std::shared_ptr<wq::audio::MixSound> Transport::mix_source(const Playback::Sound& source, MixSounds& used) const {
+    auto& slot = used[source.key];
+    if (slot) {
+        return slot;
+    }
+    if (const auto known = sounds_.value(source.key)) {
+        slot = known;
+        return slot;
+    }
+    const std::string name = source.name.toStdString();
+    try {
+        slot = std::make_shared<wq::audio::MixSound>(name, source.bytes());
+    } catch (const std::exception& e) {
+        slot = wq::audio::MixSound::unreadable(name, e.what());
+    }
+    return slot;
 }
 
 std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
@@ -340,7 +375,7 @@ void Transport::choose_group(bool state, std::int64_t group, std::optional<std::
         values.erase(group);
     }
     note_change(before, 0);
-    repick_timer_->start();
+    schedule_repick();
 }
 
 // A game parameter: a switch group on it may change with it.
@@ -348,7 +383,15 @@ void Transport::choose_parameter(std::int64_t parameter, double value) {
     const wq::GameValues before = game_;
     game_.parameters[parameter] = value;
     note_change(before, 0);
-    repick_timer_->start();
+    schedule_repick();
+}
+
+// Soon, and no more often than the timer goes: a slider being dragged is
+// heard as it moves, with the values it has then.
+void Transport::schedule_repick() {
+    if (!repick_timer_->isActive()) {
+        repick_timer_->start();
+    }
 }
 
 // The stinger of the trigger over the music playing, from now.
@@ -374,6 +417,13 @@ void Transport::note_change(const wq::GameValues& before, std::int64_t trigger) 
         history_.push_back({0.0, before, 0});
     }
     std::erase_if(history_, [at](const wq::GameChange& change) { return change.at > at; });
+    // A slider dragged changes the values again and again: one change, from
+    // when it began.
+    auto& last = history_.back();
+    if (history_.size() > 1 && trigger == 0 && last.trigger == 0 && at - last.at < kOneChangeSeconds) {
+        last.values = game_;
+        return;
+    }
     history_.push_back({at, game_, trigger});
 }
 

@@ -9,6 +9,7 @@
 
 class QAction;
 class QDockWidget;
+class QKeyEvent;
 class QLabel;
 class QMenu;
 class QMenuBar;
@@ -112,6 +113,7 @@ private:
     void restart();
     void show_name_bases();
     void show_event_search();
+    bool space_plays(QObject* receiver, const QKeyEvent& key);
 
     Session* session_ = nullptr;
     bool selecting_ = false;  // in select(): the views are being filled

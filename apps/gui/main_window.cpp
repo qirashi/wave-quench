@@ -27,21 +27,26 @@
 #include "icons/icons.h"
 
 #include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QScopedValueRollback>
 #include <QSettings>
@@ -49,6 +54,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -56,6 +62,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -131,6 +138,47 @@ QFrame* dock_title(QDockWidget* dock) {
 
 bool is_mod_project(const QString& path) {
     return path.endsWith(qs(wq::kModProjectExtension), Qt::CaseInsensitive);
+}
+
+// Key presses of the whole application, before the widget with the focus.
+class KeyFilter final : public QObject {
+public:
+    using Handle = std::function<bool(QObject* receiver, const QKeyEvent& key)>;
+
+    KeyFilter(Handle handle, QObject* parent) : QObject(parent), handle_(std::move(handle)) {}
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        return event->type() == QEvent::KeyPress && handle_(watched, static_cast<const QKeyEvent&>(*event));
+    }
+
+private:
+    Handle handle_;
+};
+
+// Part of the main window: in it, or in one of its docks or toolbars
+// floating on their own; not in a dialog.
+bool in_window(const QWidget& widget, const QWidget& window) {
+    const QWidget* top = widget.window();
+    return top == &window || ((qobject_cast<const QDockWidget*>(top) || qobject_cast<const QToolBar*>(top)) &&
+                              top->parentWidget() == &window);
+}
+
+// A field that takes typed text, where space is a space.
+bool takes_text(const QWidget& widget) {
+    if (const auto* line = qobject_cast<const QLineEdit*>(&widget)) {
+        return !line->isReadOnly();
+    }
+    if (const auto* text = qobject_cast<const QTextEdit*>(&widget)) {
+        return !text->isReadOnly();
+    }
+    if (const auto* text = qobject_cast<const QPlainTextEdit*>(&widget)) {
+        return !text->isReadOnly();
+    }
+    if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(&widget)) {
+        return !spin->isReadOnly();
+    }
+    const auto* combo = qobject_cast<const QComboBox*>(&widget);
+    return combo && combo->isEditable();
 }
 
 }  // namespace
@@ -640,6 +688,8 @@ void MainWindow::create_docks() {
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
     player_ = new Transport(*session_, *playback_, this);
+    qApp->installEventFilter(
+        new KeyFilter([this](QObject* receiver, const QKeyEvent& key) { return space_plays(receiver, key); }, this));
 
     explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
     events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
@@ -1013,6 +1063,23 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         layout_timer_->start();
     }
     return QMainWindow::eventFilter(watched, event);
+}
+
+// Space plays or stops the player anywhere in the window, also on a button or
+// a field just clicked. The lists and the player panel have their own space
+// (the chosen row), which comes first; typed text keeps its spaces.
+bool MainWindow::space_plays(QObject* receiver, const QKeyEvent& key) {
+    if (key.key() != Qt::Key_Space || key.modifiers() != Qt::NoModifier) {
+        return false;
+    }
+    const auto* widget = qobject_cast<const QWidget*>(receiver);
+    if (!widget || !in_window(*widget, *this) || takes_text(*widget)) {
+        return false;
+    }
+    if (!key.isAutoRepeat()) {
+        player_->stop_or_play();
+    }
+    return true;
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {

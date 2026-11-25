@@ -190,8 +190,9 @@ QStandardItem* bank_item(const wq::Workspace& workspace, std::size_t bank, const
     return item;
 }
 
+// The event of a row, whichever of its cells `index` is.
 const wwiser::Object* event_of(const QModelIndex& index) {
-    return reinterpret_cast<const wwiser::Object*>(index.data(kEventRole).value<quintptr>());
+    return reinterpret_cast<const wwiser::Object*>(index.siblingAtColumn(0).data(kEventRole).value<quintptr>());
 }
 
 // Calls `visit` with the row of each event under `parent`, at any depth.
@@ -387,7 +388,7 @@ EventsList::Grouping EventsList::grouping(const std::vector<EventRow>& rows) con
 }
 
 QStandardItem* EventsList::add_event(QStandardItem& parent, const wwiser::Object& event, const QString& tooltip) {
-    const auto& ids = media_[&event] = media_ids(session_.workspace().hierarchy(), event);
+    media_[&event] = media_ids(session_.workspace().hierarchy(), event);  // for the filters and marks
     auto* item = new QStandardItem(object_icon(event), object_title(event));
     item->setData(QVariant::fromValue(reinterpret_cast<quintptr>(&event)), kEventRole);
     const auto id = object_id(event);
@@ -397,7 +398,7 @@ QStandardItem* EventsList::add_event(QStandardItem& parent, const wwiser::Object
     if (!duration->text().isEmpty()) {
         duration->setToolTip(tx(Text::EventsListDurationTip));
     }
-    parent.appendRow({item, count_item(ids.empty() ? QString() : tx(Text::EventsListWem).arg(ids.size())), duration});
+    parent.appendRow({item, duration});
     return item;
 }
 

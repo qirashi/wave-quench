@@ -5,6 +5,8 @@
 #include "qt_text.h"
 #include "session.h"
 
+#include "audio/decoder.h"
+
 #include <QSettings>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -126,6 +128,9 @@ void Playback::set_paused(bool paused) {
 
 Playback::Opened Playback::open(const Sound& sound) {
     try {
+        if (sound.make) {
+            return {sound.make(), sound.name, {}};
+        }
         return {std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString()), sound.name, {}};
     } catch (const std::exception& e) {
         return {nullptr, sound.name, qs(e.what())};
@@ -150,7 +155,7 @@ void Playback::replace(const Sound& sound) {
 // when it is ready.
 void Playback::load(const Sound& sound) {
     key_ = sound.key;
-    next_loop_ = sound.loop;
+    replacing_ = player_.loaded();
     if (!sound.any_thread) {
         loading_ = false;  // a sound still being made is dropped
         take(open(sound));
@@ -167,32 +172,28 @@ void Playback::opened() {
         return;  // dropped meanwhile
     }
     loading_ = false;
-    load_seconds_ = static_cast<double>(load_clock_.elapsed()) / 1000.0;
+    if (replacing_) {
+        load_seconds_ = static_cast<double>(load_clock_.elapsed()) / 1000.0;
+    }
     take(watcher_.future().takeResult());
 }
 
 // The sound plays: in place of the one loaded, from where that one has got
 // to, or else from the start asked for.
 void Playback::take(Opened opened) {
-    if (!opened.decoder) {
+    if (!opened.sound) {
         fail(opened.name, opened.error);
         return;
     }
-    auto& decoder = opened.decoder;
+    auto& sound = opened.sound;
     try {
-        const bool replacing = player_.loaded();
-        const auto& format = decoder->format();
-        const double seconds = replacing ? std::min(position(), format.seconds()) : start_at_;
-        if (seconds > 0.0) {
-            decoder->seek(static_cast<std::int64_t>(seconds * format.sample_rate));
-        }
-        sound_loop_ = next_loop_;
-        const auto loop = loop_frames(decoder->format());
-        if (replacing) {
-            player_.replace(std::move(decoder), loop);
+        if (player_.loaded()) {
+            player_.replace(std::move(sound));
         } else {
-            player_.set_loop(loop);
-            player_.play(std::move(decoder));
+            if (start_at_ > 0.0) {
+                sound->seek(static_cast<std::int64_t>(start_at_ * sound->format().sample_rate));
+            }
+            player_.play(std::move(sound));
             timer_.start();
         }
     } catch (const std::exception& e) {
@@ -236,17 +237,6 @@ double Playback::position() const {
 double Playback::duration() const {
     const auto* format = player_.format();
     return format ? format->seconds() : 0.0;
-}
-
-// The loop of the sound, if it has one.
-std::optional<wq::audio::Player::Loop> Playback::loop_frames(const wq::audio::StreamFormat& format) const {
-    const auto frame = [&format](double seconds) {
-        return std::clamp(static_cast<std::int64_t>(seconds * format.sample_rate), std::int64_t{0}, format.samples);
-    };
-    if (sound_loop_) {
-        return wq::audio::Player::Loop{frame(sound_loop_->start), frame(sound_loop_->end)};
-    }
-    return std::nullopt;
 }
 
 wq::audio::Player::Peaks Playback::take_peaks() {

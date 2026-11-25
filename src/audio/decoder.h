@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/pcm.h"
+#include "audio/sound_source.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -15,35 +16,20 @@
 
 namespace wq::audio {
 
-struct StreamFormat {
-    int channels = 0;
-    int sample_rate = 0;
-    std::int64_t samples = 0;  // per channel, to the end
-    std::string codec;         // as vgmstream names it
-
-    double seconds() const noexcept;
-};
-
-class Decoder {
+class Decoder final : public SoundSource {
 public:
     // `name` tells vgmstream the format by its extension ("123.wem"). Throws
     // std::runtime_error if the data isn't recognised.
     Decoder(std::vector<std::uint8_t> data, std::string name);
-    ~Decoder();
+    ~Decoder() override;
     Decoder(const Decoder&) = delete;
     Decoder& operator=(const Decoder&) = delete;
 
-    const StreamFormat& format() const noexcept { return format_; }
-
-    // Interleaved float frames into `out` (its size is a multiple of the
-    // channels). Returns the frames written: fewer than asked at the end.
-    // Throws std::runtime_error if decoding fails.
-    std::size_t read(std::span<float> out);
-    bool done() const noexcept { return done_; }
-
-    // Frame from the start; clamped to the length.
-    void seek(std::int64_t frame);
-    std::int64_t position() const noexcept { return position_; }
+    const StreamFormat& format() const noexcept override { return format_; }
+    std::size_t read(std::span<float> out) override;  // throws if decoding fails
+    bool done() const noexcept override { return done_; }
+    void seek(std::int64_t frame) override;
+    std::int64_t position() const noexcept override { return position_; }
 
 private:
     struct Library;
