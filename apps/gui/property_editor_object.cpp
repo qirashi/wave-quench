@@ -39,7 +39,7 @@
 #include <exception>
 #include <stdexcept>
 #include <unordered_set>
-
+#include <utility>
 
 namespace wq::gui {
 namespace {
@@ -467,8 +467,13 @@ void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int6
         std::ranges::count_if(media, [&](std::int64_t id) { return workspace.preferred_copy(id).has_value(); });
     page.add_section(tx(Text::CommonWemColumn));
     page.add_row(tx(Text::PropsTotal), QString::number(media.size()));
-    page.add_row(tx(Text::PropsLoaded), QString::number(loaded));
-    page.add_row(tx(Text::PropsReplaced), QString::number(changed));
+    // Only what tells something: not all loaded, some replaced.
+    if (std::cmp_not_equal(loaded, media.size())) {
+        page.add_row(tx(Text::PropsLoaded), QString::number(loaded))->setObjectName(QStringLiteral("warning"));
+    }
+    if (changed > 0) {
+        page.add_row(tx(Text::PropsReplaced), QString::number(changed));
+    }
     if (media.size() == 1) {
         page.add_row(tx(Text::CommonFile), media_link(media.front(), &bank));
     }

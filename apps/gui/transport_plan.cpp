@@ -371,12 +371,20 @@ void Transport::add_way_lines() {
             plan_->addItem(item);
             continue;
         }
-        // The value is chosen in its group above; here what this container plays.
+        // The value is chosen in its group above: a line only where it tells
+        // more, the default the container plays or a value that plays nothing.
+        const bool plays_nothing = step.index >= step.values.size();
+        const auto group = std::ranges::find_if(choice_->pick.groups, [&](const wq::GroupUse& use) {
+            return use.state == step.state && use.id == step.group;
+        });
+        if (!plays_nothing && group != choice_->pick.groups.end() && group->value == step.value) {
+            continue;
+        }
         QString value = step.index < step.values.size() ? value_name(*step.values[step.index]) : id_text(step.value);
         if (value.startsWith(QLatin1Char('#'))) {
             value = id_text(step.value);
         }
-        if (step.index >= step.values.size()) {
+        if (plays_nothing) {
             value = tx(Text::TransportSwitchPlaysNothing).arg(value);
         }
         auto* item = new QListWidgetItem(object_icon(*step.container), tx(Text::TransportSwitchValue).arg(title, value));

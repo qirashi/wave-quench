@@ -25,7 +25,7 @@
 #include <algorithm>
 #include <exception>
 #include <map>
-
+#include <utility>
 
 namespace wq::gui {
 
@@ -132,8 +132,10 @@ void PropertyEditor::show_media_list(const Target& target) {
     page->add_section(tx(Text::CommonWemColumn));
     page->add_row(tx(Text::PropsFiles), QString::number(ids.size()));
     page->add_row(tx(Text::CommonSize), qs(wq::size_text(size)));
-    page->add_row(tx(Text::PropsReplaced), QString::number(std::ranges::count_if(
-                                      ids, [&](std::int64_t id) { return workspace.media_changed(id); })));
+    if (const auto replaced = std::ranges::count_if(ids, [&](std::int64_t id) { return workspace.media_changed(id); });
+        replaced > 0) {
+        page->add_row(tx(Text::PropsReplaced), QString::number(replaced));
+    }
 }
 
 // ---------------------------------------------------------------- files
@@ -161,8 +163,13 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     }
     page->add_row(tx(Text::PropsVersion), QString::number(bank.version()));
     page->add_row(tx(Text::CommonID), id_text(bank.id().value_or(0)), true);
-    page->add_row(tx(Text::PropsParseErrors), QString::number(bank.error_count()));
-    page->add_row(tx(Text::PropsNotParsed), QString::number(bank.skip_count()));
+    // Only when there are any, as a warning.
+    for (const auto& [text, count] :
+         {std::pair{Text::PropsParseErrors, bank.error_count()}, std::pair{Text::PropsNotParsed, bank.skip_count()}}) {
+        if (count > 0) {
+            page->add_row(tx(text), QString::number(count))->setObjectName(QStringLiteral("warning"));
+        }
+    }
     if (workspace.file_changed({wq::FileKind::Bank, index})) {
         page->add_text(tx(Text::PropsThereAreUnsavedChanges), QStringLiteral("warning"));
     }

@@ -622,7 +622,8 @@ void MainWindow::create_status_bar() {
     coverage_ = new QLabel(bar);
     coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
     bar->addPermanentWidget(coverage_);
-    bar->addPermanentWidget(separator(bar));
+    auto* problems_separator = separator(bar);
+    bar->addPermanentWidget(problems_separator);
 
     problems_ = new QToolButton(bar);
     problems_->setAutoRaise(true);
@@ -630,10 +631,12 @@ void MainWindow::create_status_bar() {
     problems_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     problems_->setToolTip(tx(Text::MainOpenLog));
     bar->addPermanentWidget(problems_);
-    const auto show_problems = [this](int count) {
-        problems_->setText(count == 0 ? tx(Text::MainLog) : tx(Text::MainWarningsOpenTheLog).arg(count));
-        problems_->setStyleSheet(count == 0 ? QString()
-                                            : QStringLiteral("color: %1;").arg(colors::modified().name()));
+    // The log has its tab: the bar tells only of warnings.
+    const auto show_problems = [this, problems_separator](int count) {
+        problems_->setText(tx(Text::MainWarningsOpenTheLog).arg(count));
+        problems_->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+        problems_->setVisible(count > 0);
+        problems_separator->setVisible(count > 0);
         export_tabs_->setTabText(LogPage, count == 0 ? tx(Text::MainLog) : tx(Text::MainLogCount).arg(count));
         export_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
     };
