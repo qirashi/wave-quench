@@ -24,6 +24,10 @@ struct EncodeSettings {
     Mp3Settings mp3;
     int sample_rate = 0;      // 0: the source's
     int channels = 0;         // 0: the source's
+    // .wem: if not empty, the sound is encoded like this .wem (wem_encoder.h)
+    // in its codec, rate and channels; the quality, rate and channels above
+    // aren't used.
+    std::vector<std::uint8_t> wem_like;
 };
 
 // "wav", "flac", "ogg", "wem", "mp3".

@@ -34,14 +34,15 @@ int usage() {
                  "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2]   (a Wwise project)\n"
                  "  WaveQuenchCLI apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
                  "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
-                 "                 [encoding] [--top-only] [--skip-existing]\n"
+                 "                 [encoding] [--top-only] [--skip-existing] [--like <file.wem>]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
                  "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
                  "          --quality 0..10 (.wem, whole, as in Wwise; default 7),\n"
                  "          --bitrate <kbps> (MP3 constant, up to 320) or --vbr 0..9 (MP3 variable,\n"
                  "          0 best, default 2), --rate <Hz>, --channels <n>; without them the source's\n"
-                 "convert --format wem: a new Wwise Vorbis .wem, mono or stereo, 8000-48000 Hz\n"
+                 "convert --format wem: a new Wwise Vorbis .wem, mono or stereo, 8000-48000 Hz;\n"
+                 "          --like: each encoded like that .wem (its codec, rate and channels)\n"
                  "extract --names: files \"<source, sound or event name> [<id>]\" instead of \"<id>\"\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\", \"<sound>\" or \"<source .wav>\"\n"
                  "          find their .wem;\n"
@@ -183,6 +184,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.every_wem = true;
         } else if (arg == "--format" && has_value) {
             options.format = path_to_utf8(args[++i]);
+        } else if (arg == "--like" && has_value) {
+            options.like = args[++i];
         } else if ((arg == "--bits" || arg == "--quality" || arg == "--bitrate" || arg == "--vbr" || arg == "--rate" ||
                     arg == "--channels") &&
                    has_value) {

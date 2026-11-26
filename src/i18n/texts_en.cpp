@@ -966,6 +966,12 @@ constexpr Entry kEnglish[] = {
     {Text::EncodeStereo, "Stereo"},
     {Text::EncodeWAV, "WAV"},
     {Text::EncodeWEMAsItIsNotRe, "WEM — as it is, not re-encoded"},
+    {Text::EncodeWemLike, "Like a sample:"},
+    {Text::EncodeWemLikeFilter, "Wwise sound (*.wem)"},
+    {Text::EncodeWemLikePlaceholder, "none — the quality, rate and channels below"},
+    {Text::EncodeWemLikeTip,
+     "Each sound is encoded like this .wem: its codec, sample rate, channels and Vorbis settings, as when "
+     "a sound of a bank is replaced."},
     {Text::EncodeWemQualityTip,
      "As Quality in Wwise's Vorbis conversion settings, 0 to 10. Most of the games' sounds have 7, "
      "4–9 occur. Mono or stereo; 8000–48000 Hz (above it 48000, as in Wwise)."},
@@ -981,6 +987,8 @@ constexpr Entry kEnglish[] = {
     {Text::ConverterFolderWithSounds, "Folder with sounds"},
     {Text::ConverterFolders, "Folders"},
     {Text::ConverterFrom, "From:"},
+    {Text::ConverterLikeSample, "%1 like %2"},
+    {Text::ConverterNoSampleWem, "No sample file: %1"},
     {Text::ConverterNoSoundsInTheFolder, "No sounds in the folder."},
     {Text::ConverterNotConverted, "Not converted %1: %2"},
     {Text::ConverterOpenTheResultFolder, "Open the result folder"},

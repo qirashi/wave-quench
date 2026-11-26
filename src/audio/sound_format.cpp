@@ -5,10 +5,12 @@
 #include "audio/ogg_vorbis.h"
 #include "audio/wav_file.h"
 #include "audio/wem_encoder.h"
+#include "audio/wem_format.h"
 #include "core/strings.h"
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -55,6 +57,16 @@ void validate_wem(const EncodeSettings& settings) {
         throw std::invalid_argument("a .wem is from 8000 to 48000 Hz (0 keeps the source's)");
     }
     check_mono_or_stereo(settings, "a .wem");
+}
+
+// Throws std::runtime_error if the sample isn't a .wem.
+void validate_wem_like(const EncodeSettings& settings) {
+    replacement_target(settings.wem_like);
+}
+
+std::vector<std::uint8_t> encode_wem_like(const Pcm& pcm, std::span<const std::uint8_t> like) {
+    const WemTarget target = replacement_target(like);
+    return encode_like(like, with_format(pcm, target.channels, target.sample_rate));
 }
 
 void validate_mp3(const EncodeSettings& settings) {
@@ -116,7 +128,13 @@ void validate(const EncodeSettings& settings) {
                 throw std::invalid_argument("Ogg Vorbis quality is from -1 to 10");
             }
             break;
-        case SoundFormat::Wem: validate_wem(settings); break;
+        case SoundFormat::Wem:
+            if (settings.wem_like.empty()) {
+                validate_wem(settings);
+            } else {
+                validate_wem_like(settings);
+            }
+            break;
         case SoundFormat::Mp3: validate_mp3(settings); break;
     }
     if (settings.sample_rate < 0 || settings.sample_rate > kMaxSampleRate) {
@@ -129,6 +147,9 @@ void validate(const EncodeSettings& settings) {
 
 std::vector<std::uint8_t> encode_sound(const Pcm& pcm, const EncodeSettings& settings) {
     validate(settings);
+    if (settings.format == SoundFormat::Wem && !settings.wem_like.empty()) {
+        return encode_wem_like(pcm, settings.wem_like);
+    }
     const int channels = settings.channels > 0 ? settings.channels : pcm.channels;
     const int rate = target_rate(settings, pcm.sample_rate);
     const Pcm sound = channels == pcm.channels && rate == pcm.sample_rate ? pcm : with_format(pcm, channels, rate);

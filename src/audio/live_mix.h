@@ -4,6 +4,7 @@
 #include "audio/sound_source.h"
 #include "core/rtpc.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -14,7 +15,8 @@
 
 // Several sounds mixed into one while it plays, as they would sound
 // together: each at its start, volume and pitch (a faster or slower play,
-// as the engine does it), its loops, fades and volume and pitch curves.
+// as the engine does it), its loops (all of the sound or the loop of its
+// "smpl"), fades and volume and pitch curves.
 // Stereo, 48 kHz. Another mix of the same voices takes over with no gap:
 // the voices playing go on from where they have got to with their new
 // volume and pitch, those left out fade out in a moment. An endless voice
@@ -33,8 +35,8 @@ public:
     // A sound whose bytes couldn't be read: the error comes with its decoding.
     static std::shared_ptr<MixSound> unreadable(std::string name, std::string error);
 
-    // Mono or stereo at its own rate; nullptr before decode_sounds, or if it
-    // can't be decoded.
+    // Mono or stereo at its own rate, with the loop of its "smpl"; nullptr
+    // before decode_sounds, or if it can't be decoded.
     const Pcm* pcm() const noexcept;
 
 private:
@@ -47,7 +49,7 @@ private:
     std::once_flag once_;
     Pcm pcm_;
     std::string error_;
-    bool decoded_ = false;
+    std::atomic<bool> decoded_ = false;  // pcm_ and error_ are set: the mix may read them
 };
 
 // Decodes the sounds not decoded yet, on all cores. The errors of those that
@@ -63,6 +65,9 @@ struct MixVoice {
     double offset = 0;  // seconds into the first play, at its pitch
     int plays = 1;
     bool endless = false;  // repeats until the mix stops; `plays` are left out
+    // The plays after the first repeat the loop of the sound if it has one
+    // (a sound of Wwise); `offset` may then go past the first.
+    bool sound_loop = false;
     double fade_in = 0;
     double fade_out = 0;  // before the end
     CurveShape fade_in_shape = CurveShape::Linear;
@@ -81,7 +86,9 @@ struct MixLoop {
 class LiveMix final : public SoundSource {
 public:
     // Plays `seconds` (at most kMaxMixSeconds), with a loop to its end.
-    // Voices whose sound isn't decoded are left out.
+    // A voice whose sound isn't decoded yet (decode_sounds on another
+    // thread) comes in when it is, where it would be by then; one that
+    // can't be decoded is left out.
     LiveMix(std::vector<MixVoice> voices, double seconds, std::optional<MixLoop> loop);
     ~LiveMix() override;
     LiveMix(const LiveMix&) = delete;

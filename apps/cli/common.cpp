@@ -1,5 +1,6 @@
 #include "common.h"
 
+#include "core/files.h"
 #include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/mod_project.h"
@@ -238,6 +239,12 @@ wq::audio::EncodeSettings sound_settings(const Options& options) {
     settings.mp3.vbr = options.vbr.value_or(settings.mp3.vbr);
     settings.sample_rate = options.rate;
     settings.channels = options.channels;
+    if (!options.like.empty()) {
+        if (*format != wq::audio::SoundFormat::Wem) {
+            throw std::invalid_argument("--like is for --format wem");
+        }
+        settings.wem_like = read_bytes(options.like);
+    }
     wq::audio::validate(settings);
     return settings;
 }

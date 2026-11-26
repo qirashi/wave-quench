@@ -8,11 +8,13 @@
 #include "title_bar.h"
 
 #include "audio/replacement.h"
+#include "core/files.h"
 
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -158,24 +160,33 @@ void SoundConverter::start() {
     if (!settings) {
         return;
     }
+    const QString like = encoding_->wem_like();
+    if (!like.isEmpty() && !QFileInfo(like).isFile()) {
+        log(tx(Text::ConverterNoSampleWem).arg(QDir::toNativeSeparators(like)));
+        return;
+    }
     wq::gui::settings().setValue(kInputKey, input);
     wq::gui::settings().setValue(kOutputKey, output);
     encoding_->save();
 
     log_->clear();
+    const QString format = qs(wq::audio::extension(settings->format)).toUpper();
     log(QStringLiteral("%1 → %2, %3…")
             .arg(QDir::toNativeSeparators(input), QDir::toNativeSeparators(output),
-                 qs(wq::audio::extension(settings->format)).toUpper()));
+                 like.isEmpty() ? format : tx(Text::ConverterLikeSample).arg(format, QFileInfo(like).fileName())));
     progress_->setRange(0, 0);
     stop_source_ = std::stop_source();
     set_running(true);
 
     const auto in = to_path(input);
     const auto out = to_path(output);
+    const auto like_path = to_path(like);
     const std::stop_token token = stop_source_.get_token();
-    watcher_.setFuture(QtConcurrent::run([this, in, out, encode = *settings,
-                                          token]() -> Result {
+    watcher_.setFuture(QtConcurrent::run([this, in, out, like_path, encode = *settings, token]() mutable -> Result {
         try {
+            if (!like_path.empty()) {
+                encode.wem_like = wq::read_bytes(like_path);
+            }
             const auto jobs = wq::audio::plan_folder(in, out, encode.format, true);
             return wq::audio::convert_files(jobs, encode, true,
                                                  [this](std::size_t done, std::size_t total) {

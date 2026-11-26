@@ -46,6 +46,7 @@ struct Options {
     std::optional<int> vbr;      // MP3: variable, LAME's -V
     int rate = 0;
     int channels = 0;
+    std::filesystem::path like;  // convert --format wem: encoded like this .wem
 };
 
 // Prints the usage; 1.

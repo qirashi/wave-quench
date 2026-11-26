@@ -28,8 +28,7 @@ bool is_music(const wwiser::Object& object) {
 void cover_end(Voice& voice) {
     if (voice.end && voice.length > 0) {
         const double heard = *voice.end - voice.start;
-        voice.plays =
-            std::max(voice.plays, static_cast<int>(std::ceil((voice.offset + heard) / voice.length - kTimeTolerance)));
+        voice.plays = std::max(voice.plays, plays_to(voice, voice.offset + heard));
     }
 }
 
@@ -37,6 +36,10 @@ void cover_end(Voice& voice) {
 
 bool silent(const Voice& voice) {
     return voice.stop() <= voice.start + kSilentSeconds;
+}
+
+int plays_to(const Voice& voice, double seconds) {
+    return 1 + static_cast<int>(std::ceil((seconds - voice.first_round_end()) / voice.period() - kTimeTolerance));
 }
 
 void start_voice_at(Voice& voice, double time) {
@@ -49,7 +52,9 @@ void start_voice_at(Voice& voice, double time) {
         return;
     }
     const double early = time - voice.start;
-    if (voice.length > 0) {
+    if (voice.source_loop) {
+        voice.offset += early;
+    } else if (voice.length > 0) {
         voice.offset = std::fmod(voice.offset + early, voice.length);
     }
     voice.fade_in = std::max(voice.fade_in - early, 0.0);
@@ -337,7 +342,8 @@ std::optional<double> Picker::music_clip(const wwiser::Object& track, const Musi
     }
     const auto sources = wwiser::Hierarchy::sources(track);
     const auto source = std::ranges::find(sources, clip.source_id, &wwiser::MediaRef::source_id);
-    const auto seconds = source != sources.end() ? media_length_(clip.source_id) : std::nullopt;
+    const auto time = source != sources.end() ? media_length_(clip.source_id) : std::nullopt;
+    const auto seconds = time ? std::optional<double>(time->seconds) : std::nullopt;
     if (!seconds) {
         return std::nullopt;
     }

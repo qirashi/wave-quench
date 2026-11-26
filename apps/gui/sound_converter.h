@@ -15,8 +15,8 @@ class QProgressBar;
 class QPushButton;
 
 // Utilities: the sound files of one folder converted into another, in WAV,
-// FLAC or Ogg Vorbis, with the subfolders and their structure; existing
-// files are replaced. Reads what the decoder reads:
+// FLAC, Ogg Vorbis, MP3 or a new .wem (also like a sample .wem), with the
+// subfolders and their structure; existing files are replaced. Reads what the decoder reads:
 // .wem, WAV, Ogg, FLAC, MP3, M4A, Opus... A window of its own, apart from
 // the open banks.
 

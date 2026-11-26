@@ -3,10 +3,16 @@
 #include "application.h"
 #include "audio/wem_encoder.h"
 #include "gui_text.h"
+#include "qt_text.h"
 
 #include <QComboBox>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
 
@@ -22,6 +28,8 @@ constexpr int kWem = -1;  // the format combo's data for the .wem as it is
 // The MP3 combo's data: a constant bitrate in kbps, or -1 - V for LAME's
 // variable -V.
 constexpr int kDefaultMp3 = -3;  // V2
+
+const QString kWemLikeFolder = QStringLiteral("wem-like");
 
 int format_code(SoundFormat format) {
     return static_cast<int>(format);
@@ -88,6 +96,8 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     fill_mp3(mp3_);
     mp3_->setToolTip(tx(Text::EncodeMp3BitrateTip));
 
+    wem_like_row_ = wem_like_row();
+
     rate_ = new QComboBox(this);
 
     channels_ = new QComboBox(this);
@@ -98,6 +108,7 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     layout_ = new QFormLayout(this);
     layout_->setContentsMargins(0, 0, 0, 0);
     layout_->addRow(tx(Text::EncodeFormat), format_);
+    layout_->addRow(tx(Text::EncodeWemLike), wem_like_row_);
     layout_->addRow(tx(Text::EncodeBitDepth), bits_);
     layout_->addRow(tx(Text::EncodeQuality), quality_);
     layout_->addRow(tx(Text::EncodeQuality), wem_quality_);
@@ -107,6 +118,36 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
 
     restore();
     connect(format_, &QComboBox::currentIndexChanged, this, [this] { format_changed(); });
+    connect(wem_like_, &QLineEdit::textChanged, this, [this] { format_changed(); });
+}
+
+QWidget* EncodeSettingsWidget::wem_like_row() {
+    auto* row = new QWidget(this);
+    wem_like_ = new QLineEdit(row);
+    wem_like_->setPlaceholderText(tx(Text::EncodeWemLikePlaceholder));
+    wem_like_->setClearButtonEnabled(true);
+    wem_like_->setToolTip(tx(Text::EncodeWemLikeTip));
+    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(wem_like_, 1);
+    layout->addWidget(browse);
+    connect(browse, &QPushButton::clicked, this, [this] { browse_wem_like(); });
+    return row;
+}
+
+void EncodeSettingsWidget::browse_wem_like() {
+    const QString start = wem_like_->text().isEmpty() ? last_folder(kWemLikeFolder) : wem_like_->text();
+    const QString file =
+        QFileDialog::getOpenFileName(this, tx(Text::EncodeWemLike), start, tx(Text::EncodeWemLikeFilter));
+    if (!file.isEmpty()) {
+        remember_folder(kWemLikeFolder, file);
+        wem_like_->setText(QDir::toNativeSeparators(file));
+    }
+}
+
+QString EncodeSettingsWidget::wem_like() const {
+    return format() == format_code(SoundFormat::Wem) ? wem_like_->text().trimmed() : QString();
 }
 
 int EncodeSettingsWidget::format() const {
@@ -134,6 +175,7 @@ void EncodeSettingsWidget::save() const {
     store.setValue(key_ + QStringLiteral("/bits"), bits_->currentData());
     store.setValue(key_ + QStringLiteral("/quality"), quality_->value());
     store.setValue(key_ + QStringLiteral("/wem_quality"), wem_quality_->value());
+    store.setValue(key_ + QStringLiteral("/wem_like"), wem_like_->text().trimmed());
     store.setValue(key_ + QStringLiteral("/mp3"), mp3_->currentData());
     store.setValue(key_ + QStringLiteral("/rate"), rate_->currentData());
     store.setValue(key_ + QStringLiteral("/channels"), channels_->currentData());
@@ -145,6 +187,7 @@ void EncodeSettingsWidget::restore() {
     fill_bits(store.value(key_ + QStringLiteral("/bits"), 16).toInt());
     quality_->setValue(store.value(key_ + QStringLiteral("/quality"), quality_->value()).toDouble());
     wem_quality_->setValue(store.value(key_ + QStringLiteral("/wem_quality"), wem_quality_->value()).toInt());
+    wem_like_->setText(store.value(key_ + QStringLiteral("/wem_like")).toString());
     select_data(mp3_, store.value(key_ + QStringLiteral("/mp3"), kDefaultMp3).toInt());
     fill_rates(store.value(key_ + QStringLiteral("/rate"), 0).toInt());
     select_data(channels_, store.value(key_ + QStringLiteral("/channels"), 0).toInt());
@@ -157,14 +200,16 @@ void EncodeSettingsWidget::format_changed() {
     const bool ogg = current == format_code(SoundFormat::Ogg);
     const bool new_wem = current == format_code(SoundFormat::Wem);
     const bool mp3 = current == format_code(SoundFormat::Mp3);
+    const bool like = new_wem && !wem_like_->text().trimmed().isEmpty();
     fill_bits(bits_->currentData().toInt());
     fill_rates(rate_->currentData().toInt());
     layout_->setRowVisible(bits_, encoded && !ogg && !new_wem && !mp3);
     layout_->setRowVisible(quality_, ogg);
-    layout_->setRowVisible(wem_quality_, new_wem);
+    layout_->setRowVisible(wem_like_row_, new_wem);
+    layout_->setRowVisible(wem_quality_, new_wem && !like);
     layout_->setRowVisible(mp3_, mp3);
-    layout_->setRowVisible(rate_, encoded);
-    layout_->setRowVisible(channels_, encoded);
+    layout_->setRowVisible(rate_, encoded && !like);
+    layout_->setRowVisible(channels_, encoded && !like);
 }
 
 // The bits the format has, keeping the chosen ones if it has them.

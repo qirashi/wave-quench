@@ -395,7 +395,11 @@ std::optional<double> Picker::own_source(const wwiser::Object& object, double at
         voice.start = at;
         apply_props(object, voice);
         const double rate = std::exp2(voice.pitch_cents / 1200.0);
-        voice.length = (*seconds > 0 ? *seconds : kUnknownLength) / rate;
+        voice.length = (seconds->seconds > 0 ? seconds->seconds : kUnknownLength) / rate;
+        voice.wem_loop = object.name() == "CAkSound";
+        if (voice.wem_loop && seconds->loop && seconds->loop->end <= seconds->seconds) {
+            voice.source_loop = LoopRegion{seconds->loop->start / rate, seconds->loop->end / rate};
+        }
         pick_.voices.push_back(voice);
         return pick_.voices.back().stop();
     }
@@ -575,7 +579,7 @@ void Picker::close_loop() {
             continue;
         }
         others_end = std::max(others_end, voice.start);
-        if (!longest || voice.length > longest->length) {
+        if (!longest || voice.period() > longest->period()) {
             longest = &voice;
         }
     }
@@ -589,15 +593,16 @@ void Picker::close_loop() {
         }
         return;
     }
-    const double length = longest->length;
+    const double period = longest->period();
     const double after = std::max(others_end - longest->start, 0.0);
-    auto plays = 1 + static_cast<int>(std::ceil(after / length - kTimeTolerance));
-    plays = std::min(plays, std::max(1, static_cast<int>((kMaxLoopEnd - longest->start) / length)));
-    const double end = longest->start + plays * length;
-    pick_.loop = LoopRegion{end - length, end};
+    auto plays = 1 + std::max(plays_to(*longest, after), 0);
+    const double room = kMaxLoopEnd - longest->start - longest->first_round_end();
+    plays = std::min(plays, std::max(1, static_cast<int>(room / period) + 1));
+    const double end = longest->start + longest->first_round_end() + (plays - 1) * period;
+    pick_.loop = LoopRegion{end - period, end};
     for (Voice& voice : pick_.voices) {
         if (voice.infinite && voice.length > 0) {
-            voice.plays = std::max(1, static_cast<int>(std::ceil((end - voice.start) / voice.length - kTimeTolerance)));
+            voice.plays = std::max(1, plays_to(voice, end - voice.start));
             voice.end = std::min(voice.end.value_or(end), end);
         }
     }

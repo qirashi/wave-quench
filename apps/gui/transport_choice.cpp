@@ -8,11 +8,15 @@
 #include "style.h"
 
 #include "audio/live_mix.h"
+#include "audio/riff_loop.h"
 #include "icons/icons.h"
 
+#include <QCoreApplication>
 #include <QListWidget>
+#include <QPointer>
 #include <QScrollBar>
 #include <QStringList>
+#include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <wwiser/wem.h>
@@ -20,8 +24,11 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace wq::gui {
 
@@ -29,6 +36,25 @@ namespace {
 
 constexpr double kCutTolerance = 1e-3;      // seconds: an end at the loop's end isn't a cut
 constexpr double kOneChangeSeconds = 0.25;  // changes of the game closer than this are one
+constexpr double kFirstSeconds = 0.5;       // the sounds starting this soon are decoded before the mix plays
+
+// Errors of decoding on a worker thread, told on the GUI thread if the
+// session is still there (the global pool outlives the windows).
+void log_decode_errors(const QPointer<Session>& session, const std::vector<std::string>& errors) {
+    if (errors.empty()) {
+        return;
+    }
+    QMetaObject::invokeMethod(
+        qApp,
+        [session, errors] {
+            if (session) {
+                for (const auto& error : errors) {
+                    session->log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
+                }
+            }
+        },
+        Qt::QueuedConnection);
+}
 
 // The same sound of the pick in the next mix, matched in their order.
 std::uint64_t voice_id(const wq::Voice& voice) {
@@ -49,6 +75,7 @@ wq::audio::MixVoice mix_voice(const wq::Voice& voice, const std::optional<wq::Lo
             voice.offset,
             voice.plays,
             voice.infinite,
+            voice.wem_loop,
             voice.fade_in,
             voice.fade_out,
             voice.fade_in_shape,
@@ -56,6 +83,22 @@ wq::audio::MixVoice mix_voice(const wq::Voice& voice, const std::optional<wq::Lo
             voice.infinite && !cut ? std::nullopt : voice.end,
             voice.volume,
             voice.pitch};
+}
+
+// The length of a .wem and its loop by its header (a prefetched start has them too).
+wq::MediaTime media_time(std::span<const std::uint8_t> wem) {
+    wq::MediaTime time;
+    const auto info = wwiser::read_wem_info(wem);
+    if (!info) {
+        return time;
+    }
+    time.seconds = info->seconds().value_or(0.0);
+    const auto loop = wq::audio::read_riff_loop(wem);
+    if (loop && info->sample_rate > 0) {
+        const double rate = info->sample_rate;
+        time.loop = wq::LoopRegion{static_cast<double>(loop->start) / rate, static_cast<double>(loop->end) / rate};
+    }
+    return time;
 }
 
 // A sound or a music track plays its own .wem; events and containers pick one.
@@ -126,19 +169,16 @@ Transport::Choice Transport::silent_choice(const wwiser::Object& object, QString
 // into one sound.
 Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
     const auto& workspace = session_.workspace();
-    const wq::MediaLength length = [&workspace](std::int64_t id) -> std::optional<double> {
+    const wq::MediaLength length = [&workspace](std::int64_t id) -> std::optional<wq::MediaTime> {
         const auto copy = workspace.preferred_copy(id);
         if (!copy) {
             return std::nullopt;
         }
         try {
-            if (const auto info = wwiser::read_wem_info(workspace.media_bytes(*copy))) {
-                return info->seconds().value_or(0.0);
-            }
+            return media_time(workspace.media_bytes(*copy));
         } catch (const std::exception&) {
-            return 0.0;  // unknown length: the mix finds it when decoding, or reports the error
+            return wq::MediaTime{};  // unknown length: the mix finds it when decoding, or reports the error
         }
-        return 0.0;
     };
     memory_before_ = memory_;
     wq::read_game_settings(workspace.roots(), game_);
@@ -192,17 +232,23 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool 
     }
     const QString key = QStringLiteral("mix:%1:%2").arg(serial).arg(original ? 1 : 0);
     Playback::Sound sound{key, QStringLiteral("mix"), {}};
-    sound.make = [voices = std::move(voices), seconds, loop,
-                  session = &session_]() -> std::unique_ptr<wq::audio::SoundSource> {
-        std::vector<std::shared_ptr<wq::audio::MixSound>> sounds;
+    // In place of a mix playing, this one goes on from where that one gets to.
+    const double from = playback_.active() ? playback_.position() + playback_.load_seconds() : 0.0;
+    sound.make = [voices = std::move(voices), seconds, loop, from,
+                  session = QPointer<Session>(&session_)]() -> std::unique_ptr<wq::audio::SoundSource> {
+        // What plays at once is decoded now, the rest while the mix plays.
+        std::vector<std::shared_ptr<wq::audio::MixSound>> first;
+        std::vector<std::shared_ptr<wq::audio::MixSound>> later;
         for (const auto& voice : voices) {
-            sounds.push_back(voice.sound);
+            (voice.start < from + kFirstSeconds ? first : later).push_back(voice.sound);
         }
-        for (const auto& error : wq::audio::decode_sounds(sounds)) {
-            session->log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
-        }
-        if (std::ranges::none_of(sounds, [](const auto& sound) { return sound->pcm() != nullptr; })) {
+        log_decode_errors(session, wq::audio::decode_sounds(first));
+        if (later.empty() && std::ranges::none_of(first, [](const auto& sound) { return sound->pcm() != nullptr; })) {
             throw std::runtime_error("no sound of the event could be decoded");
+        }
+        if (!later.empty()) {
+            QThreadPool::globalInstance()->start(
+                [later = std::move(later), session] { log_decode_errors(session, wq::audio::decode_sounds(later)); });
         }
         return std::make_unique<wq::audio::LiveMix>(voices, seconds, loop);
     };

@@ -1,6 +1,7 @@
 #include "audio/live_mix.h"
 
 #include "audio/decoder.h"
+#include "audio/riff_loop.h"
 #include "core/parallel.h"
 
 #include <algorithm>
@@ -53,16 +54,65 @@ double source_frames(const Voice& voice) {
     return static_cast<double>(voice.pcm->frames());
 }
 
+bool repeats(const Voice& voice) {
+    return voice.mix.endless || voice.mix.plays > 1;
+}
+
+// The frames that repeat after the first play: the loop of the sound, or all of it.
+PcmLoop round_of(const Voice& voice) {
+    if (voice.mix.sound_loop && voice.pcm->loop) {
+        return *voice.pcm->loop;
+    }
+    return {0, static_cast<std::int64_t>(voice.pcm->frames())};
+}
+
 // Where the source ends: never for an endless voice.
 double source_end(const Voice& voice) {
-    return voice.mix.endless ? std::numeric_limits<double>::infinity()
-                             : source_frames(voice) * std::max(voice.mix.plays, 1);
+    if (voice.mix.endless) {
+        return std::numeric_limits<double>::infinity();
+    }
+    const PcmLoop round = round_of(voice);
+    return source_frames(voice) + static_cast<double>(round.end - round.start) * (std::max(voice.mix.plays, 1) - 1);
 }
 
 // The first frame of the source it plays: its offset, at the pitch it starts with.
 double first_cursor(const Voice& voice) {
     const double frames = static_cast<double>(frames_of(voice.mix.offset)) * step_at(voice, frames_of(voice.mix.start));
+    if (voice.mix.sound_loop && voice.pcm->loop) {
+        return std::min(frames, source_end(voice));
+    }
     return std::fmod(frames, source_frames(voice));
+}
+
+// The frame of the source at `frame` of its plays: up to the end of the
+// first round, then round and round, then the rest of the sound after the
+// last; -1 outside the sound.
+std::int64_t source_frame(const Voice& voice, std::int64_t frame) {
+    const auto frames = static_cast<std::int64_t>(voice.pcm->frames());
+    const PcmLoop round = round_of(voice);
+    if (frame < 0) {
+        return -1;
+    }
+    if (frame < round.end || !repeats(voice)) {
+        return frame < frames ? frame : -1;
+    }
+    const std::int64_t length = round.end - round.start;
+    const std::int64_t after = frame - round.end;
+    if (voice.mix.endless || after < length * (voice.mix.plays - 1)) {
+        return round.start + after % length;
+    }
+    const std::int64_t rest = frame - length * (voice.mix.plays - 1);
+    return rest < frames ? rest : -1;
+}
+
+// An endless voice's cursor kept within its first rounds.
+void wrap_endless(Voice& voice) {
+    const PcmLoop round = round_of(voice);
+    const auto length = static_cast<double>(round.end - round.start);
+    const auto end = static_cast<double>(round.end);
+    if (voice.cursor >= end + length) {
+        voice.cursor = end + std::fmod(voice.cursor - end, length);
+    }
 }
 
 // Released voices are past their cut: only the fade ends them.
@@ -132,21 +182,14 @@ float hermite(float a, float b, float c, float d, float t) {
     return ((c3 * t + c2) * t + c1) * t + b;
 }
 
-// A sample of the source; a voice that repeats goes round, one that doesn't
-// is silent outside the source.
+// A sample at `frame` of its plays (source_frame); silent outside the sound.
 float sample(const Voice& voice, std::int64_t frame, int channel) {
-    const auto frames = static_cast<std::int64_t>(voice.pcm->frames());
-    const bool repeats = voice.mix.endless || voice.mix.plays > 1;
-    if (repeats) {
-        frame %= frames;
-        if (frame < 0) {
-            frame += frames;
-        }
-    } else if (frame < 0 || frame >= frames) {
+    const std::int64_t at = source_frame(voice, frame);
+    if (at < 0) {
         return 0.0f;
     }
     const int channels = voice.pcm->channels;
-    return voice.pcm->samples[static_cast<std::size_t>(frame * channels + std::min(channel, channels - 1))];
+    return voice.pcm->samples[static_cast<std::size_t>(at * channels + std::min(channel, channels - 1))];
 }
 
 struct Frame {
@@ -154,14 +197,15 @@ struct Frame {
     float right = 0;
 };
 
-// The source between its frames, at `cursor`.
+// The source between its frames, at `cursor` of its plays.
 Frame sample_at(const Voice& voice, double cursor) {
     const double whole = std::floor(cursor);
     const auto at = static_cast<std::int64_t>(whole);
     const auto t = static_cast<float>(cursor - whole);
     const int channels = voice.pcm->channels;
-    if (at >= 1 && at + 2 < static_cast<std::int64_t>(voice.pcm->frames())) {  // most of the time
-        const float* p = voice.pcm->samples.data() + static_cast<std::size_t>((at - 1) * channels);
+    const std::int64_t first = source_frame(voice, at - 1);
+    if (first >= 0 && source_frame(voice, at + 2) == first + 3) {  // not across a round: most of the time
+        const float* p = voice.pcm->samples.data() + static_cast<std::size_t>(first * channels);
         if (channels == 1) {
             const float value = hermite(p[0], p[1], p[2], p[3], t);
             return {value, value};
@@ -173,6 +217,15 @@ Frame sample_at(const Voice& voice, double cursor) {
                        sample(voice, at + 2, c), t);
     };
     return {channel(0), channel(1)};
+}
+
+// A voice whose sound has been decoded since: placed where it is at `frame`.
+bool decoded_now(Voice& voice, std::int64_t frame) {
+    voice.pcm = voice.mix.sound->pcm();
+    if (voice.pcm) {
+        place(voice, frame);
+    }
+    return voice.pcm != nullptr;
 }
 
 // Adds the voice to `out`, `count` frames of the mix from `frame`.
@@ -213,8 +266,8 @@ void render(Voice& voice, std::span<float> out, std::int64_t frame, std::size_t 
         voice.cursor += step;
         ++voice.elapsed;
     }
-    if (voice.mix.endless && voice.cursor >= source_frames(voice)) {
-        voice.cursor = std::fmod(voice.cursor, source_frames(voice));
+    if (voice.mix.endless) {
+        wrap_endless(voice);
     }
     voice.gain = to;
     if (voice.release > 0 && --voice.release == 0) {
@@ -234,7 +287,7 @@ std::shared_ptr<MixSound> MixSound::unreadable(std::string name, std::string err
 }
 
 const Pcm* MixSound::pcm() const noexcept {
-    return decoded_ && error_.empty() ? &pcm_ : nullptr;
+    return decoded_.load(std::memory_order_acquire) && error_.empty() ? &pcm_ : nullptr;
 }
 
 bool MixSound::decode_failed() {
@@ -242,8 +295,10 @@ bool MixSound::decode_failed() {
     std::call_once(once_, [this, &failed] {
         if (error_.empty()) {
             try {
+                const auto loop = read_riff_loop(bytes_);
                 Decoder decoder(std::move(bytes_), name_);
                 Pcm pcm = decode_all(decoder);
+                pcm.loop = loop_within(loop, pcm.frames());
                 pcm_ = pcm.channels > kChannels ? with_channels(pcm, kChannels) : std::move(pcm);
                 if (pcm_.frames() == 0 || pcm_.sample_rate <= 0) {
                     error_ = "no sound in it";
@@ -253,7 +308,7 @@ bool MixSound::decode_failed() {
             }
         }
         bytes_ = {};
-        decoded_ = true;
+        decoded_.store(true, std::memory_order_release);
         failed = !error_.empty();
     });
     return failed;
@@ -292,7 +347,8 @@ LiveMix::LiveMix(std::vector<MixVoice> voices, double seconds, std::optional<Mix
         }
     }
     for (MixVoice& mix : voices) {
-        if (const Pcm* pcm = mix.sound ? mix.sound->pcm() : nullptr) {
+        if (mix.sound) {
+            const Pcm* pcm = mix.sound->pcm();
             voices_.push_back({std::move(mix), pcm});
         }
     }
@@ -314,7 +370,9 @@ std::size_t LiveMix::read(std::span<float> out) {
         const auto block = out.subspan(written * kChannels, count * kChannels);
         std::ranges::fill(block, 0.0f);
         for (Voice& voice : voices_) {
-            render(voice, block, position_, count);
+            if (voice.pcm || decoded_now(voice, position_)) {
+                render(voice, block, position_, count);
+            }
         }
         for (Voice& voice : released_) {
             render(voice, block, position_, count);
@@ -333,7 +391,9 @@ bool LiveMix::done() const noexcept {
 void LiveMix::seek(std::int64_t frame) {
     position_ = std::clamp<std::int64_t>(frame, 0, format_.samples);
     for (Voice& voice : voices_) {
-        place(voice, position_);
+        if (voice.pcm) {
+            place(voice, position_);
+        }
     }
     released_.clear();
 }
@@ -343,7 +403,7 @@ void LiveMix::seek(std::int64_t frame) {
 void LiveMix::wrap() {
     position_ = *loop_start_;
     for (Voice& voice : voices_) {
-        if (!(voice.mix.endless && !voice.mix.end && voice.state == State::Playing)) {
+        if (voice.pcm && !(voice.mix.endless && !voice.mix.end && voice.state == State::Playing)) {
             place(voice, position_);
         }
     }
@@ -359,6 +419,9 @@ void LiveMix::continue_from(const SoundSource& playing) {
     }
     std::vector<bool> taken(old->voices_.size(), false);
     for (Voice& voice : voices_) {
+        if (!voice.pcm) {
+            continue;  // comes in when decoded; the old one fades out
+        }
         for (std::size_t i = 0; i < old->voices_.size(); ++i) {
             if (taken[i] || old->voices_[i].mix.id != voice.mix.id) {
                 continue;

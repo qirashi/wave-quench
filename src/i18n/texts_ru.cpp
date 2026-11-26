@@ -952,6 +952,12 @@ constexpr Entry kRussian[] = {
     {Text::EncodeStereo, "Стерео"},
     {Text::EncodeWAV, "WAV"},
     {Text::EncodeWEMAsItIsNotRe, "WEM — как есть, без перекодирования"},
+    {Text::EncodeWemLike, "Как образец:"},
+    {Text::EncodeWemLikeFilter, "Звук Wwise (*.wem)"},
+    {Text::EncodeWemLikePlaceholder, "не задан — качество, частота и каналы ниже"},
+    {Text::EncodeWemLikeTip,
+     "Каждый звук кодируется как этот .wem: его кодек, частота, каналы и настройки Vorbis, как при замене "
+     "звука в банке."},
     {Text::EncodeWemQualityTip,
      "Как Quality в настройках конвертации Vorbis в Wwise, от 0 до 10. У большинства звуков игр 7, "
      "встречается 4–9. Моно, стерео; 8000–48000 Гц (выше — 48000, как в Wwise)."},
@@ -966,6 +972,8 @@ constexpr Entry kRussian[] = {
     {Text::ConverterFolderWithSounds, "Папка со звуками"},
     {Text::ConverterFolders, "Папки"},
     {Text::ConverterFrom, "Откуда:"},
+    {Text::ConverterLikeSample, "%1 как %2"},
+    {Text::ConverterNoSampleWem, "Нет файла образца: %1"},
     {Text::ConverterNoSoundsInTheFolder, "В папке нет звуков."},
     {Text::ConverterNotConverted, "Не переведён %1: %2"},
     {Text::ConverterOpenTheResultFolder, "Открыть папку результата"},

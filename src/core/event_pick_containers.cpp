@@ -76,8 +76,7 @@ SwitchNodeParams switch_node_params(const NodeView& initial, std::int64_t node) 
 void stop_voice(Voice& voice, double begin, double fade) {
     if (voice.infinite && voice.length > 0) {
         voice.infinite = false;
-        voice.plays =
-            std::max(1, static_cast<int>(std::ceil((begin + fade - voice.start + voice.offset) / voice.length)));
+        voice.plays = std::max(1, plays_to(voice, begin + fade - voice.start + voice.offset));
     }
     fade_voice_out(voice, begin, fade, CurveShape::Linear);
 }

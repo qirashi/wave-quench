@@ -6,6 +6,7 @@
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -125,6 +126,13 @@ struct PickStep {
     const wwiser::Object* plays = nullptr;  // MusicSwitch: the object of the tree, nullptr: nothing
 };
 
+// Seconds of the mix that repeat until the sound is stopped; of a .wem, the
+// part its later plays repeat.
+struct LoopRegion {
+    double start = 0;
+    double end = 0;
+};
+
 // One sound of the plan. Times in seconds from the start of the event.
 struct Voice {
     const wwiser::Object* sound = nullptr;
@@ -143,14 +151,20 @@ struct Voice {
     std::optional<double> end;  // cut here (a crossfade to the next one)
     Curve volume;               // dB by seconds of the mix (a music clip's automation); none: 0 dB
     Curve pitch;                // cents by seconds of the mix, added (a state changing); none: 0
+    // A sound repeats the loop of its .wem ("smpl") if it has one: the first
+    // play goes up to its end, the later ones repeat it, the rest of the .wem
+    // follows the last. A music clip repeats all of the .wem.
+    bool wem_loop = false;
+    // That loop, in seconds of one play at its pitch; none: each play is all
+    // of the .wem. With it `offset` goes on through the rounds.
+    std::optional<LoopRegion> source_loop;
 
-    double stop() const { return end.value_or(start + length * plays - offset); }
-};
-
-// Seconds of the mix that repeat until the sound is stopped.
-struct LoopRegion {
-    double start = 0;
-    double end = 0;
+    // One round of what repeats, and where the first one ends.
+    double period() const { return source_loop ? source_loop->end - source_loop->start : length; }
+    double first_round_end() const { return source_loop ? source_loop->end : length; }
+    // Seconds of `count` plays (at least one).
+    double heard(int count) const { return length + (std::max(count, 1) - 1) * period(); }
+    double stop() const { return end.value_or(start + heard(plays) - offset); }
 };
 
 // A change of music the pick made: a music switch went from one object to
@@ -185,8 +199,14 @@ struct GameChange {
     std::int64_t trigger = 0;  // 0: a change of values
 };
 
-// Seconds of a .wem, if it's in the open files (0 if its length is unknown).
-using MediaLength = std::function<std::optional<double>(std::int64_t media_id)>;
+// The length of a .wem (0 if unknown) and its loop ("smpl"), in seconds.
+struct MediaTime {
+    double seconds = 0;
+    std::optional<LoopRegion> loop;
+};
+
+// The time of a .wem, if it's in the open files.
+using MediaLength = std::function<std::optional<MediaTime>(std::int64_t media_id)>;
 
 // `history`: the values the music starts with (at 0) and what changed since,
 // in time order; empty: the music plays with `game` all along.

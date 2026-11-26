@@ -109,6 +109,9 @@ void fade_voice_out(Voice& voice, double begin, double seconds, CurveShape shape
 // Silent before `begin`, fades in over `seconds`.
 void fade_voice_in(Voice& voice, double begin, double seconds, CurveShape shape);
 bool silent(const Voice& voice);
+// Plays of the voice whose rounds reach `seconds` from the start of its
+// first play; may be less than one.
+int plays_to(const Voice& voice, double seconds);
 
 // A switch or state group takes another value while the pick plays.
 struct GroupChange {
