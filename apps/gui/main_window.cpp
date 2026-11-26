@@ -878,7 +878,7 @@ void MainWindow::save() {
         save_as();
         return;
     }
-    session_->save_mod_project(qs(file), changes_->export_folder());
+    session_->save_mod_project(qs(file), changes_->export_options());
 }
 
 void MainWindow::save_as() {
@@ -892,7 +892,7 @@ void MainWindow::save_as() {
         file += qs(wq::kModProjectExtension);
     }
     remember_folder(kModProjectFolder, QFileInfo(file).absolutePath());
-    session_->save_mod_project(file, changes_->export_folder());
+    session_->save_mod_project(file, changes_->export_options());
 }
 
 void MainWindow::files_changed() {

@@ -237,6 +237,15 @@ std::filesystem::path project_path(std::string_view text, const std::filesystem:
     return (path.is_absolute() ? path : project_file.parent_path() / path).lexically_normal();
 }
 
+SaveOptions export_options(const ModProject& project) {
+    SaveOptions options;
+    options.target = project.export_in_place ? SaveTarget::InPlace : SaveTarget::ModFolder;
+    options.folder = project.mod_folder;
+    options.keep_structure = project.keep_structure;
+    options.verify = project.verify_export;
+    return options;
+}
+
 std::filesystem::path game_file_path(const std::filesystem::path& game_folder, const ProjectFile& file) {
     const auto path = wwiser::utf8_to_path(file.path);
     return (path.is_absolute() ? path : game_folder / path).lexically_normal();
@@ -276,7 +285,10 @@ void save_mod_project(const Workspace& workspace, const ProjectSource& source, c
                       std::vector<std::filesystem::path>& missing_sources) {
     ModProject project;
     project.game_folder = source.game_folder;
-    project.mod_folder = source.mod_folder;
+    project.mod_folder = source.export_options.folder;
+    project.export_in_place = source.export_options.target == SaveTarget::InPlace;
+    project.keep_structure = source.export_options.keep_structure;
+    project.verify_export = source.export_options.verify;
     project.whole_folder = source.whole_folder;
     project.voice_language = source.voice_language;
     project.files = open_files(workspace, source.game_folder);

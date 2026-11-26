@@ -93,6 +93,10 @@ struct ModProject {
     // (project_path_text).
     std::filesystem::path game_folder;
     std::filesystem::path mod_folder;  // the last export, may be empty
+    // How the project exports, as SaveOptions.
+    bool export_in_place = false;
+    bool keep_structure = true;
+    bool verify_export = true;
     bool whole_folder = false;         // the game folder was opened as a whole
     std::vector<ProjectFile> files;    // the files that were open
     std::string voice_language;        // the one chosen, if any
@@ -107,6 +111,9 @@ std::string content_hash(std::span<const std::uint8_t> bytes);
 std::string project_path_text(const std::filesystem::path& folder, const std::filesystem::path& project_file);
 std::filesystem::path project_path(std::string_view text, const std::filesystem::path& project_file);
 
+// How the project exports.
+SaveOptions export_options(const ModProject& project);
+
 // Where a file of the project is: below the game folder, or its own path.
 std::filesystem::path game_file_path(const std::filesystem::path& game_folder, const ProjectFile& file);
 
@@ -118,7 +125,7 @@ std::filesystem::path common_folder(const Workspace& workspace);
 // previous project: the .wem is kept without them.
 struct ProjectSource {
     std::filesystem::path game_folder;
-    std::filesystem::path mod_folder;
+    SaveOptions export_options;  // the folder: the last export, may be empty
     bool whole_folder = false;
     std::string voice_language;
     // The project the files were opened from: the sounds no longer on the

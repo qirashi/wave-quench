@@ -41,9 +41,10 @@ public:
     // Writes the changed files with the options of this screen; asks for the
     // mod folder if none is set.
     bool export_mod();
-    // The mod folder the export writes to; a mod project keeps it.
-    std::filesystem::path export_folder() const;
-    void set_export_folder(const QString& folder);
+    // How the export writes: a mod project keeps it, new files start with
+    // the defaults.
+    wq::SaveOptions export_options() const;
+    void set_export_options(const wq::SaveOptions& options);
 
 signals:
     void selected(const Target& target);  // a change clicked: what it edited
@@ -59,10 +60,7 @@ private:
     bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
     int add_new_media(QTreeWidgetItem* group, wq::FileRef package);
     void fill_outputs();
-    void load_settings();
-    void store_settings() const;
     void choose_folder();
-    wq::SaveOptions options() const;
     bool in_place() const;
 
     Session& session_;

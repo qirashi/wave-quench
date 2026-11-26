@@ -279,7 +279,7 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
     if (!options.save_project.empty()) {
         wq::ProjectSource source;
         source.game_folder = wq::common_folder(workspace);
-        source.mod_folder = std::filesystem::absolute(options.output);
+        source.export_options.folder = std::filesystem::absolute(options.output);
         source.voice_language = options.language.value_or("");
         std::vector<std::filesystem::path> missing;
         wq::save_mod_project(workspace, source, options.save_project, missing);

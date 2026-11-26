@@ -65,12 +65,12 @@ public:
         return edited && (!mod_project_file_.empty() || !workspace_.changes().empty());
     }
     // The files of the project in place of what is open; its changes are
-    // applied once they are loaded (mod_project_opened). Refused while a
+    // applied once they are loaded (export_options_set). Refused while a
     // load is running.
     void open_mod_project(const QString& file);
-    // The open files and the changes into `file`; `mod_folder` is where the
-    // mod is exported. An error as text.
-    std::optional<QString> save_mod_project(const QString& file, const std::filesystem::path& mod_folder);
+    // The open files and the changes into `file`, with how the mod is
+    // exported. An error as text.
+    std::optional<QString> save_mod_project(const QString& file, const wq::SaveOptions& export_options);
     // Banks read for an edit (wq::load_sharing_banks), added with their
     // names now; the views are built anew (files_changed), then the files of
     // their streamed .wem are looked for. Ignored while a load runs.
@@ -149,8 +149,9 @@ signals:
     void focus(std::int64_t object);  // after a structure edit: the object to show
     void content_changed();  // an edit, a revert or a save: refresh them
     void message(wwiser::LogLevel level, const QString& text);
-    // A mod project is applied; `mod_folder` is where its mod was exported.
-    void mod_project_opened(const QString& mod_folder);
+    // How to export: the defaults for new files, a mod project's own once
+    // it is applied.
+    void export_options_set(const wq::SaveOptions& options);
 
 private:
     void clear();

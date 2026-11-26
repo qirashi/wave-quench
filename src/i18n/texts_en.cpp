@@ -725,6 +725,9 @@ constexpr Entry kEnglish[] = {
     {Text::TransportLeftAndRightChannelLevelDB, "Left and right channel level, dB"},
     {Text::TransportMusicSilence, "silence"},
     {Text::TransportMute, "Mute"},
+    {Text::TransportNotOnTheWayNow,
+     "No effect now: with these values the event doesn't reach it. The row stays so it doesn't vanish while the "
+     "sliders move"},
     {Text::TransportNothingLoadedPlays, "No loaded .wem plays here"},
     {Text::TransportOnlyTheStartIsInThe, " · only the start is in the bank"},
     {Text::TransportParameterTip,

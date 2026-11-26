@@ -660,6 +660,7 @@ enum class Text : std::uint16_t {
     TransportLeftAndRightChannelLevelDB,
     TransportMusicSilence,
     TransportMute,
+    TransportNotOnTheWayNow,
     TransportNothingLoadedPlays,
     TransportOnlyTheStartIsInThe,
     TransportParameterTip,

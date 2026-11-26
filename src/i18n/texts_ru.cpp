@@ -716,6 +716,9 @@ constexpr Entry kRussian[] = {
     {Text::TransportLeftAndRightChannelLevelDB, "Уровень левого и правого канала, дБ"},
     {Text::TransportMusicSilence, "тишина"},
     {Text::TransportMute, "Без звука"},
+    {Text::TransportNotOnTheWayNow,
+     "Сейчас не влияет: при этих значениях событие не доходит до него. Строка остаётся, чтобы не пропадать, "
+     "пока двигаются ползунки"},
     {Text::TransportNothingLoadedPlays, "Ни один загруженный .wem здесь не звучит"},
     {Text::TransportOnlyTheStartIsInThe, " · в банке только начало"},
     {Text::TransportParameterTip,

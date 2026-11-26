@@ -25,7 +25,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSettings>
 #include <QSplitter>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -36,11 +35,6 @@
 
 namespace wq::gui {
 namespace {
-
-const QString kTargetKey = QStringLiteral("save/inPlace");
-const QString kFolderKey = QStringLiteral("save/folder");
-const QString kStructureKey = QStringLiteral("save/keepStructure");
-const QString kVerifyKey = QStringLiteral("save/verify");
 
 constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
 constexpr int kIssueRows = 4;              // shown at once, the rest scroll
@@ -257,7 +251,7 @@ ChangesView::ChangesView(Session& session, QWidget* parent) : QWidget(parent), s
     layout->addWidget(make_list(), 1);
     layout->addWidget(make_options());
 
-    load_settings();
+    set_export_options(wq::SaveOptions{});
     refresh();
 }
 
@@ -352,7 +346,6 @@ QWidget* ChangesView::make_options() {
         folder_->setEnabled(!in_place());
         browse_->setEnabled(!in_place());
         keep_structure_->setEnabled(!in_place());
-        store_settings();
         fill_outputs();
     };
     connect(where_, &QToolButton::toggled, target_group_, &QWidget::setVisible);
@@ -362,36 +355,28 @@ QWidget* ChangesView::make_options() {
     connect(verify_, &QCheckBox::toggled, this, changed);
     connect(browse_, &QPushButton::clicked, this, &ChangesView::choose_folder);
     connect(export_, &QPushButton::clicked, this, &ChangesView::export_mod);
-    connect(&session_, &Session::mod_project_opened, this, &ChangesView::set_export_folder);
+    connect(&session_, &Session::export_options_set, this, &ChangesView::set_export_options);
     return panel;
 }
 
-void ChangesView::load_settings() {
-    const QSettings& settings = wq::gui::settings();
+void ChangesView::set_export_options(const wq::SaveOptions& options) {
     {
-        // the handlers store the settings: not before all of them are read
+        // the handlers refill the outputs: once, when all of them are set
         const QSignalBlocker block_target(target_), block_path(folder_), block_structure(keep_structure_),
             block_verify(verify_);
-        target_->setCurrentIndex(settings.value(kTargetKey, false).toBool() ? 1 : 0);
-        folder_->setText(settings.value(kFolderKey).toString());
-        keep_structure_->setChecked(settings.value(kStructureKey, true).toBool());
-        verify_->setChecked(settings.value(kVerifyKey, true).toBool());
+        target_->setCurrentIndex(options.target == wq::SaveTarget::InPlace ? 1 : 0);
+        folder_->setText(options.folder.empty() ? QString() : QDir::toNativeSeparators(qs(options.folder)));
+        keep_structure_->setChecked(options.keep_structure);
+        verify_->setChecked(options.verify);
     }
     folder_->setEnabled(!in_place());
     browse_->setEnabled(!in_place());
     keep_structure_->setEnabled(!in_place());
+    fill_outputs();
 }
 
 bool ChangesView::in_place() const {
     return target_->currentIndex() == 1;
-}
-
-void ChangesView::store_settings() const {
-    QSettings& settings = wq::gui::settings();
-    settings.setValue(kTargetKey, in_place());
-    settings.setValue(kFolderKey, folder_->text());
-    settings.setValue(kStructureKey, keep_structure_->isChecked());
-    settings.setValue(kVerifyKey, verify_->isChecked());
 }
 
 void ChangesView::choose_folder() {
@@ -401,17 +386,7 @@ void ChangesView::choose_folder() {
     }
 }
 
-std::filesystem::path ChangesView::export_folder() const {
-    return options().folder;
-}
-
-void ChangesView::set_export_folder(const QString& folder) {
-    if (!folder.isEmpty()) {
-        folder_->setText(QDir::toNativeSeparators(folder));
-    }
-}
-
-wq::SaveOptions ChangesView::options() const {
+wq::SaveOptions ChangesView::export_options() const {
     wq::SaveOptions options;
     options.target = in_place() ? wq::SaveTarget::InPlace : wq::SaveTarget::ModFolder;
     options.folder = to_path(QDir::fromNativeSeparators(folder_->text().trimmed()));
@@ -572,7 +547,7 @@ void ChangesView::fill_issues() {
 void ChangesView::fill_outputs() {
     const auto& workspace = session_.workspace();
     const auto files = workspace.saved_files();
-    const auto settings = options();
+    const auto settings = export_options();
     QStringList lines;
     for (const auto& file : files) {
         // zero-width spaces let the label break long paths at the separators
@@ -613,7 +588,7 @@ bool ChangesView::export_mod() {
                                             tx(Text::ChangesWriteOverTheOriginalsACopy)) != QMessageBox::Yes) {
         return false;
     }
-    const auto report = session_.save(options());
+    const auto report = session_.save(export_options());
     if (!report.errors.empty()) {
         QStringList errors;
         for (const auto& error : report.errors) {

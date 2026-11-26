@@ -214,14 +214,97 @@ bool Transport::same_control(const Control& a, const Control& b) {
            (!x.set_by_event || x.value == y->value);
 }
 
-QWidget* Transport::control_row(const Control& control) {
-    if (const auto* group = std::get_if<wq::GroupUse>(&control)) {
-        return group_row(*group);
+bool Transport::same_row(const ControlRow& a, const ControlRow& b) {
+    return same_control(a.control, b.control);
+}
+
+// The rows shown for the same event stay where they are: a game parameter
+// moved may take the pick to another child of a switch, and the groups of
+// the old one would go away under the mouse. What the pick no longer goes by
+// stays idle; the values and ranges seen are kept.
+std::vector<Transport::ControlRow> Transport::kept_controls(std::vector<Control> now) const {
+    const auto same_key = [](const Control& a, const Control& b) {
+        if (a.index() != b.index()) {
+            return false;
+        }
+        if (const auto* x = std::get_if<wq::GroupUse>(&a)) {
+            const auto& y = std::get<wq::GroupUse>(b);
+            return x->state == y.state && x->id == y.id;
+        }
+        if (const auto* x = std::get_if<wq::ParameterUse>(&a)) {
+            return x->id == std::get<wq::ParameterUse>(b).id;
+        }
+        return std::get<TriggerUse>(a).id == std::get<TriggerUse>(b).id;
+    };
+    std::vector<ControlRow> rows;
+    for (const ControlRow& old : controls_) {
+        const auto found = std::ranges::find_if(now, [&](const Control& c) { return same_key(c, old.control); });
+        if (found == now.end()) {
+            rows.push_back({old.control, true});
+            continue;
+        }
+        Control control = std::move(*found);
+        now.erase(found);
+        if (auto* group = std::get_if<wq::GroupUse>(&control)) {
+            auto values = std::get<wq::GroupUse>(old.control).values;
+            for (const auto& value : group->values) {
+                if (std::ranges::find(values, value.id, &wq::GroupUse::Value::id) == values.end()) {
+                    values.push_back(value);
+                }
+            }
+            group->values = std::move(values);
+        } else if (auto* parameter = std::get_if<wq::ParameterUse>(&control)) {
+            const auto& seen = std::get<wq::ParameterUse>(old.control);
+            parameter->min = std::min(parameter->min, seen.min);
+            parameter->max = std::max(parameter->max, seen.max);
+        }
+        rows.push_back({std::move(control), false});
     }
-    if (const auto* trigger = std::get_if<TriggerUse>(&control)) {
-        return trigger_row(*trigger);
+    for (auto& control : now) {
+        rows.push_back({std::move(control), false});
     }
-    return parameter_row(std::get<wq::ParameterUse>(control));
+    return rows;
+}
+
+QWidget* Transport::control_row(const ControlRow& row) {
+    QWidget* widget = nullptr;
+    if (const auto* group = std::get_if<wq::GroupUse>(&row.control)) {
+        widget = group_row(*group);
+    } else if (const auto* trigger = std::get_if<TriggerUse>(&row.control)) {
+        widget = trigger_row(*trigger);
+    } else {
+        widget = parameter_row(std::get<wq::ParameterUse>(row.control));
+    }
+    widget->setProperty("tip", widget->toolTip());
+    show_row_state(widget, row);
+    return widget;
+}
+
+// An idle row is grey, with why in its tool tip; a switch on a game
+// parameter shows the value the parameter gives it now.
+void Transport::show_row_state(QWidget* widget, const ControlRow& row) {
+    for (auto* label : widget->findChildren<QLabel*>()) {
+        if (dynamic_cast<ElidedLabel*>(label)) {
+            label->setEnabled(!row.idle);
+        }
+    }
+    const QString base = widget->property("tip").toString();
+    const QString tip = row.idle ? tx(Text::TransportNotOnTheWayNow) + QStringLiteral("\n\n") + base : base;
+    widget->setToolTip(tip);
+    for (auto* input : widget->findChildren<QWidget*>()) {
+        if (qobject_cast<QComboBox*>(input) || qobject_cast<QSlider*>(input) || qobject_cast<QToolButton*>(input)) {
+            input->setToolTip(tip);
+        }
+    }
+    const auto* group = std::get_if<wq::GroupUse>(&row.control);
+    auto* values = widget->findChild<QComboBox*>();
+    if (group && values && !row.idle) {
+        const int index = group->value ? values->findData(QVariant::fromValue<qlonglong>(*group->value)) : 0;
+        if (index >= 0 && index != values->currentIndex()) {
+            const QSignalBlocker block(values);
+            values->setCurrentIndex(index);
+        }
+    }
 }
 
 // How the sound was picked: a switch with its values to choose, a line for
@@ -230,10 +313,20 @@ QWidget* Transport::control_row(const Control& control) {
 // slider or a list being used isn't replaced under the mouse.
 void Transport::show_way() {
     const wwiser::Object* start = choice_ ? choice_->start : nullptr;
-    auto controls = start ? way_controls() : std::vector<Control>{};
-    if (start == controls_start_ && std::ranges::equal(controls, controls_, same_control)) {
+    std::vector<ControlRow> controls;
+    if (start == controls_start_) {
+        controls = kept_controls(start ? way_controls() : std::vector<Control>{});
+    } else if (start) {
+        for (auto& control : way_controls()) {
+            controls.push_back({std::move(control), false});
+        }
+    }
+    if (start == controls_start_ && std::ranges::equal(controls, controls_, same_row)) {
         while (plan_->count() > static_cast<int>(controls.size())) {
             delete plan_->takeItem(plan_->count() - 1);
+        }
+        for (std::size_t i = 0; i < controls.size(); ++i) {
+            show_row_state(plan_->itemWidget(plan_->item(static_cast<int>(i))), controls[i]);
         }
     } else {
         plan_->clear();

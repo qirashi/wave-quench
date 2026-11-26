@@ -411,7 +411,7 @@ void Session::apply_pending_project() {
     saved_edit_count_ = workspace_.edit_count();
     emit files_changed();
     emit content_changed();
-    emit mod_project_opened(project.mod_folder.empty() ? QString() : qs(project.mod_folder));
+    emit export_options_set(wq::export_options(project));
 }
 
 void Session::log_apply_results(const wq::ModProject& project, std::span<const wq::ApplyResult> results) {
@@ -446,7 +446,7 @@ void Session::log_apply_results(const wq::ModProject& project, std::span<const w
         tx(Text::SessionModProjectApplied).arg(qs(mod_project_file_.filename())).arg(applied).arg(results.size()));
 }
 
-std::optional<QString> Session::save_mod_project(const QString& file, const std::filesystem::path& mod_folder) {
+std::optional<QString> Session::save_mod_project(const QString& file, const wq::SaveOptions& export_options) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
     }
@@ -454,7 +454,7 @@ std::optional<QString> Session::save_mod_project(const QString& file, const std:
     wq::ProjectSource source;
     source.whole_folder = !project_folder_.empty();
     source.game_folder = source.whole_folder ? project_folder_ : wq::common_folder(workspace_);
-    source.mod_folder = mod_folder;
+    source.export_options = export_options;
     source.voice_language = voice_language_.toStdString();
     source.previous = mod_project_file_;
     std::vector<std::filesystem::path> missing;
@@ -520,6 +520,7 @@ void Session::clear() {
     names_ = {};
     hashed_ids_.clear();
     use_voice_language();
+    emit export_options_set(wq::SaveOptions{});
 }
 
 std::optional<QString> Session::close(std::span<const wq::FileRef> files) {

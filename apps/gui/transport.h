@@ -113,9 +113,18 @@ private:
     };
     // A switch, state, game parameter or trigger row of the plan.
     using Control = std::variant<wq::GroupUse, wq::ParameterUse, TriggerUse>;
+    // `idle`: the pick doesn't go by it with the values now; it stays, as a
+    // game parameter may take the pick back to it.
+    struct ControlRow {
+        Control control;
+        bool idle = false;
+    };
     std::vector<Control> way_controls() const;
+    std::vector<ControlRow> kept_controls(std::vector<Control> now) const;
     static bool same_control(const Control& a, const Control& b);
-    QWidget* control_row(const Control& control);
+    static bool same_row(const ControlRow& a, const ControlRow& b);
+    QWidget* control_row(const ControlRow& row);
+    static void show_row_state(QWidget* widget, const ControlRow& row);
     void show_way();
     void add_way_lines();
     void add_row(QWidget* row);
@@ -153,7 +162,7 @@ private:
     QToolButton* play_ = nullptr;
     QToolButton* pause_ = nullptr;
     QListWidget* plan_ = nullptr;
-    std::vector<Control> controls_;  // the rows at the top of the plan
+    std::vector<ControlRow> controls_;  // the rows at the top of the plan
     const wwiser::Object* controls_start_ = nullptr;
     QTimer* repick_timer_ = nullptr;
     int mix_serial_ = 0;
