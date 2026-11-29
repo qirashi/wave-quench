@@ -154,6 +154,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         {StructureEdit::PointRemoved, RecordKind::PointRemoved},
         {StructureEdit::TrackChildAdded, RecordKind::TrackChildAdded},
         {StructureEdit::TrackChildRemoved, RecordKind::TrackChildRemoved},
+        {StructureEdit::ChildMoved, RecordKind::ChildMoved},
     };
     record.kind = std::ranges::find(kKinds, change.structure, &std::pair<StructureEdit, RecordKind>::first)->second;
     record.container = change.container;
@@ -162,6 +163,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
     record.like = change.like;
     record.switch_id = change.switch_id;
     record.from_switch = change.from_switch;
+    record.from_container = change.from_container;
     record.rule = change.rule;
     record.keys = change.keys;
     record.from_keys = change.from_keys;

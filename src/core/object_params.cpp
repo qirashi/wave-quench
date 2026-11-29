@@ -167,7 +167,7 @@ const wwiser::Object* range_bundle(const wwiser::Object& object) {
     return params_bundle(object, "AkPropBundle<RANGED_MODIFIERS<AkPropValue>>");
 }
 
-std::vector<ObjectParam> object_params(const wwiser::Object& object) {
+std::vector<ObjectParam> object_params(const wwiser::Object& object, std::string_view only) {
     std::vector<ObjectParam> params;
     std::vector<BankValue> values;
     const auto* node = params_node(object);
@@ -177,6 +177,9 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     const bool modulator = has_modulator_params(object);
     const PropOwner owner = wwiser::Hierarchy::is_bus(object) ? PropOwner::Bus : PropOwner::Audio;
     for (const PropertyInfo& info : modulator ? modulator_property_table() : property_table()) {
+        if (!only.empty() && info.name != only) {
+            continue;
+        }
         if (info.source == PropSource::Field) {
             add_fields(params, object, info);
             continue;
@@ -193,6 +196,9 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object) {
         }
     }
     for (auto& value : values) {
+        if (!only.empty() && older_property_name(value.name) != only) {
+            continue;
+        }
         params.push_back({group_by_prefix(value.name), std::move(value.name), true, value.value, value.min, value.max});
     }
     std::ranges::stable_sort(params, {}, &ObjectParam::group);

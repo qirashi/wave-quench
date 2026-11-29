@@ -6,6 +6,7 @@
 #include "core/node_text.h"
 #include "core/zip_archive.h"
 
+#include <wwiser/hierarchy.h>
 #include <wwiser/parser.h>
 
 #include <exception>
@@ -278,6 +279,17 @@ private:
             case RecordKind::TrackChildRemoved:
                 workspace_.remove_track_child(container, record.index, mapped(record.object));
                 break;
+            case RecordKind::ChildMoved: {
+                // Moved from where it is: in another version of the bank that may be another container.
+                const auto& child = object_in(bank, mapped(record.object));
+                const wwiser::Object* parent = workspace_.movable_parent(child);
+                const bool same = parent && wwiser::Hierarchy::id(*parent) == mapped(record.from_container);
+                workspace_.move_child(child, container, record.switch_id);
+                if (!same) {
+                    return {index, ApplyStatus::Warning, ApplyReason::OriginalChanged, {}};
+                }
+                break;
+            }
             default: break;
         }
         return {index};

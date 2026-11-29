@@ -185,6 +185,16 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
                 .arg(named_id(workspace.names(), change.container))
                 .arg(change.index + 1)
                 .arg(named_id(workspace.names(), change.object));
+        case wq::StructureEdit::ChildMoved: {
+            QString text =
+                tx(Text::ChangesChildMoved)
+                    .arg(named_id(workspace.names(), change.object), named_id(workspace.names(), change.from_container),
+                         named_id(workspace.names(), change.container));
+            if (change.switch_id) {
+                text += tx(Text::ChangesPlayedBySwitch).arg(named_id(workspace.names(), *change.switch_id));
+            }
+            return text;
+        }
     }
     return {};
 }

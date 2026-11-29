@@ -96,6 +96,7 @@ enum class StructureEdit : std::uint8_t {
     PointRemoved,     // point `index` of the curve counted at `path` removed
     TrackChildAdded,  // `object` of the blend `container` played by its track `index`, at full volume
     TrackChildRemoved,  // `object` of the blend `container` no more played by its track `index`
+    ChildMoved,         // `object` moved from `from_container` to `container`, played by `switch_id` there
 };
 
 struct Change {
@@ -137,6 +138,7 @@ struct Change {
     wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;  // added: where its .wem is
     std::optional<std::int64_t> switch_id;     // added, moved: the switch that plays it (moved: 0 none)
     std::int64_t from_switch = 0;              // moved: the switch that played it, 0 none
+    std::int64_t from_container = 0;           // moved children: the container it was in
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
     std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
     std::size_t rule = 0;                              // music rules: index in the container's rules

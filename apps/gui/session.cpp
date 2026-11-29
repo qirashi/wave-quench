@@ -678,6 +678,14 @@ std::optional<QString> Session::remove_track_child(const wwiser::Object& contain
     });
 }
 
+std::optional<QString> Session::move_child(const wwiser::Object& child, const wwiser::Object& to,
+                                           std::optional<std::int64_t> switch_id, std::int64_t shown) {
+    return edit_structure([&] {
+        workspace_.move_child(child, to, switch_id);
+        return shown;
+    });
+}
+
 std::optional<QString> Session::set_block_value(const wwiser::Field& field, const wq::BlockValue& at,
                                                 wwiser::FieldValue value) {
     if (refuse_while_busy()) {

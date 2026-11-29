@@ -149,6 +149,8 @@ add_library(wavequench_core STATIC
     src/core/node_text.h
     src/core/object_params.cpp
     src/core/object_params.h
+    src/core/object_search.cpp
+    src/core/object_search.h
     src/core/parallel.cpp
     src/core/parallel.h
     src/core/paths.cpp
@@ -471,6 +473,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/replace_folder_dialog.h
     apps/gui/scroll_bars.cpp
     apps/gui/scroll_bars.h
+    apps/gui/search_view.cpp
+    apps/gui/search_view.h
     apps/gui/session.cpp
     apps/gui/session.h
     apps/gui/sound_converter.cpp

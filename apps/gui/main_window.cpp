@@ -18,6 +18,7 @@
 #include "project_actions.h"
 #include "property_editor.h"
 #include "qt_text.h"
+#include "search_view.h"
 #include "session.h"
 #include "sound_converter.h"
 #include "style.h"
@@ -74,6 +75,7 @@ const QString kSoundFolder = QStringLiteral("sound");
 const QString kModProjectFolder = QStringLiteral("mod-project");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
+const QString kSearchPlacedKey = QStringLiteral("ui/searchPlaced");  // a layout saved before the search widget
 const QString kCenterSplitter = QStringLiteral("properties-contents");
 const QList<int> kCenterSizes = {430, 400};
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
@@ -225,6 +227,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     connect(explorer_, &ExplorerView::selected, this, [this](const Target& t) { select(t, Origin::Explorer); });
     connect(events_, &EventsList::selected, this, [this](const Target& t) { select(t, Origin::Events); });
+    connect(search_, &SearchView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(contents_, &ContentsView::selected, this, [this](const Target& t) { select(t, Origin::Contents); });
     connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
@@ -232,6 +235,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     const auto play = [this](const Target& t) { player_->play(t); };
     connect(explorer_, &ExplorerView::play_requested, this, play);
     connect(events_, &EventsList::play_requested, this, play);
+    connect(search_, &SearchView::play_requested, this, play);
     connect(contents_, &ContentsView::play_requested, this, play);
 
     // After the title bar: the caption has to be gone before the geometry comes back.
@@ -239,6 +243,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         resize(1440, 900);
     }
     restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
+    if (!settings().value(kSearchPlacedKey).toBool()) {
+        tabifyDockWidget(events_dock_, search_dock_);
+        events_dock_->raise();
+        settings().setValue(kSearchPlacedKey, true);
+    }
     watch_layout();
     files_changed();
 }
@@ -315,6 +324,11 @@ void MainWindow::create_actions() {
     find_action_->setShortcut(QKeySequence::Find);
     connect(find_action_, &QAction::triggered, this, &MainWindow::find_in_explorer);
 
+    field_search_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::MainFieldSearch), this);
+    field_search_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+    field_search_action_->setToolTip(tx(Text::MainFieldSearchTip));
+    connect(field_search_action_, &QAction::triggered, this, &MainWindow::show_field_search);
+
     converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tx(Text::MainSoundConverter), this);
     converter_action_->setToolTip(tx(Text::MainTheSoundsOfAFolderTo));
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
@@ -330,7 +344,7 @@ void MainWindow::create_actions() {
     // They work from anywhere in the window, menus closed or not.
     addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, save_as_action_,
                 close_selected_action_, extract_action_, undo_action_, redo_action_, batch_replace_action_,
-                find_action_});
+                find_action_, field_search_action_});
 }
 
 // File, Edit, View, Tools, Settings, Help.
@@ -395,6 +409,7 @@ void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
     menu->addAction(batch_replace_action_);
     menu->addSeparator();
     menu->addAction(find_action_);
+    menu->addAction(field_search_action_);
 }
 
 // The voice language: a toolbar of its own, its button shows the language
@@ -432,7 +447,7 @@ void MainWindow::create_voice_toolbar() {
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
     int number = 1;
-    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_, search_dock_}) {
         // A check box instead of the icon: it shows whether the widget is open.
         QAction* action = dock->toggleViewAction();
         action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
@@ -689,6 +704,7 @@ void MainWindow::show_export_dock(int page) {
 void MainWindow::create_docks() {
     explorer_ = new ExplorerView(*session_, this);
     events_ = new EventsList(*session_, this);
+    search_ = new SearchView(*session_, this);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
     player_ = new Transport(*session_, *playback_, this);
@@ -697,6 +713,7 @@ void MainWindow::create_docks() {
 
     explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
     events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
+    search_dock_ = add_dock(QStringLiteral("search"), tx(Text::SearchTitle), QStringLiteral("search"), search_);
     export_dock_ = add_export_dock();
     // "transport": the key of the saved layout
     player_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainPlayer), QStringLiteral("play"), player_);
@@ -718,7 +735,7 @@ void MainWindow::watch_layout() {
     layout_timer_->setInterval(500);
     connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
     const auto changed = [this] { layout_timer_->start(); };
-    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, search_dock_, export_dock_, player_dock_}) {
         dock->installEventFilter(this);  // floating: moved and resized on its own
         connect(dock, &QDockWidget::dockLocationChanged, this, changed);
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
@@ -748,7 +765,7 @@ void MainWindow::reset_layout() {
 }
 
 void MainWindow::default_layout() {
-    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_}) {
+    for (auto* dock : {explorer_dock_, events_dock_, search_dock_, export_dock_, player_dock_}) {
         dock->setFloating(false);
         dock->show();
     }
@@ -759,6 +776,8 @@ void MainWindow::default_layout() {
     }
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
+    tabifyDockWidget(events_dock_, search_dock_);
+    events_dock_->raise();
     addDockWidget(Qt::RightDockWidgetArea, export_dock_);
     splitDockWidget(export_dock_, player_dock_, Qt::Vertical);
     export_tabs_->setCurrentIndex(ChangesPage);
@@ -874,6 +893,12 @@ void MainWindow::find_in_explorer() {
     explorer_->focus_filter();
 }
 
+void MainWindow::show_field_search() {
+    search_dock_->show();
+    search_dock_->raise();
+    search_->focus_search();
+}
+
 // Into the project's file; the first time, as save_as.
 void MainWindow::save() {
     const auto& file = session_->mod_project_file();
@@ -901,6 +926,7 @@ void MainWindow::save_as() {
 void MainWindow::files_changed() {
     explorer_->rebuild();
     events_->rebuild();
+    search_->rebuild();
     contents_->rebuild();
     properties_->rebuild();
     player_->rebuild();
@@ -921,6 +947,7 @@ void MainWindow::focus(std::int64_t id) {
 void MainWindow::content_changed() {
     explorer_->refresh();
     events_->refresh();
+    search_->refresh();
     contents_->refresh();
     properties_->refresh();
     changes_->refresh();

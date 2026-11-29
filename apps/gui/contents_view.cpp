@@ -16,6 +16,8 @@
 #include "core/variants.h"
 #include "icons/icons.h"
 
+#include <wwiser/hierarchy.h>
+
 #include <QCursor>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -87,6 +89,17 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
                                                at);
                 });
             });
+    // The same way: a Switch container asks which switch plays the child.
+    connect(tree_model_, &ObjectTreeModel::child_dropped, this,
+            [this](const wwiser::Object* child, const wwiser::Object* to) {
+                const QPoint at = QCursor::pos();
+                const auto shown = target_.kind == Target::Kind::Object
+                                       ? wwiser::Hierarchy::id(*target_.object).value_or(0)
+                                       : wwiser::Hierarchy::id(*to).value_or(0);
+                QTimer::singleShot(0, this, [this, child, to, shown, at] {
+                    structure_actions::move_child(this, session_, *child, *to, shown, at);
+                });
+            });
     show_target(Target{});
 }
 
@@ -114,7 +127,9 @@ QTreeView* ContentsView::make_tree() {
     tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tree_->setExpandsOnDoubleClick(false);
     tree_->setAcceptDrops(true);
-    tree_->setDragDropMode(QAbstractItemView::DropOnly);
+    tree_->setDragEnabled(true);
+    tree_->setDragDropMode(QAbstractItemView::DragDrop);
+    tree_->setDefaultDropAction(Qt::MoveAction);
     tree_->setDragDropOverwriteMode(true);
     tree_->setDropIndicatorShown(true);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);

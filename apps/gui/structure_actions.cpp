@@ -247,6 +247,31 @@ void replace_all(QWidget* parent, Session& session, const wwiser::Object& contai
                                 media_actions::shown_in(session, &container.root()));
 }
 
+void move_child(QWidget* parent, Session& session, const wwiser::Object& child, const wwiser::Object& to,
+                std::int64_t shown, QPoint at) {
+    std::optional<std::int64_t> switch_id;
+    if (wq::container_kind(to) == wq::ContainerKind::Switch) {
+        QMenu menu(parent);
+        menu.addSection(tx(Text::StructureWhichSwitchPlaysIt).arg(object_title(child)));
+        for (const auto& group : wq::switch_groups(to)) {
+            menu.addAction(switch_name(group))->setData(QVariant::fromValue<qint64>(group.id));
+        }
+        menu.addAction(tx(Text::StructureNoSwitch))->setData(QVariant::fromValue<qint64>(0));
+        menu.addSeparator();
+        menu.addAction(tx(Text::CommonCancel));
+        const QAction* chosen = menu.exec(at);
+        if (!chosen || !chosen->data().isValid()) {
+            return;
+        }
+        if (const auto id = chosen->data().toLongLong(); id != 0) {
+            switch_id = id;
+        }
+    }
+    if (const auto error = session.move_child(child, to, switch_id, shown)) {
+        QMessageBox::warning(parent, tx(Text::StructureMoveTitle), *error);
+    }
+}
+
 void dropped(QWidget* parent, Session& session, const wwiser::Object* object, std::optional<std::int64_t> media,
              const QStringList& files, QPoint at) {
     if (files.isEmpty()) {

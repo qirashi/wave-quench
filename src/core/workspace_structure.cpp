@@ -6,6 +6,7 @@
 #include "core/bank_view.h"
 #include "core/curve_edit.h"
 #include "core/decision_tree.h"
+#include "core/field_path.h"
 #include "core/media.h"
 #include "core/music_edit.h"
 #include "core/prop_edit.h"
@@ -399,6 +400,38 @@ void Workspace::remove_track_child(const wwiser::Object& container, std::size_t 
     replace_bank(bank, without_track_child(*banks_[bank].root, id, track, child), std::move(change));
     log(LogLevel::Info,
         std::format("{}: track {} of {} plays {} no more", file_name({FileKind::Bank, bank}), track + 1, id, child));
+}
+
+const wwiser::Object* Workspace::movable_parent(const wwiser::Object& child) const {
+    const auto* parent = hierarchy().parent(child);
+    if (parent && &parent->root() != &child.root()) {
+        parent = hirc_object(child.root(), wwiser::Hierarchy::id(*parent).value_or(0));
+    }
+    return parent && takes_children(*parent) ? parent : nullptr;
+}
+
+void Workspace::move_child(const wwiser::Object& child, const wwiser::Object& to,
+                           std::optional<std::int64_t> switch_id) {
+    const auto bank = bank_of(to);
+    if (bank_of(child) != bank) {
+        throw wwiser::Error("the child isn't in the bank of the container");
+    }
+    const auto* from = movable_parent(child);
+    if (!from) {
+        throw wwiser::Error("the object isn't in a container of its bank");
+    }
+    Change change;
+    change.structure = StructureEdit::ChildMoved;
+    change.container = wwiser::Hierarchy::id(to).value_or(0);
+    change.from_container = wwiser::Hierarchy::id(*from).value_or(0);
+    change.object = wwiser::Hierarchy::id(child).value_or(0);
+    change.switch_id = switch_id;
+    const auto text = std::format("{}: {} moved from {} to {}", file_name({FileKind::Bank, bank}), change.object,
+                                  change.from_container, change.container);
+    replace_bank(
+        bank, with_child_moved(*banks_[bank].root, change.from_container, change.container, change.object, switch_id),
+        std::move(change));
+    log(LogLevel::Info, text);
 }
 
 std::vector<wwiser::Reference> Workspace::references(std::int64_t id) const {

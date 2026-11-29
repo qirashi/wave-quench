@@ -63,6 +63,7 @@ constexpr auto members(const ChangeRecord*) {
                       member("like", &R::like),
                       member("switch", &R::switch_id),
                       member("from_switch", &R::from_switch),
+                      member("from_container", &R::from_container),
                       member("rule", &R::rule),
                       member("keys", &R::keys),
                       member("from_keys", &R::from_keys),
@@ -114,6 +115,7 @@ constexpr std::array kRecordKinds{
     EnumName<RecordKind>{RecordKind::PointRemoved, "point_removed"},
     EnumName<RecordKind>{RecordKind::TrackChildAdded, "track_child_added"},
     EnumName<RecordKind>{RecordKind::TrackChildRemoved, "track_child_removed"},
+    EnumName<RecordKind>{RecordKind::ChildMoved, "child_moved"},
 };
 
 constexpr std::array kStorages{

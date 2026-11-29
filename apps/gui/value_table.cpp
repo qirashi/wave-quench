@@ -167,39 +167,6 @@ const wwiser::Object* owner_object(const wwiser::Node& field) {
     return nullptr;
 }
 
-struct BusChoice {
-    std::int64_t id = 0;
-    QString title;
-    QIcon icon;
-};
-
-// The loaded buses a field may refer to, by name; not the object itself
-// (a bus isn't its own parent).
-std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Editor editor, const wwiser::Object* owner) {
-    std::vector<BusChoice> choices;
-    for (const wwiser::Object* object : hierarchy.objects()) {
-        if (object == owner || !wwiser::Hierarchy::is_bus(*object) ||
-            (editor == wq::Editor::AuxBus && object->name() != "CAkAuxBus")) {
-            continue;
-        }
-        const auto id = wwiser::Hierarchy::id(*object);
-        if (!id || std::ranges::find(choices, *id, &BusChoice::id) != choices.end()) {
-            continue;
-        }
-        choices.push_back({*id, object_title(*object), object_icon(*object)});
-    }
-    // named first: "#123" says nothing
-    std::ranges::sort(choices, [](const BusChoice& a, const BusChoice& b) {
-        const bool a_named = !a.title.startsWith(QLatin1Char('#'));
-        const bool b_named = !b.title.startsWith(QLatin1Char('#'));
-        if (a_named != b_named) {
-            return a_named;
-        }
-        return QString::compare(a.title, b.title, Qt::CaseInsensitive) < 0;
-    });
-    return choices;
-}
-
 // A flag of the bank shown as a check box: yes or no.
 bool checkable(const EditTarget& target, const wq::ValueSpec& spec) {
     return spec.editor == wq::Editor::Flag && target.editable();
@@ -332,6 +299,31 @@ private:
 };
 
 }  // namespace
+
+std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Editor editor, const wwiser::Object* owner) {
+    std::vector<BusChoice> choices;
+    for (const wwiser::Object* object : hierarchy.objects()) {
+        if (object == owner || !wwiser::Hierarchy::is_bus(*object) ||
+            (editor == wq::Editor::AuxBus && object->name() != "CAkAuxBus")) {
+            continue;
+        }
+        const auto id = wwiser::Hierarchy::id(*object);
+        if (!id || std::ranges::find(choices, *id, &BusChoice::id) != choices.end()) {
+            continue;
+        }
+        choices.push_back({*id, object_title(*object), object_icon(*object)});
+    }
+    // named first: "#123" says nothing
+    std::ranges::sort(choices, [](const BusChoice& a, const BusChoice& b) {
+        const bool a_named = !a.title.startsWith(QLatin1Char('#'));
+        const bool b_named = !b.title.startsWith(QLatin1Char('#'));
+        if (a_named != b_named) {
+            return a_named;
+        }
+        return QString::compare(a.title, b.title, Qt::CaseInsensitive) < 0;
+    });
+    return choices;
+}
 
 QString field_meaning(const wwiser::FieldRef& field) {
     if (const auto name = wq::id_name(field); !name.empty()) {

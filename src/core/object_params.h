@@ -45,8 +45,9 @@ const wwiser::Object* value_bundle(const wwiser::Object& object);
 const wwiser::Object* range_bundle(const wwiser::Object& object);
 
 // By group, in the order of ParamGroup; properties the bank leaves out only
-// when Wwise shows them for this kind of object (volume, pitch...).
-std::vector<ObjectParam> object_params(const wwiser::Object& object);
+// when Wwise shows them for this kind of object (volume, pitch...). `only`:
+// the setting of that name alone, as the table names it.
+std::vector<ObjectParam> object_params(const wwiser::Object& object, std::string_view only = {});
 
 // How a value a state or an RTPC gives to a property is edited: as the
 // property, in its range (the authoring tool keeps state offsets and RTPC

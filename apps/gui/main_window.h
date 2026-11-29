@@ -36,6 +36,7 @@ class BusyBar;
 class ChangesView;
 class ContentsView;
 class EventsList;
+class SearchView;
 class ExplorerView;
 class LogView;
 class Playback;
@@ -101,6 +102,7 @@ private:
     // False if the user keeps the edits not saved in the mod project.
     bool may_drop_edits(i18n::Text title, i18n::Text question);
     void find_in_explorer();
+    void show_field_search();
     void open_mod_project();
     void open_mod_project_file(const QString& file);
     void save();
@@ -120,6 +122,7 @@ private:
     Playback* playback_ = nullptr;
     ExplorerView* explorer_ = nullptr;
     EventsList* events_ = nullptr;
+    SearchView* search_ = nullptr;
     PropertyEditor* properties_ = nullptr;
     ContentsView* contents_ = nullptr;
     ChangesView* changes_ = nullptr;
@@ -128,6 +131,7 @@ private:
 
     QDockWidget* explorer_dock_ = nullptr;
     QDockWidget* events_dock_ = nullptr;
+    QDockWidget* search_dock_ = nullptr;
     QDockWidget* export_dock_ = nullptr;  // the changes to export and the log
     QTabBar* export_tabs_ = nullptr;
     QStackedWidget* export_pages_ = nullptr;
@@ -158,6 +162,7 @@ private:
     QAction* undo_action_ = nullptr;
     QAction* redo_action_ = nullptr;
     QAction* find_action_ = nullptr;
+    QAction* field_search_action_ = nullptr;
     QAction* event_search_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* converter_action_ = nullptr;

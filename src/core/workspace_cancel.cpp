@@ -1,6 +1,7 @@
 // Workspace: structure changes that cancel earlier ones. The list of
 // changes keeps what differs from the files, not every step taken: a sound
-// taken out of a track and put back, a point added and removed, go away.
+// taken out of a track and put back, a point added and removed, a child
+// moved to another container and back, go away.
 // The cancelled changes are reverted in the step of the edit, so undo
 // brings them back.
 
@@ -12,6 +13,7 @@
 #include <wwiser/errors.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <functional>
 #include <memory>
@@ -28,10 +30,15 @@ bool track_edit(StructureEdit edit) noexcept {
 }
 
 // `later` undoes `earlier`: the same sound out of the same track and back
-// (or in and out), the same point added and removed.
+// (or in and out), the same point added and removed, the same child moved
+// back where it was.
 bool undoes(const Change& earlier, const Change& later) {
     if (earlier.kind != ChangeKind::Structure || earlier.file != later.file) {
         return false;
+    }
+    if (earlier.structure == StructureEdit::ChildMoved && later.structure == StructureEdit::ChildMoved) {
+        return earlier.object == later.object && earlier.container == later.from_container &&
+               earlier.from_container == later.container;
     }
     if (track_edit(earlier.structure) && track_edit(later.structure) && earlier.structure != later.structure) {
         return earlier.container == later.container && earlier.index == later.index && earlier.object == later.object;
@@ -46,6 +53,14 @@ bool undoes(const Change& earlier, const Change& later) {
 bool independent(const Change& pair, const Change& other) {
     if (other.kind != ChangeKind::Structure || other.added_media || !other.dropped.empty()) {
         return false;
+    }
+    if (pair.structure == StructureEdit::ChildMoved || other.structure == StructureEdit::ChildMoved) {
+        const auto touched = [](const Change& change) {
+            return std::array{change.container, change.from_container, change.object};
+        };
+        const auto mine = touched(pair);
+        return std::ranges::none_of(
+            touched(other), [&mine](std::int64_t id) { return id != 0 && std::ranges::find(mine, id) != mine.end(); });
     }
     if (other.container != pair.container) {
         return true;
@@ -103,7 +118,9 @@ bool Workspace::drop_cancelled(std::size_t bank) {
 // The last change of the bank undoes an earlier one, with other changes of
 // the bank between that keep out of their way. The pair goes; the changes
 // between stay, each with the bank as it would be without the pair: the
-// edit of the last change done on the bank after each of them.
+// edit of the last change done on the bank after each of them; a child
+// moved back takes its place in the playlist again, not the last one. With
+// none between, the bank is as before the pair.
 bool Workspace::drop_undone(std::size_t bank) {
     const FileRef file{FileKind::Bank, bank};
     const std::size_t last = changes_.size() - 1;
@@ -124,8 +141,14 @@ bool Workspace::drop_undone(std::size_t bank) {
         }
         between.insert(between.begin(), i);
     }
-    if (!pair || between.empty()) {
-        return false;  // with none between, the bytes cancel (drop_cancelled)
+    if (!pair) {
+        return false;
+    }
+    if (between.empty()) {
+        revert_change(last);
+        revert_change(*pair);
+        log(LogLevel::Info, std::format("{}: a change undoes the one before, both go", file_name(file)));
+        return true;
     }
     std::vector<std::unique_ptr<wwiser::Root>> banks;  // after each change between, without the pair
     try {
@@ -144,6 +167,10 @@ bool Workspace::drop_undone(std::size_t bank) {
                 case StructureEdit::TrackChildRemoved:
                     banks.push_back(without_track_child(*after, undo.container, undo.index, undo.object));
                     break;
+                case StructureEdit::ChildMoved:
+                    banks.push_back(
+                        with_child_moved(*after, undo.from_container, undo.container, undo.object, undo.switch_id));
+                    break;
                 default: banks.push_back(without_curve_point(*after, undo.path, undo.index)); break;
             }
         }
@@ -153,6 +180,17 @@ bool Workspace::drop_undone(std::size_t bank) {
     // The last bank must be the one there is now.
     if (!wwiser::BankImage(*banks.back()).same_bytes(wwiser::BankImage(*banks_[bank].root))) {
         return false;
+    }
+    if (undo.structure == StructureEdit::ChildMoved) {  // back at its place, not last in the playlist
+        try {
+            if (const auto place = child_place(*changes_[*pair].bank_before->parse(), undo.container, undo.object)) {
+                for (auto& moved : banks) {
+                    moved = with_child_at(*moved, undo.container, undo.object, *place);
+                }
+            }
+        } catch (const wwiser::Error&) {
+            return false;
+        }
     }
     std::vector<Change> kept;
     for (const auto index : between) {

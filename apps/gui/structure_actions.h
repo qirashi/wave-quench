@@ -49,5 +49,11 @@ void replace_all(QWidget* parent, Session& session, const wwiser::Object& contai
 void dropped(QWidget* parent, Session& session, const wwiser::Object* object, std::optional<std::int64_t> media,
              const QStringList& files, QPoint at);
 
+// A child dragged to another container or actor-mixer of its bank: a Switch
+// container asks at `at` which switch plays it. `shown`: the object to show
+// after the edit.
+void move_child(QWidget* parent, Session& session, const wwiser::Object& child, const wwiser::Object& to,
+                std::int64_t shown, QPoint at);
+
 }  // namespace structure_actions
 }  // namespace wq::gui

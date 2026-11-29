@@ -7,6 +7,7 @@
 #include "style.h"
 
 #include "audio/replacement.h"
+#include "core/field_path.h"
 #include "core/node_text.h"
 #include "core/variants.h"
 
@@ -21,6 +22,8 @@
 
 namespace wq::gui {
 namespace {
+
+const QString kObjectMime = QStringLiteral("application/x-wavequench-object");  // "bank index:object id"
 
 QColor kind_color(const wq::EventNode& node) {
     if (node.media) {
@@ -342,16 +345,75 @@ const wwiser::Object* ObjectTreeModel::container(const QModelIndex& index) const
     return is_container ? entry->object : nullptr;
 }
 
+const wwiser::Object* ObjectTreeModel::draggable(const QModelIndex& index) const {
+    const auto* entry = node(index);
+    if (!entry || entry->media || !entry->object) {
+        return nullptr;
+    }
+    return session_.workspace().movable_parent(*entry->object) ? entry->object : nullptr;
+}
+
+const wwiser::Object* ObjectTreeModel::dragged(const QMimeData* data) const {
+    if (!data || !data->hasFormat(kObjectMime)) {
+        return nullptr;
+    }
+    const QStringList parts = QString::fromLatin1(data->data(kObjectMime)).split(QLatin1Char(':'));
+    bool bank_ok = false;
+    bool id_ok = false;
+    const auto bank = parts.size() == 2 ? parts[0].toULongLong(&bank_ok) : 0;
+    const auto id = parts.size() == 2 ? parts[1].toLongLong(&id_ok) : 0;
+    const auto& banks = session_.workspace().banks();
+    if (!bank_ok || !id_ok || bank >= banks.size()) {
+        return nullptr;
+    }
+    return wq::hirc_object(*banks[bank].root, id);
+}
+
+// Into another container or actor-mixer of the bank, not inside itself; a
+// container keeps a child at least.
+bool ObjectTreeModel::takes(const wwiser::Object& to, const wwiser::Object& child) const {
+    const auto* from = session_.workspace().movable_parent(child);
+    if (!from || from == &to || &to.root() != &child.root() || !wq::may_hold(to, child)) {
+        return false;
+    }
+    if (wq::container_kind(*from) && wq::bank_children(*from).size() < 2) {
+        return false;
+    }
+    const auto inside = wq::subtree(child.root(), wwiser::Hierarchy::id(child).value_or(0));
+    return std::ranges::find(inside, wwiser::Hierarchy::id(to).value_or(0)) == inside.end();
+}
+
 Qt::ItemFlags ObjectTreeModel::flags(const QModelIndex& index) const {
     Qt::ItemFlags result = QAbstractItemModel::flags(index);
-    if (media_id(index) || container(index)) {
+    const auto* entry = node(index);
+    if (media_id(index) || container(index) ||
+        (entry && !entry->media && entry->object && wq::takes_children(*entry->object))) {
         result |= Qt::ItemIsDropEnabled;
+    }
+    if (draggable(index)) {
+        result |= Qt::ItemIsDragEnabled;
     }
     return result;
 }
 
 QStringList ObjectTreeModel::mimeTypes() const {
-    return {QStringLiteral("text/uri-list")};
+    return {QStringLiteral("text/uri-list"), kObjectMime};
+}
+
+QMimeData* ObjectTreeModel::mimeData(const QModelIndexList& indexes) const {
+    const auto* object = indexes.isEmpty() ? nullptr : draggable(indexes.front());
+    const auto bank = object ? session_.workspace().bank_index(object->root()) : std::nullopt;
+    if (!bank) {
+        return nullptr;
+    }
+    auto* data = new QMimeData;  // owned by the drag
+    data->setData(kObjectMime,
+                  QStringLiteral("%1:%2").arg(*bank).arg(wwiser::Hierarchy::id(*object).value_or(0)).toLatin1());
+    return data;
+}
+
+Qt::DropActions ObjectTreeModel::supportedDragActions() const {
+    return Qt::MoveAction;
 }
 
 Qt::DropActions ObjectTreeModel::supportedDropActions() const {
@@ -384,6 +446,10 @@ QStringList ObjectTreeModel::dropped_sounds(const QMimeData* data) {
 }
 
 bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
+    if (const auto* child = dragged(data)) {
+        const auto* entry = node(parent);
+        return entry && !entry->media && entry->object && takes(*entry->object, *child);
+    }
     if (container(parent)) {
         return !dropped_sounds(data).isEmpty();
     }
@@ -392,6 +458,13 @@ bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int
 
 bool ObjectTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) {
     const auto* entry = node(parent);
+    if (const auto* child = dragged(data)) {
+        if (!entry || entry->media || !entry->object || !takes(*entry->object, *child)) {
+            return false;
+        }
+        emit child_dropped(child, entry->object);
+        return false;  // nothing for the view to remove: the edit rebuilds it
+    }
     const auto id = media_id(parent);
     if (const auto* target = container(parent)) {
         const auto files = dropped_sounds(data);

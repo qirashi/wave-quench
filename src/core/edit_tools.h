@@ -24,6 +24,18 @@ inline wwiser::List* find_list(wwiser::Node& node, std::string_view name) {
     return nullptr;
 }
 
+inline const wwiser::List* find_list(const wwiser::Node& node, std::string_view name) {
+    for (wwiser::Node* child : node.children()) {
+        if (child->kind() == wwiser::NodeKind::List && child->name() == name) {
+            return static_cast<const wwiser::List*>(child);
+        }
+        if (const wwiser::List* found = find_list(*child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 // The items of a list, to edit.
 inline std::vector<wwiser::Object*> list_items(wwiser::List& list) {
     std::vector<wwiser::Object*> items;

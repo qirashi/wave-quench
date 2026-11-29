@@ -16,7 +16,9 @@
 // a row is first expanded; an object that would repeat one of its parents
 // isn't shown again. Sounds can be dropped on a row with one .wem (one file)
 // and on a Random/Sequence, Switch or Blend container (any number): the view
-// decides what they do (structure_actions::dropped).
+// decides what they do (structure_actions::dropped). A sound or container
+// of a container is dragged to another container or actor-mixer of its bank
+// (Workspace::move_child).
 
 namespace wq::gui {
 
@@ -55,6 +57,8 @@ public:
     Qt::ItemFlags flags(const QModelIndex& index) const override;
 
     QStringList mimeTypes() const override;
+    QMimeData* mimeData(const QModelIndexList& indexes) const override;
+    Qt::DropActions supportedDragActions() const override;
     Qt::DropActions supportedDropActions() const override;
     bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column,
                          const QModelIndex& parent) const override;
@@ -70,6 +74,8 @@ signals:
     // `object` is the row's object (nullptr for a .wem row), `media` its only
     // .wem (0 if it has several or none).
     void sounds_dropped(const wwiser::Object* object, qint64 media, const QStringList& files);
+    // A dragged child dropped on a container or actor-mixer that can take it.
+    void child_dropped(const wwiser::Object* child, const wwiser::Object* to);
 
 private:
     struct Item {
@@ -84,6 +90,12 @@ private:
     Item* item(const QModelIndex& index) const;
     // The Random/Sequence, Switch or Blend container of a row (not of a source row).
     const wwiser::Object* container(const QModelIndex& index) const;
+    // The object a row drags (movable out of its container), or nullptr.
+    const wwiser::Object* draggable(const QModelIndex& index) const;
+    // The dragged object of the data, if it is one of the open banks.
+    const wwiser::Object* dragged(const QMimeData* data) const;
+    // `to` (the object of a row) can take the dragged child.
+    bool takes(const wwiser::Object& to, const wwiser::Object& child) const;
     void populate(Item& item) const;
     const std::vector<std::int64_t>& media_of(Item& item) const;
     bool repeats_parent(const Item& item, const wwiser::Object* object) const;

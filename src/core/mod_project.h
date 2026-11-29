@@ -55,6 +55,7 @@ enum class RecordKind : std::uint8_t {
     PointRemoved,
     TrackChildAdded,
     TrackChildRemoved,
+    ChildMoved,
 };
 
 // An edit (Change) by ids and names. The structure edits keep the fields
@@ -83,6 +84,7 @@ struct ChangeRecord {
     std::int64_t like = 0;
     std::optional<std::int64_t> switch_id;
     std::int64_t from_switch = 0;
+    std::int64_t from_container = 0;
     std::size_t rule = 0;
     std::vector<std::int64_t> keys;
     std::vector<std::int64_t> from_keys;

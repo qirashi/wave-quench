@@ -288,6 +288,13 @@ public:
     // A child of a blend container played by its track `track` too, or no more.
     void add_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
     void remove_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
+    // The child out of its container (or actor-mixer) of the bank and into
+    // `to` (core/variants.h, with_child_moved), played by `switch_id` of a
+    // Switch container.
+    void move_child(const wwiser::Object& child, const wwiser::Object& to, std::optional<std::int64_t> switch_id);
+    // The container or actor-mixer of the child in its bank, which it can be
+    // moved out of; nullptr if none.
+    const wwiser::Object* movable_parent(const wwiser::Object& child) const;
     // Objects of the open banks that refer to `id`.
     std::vector<wwiser::Reference> references(std::int64_t id) const;
 

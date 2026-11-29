@@ -87,14 +87,28 @@ std::optional<std::vector<std::uint8_t>> copied_item(const wwiser::Root& bank, s
     return bytes;
 }
 
-void add_playlist_item(wwiser::Object& container, std::int64_t like, std::int64_t sound) {
+// The bytes of the item of `id` in a list of the container, if it has one.
+std::optional<std::vector<std::uint8_t>> own_item(wwiser::Object& container, std::string_view list_name,
+                                                  std::string_view id_name, std::int64_t id) {
+    wwiser::List* list = find_list(container, list_name);
+    for (wwiser::Object* item : list ? list_items(*list) : std::vector<wwiser::Object*>{}) {
+        if (NodeView(item).integer_or(id_name, 0) == id) {
+            return wwiser::node_bytes(*item);
+        }
+    }
+    return std::nullopt;
+}
+
+// `own`: the item the sound had in another container, kept as it is.
+void add_playlist_item(wwiser::Object& container, std::int64_t like, std::int64_t sound,
+                       std::optional<std::vector<std::uint8_t>> own = std::nullopt) {
     wwiser::List* list = find_list(container, "pItems");
     if (!list) {
         throw wwiser::Error(std::format("{} has no playlist", *wwiser::Hierarchy::id(container)));
     }
     const wwiser::Root& bank = container.root();
     const auto items = list_items(*list);
-    auto bytes = copied_item(bank, items, "ulPlayID", like, sound);
+    auto bytes = own ? std::move(own) : copied_item(bank, items, "ulPlayID", like, sound);
     if (!bytes) {  // ulPlayID, weight
         bytes = wwiser::encode_field(bank, wwiser::FieldType::Tid, sound);
         const auto weight = bank.version() <= 56 ? wwiser::encode_field(bank, wwiser::FieldType::U8, 50)
@@ -104,15 +118,17 @@ void add_playlist_item(wwiser::Object& container, std::int64_t like, std::int64_
     wwiser::insert_item(*list, items.size(), std::move(*bytes));  // played last in a sequence
 }
 
-// Playback settings of a switch child, copied from `like` or another child;
-// kept sorted by id. Without any to copy the child gets the defaults.
-void add_switch_params(wwiser::Object& container, std::int64_t like, std::int64_t sound) {
+// Playback settings of a switch child, copied from `like` or another child
+// (`own`: those it had in another Switch container); kept sorted by id.
+// Without any to copy the child gets the defaults.
+void add_switch_params(wwiser::Object& container, std::int64_t like, std::int64_t sound,
+                       std::optional<std::vector<std::uint8_t>> own = std::nullopt) {
     wwiser::List* list = find_list(container, "rParams");
     if (!list) {
         return;
     }
     const auto items = list_items(*list);
-    auto bytes = copied_item(container.root(), items, "ulNodeID", like, sound);
+    auto bytes = own ? std::move(own) : copied_item(container.root(), items, "ulNodeID", like, sound);
     if (!bytes) {
         return;
     }
@@ -428,6 +444,110 @@ std::unique_ptr<wwiser::Root> with_switch_moved(const wwiser::Root& bank, std::i
     }
     auto result = wwiser::rebuild(*work);
     check_parsed(bank, *result);
+    return result;
+}
+
+bool takes_children(const wwiser::Object& object) {
+    return container_kind(object) || object.name() == "CAkActorMixer";
+}
+
+bool may_hold(const wwiser::Object& parent, const wwiser::Object& child) {
+    const std::string_view name = child.name();
+    if (name == "CAkActorMixer") {
+        return parent.name() == "CAkActorMixer";
+    }
+    return takes_children(parent) && (name == "CAkSound" || container_kind(child));
+}
+
+std::unique_ptr<wwiser::Root> with_child_moved(const wwiser::Root& bank, std::int64_t from_id, std::int64_t to_id,
+                                               std::int64_t child_id, std::optional<std::int64_t> switch_id) {
+    auto work = wwiser::rebuild(bank);
+    wwiser::Object* from = wwiser::find_hirc_object(*work, from_id);
+    wwiser::Object* to = wwiser::find_hirc_object(*work, to_id);
+    const wwiser::Object* child = wwiser::find_hirc_object(*work, child_id);
+    if (!from || !to || !child || !takes_children(*from)) {
+        throw wwiser::Error(std::format("{} has no objects {}, {} and {}", bank.filename(), from_id, to_id, child_id));
+    }
+    if (from_id == to_id) {
+        throw wwiser::Error(std::format("{} is in {} already", child_id, to_id));
+    }
+    check_child(*from, child_id);
+    if (container_kind(*from) && child_ids(*from).size() < 2) {
+        throw wwiser::Error(std::format("{} is the last child of {}", child_id, from_id));
+    }
+    if (const auto inside = subtree(*work, child_id); std::ranges::find(inside, to_id) != inside.end()) {
+        throw wwiser::Error(std::format("{} is inside {}", to_id, child_id));
+    }
+    if (!may_hold(*to, *child)) {
+        throw wwiser::Error(std::format("{} can't hold {}", to_id, child_id));
+    }
+    auto item = own_item(*from, "pItems", "ulPlayID", child_id);
+    auto params = own_item(*from, "rParams", "ulNodeID", child_id);
+
+    wwiser::drop_references(*work, child_id, [from_id](std::int64_t object) { return object == from_id; });
+    wwiser::add_child(*to, child_id);
+    const auto kind = container_kind(*to);
+    if (kind == ContainerKind::Random) {
+        add_playlist_item(*to, child_id, child_id, std::move(item));
+    } else if (kind == ContainerKind::Switch) {
+        add_switch_params(*to, child_id, child_id, std::move(params));
+        if (switch_id) {
+            add_switch_node(*to, *switch_id, child_id);
+        }
+    }
+
+    auto result = wwiser::rebuild(*work);
+    check_parsed(bank, *result);
+    set_field(*wwiser::find_hirc_object(*result, child_id), "DirectParentID", to_id);
+    if (container_kind(*wwiser::find_hirc_object(*result, from_id)) == ContainerKind::Random) {
+        fit_avoid_repeat(*wwiser::find_hirc_object(*result, from_id));
+    }
+    return result;
+}
+
+std::optional<ChildPlace> child_place(const wwiser::Root& bank, std::int64_t container_id, std::int64_t child_id) {
+    const auto objects = wwiser::hirc_items(bank);
+    const auto container = std::ranges::find_if(objects, [container_id](const wwiser::Object* object) {
+        return wwiser::Hierarchy::id(*object) == container_id;
+    });
+    if (container == objects.end() || container_kind(**container) != ContainerKind::Random) {
+        return std::nullopt;
+    }
+    const wwiser::List* list = find_list(**container, "pItems");
+    const wwiser::Field* avoid = wwiser::find_field(**container, "wAvoidRepeatCount");
+    std::size_t item = 0;
+    for (const wwiser::Node* node : list ? list->children() : std::span<wwiser::Node* const>{}) {
+        if (node->kind() != wwiser::NodeKind::Object) {
+            continue;
+        }
+        if (NodeView(static_cast<const wwiser::Object*>(node)).integer_or("ulPlayID", 0) == child_id) {
+            return ChildPlace{item, avoid ? avoid->int_value() : 0};
+        }
+        ++item;
+    }
+    return std::nullopt;
+}
+
+std::unique_ptr<wwiser::Root> with_child_at(const wwiser::Root& bank, std::int64_t container_id, std::int64_t child_id,
+                                            const ChildPlace& place) {
+    const auto now = child_place(bank, container_id, child_id);
+    if (!now) {
+        throw wwiser::Error(std::format("{} doesn't play {}", container_id, child_id));
+    }
+    auto work = wwiser::rebuild(bank);
+    wwiser::Object& container = *wwiser::find_hirc_object(*work, container_id);
+    if (now->item != place.item) {
+        wwiser::List& list = *find_list(container, "pItems");
+        wwiser::Object& item = *list_items(list)[now->item];
+        wwiser::insert_item(list, place.item, wwiser::node_bytes(item));
+        wwiser::remove_item(item);
+    }
+    auto result = wwiser::rebuild(*work);
+    check_parsed(bank, *result);
+    if (wwiser::Field* avoid =
+            wwiser::find_field(*wwiser::find_hirc_object(*result, container_id), "wAvoidRepeatCount")) {
+        avoid->set_value(place.avoid_repeat);
+    }
     return result;
 }
 

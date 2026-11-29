@@ -107,6 +107,41 @@ std::unique_ptr<wwiser::Root> with_variant(const wwiser::Root& bank, const NewVa
 std::unique_ptr<wwiser::Root> with_switch_moved(const wwiser::Root& bank, std::int64_t container, std::int64_t child,
                                                 std::int64_t from, std::int64_t to);
 
+// Objects a child can be moved between: Random/Sequence, Switch and Blend
+// containers and actor-mixers.
+bool takes_children(const wwiser::Object& object);
+// A sound or container can go into any of them, an actor-mixer only into
+// an actor-mixer, as the authoring tool allows.
+bool may_hold(const wwiser::Object& parent, const wwiser::Object& child);
+
+// The bank with the child of `from` (and its descendants) in `to`: out of
+// the children, playlist, switches and layers of `from`, in the children of
+// `to` with its playlist item (its weight in `from` if it had one there, else
+// that of the first item of `to`) or switch settings, played by the switch
+// `switch_id` of a Switch container if one is set. Its settings stay, so
+// what it inherits now comes from `to`. Throws wwiser::Error if the bank has
+// no such objects, the child isn't in `from`, is the last one of a
+// container, `to` is the child or inside it, or can't hold it.
+std::unique_ptr<wwiser::Root> with_child_moved(const wwiser::Root& bank, std::int64_t from, std::int64_t to,
+                                               std::int64_t child, std::optional<std::int64_t> switch_id);
+
+// Where a child is in a Random or Sequence container: the place of its
+// playlist item and the avoid-repeat count of the container.
+struct ChildPlace {
+    std::size_t item = 0;
+    std::int64_t avoid_repeat = 0;
+};
+
+// The place of the child in `container` of the bank, nullopt if the
+// container isn't a Random or Sequence one or doesn't play the child.
+std::optional<ChildPlace> child_place(const wwiser::Root& bank, std::int64_t container, std::int64_t child);
+
+// The bank with the child moved back to that place in `container`: a child
+// moved out and back is last in the playlist and the container may avoid
+// fewer repeats. Throws wwiser::Error if the container doesn't play the child.
+std::unique_ptr<wwiser::Root> with_child_at(const wwiser::Root& bank, std::int64_t container, std::int64_t child,
+                                            const ChildPlace& place);
+
 struct RemovedVariant {
     std::unique_ptr<wwiser::Root> bank;
     std::vector<wwiser::DroppedReference> references;  // of other objects, if they were dropped

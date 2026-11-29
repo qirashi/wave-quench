@@ -143,6 +143,10 @@ public:
     // The children a track of a blend container plays.
     std::optional<QString> add_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
     std::optional<QString> remove_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
+    // The child into another container of its bank (Workspace::move_child);
+    // `shown`: the object to show after it.
+    std::optional<QString> move_child(const wwiser::Object& child, const wwiser::Object& to,
+                                      std::optional<std::int64_t> switch_id, std::int64_t shown);
     // The values of game parameters the player plays with: the player
     // (Transport) keeps them, the curve graphs show them and ask for others.
     // The value set, else its default of Init.bnk, else 0, as the player picks.
