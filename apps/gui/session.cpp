@@ -6,7 +6,9 @@
 #include "qt_text.h"
 
 #include "audio/replacement.h"
+#include "core/event_pick.h"
 #include "core/name_bases.h"
+#include "core/node_text.h"
 #include "core/zip_archive.h"
 #include "i18n/language.h"
 
@@ -580,6 +582,100 @@ std::optional<QString> Session::set_field(const wwiser::FieldRef& field, wwiser:
     }
     emit content_changed();
     return std::nullopt;
+}
+
+std::optional<QString> Session::set_fields(std::span<const wq::Workspace::FieldSetting> settings) {
+    if (refuse_while_busy()) {
+        return tx(Text::SessionTheFilesAreStillLoading);
+    }
+    std::optional<QString> error;
+    try {
+        workspace_.set_fields(settings);
+    } catch (const wq::LayoutChangedError&) {
+        error = tx(Text::FieldEditChangesLayout);
+    } catch (const std::exception& e) {
+        error = qs(e.what());
+    }
+    emit content_changed();  // the fields before a refused one are set
+    return error;
+}
+
+std::optional<QString> Session::add_property(const wwiser::Object& object, std::string_view name,
+                                             const wwiser::FieldValue& value) {
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    return edit_structure([&] {
+        workspace_.add_property(object, name, value);
+        return id;
+    });
+}
+
+double Session::game_parameter(std::int64_t id) const {
+    if (const auto found = game_parameters_.find(id); found != game_parameters_.end()) {
+        return found->second;
+    }
+    wq::GameValues game;
+    wq::read_game_settings(workspace_.roots(), game);
+    const auto found = game.parameter_defaults.find(id);
+    return found != game.parameter_defaults.end() ? found->second : 0.0;
+}
+
+void Session::note_game_parameter(std::int64_t id, double value) {
+    game_parameters_[id] = value;
+    emit game_parameter_changed(id, value);
+}
+
+std::optional<QString> Session::add_property_range(const wwiser::Object& object, std::string_view name,
+                                                   const wwiser::FieldValue& min, const wwiser::FieldValue& max) {
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    return edit_structure([&] {
+        workspace_.add_property_range(object, name, min, max);
+        return id;
+    });
+}
+
+namespace {
+
+// The HIRC object a field is in, 0 if none.
+std::int64_t owner_id(const wwiser::Field& field) {
+    const auto* owner = wq::field_owner(field);
+    return owner ? wwiser::Hierarchy::id(*owner).value_or(0) : 0;
+}
+
+}  // namespace
+
+std::optional<QString> Session::add_curve_point(const wwiser::Field& count, std::size_t index, double x,
+                                                double stored_y) {
+    const auto id = owner_id(count);
+    return edit_structure([&] {
+        workspace_.add_curve_point(count, index, x, stored_y);
+        return id;
+    });
+}
+
+std::optional<QString> Session::remove_curve_point(const wwiser::Field& count, std::size_t index) {
+    const auto id = owner_id(count);
+    return edit_structure([&] {
+        workspace_.remove_curve_point(count, index);
+        return id;
+    });
+}
+
+std::optional<QString> Session::add_track_child(const wwiser::Object& container, std::size_t track,
+                                                std::int64_t child) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.add_track_child(container, track, child);
+        return id;
+    });
+}
+
+std::optional<QString> Session::remove_track_child(const wwiser::Object& container, std::size_t track,
+                                                   std::int64_t child) {
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    return edit_structure([&] {
+        workspace_.remove_track_child(container, track, child);
+        return id;
+    });
 }
 
 std::optional<QString> Session::set_block_value(const wwiser::Field& field, const wq::BlockValue& at,

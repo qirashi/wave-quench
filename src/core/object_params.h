@@ -34,6 +34,16 @@ struct ObjectParam {
 // Audio objects (NodeBaseParams), buses and modulators; not events, actions, states...
 bool has_object_params(const wwiser::Object& object);
 
+// The properties of a modulator are AkModulatorPropIDs, of the others AkPropIDs.
+bool has_modulator_params(const wwiser::Object& object);
+
+// The AkPropBundle of single values of the object's settings, where a
+// property the bank leaves out is added; nullptr for objects without
+// settings and in banks up to v56, which keep the properties as fields.
+const wwiser::Object* value_bundle(const wwiser::Object& object);
+// The AkPropBundle of the randomizer ranges, the same way.
+const wwiser::Object* range_bundle(const wwiser::Object& object);
+
 // By group, in the order of ParamGroup; properties the bank leaves out only
 // when Wwise shows them for this kind of object (volume, pitch...).
 std::vector<ObjectParam> object_params(const wwiser::Object& object);

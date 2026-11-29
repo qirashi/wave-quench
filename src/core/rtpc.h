@@ -57,6 +57,9 @@ struct CurvePoint {
 struct Curve {
     CurveScaling scaling = CurveScaling::None;
     std::vector<CurvePoint> points;
+    // The field that counts the points in the bank, where points are added
+    // and removed (core/curve_edit.h); nullptr when not read from a list.
+    const wwiser::Field* count = nullptr;
 };
 
 // What drives an RTPC (AkRtpcType).

@@ -47,9 +47,8 @@ Playback::Playback(Session& session, QObject* parent) : QObject(parent), session
     timer_.setInterval(kTickMs);
     connect(&timer_, &QTimer::timeout, this, &Playback::tick);
     connect(&watcher_, &QFutureWatcher<Opened>::finished, this, &Playback::opened);
-    // The bytes being played may be gone or changed.
-    connect(&session_, &Session::files_changed, this, &Playback::stop);
-    connect(&session_, &Session::content_changed, this, &Playback::stop);
+    // An edit or other files: the transport stops the sound or plays it on
+    // in its new mix (Transport::rebuild, content_changed).
 
     volume_ = std::clamp(settings().value(kVolumeKey, kDefaultVolume).toInt(), 0, 100);
     unmuted_volume_ = volume_ > 0 ? volume_ : kDefaultVolume;

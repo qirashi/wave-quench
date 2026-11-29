@@ -9,6 +9,8 @@
 #include "style.h"
 
 #include "core/node_text.h"
+#include "core/object_params.h"
+#include "core/prop_edit.h"
 
 #include <wwiser/hierarchy.h>
 #include <wwiser/value.h>
@@ -20,6 +22,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -32,6 +35,74 @@ constexpr int kSpecRole = Qt::UserRole + 11;   // its wq::ValueSpec, as quintptr
 constexpr int kBlockRole = Qt::UserRole + 12;  // its wq::BlockValue, as quintptr: the value is in the field's bytes
 constexpr int kScalingRole = Qt::UserRole + 13;  // its wq::CurveScaling, as int: the Y of a curve point
 constexpr int kPartRole = Qt::UserRole + 14;     // the part of the field the cell is, plus 1; 0: the field
+constexpr int kMissingRole = Qt::UserRole + 15;  // its MissingProperty, as quintptr: a property the bank leaves out
+
+const MissingProperty* missing_at(const QModelIndex& index) {
+    return reinterpret_cast<const MissingProperty*>(index.data(kMissingRole).value<quintptr>());
+}
+
+// The object `id` of the loaded `bank`; nullptr if the bank is closed or
+// parsed again.
+const wwiser::Object* loaded_object(const wq::Workspace& workspace, const wwiser::Root* bank, std::int64_t id) {
+    for (const auto& file : workspace.banks()) {
+        if (file.root.get() != bank) {
+            continue;
+        }
+        for (const auto* object : wwiser::hirc_items(*file.root)) {
+            if (wwiser::Hierarchy::id(*object) == id) {
+                return object;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// The property added with `value` once the event that set it is over: the
+// edit parses the bank again and builds the views anew, this table too.
+// The values a missing cell allows: the property's range, or for a bound
+// of the randomizer range an offset below or above the value, as far as
+// the property's range is wide.
+std::optional<wq::ValueRange> missing_range(const MissingProperty& missing) {
+    const auto& range = missing.info->edit.range;
+    if (missing.part == MissingPart::Value) {
+        return range;
+    }
+    const double span = range ? range->max - range->min : std::numeric_limits<double>::infinity();
+    return missing.part == MissingPart::RangeMin ? wq::ValueRange{-span, 0} : wq::ValueRange{0, span};
+}
+
+void add_missing(Session& session, const MissingProperty& missing, double value) {
+    const wq::PropertyInfo& info = *missing.info;
+    if (value == missing.fallback) {
+        return;
+    }
+    if (const auto range = missing_range(missing); range && !range->contains(value)) {
+        session.log(wwiser::LogLevel::Warning,
+                    tx(Text::FieldEditOutOfRange)
+                        .arg(qs(info.name), QString::number(value, 'g', 7), QString::number(range->min, 'g', 7),
+                             QString::number(range->max, 'g', 7)));
+        return;
+    }
+    const wwiser::Root* bank = &missing.object->root();
+    const auto id = wwiser::Hierarchy::id(*missing.object).value_or(0);
+    const auto stored = wq::property_value(info, value);
+    const auto none = wq::property_value(info, 0);
+    QTimer::singleShot(0, &session,
+                       [&session, bank, id, name = std::string(info.name), stored, none, part = missing.part] {
+                           const wwiser::Object* object = loaded_object(session.workspace(), bank, id);
+                           if (!object) {
+                               return;
+                           }
+                           // An error is logged.
+                           if (part == MissingPart::Value) {
+                               (void)session.add_property(*object, name, stored);
+                           } else if (part == MissingPart::RangeMin) {
+                               (void)session.add_property_range(*object, name, stored, none);
+                           } else {
+                               (void)session.add_property_range(*object, name, none, stored);
+                           }
+                       });
+}
 
 // The target of a cell from its roles; `data` gives the role's value.
 template <typename Data>
@@ -140,6 +211,9 @@ public:
     FieldDelegate(Session& session, QObject* parent) : QStyledItemDelegate(parent), session_(session) {}
 
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex& index) const override {
+        if (const MissingProperty* missing = missing_at(index)) {
+            return missing_editor(parent, *missing);
+        }
         const EditTarget target = target_at(index);
         const wq::ValueSpec& spec = spec_at(index);
         if (!target.field || checkable(target, spec)) {
@@ -158,12 +232,15 @@ public:
 
     void setEditorData(QWidget* editor, const QModelIndex& index) const override {
         if (auto* line = qobject_cast<QLineEdit*>(editor)) {
-            line->setText(edit_text(target_at(index).value()));
+            const MissingProperty* missing = missing_at(index);
+            line->setText(missing ? QString::number(missing->fallback, 'g', 7) : edit_text(target_at(index).value()));
         }
     }
 
     void setModelData(QWidget* editor, QAbstractItemModel*, const QModelIndex& index) const override {
-        if (auto* combo = qobject_cast<QComboBox*>(editor)) {
+        if (const MissingProperty* missing = missing_at(index)) {
+            set_missing(editor, *missing);
+        } else if (auto* combo = qobject_cast<QComboBox*>(editor)) {
             apply_text(session_, target_at(index), QString::number(combo->currentData().toLongLong()));
         } else if (auto* line = qobject_cast<QLineEdit*>(editor)) {
             apply_text(session_, target_at(index), line->text(), spec_at(index).range);
@@ -171,6 +248,41 @@ public:
     }
 
 private:
+    // A flag is set by its check box.
+    QWidget* missing_editor(QWidget* parent, const MissingProperty& missing) const {
+        const wq::ValueSpec& spec = missing.info->edit;
+        if (spec.editor == wq::Editor::Flag) {
+            return nullptr;
+        }
+        if (spec.editor == wq::Editor::Choice) {
+            return choice_editor(parent, static_cast<qlonglong>(missing.fallback), spec);
+        }
+        auto* editor = new QLineEdit(parent);
+        editor->setFont(mono_font());
+        return editor;
+    }
+
+    void set_missing(QWidget* editor, const MissingProperty& missing) const {
+        if (auto* combo = qobject_cast<QComboBox*>(editor)) {
+            add_missing(session_, missing, static_cast<double>(combo->currentData().toLongLong()));
+            return;
+        }
+        auto* line = qobject_cast<QLineEdit*>(editor);
+        if (!line || line->text().trimmed() == QString::number(missing.fallback, 'g', 7)) {
+            return;
+        }
+        bool ok = false;
+        const double value = line->text().trimmed().toDouble(&ok);
+        if (!ok) {
+            session_.log(wwiser::LogLevel::Warning,
+                         tx(Text::FieldEditDoesntFitType)
+                             .arg(qs(missing.info->name), line->text(),
+                                  missing.info->stored_as_integer() ? QStringLiteral("s32") : QStringLiteral("f32")));
+            return;
+        }
+        add_missing(session_, missing, value);
+    }
+
     // The loaded buses, the current one chosen.
     QWidget* bus_editor(QWidget* parent, const EditTarget& target, wq::Editor editor) const {
         const qlonglong current = int_value(target);
@@ -189,7 +301,10 @@ private:
     // The named values, the current one chosen; a value without a name stays
     // in the list as its number.
     QWidget* choice_editor(QWidget* parent, const EditTarget& target, const wq::ValueSpec& spec) const {
-        const qlonglong current = int_value(target);
+        return choice_editor(parent, int_value(target), spec);
+    }
+
+    QWidget* choice_editor(QWidget* parent, qlonglong current, const wq::ValueSpec& spec) const {
         auto* combo = new QComboBox(parent);
         for (const wq::Choice& choice : spec.choices) {
             combo->addItem(QStringLiteral("%1 (%2)").arg(choice_name(choice)).arg(choice.value),
@@ -287,6 +402,15 @@ ValueTable::ValueTable(Session& session, const QStringList& headers, const QStri
 // A click on the check box of a flag writes it; setting the box from the
 // bank changes nothing.
 void ValueTable::toggle_flag(QTreeWidgetItem* row, int column) {
+    if (const auto* missing =
+            reinterpret_cast<const MissingProperty*>(row->data(column, kMissingRole).value<quintptr>())) {
+        const QVariant state = row->data(column, Qt::CheckStateRole);
+        if (state.isValid() && missing->info->edit.editor == wq::Editor::Flag) {
+            const bool checked = state.value<Qt::CheckState>() == Qt::Checked;
+            add_missing(session_, *missing, checked ? static_cast<double>(missing->info->edit.flag_on) : 0.0);
+        }
+        return;
+    }
     const EditTarget target = target_of(*row, column);
     const auto* spec = reinterpret_cast<const wq::ValueSpec*>(row->data(column, kSpecRole).value<quintptr>());
     const QVariant state = row->data(column, Qt::CheckStateRole);
@@ -327,6 +451,38 @@ void ValueTable::set_block_value(QTreeWidgetItem* row, int column, const wwiser:
 void ValueTable::set_curve_y(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::CurveScaling scaling,
                              const wq::ValueSpec* spec) {
     set_value(row, column, field, nullptr, scaling, spec);
+}
+
+void ValueTable::set_missing_property(QTreeWidgetItem* row, int column, const wwiser::Object& object,
+                                      const wq::PropertyInfo& info, double fallback, MissingPart part) {
+    const wq::ValueSpec& spec = info.edit;
+    const bool value = part == MissingPart::Value;
+    row->setForeground(column, colors::muted());
+    if (!(value ? wq::value_bundle(object) : wq::range_bundle(object))) {
+        row->setText(column, number_text(fallback, &spec));
+        row->setToolTip(column, tx(value ? Text::PropsNotInBankFixed : Text::PropsRangeNotInBankFixed));
+        return;
+    }
+    QString tip = tx(value ? Text::PropsNotInBankDefault : Text::PropsRangeNotInBank);
+    // The data first: setting the check box below calls toggle_flag().
+    const MissingProperty& missing = missing_.emplace_back(MissingProperty{&object, &info, fallback, part});
+    row->setData(column, kMissingRole, QVariant::fromValue(reinterpret_cast<quintptr>(&missing)));
+    if (spec.editor == wq::Editor::Flag) {
+        row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
+        row->setCheckState(column, fallback != 0 ? Qt::Checked : Qt::Unchecked);
+        tip += QLatin1Char('\n') + tx(Text::ParamsClickToToggle);
+    } else {
+        row->setText(column, number_text(fallback, &spec));
+        row->setFont(column, mono_font());
+        row->setFlags(row->flags() | Qt::ItemIsEditable);
+        tip += QLatin1Char('\n') + tx(edit_hint(spec.editor));
+        if (const auto range = missing_range(missing)) {
+            tip +=
+                QLatin1Char('\n') + tx(Text::ParamsAllowedRange)
+                                        .arg(QString::number(range->min, 'g', 7), QString::number(range->max, 'g', 7));
+        }
+    }
+    row->setToolTip(column, tip);
 }
 
 const wq::ValueSpec* ValueTable::keep_spec(const wq::ValueSpec& spec) {

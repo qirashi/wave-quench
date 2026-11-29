@@ -4,6 +4,7 @@
 #include "blocks.h"
 #include "buttons.h"
 #include "gui_text.h"
+#include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
@@ -162,6 +163,28 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
         case wq::StructureEdit::PathRemoved:
             return tx(Text::ChangesPathRemoved)
                 .arg(named_id(workspace.names(), change.container), path_text(workspace, change.keys));
+        case wq::StructureEdit::PropAdded:
+            return tx(Text::ChangesPropAdded)
+                .arg(named_id(workspace.names(), change.container), param_label(change.field_name),
+                     qs(wwiser::python_str(change.value)));
+        case wq::StructureEdit::RangeAdded:
+            return tx(Text::ChangesRangeAdded)
+                .arg(named_id(workspace.names(), change.container), param_label(change.field_name),
+                     qs(wwiser::python_str(change.value)), qs(wwiser::python_str(change.other_value)));
+        case wq::StructureEdit::PointAdded:
+            return tx(Text::ChangesPointAdded)
+                .arg(named_id(workspace.names(), change.container), qs(wwiser::python_str(change.value)));
+        case wq::StructureEdit::PointRemoved:
+            return tx(Text::ChangesPointRemoved)
+                .arg(named_id(workspace.names(), change.container))
+                .arg(change.index + 1);
+        case wq::StructureEdit::TrackChildAdded:
+        case wq::StructureEdit::TrackChildRemoved:
+            return tx(change.structure == wq::StructureEdit::TrackChildAdded ? Text::ChangesTrackChildAdded
+                                                                             : Text::ChangesTrackChildRemoved)
+                .arg(named_id(workspace.names(), change.container))
+                .arg(change.index + 1)
+                .arg(named_id(workspace.names(), change.object));
     }
     return {};
 }

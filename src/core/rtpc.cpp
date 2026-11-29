@@ -183,7 +183,11 @@ Curve sum_curves(const Curve& a, const Curve& b) {
 Curve read_curve(const NodeView& table) {
     Curve curve;
     curve.scaling = static_cast<CurveScaling>(table.integer_or("eScaling", 0));
-    curve.points = read_points(table.list("pRTPCMgr"), curve.scaling);
+    const NodeView list = table.list("pRTPCMgr");
+    curve.points = read_points(list, curve.scaling);
+    if (list && list.node()->kind() == wwiser::NodeKind::List) {
+        curve.count = static_cast<const wwiser::List*>(list.node())->count_field();
+    }
     return curve;
 }
 

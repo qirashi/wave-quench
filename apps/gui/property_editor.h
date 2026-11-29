@@ -1,5 +1,6 @@
 #pragma once
 
+#include "curve_graph.h"
 #include "target.h"
 
 #include "core/decision_tree.h"
@@ -86,7 +87,12 @@ private:
     QWidget* game_sync_page(const wwiser::Object& object);
     QWidget* plugin_page(const wwiser::Object& fx);
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
-    void add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
+    // The curves of the rows added, for the graph.
+    std::vector<CurveEntry> add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
+    // property_editor_blend.cpp: the tracks of a blend container, their
+    // crossfades as curves; the menu adds children to a track and removes them.
+    QWidget* blend_page(const wwiser::Object& container);
+    void blend_menu(ValueTable& table, const wwiser::Object& container, const QPoint& at);
     // property_editor_music.cpp
     QWidget* music_page(const wwiser::Object& container);
     void add_rule_rows(ValueTable& table, const wwiser::Object& container);
@@ -136,6 +142,8 @@ private:
     PageStack* pages_ = nullptr;
     FieldsView* fields_ = nullptr;
     QString chosen_tab_;  // the tab the user chose last, kept between selections
+    CurveChoice rtpc_choice_;   // on the Game sync page
+    CurveChoice blend_choice_;  // on the crossfades page
 };
 
 }  // namespace wq::gui

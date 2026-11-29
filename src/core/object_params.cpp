@@ -137,6 +137,36 @@ bool has_object_params(const wwiser::Object& object) {
     return params_node(object) != nullptr;
 }
 
+bool has_modulator_params(const wwiser::Object& object) {
+    const auto* node = params_node(object);
+    return node && node->name() == kModulatorValues;
+}
+
+namespace {
+
+const wwiser::Object* params_bundle(const wwiser::Object& object, std::string_view name) {
+    const auto* node = params_node(object);
+    if (!node) {
+        return nullptr;
+    }
+    for (const auto& child : node->children()) {
+        if (child->kind() == wwiser::NodeKind::Object && child->name() == name) {
+            return static_cast<const wwiser::Object*>(child);
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+const wwiser::Object* value_bundle(const wwiser::Object& object) {
+    return params_bundle(object, "AkPropBundle<AkPropValue,unsigned char>");
+}
+
+const wwiser::Object* range_bundle(const wwiser::Object& object) {
+    return params_bundle(object, "AkPropBundle<RANGED_MODIFIERS<AkPropValue>>");
+}
+
 std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     std::vector<ObjectParam> params;
     std::vector<BankValue> values;
@@ -144,7 +174,7 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object) {
     if (node) {
         values = bank_values(*node);
     }
-    const bool modulator = node && node->name() == kModulatorValues;
+    const bool modulator = has_modulator_params(object);
     const PropOwner owner = wwiser::Hierarchy::is_bus(object) ? PropOwner::Bus : PropOwner::Audio;
     for (const PropertyInfo& info : modulator ? modulator_property_table() : property_table()) {
         if (info.source == PropSource::Field) {

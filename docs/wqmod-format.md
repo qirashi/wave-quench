@@ -51,6 +51,10 @@ sources/<хеш>/<имя файла>        звуки, из которых он
 | `switch_moved` | `container`, `object`, `from_switch`, `switch` |
 | `rule_copied`, `rule_removed` | `container`, `rule` — номер правила перехода |
 | `path_added`, `path_moved`, `path_removed` | `container`, `keys`, `from_keys` — путь дерева решений, `object` — что он играет |
+| `prop_added` | `container` — объект, `property` — свойство, которого в банке не было (имя до v145: `Volume`, `CenterPCT`), `value` |
+| `range_added` | `container`, `property` — как у `prop_added`, `value` и `other_value` — нижняя и верхняя граница разброса |
+| `point_added`, `point_removed` | `container` — объект кривой, `path` — поле с числом точек кривой (`ulSize`, `ulCurveSize`), `index` — номер точки с нуля; у новой точки `value` — X, `other_value` — Y, как хранит банк |
+| `track_child_added`, `track_child_removed` | `container` — Blend-контейнер, `index` — номер дорожки с нуля, `object` — дочерний объект; новый звук дорожки громкий на всей кривой из двух точек |
 
 **Поле** задаётся так: `object` — ID объекта HIRC, от которого идёт путь (без него путь идёт от корня банка). `steps` — имена узлов вниз до поля. Если у узла есть соседи с тем же именем, к имени добавляется номер: `AkPlaylistItem#1` — второй узел с этим именем. `part` — бит поля.
 

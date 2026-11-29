@@ -148,6 +148,12 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         {StructureEdit::PathAdded, RecordKind::PathAdded},
         {StructureEdit::PathMoved, RecordKind::PathMoved},
         {StructureEdit::PathRemoved, RecordKind::PathRemoved},
+        {StructureEdit::PropAdded, RecordKind::PropAdded},
+        {StructureEdit::RangeAdded, RecordKind::RangeAdded},
+        {StructureEdit::PointAdded, RecordKind::PointAdded},
+        {StructureEdit::PointRemoved, RecordKind::PointRemoved},
+        {StructureEdit::TrackChildAdded, RecordKind::TrackChildAdded},
+        {StructureEdit::TrackChildRemoved, RecordKind::TrackChildRemoved},
     };
     record.kind = std::ranges::find(kKinds, change.structure, &std::pair<StructureEdit, RecordKind>::first)->second;
     record.container = change.container;
@@ -159,6 +165,25 @@ void copy_structure(const Change& change, ChangeRecord& record) {
     record.rule = change.rule;
     record.keys = change.keys;
     record.from_keys = change.from_keys;
+    record.index = change.index;
+    switch (change.structure) {
+        case StructureEdit::PropAdded:
+            record.property = change.field_name;
+            record.value = change.value;
+            break;
+        case StructureEdit::RangeAdded:
+            record.property = change.field_name;
+            record.value = change.value;
+            record.other_value = change.other_value;
+            break;
+        case StructureEdit::PointAdded:
+            record.path = change.path;
+            record.value = change.value;
+            record.other_value = change.other_value;
+            break;
+        case StructureEdit::PointRemoved: record.path = change.path; break;
+        default: break;
+    }
     record.drop_references = !change.dropped.empty();
     record.storage = change.storage;
 }

@@ -72,10 +72,15 @@ struct PropertyInfo {
     PropExport exported = PropExport::None;
     ProjectProperty project;
     std::string_view rtpc_name;  // of a modulator property in RTPCs ("ModulatorLfoDepth"); empty for others
+    bool integer = false;        // a number the bundle keeps as an integer (counts, milliseconds, ids)
+    bool ranged = false;         // the authoring tool gives it a randomizer range
 
     constexpr double default_for(PropOwner owner) const noexcept {
         return owner == PropOwner::Bus ? bus_default : audio_default;
     }
+    // How the AkPropValue of the bundle keeps it: an integer for the named
+    // values, flags, buses and the numbers marked so, else a float.
+    constexpr bool stored_as_integer() const noexcept { return integer || edit.editor != Editor::Number; }
 };
 
 // In the order of the property editor.

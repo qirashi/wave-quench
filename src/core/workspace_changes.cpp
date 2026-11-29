@@ -174,6 +174,19 @@ void Workspace::set_field(const wwiser::FieldRef& field, wwiser::FieldValue valu
     reindex();
 }
 
+void Workspace::set_fields(std::span<const FieldSetting> settings) {
+    const EditStep step(history_);
+    try {
+        for (const FieldSetting& setting : settings) {
+            record_field(setting.field, setting.value, 0);
+        }
+    } catch (...) {
+        reindex();  // the ones set stay
+        throw;
+    }
+    reindex();
+}
+
 void Workspace::set_block_value(const wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value) {
     const EditStep step(history_);
     record_field(field, std::move(value), 0, at);

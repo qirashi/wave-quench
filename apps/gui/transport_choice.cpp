@@ -9,6 +9,7 @@
 
 #include "audio/live_mix.h"
 #include "audio/riff_loop.h"
+#include "core/field_path.h"
 #include "icons/icons.h"
 
 #include <QCoreApplication>
@@ -19,6 +20,7 @@
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <wwiser/hierarchy.h>
 #include <wwiser/wem.h>
 #include <algorithm>
 #include <cstdint>
@@ -125,6 +127,11 @@ bool same_mix(const wq::Pick& a, const wq::Pick& b) {
     return loop(a) == loop(b) && std::ranges::equal(a.voices, b.voices, same_voice);
 }
 
+// A bank among the open files: banks read from one package share its path.
+std::string bank_key(const wwiser::Root& bank) {
+    return bank.path() + '|' + bank.filename();
+}
+
 bool picks(const wwiser::Object& object) {
     const auto category = object_category(object);
     return !plays_itself(object) && (category == Category::Events || category == Category::Actions ||
@@ -215,6 +222,8 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
         choice.length = end;
     }
     choice.start = &start;
+    choice.start_bank = bank_key(start.root());
+    choice.start_id = wwiser::Hierarchy::id(start).value_or(0);
     choice.pick = std::move(pick);
     return choice;
 }
@@ -385,6 +394,7 @@ void Transport::play(const Target& target) {
 // same place with no gap, a pause stays; a value that changes nothing in the
 // mix doesn't touch it.
 void Transport::repick() {
+    const bool remix = std::exchange(remix_, false);
     if (!choice_ || !choice_->start) {
         return;
     }
@@ -392,7 +402,7 @@ void Transport::repick() {
     const int scroll = plan_->verticalScrollBar()->value();
     memory_ = memory_before_;
     auto choice = pick_choice(*choice_->start);
-    const bool same = choice.playable && choice_->playable && same_mix(choice.pick, choice_->pick);
+    const bool same = !remix && choice.playable && choice_->playable && same_mix(choice.pick, choice_->pick);
     if (same) {
         choice.sound = choice_->sound;
         choice.original = choice_->original;
@@ -430,6 +440,30 @@ void Transport::choose_parameter(std::int64_t parameter, double value) {
     game_.parameters[parameter] = value;
     note_change(before, 0);
     schedule_repick();
+    session_.note_game_parameter(parameter, value);
+}
+
+// The bytes of a .wem may have changed too: read and decoded again. A sound
+// of a .wem chosen alone stops.
+void Transport::content_changed() {
+    sounds_.clear();
+    if (!choice_ || !choice_->start) {
+        playback_.stop();
+        return;
+    }
+    remix_ = true;
+    schedule_repick();  // the fields of a drag come together
+}
+
+// The object of the bank the choice was picked from, by its id; nullptr if
+// that bank is closed or has it no more.
+const wwiser::Object* Transport::start_again(const Choice& choice) const {
+    for (const auto& bank : session_.workspace().banks()) {
+        if (bank.root && bank_key(*bank.root) == choice.start_bank) {
+            return wq::hirc_object(*bank.root, choice.start_id);
+        }
+    }
+    return nullptr;
 }
 
 // Soon, and no more often than the timer goes: a slider being dragged is

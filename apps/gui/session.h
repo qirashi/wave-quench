@@ -19,6 +19,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -105,6 +107,8 @@ public:
     std::optional<QString> replace_media(std::vector<wq::MediaReplacement> replacements,
                                          std::vector<std::size_t>* copies = nullptr);
     std::optional<QString> set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
+    // In one step of the undo history; after an error the ones before it stay.
+    std::optional<QString> set_fields(std::span<const wq::Workspace::FieldSetting> settings);
     std::optional<QString> set_block_value(const wwiser::Field& field, const wq::BlockValue& at,
                                            wwiser::FieldValue value);
     std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
@@ -128,6 +132,23 @@ public:
     std::optional<QString> move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
                                            const std::vector<std::int64_t>& to);
     std::optional<QString> remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys);
+    // A property the bank leaves out (core/prop_edit.h), as a structure edit.
+    std::optional<QString> add_property(const wwiser::Object& object, std::string_view name,
+                                        const wwiser::FieldValue& value);
+    std::optional<QString> add_property_range(const wwiser::Object& object, std::string_view name,
+                                              const wwiser::FieldValue& min, const wwiser::FieldValue& max);
+    // Points of a curve (core/curve_edit.h): `count` is Curve::count.
+    std::optional<QString> add_curve_point(const wwiser::Field& count, std::size_t index, double x, double stored_y);
+    std::optional<QString> remove_curve_point(const wwiser::Field& count, std::size_t index);
+    // The children a track of a blend container plays.
+    std::optional<QString> add_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
+    std::optional<QString> remove_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
+    // The values of game parameters the player plays with: the player
+    // (Transport) keeps them, the curve graphs show them and ask for others.
+    // The value set, else its default of Init.bnk, else 0, as the player picks.
+    double game_parameter(std::int64_t id) const;
+    void note_game_parameter(std::int64_t id, double value);  // the player took it
+    void ask_game_parameter(std::int64_t id, double value) { emit game_parameter_asked(id, value); }
     void revert(std::size_t change);
     void revert_media(std::int64_t id);
     // The last edit or revert undone, or the last undone one done again
@@ -152,6 +173,8 @@ signals:
     // How to export: the defaults for new files, a mod project's own once
     // it is applied.
     void export_options_set(const wq::SaveOptions& options);
+    void game_parameter_changed(std::int64_t id, double value);
+    void game_parameter_asked(std::int64_t id, double value);  // for the player to take
 
 private:
     void clear();
@@ -171,6 +194,7 @@ private:
     std::optional<QString> edit_structure(Edit edit);
 
     wq::Workspace workspace_;
+    std::unordered_map<std::int64_t, double> game_parameters_;  // as the player has them
     std::filesystem::path project_folder_;
     std::filesystem::path mod_project_file_;
     std::uint64_t saved_edit_count_ = 0;

@@ -212,6 +212,13 @@ public:
     // it, LayoutChangedError if its object would read as other fields,
     // MediaOutsideDataError if a DIDX entry would point outside DATA.
     void set_field(const wwiser::FieldRef& field, wwiser::FieldValue value);
+    // Several fields in one step of the undo history (the X and Y of a curve
+    // point). Throws as set_field; the fields set before the one refused stay.
+    struct FieldSetting {
+        wwiser::FieldRef field;
+        wwiser::FieldValue value;
+    };
+    void set_fields(std::span<const FieldSetting> settings);
     // A value in the bytes of a gap field (a plugin block the tree keeps as
     // bytes). Throws wwiser::Error if it doesn't fit there, LayoutChangedError
     // as set_field.
@@ -264,6 +271,23 @@ public:
     void move_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& from,
                          const std::vector<std::int64_t>& to);
     void remove_music_path(const wwiser::Object& container, const std::vector<std::int64_t>& keys);
+    // A property of the object's settings the bank leaves out, added with
+    // `value` (core/prop_edit.h): `name` as property_table.h has it.
+    void add_property(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& value);
+    // The randomizer range of a property the bank leaves out, from `min` to `max`.
+    void add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
+                            const wwiser::FieldValue& max);
+    // The property (PropAdded) or its range (RangeAdded) was added by a change not reverted.
+    bool property_added(const wwiser::Object& object, std::string_view name,
+                        StructureEdit edit = StructureEdit::PropAdded) const;
+    // A point of a curve added before point `index`, or removed
+    // (core/curve_edit.h); `count`: the field that counts the points
+    // (Curve::count).
+    void add_curve_point(const wwiser::Field& count, std::size_t index, double x, double stored_y);
+    void remove_curve_point(const wwiser::Field& count, std::size_t index);
+    // A child of a blend container played by its track `track` too, or no more.
+    void add_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
+    void remove_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child);
     // Objects of the open banks that refer to `id`.
     std::vector<wwiser::Reference> references(std::int64_t id) const;
 
@@ -346,6 +370,10 @@ private:
     void check_revert(std::span<const std::size_t> indices) const;
     std::vector<std::size_t> linked_changes(std::int64_t media) const;
     void replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change);
+    void put_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change);
+    // workspace_cancel.cpp: true if changes were dropped.
+    bool drop_cancelled(std::size_t bank);
+    bool drop_undone(std::size_t bank);
     std::size_t bank_of(const wwiser::Object& object) const;
     bool bank_changed(std::size_t bank) const;
     bool first_streamed_in_bank(const Change& change) const;

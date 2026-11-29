@@ -66,6 +66,9 @@ constexpr auto members(const ChangeRecord*) {
                       member("rule", &R::rule),
                       member("keys", &R::keys),
                       member("from_keys", &R::from_keys),
+                      member("property", &R::property),
+                      member("index", &R::index),
+                      member("other_value", &R::other_value),
                       member("drop_references", &R::drop_references),
                       member("storage", &R::storage),
                       member("package", &R::package)};
@@ -105,6 +108,12 @@ constexpr std::array kRecordKinds{
     EnumName<RecordKind>{RecordKind::PathAdded, "path_added"},
     EnumName<RecordKind>{RecordKind::PathMoved, "path_moved"},
     EnumName<RecordKind>{RecordKind::PathRemoved, "path_removed"},
+    EnumName<RecordKind>{RecordKind::PropAdded, "prop_added"},
+    EnumName<RecordKind>{RecordKind::RangeAdded, "range_added"},
+    EnumName<RecordKind>{RecordKind::PointAdded, "point_added"},
+    EnumName<RecordKind>{RecordKind::PointRemoved, "point_removed"},
+    EnumName<RecordKind>{RecordKind::TrackChildAdded, "track_child_added"},
+    EnumName<RecordKind>{RecordKind::TrackChildRemoved, "track_child_removed"},
 };
 
 constexpr std::array kStorages{

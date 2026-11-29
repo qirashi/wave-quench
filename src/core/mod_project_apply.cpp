@@ -214,6 +214,30 @@ private:
         return {index, ApplyStatus::Warning, ApplyReason::IdChanged, std::to_string(sound)};
     }
 
+    // The field that counts the points of the curve of a record.
+    const wwiser::Field& curve_count(const ChangeRecord& record) {
+        if (!record.path) {
+            throw Skip{ApplyReason::FieldMissing};
+        }
+        auto path = *record.path;
+        if (path.object) {
+            path.object = mapped(*path.object);
+        }
+        const auto field = field_at(bank_of(record), path);
+        if (!field) {
+            throw Skip{ApplyReason::FieldMissing};
+        }
+        return field.field();
+    }
+
+    static double number_of(const std::optional<wwiser::FieldValue>& value) {
+        const auto number = value ? wwiser::as_number(*value) : std::nullopt;
+        if (!number) {
+            throw Skip{ApplyReason::FieldMissing};
+        }
+        return *number;
+    }
+
     ApplyResult apply_structure(std::size_t index) {
         const auto& record = project_.changes[index];
         const auto& bank = bank_of(record);
@@ -231,6 +255,29 @@ private:
             case RecordKind::PathAdded: workspace_.add_music_path(container, record.keys, mapped(record.object)); break;
             case RecordKind::PathMoved: workspace_.move_music_path(container, record.from_keys, record.keys); break;
             case RecordKind::PathRemoved: workspace_.remove_music_path(container, record.keys); break;
+            case RecordKind::PropAdded:
+                if (!record.value) {
+                    throw Skip{ApplyReason::FieldMissing};
+                }
+                workspace_.add_property(container, record.property, *record.value);
+                break;
+            case RecordKind::RangeAdded:
+                if (!record.value || !record.other_value) {
+                    throw Skip{ApplyReason::FieldMissing};
+                }
+                workspace_.add_property_range(container, record.property, *record.value, *record.other_value);
+                break;
+            case RecordKind::PointAdded:
+                workspace_.add_curve_point(curve_count(record), record.index, number_of(record.value),
+                                           number_of(record.other_value));
+                break;
+            case RecordKind::PointRemoved: workspace_.remove_curve_point(curve_count(record), record.index); break;
+            case RecordKind::TrackChildAdded:
+                workspace_.add_track_child(container, record.index, mapped(record.object));
+                break;
+            case RecordKind::TrackChildRemoved:
+                workspace_.remove_track_child(container, record.index, mapped(record.object));
+                break;
             default: break;
         }
         return {index};

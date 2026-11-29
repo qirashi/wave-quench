@@ -89,6 +89,8 @@ add_library(wavequench_core STATIC
     src/core/blend.h
     src/core/changes.cpp
     src/core/changes.h
+    src/core/curve_edit.cpp
+    src/core/curve_edit.h
     src/core/decision_tree.cpp
     src/core/decision_tree.h
     src/core/ducking.cpp
@@ -153,6 +155,8 @@ add_library(wavequench_core STATIC
     src/core/paths.h
     src/core/plugin_layouts.cpp
     src/core/plugin_layouts.h
+    src/core/prop_edit.cpp
+    src/core/prop_edit.h
     src/core/property_table.cpp
     src/core/property_table.h
     src/core/replace_matching.cpp
@@ -167,6 +171,7 @@ add_library(wavequench_core STATIC
     src/core/variants.h
     src/core/workspace.cpp
     src/core/workspace.h
+    src/core/workspace_cancel.cpp
     src/core/workspace_changes.cpp
     src/core/workspace_languages.cpp
     src/core/workspace_media.cpp
@@ -388,6 +393,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/card.h
     apps/gui/changes_view.cpp
     apps/gui/changes_view.h
+    apps/gui/curve_graph.cpp
+    apps/gui/curve_graph.h
     apps/gui/contents_view.cpp
     apps/gui/contents_view.h
     apps/gui/encode_settings.cpp
@@ -453,6 +460,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/project_actions.h
     apps/gui/property_editor.cpp
     apps/gui/property_editor.h
+    apps/gui/property_editor_blend.cpp
     apps/gui/property_editor_files.cpp
     apps/gui/property_editor_music.cpp
     apps/gui/property_editor_object.cpp

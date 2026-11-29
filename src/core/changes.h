@@ -82,14 +82,20 @@ enum class ChangeKind : std::uint8_t { Media, Field, Structure };
 
 // What a structure change did (core/variants.h).
 enum class StructureEdit : std::uint8_t {
-    VariantAdded,    // `object` added to `container`, playing `media`
-    VariantRemoved,  // `object` removed from `container`
-    SwitchMoved,     // `object` of the Switch `container` played by `switch_id` instead of `from_switch`
-    RuleCopied,      // transition rule `rule` of the music `container` copied to the end
-    RuleRemoved,     // transition rule `rule` of `container` removed
-    PathAdded,       // the decision tree of `container` plays `object` at `keys`
-    PathMoved,       // the leaf at `from_keys` of the tree of `container` moved to `keys`
-    PathRemoved,     // the leaf at `keys` of the tree of `container` removed
+    VariantAdded,     // `object` added to `container`, playing `media`
+    VariantRemoved,   // `object` removed from `container`
+    SwitchMoved,      // `object` of the Switch `container` played by `switch_id` instead of `from_switch`
+    RuleCopied,       // transition rule `rule` of the music `container` copied to the end
+    RuleRemoved,      // transition rule `rule` of `container` removed
+    PathAdded,        // the decision tree of `container` plays `object` at `keys`
+    PathMoved,        // the leaf at `from_keys` of the tree of `container` moved to `keys`
+    PathRemoved,      // the leaf at `keys` of the tree of `container` removed
+    PropAdded,        // the property `field_name` the bank left out set to `value` in `container`
+    RangeAdded,       // the randomizer range `value` to `other_value` of the property `field_name` of `container`
+    PointAdded,       // a point (X `value`, stored Y `other_value`) before point `index` of the curve counted at `path`
+    PointRemoved,     // point `index` of the curve counted at `path` removed
+    TrackChildAdded,  // `object` of the blend `container` played by its track `index`, at full volume
+    TrackChildRemoved,  // `object` of the blend `container` no more played by its track `index`
 };
 
 struct Change {
@@ -134,6 +140,8 @@ struct Change {
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
     std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
     std::size_t rule = 0;                              // music rules: index in the container's rules
+    std::size_t index = 0;                             // curve points: the point; blend tracks: the track
+    wwiser::FieldValue other_value;                    // ranges: the top (`value` the bottom); points: Y
     std::vector<std::int64_t> keys;                    // tree paths: a value per argument, 0 any
     std::vector<std::int64_t> from_keys;               // moved paths: where the leaf was
 };

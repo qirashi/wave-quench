@@ -36,7 +36,8 @@ class QVBoxLayout;
 // while its slider is dragged: the sounds playing go on with their new
 // volume and pitch. A switch or state changed while the music plays, or a
 // trigger, comes from that moment: music switches go over by their
-// transition rules.
+// transition rules. An edit is heard at once too: the event is picked again
+// with the same variants and what plays goes on in the new mix.
 
 namespace wq::gui {
 
@@ -61,7 +62,10 @@ public:
     // Space in the panel and elsewhere in the window: stops the sound
     // playing, else plays the chosen one from the start.
     void stop_or_play();
-    void rebuild();  // files changed: the chosen sound is gone
+    // Files changed: the trees are new. The event or container chosen is
+    // picked again from its bank, if it is still there; anything else
+    // chosen is gone.
+    void rebuild();
     // A sound or its wave is being made on a worker thread.
     bool working() const noexcept { return working_; }
 
@@ -79,6 +83,8 @@ private:
         QString subtitle;
         std::optional<double> length;  // from the header, until it plays
         const wwiser::Object* start = nullptr;  // the event or container it was picked from
+        std::string start_bank;                 // its bank (bank_key) and its id: found again in a new tree
+        std::int64_t start_id = 0;
         wq::Pick pick;
         bool playable = true;  // false: nothing loaded plays (a switch value may change it)
         bool played = false;   // the next play from the start picks again
@@ -101,9 +107,14 @@ private:
     bool same_sound(const Choice& choice) const;
     // The same variants with the new game values; keeps playing from the same place.
     void repick();
+    // The values of the files changed: picked again, the sounds made anew.
+    void content_changed();
+    const wwiser::Object* start_again(const Choice& choice) const;
     void schedule_repick();
     void choose_group(bool state, std::int64_t group, std::optional<std::int64_t> value);
     void choose_parameter(std::int64_t parameter, double value);
+    // A value taken from elsewhere (a curve graph): on the slider of its row.
+    void show_parameter(std::int64_t parameter, double value);
     void post_trigger(std::int64_t trigger);
     // The game changed while the sound plays: from now on in the history.
     void note_change(const wq::GameValues& before, std::int64_t trigger);
@@ -165,6 +176,7 @@ private:
     std::vector<ControlRow> controls_;  // the rows at the top of the plan
     const wwiser::Object* controls_start_ = nullptr;
     QTimer* repick_timer_ = nullptr;
+    bool remix_ = false;  // the next repick makes the sounds anew: the files changed
     int mix_serial_ = 0;
     QToolButton* replacement_ = nullptr;
     QToolButton* original_ = nullptr;

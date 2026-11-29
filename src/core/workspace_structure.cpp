@@ -4,9 +4,11 @@
 #include "core/workspace.h"
 
 #include "core/bank_view.h"
+#include "core/curve_edit.h"
 #include "core/decision_tree.h"
 #include "core/media.h"
 #include "core/music_edit.h"
+#include "core/prop_edit.h"
 
 #include <wwiser/errors.h>
 #include <wwiser/parser.h>
@@ -31,18 +33,26 @@ std::size_t Workspace::bank_of(const wwiser::Object& object) const {
 }
 
 // The bank before the change is kept as bytes: its tree is much bigger.
+// Changes it cancels go with it (workspace_cancel.cpp).
 void Workspace::replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change) {
-    auto& current = banks_.at(bank).root;
     change.kind = ChangeKind::Structure;
     change.file = {FileKind::Bank, bank};
+    const EditStep step(history_);
+    put_bank(bank, std::move(root), std::move(change));
+    if (!drop_cancelled(bank)) {
+        drop_undone(bank);
+    }
+    unsaved_ = true;
+    reindex();
+}
+
+void Workspace::put_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change) {
+    auto& current = banks_.at(bank).root;
     change.bank_before = std::make_shared<wwiser::BankImage>(*current);
     change.streamed_before = !streamed_media(*current).empty();
     root->set_names(names_);
-    const EditStep step(history_);
     current = std::move(root);
     insert_change(changes_.size(), std::move(change));
-    unsaved_ = true;
-    reindex();
 }
 
 std::optional<std::size_t> Workspace::stream_package(const wwiser::Object& like) const {
@@ -277,6 +287,118 @@ void Workspace::remove_music_path(const wwiser::Object& container, const std::ve
     change.keys = keys;
     replace_bank(bank, with_decision_tree(*banks_[bank].root, id, tree), std::move(change));
     log(LogLevel::Info, std::format("{}: a path of {} removed", file_name({FileKind::Bank, bank}), id));
+}
+
+void Workspace::add_property(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& value) {
+    const auto bank = bank_of(object);
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    Change change;
+    change.structure = StructureEdit::PropAdded;
+    change.container = id;
+    change.field_name = std::string(name);
+    change.value = value;
+    replace_bank(bank, with_property(*banks_[bank].root, id, name, value), std::move(change));
+    log(LogLevel::Info, std::format("{}: property {} = {} added to {}", file_name({FileKind::Bank, bank}), name,
+                                    wwiser::python_str(value), id));
+}
+
+void Workspace::add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
+                                   const wwiser::FieldValue& max) {
+    const auto bank = bank_of(object);
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    Change change;
+    change.structure = StructureEdit::RangeAdded;
+    change.container = id;
+    change.field_name = std::string(name);
+    change.value = min;
+    change.other_value = max;
+    replace_bank(bank, with_property_range(*banks_[bank].root, id, name, min, max), std::move(change));
+    log(LogLevel::Info, std::format("{}: range {}..{} of {} added to {}", file_name({FileKind::Bank, bank}),
+                                    wwiser::python_str(min), wwiser::python_str(max), name, id));
+}
+
+bool Workspace::property_added(const wwiser::Object& object, std::string_view name, StructureEdit edit) const {
+    const auto bank = bank_index(object.root());
+    const auto id = wwiser::Hierarchy::id(object);
+    return bank && id && std::ranges::any_of(changes_, [&](const Change& change) {
+               return change.kind == ChangeKind::Structure && change.structure == edit &&
+                      change.file == FileRef{FileKind::Bank, *bank} && change.container == *id &&
+                      change.field_name == name;
+           });
+}
+
+void Workspace::add_curve_point(const wwiser::Field& count, std::size_t index, double x, double stored_y) {
+    const auto bank = bank_index(count.root());
+    if (!bank) {
+        throw wwiser::Error("the curve isn't in a loaded bank");
+    }
+    Change change;
+    change.structure = StructureEdit::PointAdded;
+    change.path = field_path_of(count);
+    change.container = change.path.object.value_or(0);
+    change.index = index;
+    change.value = x;
+    change.other_value = stored_y;
+    auto root = with_curve_point(*banks_[*bank].root, change.path, index, x, stored_y);
+    const auto owner = change.container;
+    replace_bank(*bank, std::move(root), std::move(change));
+    log(LogLevel::Info,
+        std::format("{}: a point at {} added to a curve of {}", file_name({FileKind::Bank, *bank}), x, owner));
+}
+
+void Workspace::remove_curve_point(const wwiser::Field& count, std::size_t index) {
+    const auto bank = bank_index(count.root());
+    if (!bank) {
+        throw wwiser::Error("the curve isn't in a loaded bank");
+    }
+    Change change;
+    change.structure = StructureEdit::PointRemoved;
+    change.path = field_path_of(count);
+    change.container = change.path.object.value_or(0);
+    change.index = index;
+    auto root = without_curve_point(*banks_[*bank].root, change.path, index);
+    const auto owner = change.container;
+    replace_bank(*bank, std::move(root), std::move(change));
+    log(LogLevel::Info,
+        std::format("{}: point {} of a curve of {} removed", file_name({FileKind::Bank, *bank}), index + 1, owner));
+}
+
+void Workspace::add_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    // Taken out of the track before: back with its curve, in its place.
+    std::optional<TrackChild> earlier;
+    for (std::size_t i = changes_.size(); i-- > 0;) {
+        const Change& removed = changes_[i];
+        if (removed.kind == ChangeKind::Structure && removed.structure == StructureEdit::TrackChildRemoved &&
+            removed.file == FileRef{FileKind::Bank, bank} && removed.container == id && removed.index == track &&
+            removed.object == child) {
+            earlier = track_child(*removed.bank_before->parse(), id, track, child);
+            break;
+        }
+    }
+    Change change;
+    change.structure = StructureEdit::TrackChildAdded;
+    change.container = id;
+    change.object = child;
+    change.index = track;
+    replace_bank(bank, with_track_child(*banks_[bank].root, id, track, child, earlier ? &*earlier : nullptr),
+                 std::move(change));
+    log(LogLevel::Info,
+        std::format("{}: track {} of {} plays {}", file_name({FileKind::Bank, bank}), track + 1, id, child));
+}
+
+void Workspace::remove_track_child(const wwiser::Object& container, std::size_t track, std::int64_t child) {
+    const auto bank = bank_of(container);
+    const auto id = wwiser::Hierarchy::id(container).value_or(0);
+    Change change;
+    change.structure = StructureEdit::TrackChildRemoved;
+    change.container = id;
+    change.object = child;
+    change.index = track;
+    replace_bank(bank, without_track_child(*banks_[bank].root, id, track, child), std::move(change));
+    log(LogLevel::Info,
+        std::format("{}: track {} of {} plays {} no more", file_name({FileKind::Bank, bank}), track + 1, id, child));
 }
 
 std::vector<wwiser::Reference> Workspace::references(std::int64_t id) const {

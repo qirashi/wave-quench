@@ -1,10 +1,13 @@
 #include "property_editor.h"
 
 #include "blocks.h"
+#include "curve_graph.h"
 #include "gui_text.h"
+#include "object_kinds.h"
 #include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
+#include "style.h"
 #include "value_table.h"
 
 #include "core/effects.h"
@@ -18,7 +21,6 @@
 #include <QStringList>
 
 #include <algorithm>
-#include <limits>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -28,35 +30,6 @@
 // and what states and game parameters change in it (Game sync).
 
 namespace wq::gui {
-namespace {
-
-// X of a point stays between its neighbours: the points go up by X.
-wq::ValueSpec point_x_spec(const std::vector<wq::CurvePoint>& points, std::size_t i) {
-    constexpr double kNone = std::numeric_limits<double>::infinity();
-    return {wq::Editor::Number,
-            wq::ValueRange{i > 0 ? points[i - 1].x : -kNone, i + 1 < points.size() ? points[i + 1].x : kNone}};
-}
-
-// A point of an RTPC curve: X, the shape from it and Y, each edited in place.
-void add_point_row(ValueTable& table, QTreeWidgetItem* rtpc_row, const std::vector<wq::CurvePoint>& points,
-                   std::size_t i, wq::CurveScaling scaling, const wq::ValueSpec* spec) {
-    const wq::CurvePoint& point = points[i];
-    auto* row = table.add_row(rtpc_row, number_text(point.x));
-    if (point.x_field) {
-        table.set_field(row, 0, *point.x_field, table.keep_spec(point_x_spec(points, i)));
-    }
-    row->setText(0, QStringLiteral("x = %1").arg(row->text(0)));
-    if (point.shape_field) {
-        table.set_field(row, 1, *point.shape_field, &wq::curve_shape_spec());
-    }
-    if (point.y_field) {
-        table.set_curve_y(row, 2, *point.y_field, scaling, spec);
-    } else {
-        table.set_text(row, 2, number_text(point.y, spec));
-    }
-}
-
-}  // namespace
 
 QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
     auto* table = new ValueTable(session_,
@@ -78,15 +51,24 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
         auto* row = table->add_row(group, label, qs(param.name));
         if (param.value) {
             table->set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
-        } else if (param.fallback) {
-            table->set_text(row, 1, number_text(*param.fallback), true);
-            row->setToolTip(1, tx(Text::PropsNotInBankDefault));
+            if (param.property &&
+                session_.workspace().property_added(object, param.info ? param.info->name : param.name)) {
+                row->setForeground(1, colors::modified());
+            }
+        } else if (param.fallback && param.info) {
+            table->set_missing_property(row, 1, object, *param.info, *param.fallback);
         }
-        if (param.min) {
+        if (param.min && param.max) {
             table->set_field(row, 2, *param.min);
-        }
-        if (param.max) {
             table->set_field(row, 3, *param.max);
+            if (session_.workspace().property_added(object, param.info ? param.info->name : param.name,
+                                                    wq::StructureEdit::RangeAdded)) {
+                row->setForeground(2, colors::modified());
+                row->setForeground(3, colors::modified());
+            }
+        } else if (param.property && param.info && param.info->ranged) {
+            table->set_missing_property(row, 2, object, *param.info, 0, MissingPart::RangeMin);
+            table->set_missing_property(row, 3, object, *param.info, 0, MissingPart::RangeMax);
         }
     }
     table->finish();
@@ -131,13 +113,16 @@ QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object) {
         new ValueTable(session_, {tx(Text::PropsColumnName), tx(Text::PropsProperty), tx(Text::PropsColumnValue)},
                        QStringLiteral("game-sync-table"), this);
     add_state_rows(*table, object);
-    add_rtpc_rows(*table, object);
+    auto curves = add_rtpc_rows(*table, object);
     if (table->topLevelItemCount() == 0) {
         auto* row = table->add_row(nullptr, tx(Text::PropsNoGameSync));
         row->setFirstColumnSpanned(true);
     }
     table->finish();
-    return list_block(table, this);
+    if (curves.empty()) {
+        return list_block(table, this);
+    }
+    return curves_block(session_, table, std::move(curves), rtpc_choice_, object_id(object).value_or(0), this);
 }
 
 // Per state group: the properties its states change, on music when the
@@ -196,12 +181,14 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
 
 // Each RTPC: what drives it and the property, then the points of its curve
 // (x of the game parameter, the shape from it, y in property units), each
-// edited in place.
-void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& object) {
+// edited in place. Each curve is a group of its own: the parameters and
+// properties differ.
+std::vector<CurveEntry> PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& object) {
     const auto* initial = wwiser::find_object(object, "InitialRTPC");
     const auto rtpcs = initial ? wq::read_rtpcs(wq::NodeView(initial)) : std::vector<wq::Rtpc>{};
+    std::vector<CurveEntry> curves;
     if (rtpcs.empty()) {
-        return;
+        return curves;
     }
     const auto& workspace = session_.workspace();
     const wq::PluginLayout* plugin = wq::effect_layout(object);
@@ -215,13 +202,16 @@ void PropertyEditor::add_rtpc_rows(ValueTable& table, const wwiser::Object& obje
             control = tx(Text::PropsModulator).arg(control);
         }
         auto* row = table.add_row(title, control);
-        table.set_text(row, 1, param_label(rtpc.param));
+        const QString property = param_label(rtpc.param);
+        table.set_text(row, 1, property);
         const wq::ValueSpec* spec = wq::sync_value_spec(rtpc.param, rtpc.param_id, plugin);
-        const auto& points = rtpc.curve.points;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            add_point_row(table, row, points, i, rtpc.curve.scaling, spec);
-        }
+        const int index = static_cast<int>(curves.size());
+        mark_curve_row(row, index);
+        add_curve_points(table, row, rtpc.curve, index, spec);
+        const auto parameter = rtpc.source == wq::RtpcSource::GameParameter ? rtpc.control_id : 0;
+        curves.push_back({{property, rtpc.curve, spec}, index, control, property, parameter});
     }
+    return curves;
 }
 
 }  // namespace wq::gui

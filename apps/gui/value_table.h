@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/block_value.h"
+#include "core/property_table.h"
 #include "core/rtpc.h"
 #include "core/value_spec.h"
 
@@ -19,6 +20,18 @@
 namespace wq::gui {
 
 class Session;
+
+// What a cell of a property the bank leaves out adds: the value, or a bound
+// of the randomizer range (an offset from the value, 0 none).
+enum class MissingPart : std::uint8_t { Value, RangeMin, RangeMax };
+
+// A cell of a property the bank leaves out (ValueTable::set_missing_property).
+struct MissingProperty {
+    const wwiser::Object* object = nullptr;
+    const wq::PropertyInfo* info = nullptr;
+    double fallback = 0;
+    MissingPart part = MissingPart::Value;
+};
 
 class ValueTable final : public QTreeWidget {
     Q_OBJECT
@@ -42,6 +55,13 @@ public:
     // the curve's scale.
     void set_curve_y(QTreeWidgetItem* row, int column, const wwiser::Field& field, wq::CurveScaling scaling,
                      const wq::ValueSpec* spec = nullptr);
+    // A property of `object` the bank leaves out: its default, muted. An
+    // edit adds it to the bank (Session::add_property) once the editor is
+    // closed, as the bank is parsed again. Not edited where the bank keeps
+    // no bundle of values (wq::value_bundle). A bound of a range the bank
+    // leaves out (`part`) is 0 and adds the range (Session::add_property_range).
+    void set_missing_property(QTreeWidgetItem* row, int column, const wwiser::Object& object,
+                              const wq::PropertyInfo& info, double fallback, MissingPart part = MissingPart::Value);
     // A spec made for one cell, kept as long as the table.
     const wq::ValueSpec* keep_spec(const wq::ValueSpec& spec);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
@@ -55,6 +75,7 @@ private:
     Session& session_;
     std::deque<wq::BlockValue> blocks_;  // of the cells; a deque keeps them in place
     std::deque<wq::ValueSpec> specs_;    // the same
+    std::deque<MissingProperty> missing_;
 };
 
 // The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");

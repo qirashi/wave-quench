@@ -223,8 +223,11 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         }
         update_working();
     });
-    // The bytes of the .wem may have changed: decoded again.
-    connect(&session_, &Session::content_changed, this, [this] { sounds_.clear(); });
+    connect(&session_, &Session::content_changed, this, &Transport::content_changed);
+    connect(&session_, &Session::game_parameter_asked, this, [this](std::int64_t id, double value) {
+        choose_parameter(id, value);
+        show_parameter(id, value);
+    });
     connect(meter_timer_, &QTimer::timeout, this, &Transport::update_levels);
     connect(&playback_, &Playback::state_changed, this, &Transport::update_state);
     connect(&playback_, &Playback::position_changed, this, &Transport::update_position);
@@ -275,6 +278,26 @@ QWidget* Transport::make_volume() {
 }
 
 void Transport::rebuild() {
+    const bool was_current = current();
+    const wwiser::Object* start = choice_ && choice_->start ? start_again(*choice_) : nullptr;
+    repick_timer_->stop();
+    remix_ = false;
+    sounds_.clear();
+    if (start) {
+        memory_ = memory_before_;
+        set_choice(pick_choice(*start));
+        if (!was_current) {
+            return;
+        }
+        if (!choice_->playable) {
+            playback_.stop();
+            return;
+        }
+        choice_->played = true;
+        playback_.replace(chosen());
+        return;
+    }
+    playback_.stop();
     choice_.reset();
     history_.clear();
     sounds_.clear();

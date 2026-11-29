@@ -69,6 +69,12 @@ public:
     constexpr Row rtpc(std::string_view name) const noexcept {
         return with([&](PropertyInfo& info) { info.rtpc_name = name; });
     }
+    constexpr Row integer() const noexcept {
+        return with([](PropertyInfo& info) { info.integer = true; });
+    }
+    constexpr Row ranged() const noexcept {
+        return with([](PropertyInfo& info) { info.ranged = true; });
+    }
 
     // The table is an array of PropertyInfo made of rows.
     constexpr operator PropertyInfo() const noexcept { return info_; }  // NOLINT(google-explicit-constructor)
@@ -132,18 +138,42 @@ constexpr Choice kSpatialization[] = {
 // tool 2019.2; defaults and ranges from its object definitions, the widest
 // range of the objects that have the property.
 constexpr PropertyInfo kTable[] = {
-    prop("Volume", Main).label(Text::PropsVolumeDB).shown(Always).range(-200, 200).project("Volume", Real64).linked(),
+    prop("Volume", Main)
+        .label(Text::PropsVolumeDB)
+        .shown(Always)
+        .range(-200, 200)
+        .project("Volume", Real64)
+        .linked()
+        .ranged(),
     prop("BusVolume", Main).label(Text::PropsBusVolumeDB).range(-200, 200).project("BusVolume", Real64).linked(),
-    prop("Pitch", Main).label(Text::PropsPitchCents).shown(Always).range(-2400, 2400).project("Pitch", Int32).linked(),
-    prop("LPF", Main).label(Text::PropsLowPass).shown(Always).range(0, 100).project("Lowpass", Int16).linked(),
-    prop("HPF", Main).label(Text::PropsHighPass).shown(Always).range(0, 100).project("Highpass", Int16).linked(),
+    prop("Pitch", Main)
+        .label(Text::PropsPitchCents)
+        .shown(Always)
+        .range(-2400, 2400)
+        .project("Pitch", Int32)
+        .linked()
+        .ranged(),
+    prop("LPF", Main).label(Text::PropsLowPass).shown(Always).range(0, 100).project("Lowpass", Int16).linked().ranged(),
+    prop("HPF", Main)
+        .label(Text::PropsHighPass)
+        .shown(Always)
+        .range(0, 100)
+        .project("Highpass", Int16)
+        .linked()
+        .ranged(),
     prop("LFE", Main),
     prop("MuteRatio", Main),
-    prop("Loop", Main).label(Text::PropsLoops).shown(Sounds).fallback(1),  // the export writes LoopCount itself
-    prop("InitialDelay", Main).label(Text::PropsInitialDelayS).range(0, 3600).project("InitialDelay", Real64).linked(),
+    prop("Loop", Main).label(Text::PropsLoops).shown(Sounds).fallback(1).integer(),  // the export writes LoopCount
+                                                                                     // itself
+    prop("InitialDelay", Main)
+        .label(Text::PropsInitialDelayS)
+        .range(0, 3600)
+        .project("InitialDelay", Real64)
+        .linked()
+        .ranged(),
     prop("PlaybackSpeed", Main).label(Text::ParamsPlaybackSpeed).range(0.25, 4).parameter("PlaybackSpeed", Real64),
-    prop("DelayTime", Main).label(Text::PropsDelayMs),
-    prop("TransitionTime", Main).label(Text::PropsTransitionMs),
+    prop("DelayTime", Main).label(Text::PropsDelayMs).integer(),
+    prop("TransitionTime", Main).label(Text::PropsTransitionMs).integer(),
     prop("Probability", Main).label(Text::PropsProbability),
     prop("LoopStart", Main),
     prop("LoopEnd", Main),
@@ -162,7 +192,8 @@ constexpr PropertyInfo kTable[] = {
         .shown(Nodes)
         .range(-200, 200)
         .project("MakeUpGain", Real64)
-        .linked(),
+        .linked()
+        .ranged(),
     field("ulPluginID", Conversion).label(Text::CommonCodec),
 
     field("StreamType", Streaming).label(Text::PropsStorage),
@@ -254,7 +285,9 @@ constexpr PropertyInfo kTable[] = {
     field("e3DPositionType", Positioning).label(Text::ParamsPosition3D).choices(kPosition3D),
     field("eSpatializationMode", Positioning).label(Text::ParamsSpatialization3D).choices(kSpatialization),
     flag("bEnableAttenuation", Positioning).label(Text::ParamsDistanceAttenuation),
-    prop("AttenuationID", Positioning).label(Text::CommonAttenuation),  // the export refers to the attenuation
+    prop("AttenuationID", Positioning)
+        .label(Text::CommonAttenuation)
+        .integer(),  // the export refers to the attenuation
     prop("CenterPCT", Positioning)
         .label(Text::PropsCenter)
         .defaults(0, 100)
@@ -441,6 +474,7 @@ constexpr PropertyInfo kModulatorTable[] = {
         .shown(Time)
         .fallback(1)
         .range(0, 100)
+        .integer()
         .project("TimeModLoops", Int32),
     prop("Time_PlaybackRate", Main)
         .label(Text::ModulatorTimePlaybackRate)
@@ -448,13 +482,15 @@ constexpr PropertyInfo kModulatorTable[] = {
         .fallback(1)
         .range(0.25, 4)
         .project("TimeModPlaybackRate", Real64)
-        .rtpc("ModulatorTimePlaybackSpeed"),
+        .rtpc("ModulatorTimePlaybackSpeed")
+        .ranged(),
     prop("Time_InitialDelay", Main)
         .label(Text::ModulatorTimeInitialDelay)
         .shown(Time)
         .range(0, 4)
         .project("TimeModInitialDelay", Real64)
-        .rtpc("ModulatorTimeInitialDelay"),
+        .rtpc("ModulatorTimeInitialDelay")
+        .ranged(),
 };
 
 // AkPropID names of v146+ banks that differ from the older names used here

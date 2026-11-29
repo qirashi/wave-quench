@@ -28,6 +28,11 @@
 namespace wq::gui {
 namespace {
 
+// On the row of a game parameter: its id; on its slider: the range.
+constexpr const char* kParameterProperty = "parameter";
+constexpr const char* kMinProperty = "min";
+constexpr const char* kMaxProperty = "max";
+
 QString value_name(const wwiser::Field& field) {
     const auto name = wq::id_name(field);
     return name.empty() ? QStringLiteral("#%1").arg(field.int_value()) : qs(name);
@@ -118,6 +123,9 @@ QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     label->set_full_text(id_text(parameter.id));
     auto* slider = new QSlider(Qt::Horizontal, row);
     slider->setRange(0, kSteps);
+    row->setProperty(kParameterProperty, QVariant::fromValue(static_cast<qlonglong>(parameter.id)));
+    slider->setProperty(kMinProperty, min);
+    slider->setProperty(kMaxProperty, max);
     const auto position = [=](double value) {
         return static_cast<int>(std::lround(std::clamp((value - min) / (max - min), 0.0, 1.0) * kSteps));
     };
@@ -145,6 +153,27 @@ QWidget* Transport::parameter_row(const wq::ParameterUse& parameter) {
     layout->addWidget(slider, 1);
     layout->addWidget(value);
     return row;
+}
+
+void Transport::show_parameter(std::int64_t parameter, double value) {
+    for (int i = 0; i < plan_->count(); ++i) {
+        QWidget* row = plan_->itemWidget(plan_->item(i));
+        const QVariant id = row ? row->property(kParameterProperty) : QVariant();
+        if (!id.isValid() || id.toLongLong() != parameter) {
+            continue;
+        }
+        auto* slider = row->findChild<QSlider*>();
+        const auto labels = row->findChildren<QLabel*>();
+        if (!slider || labels.isEmpty()) {
+            continue;
+        }
+        const double min = slider->property(kMinProperty).toDouble();
+        const double max = slider->property(kMaxProperty).toDouble();
+        const QSignalBlocker block(slider);  // the value is taken already
+        slider->setValue(
+            static_cast<int>(std::lround(std::clamp((value - min) / (max - min), 0.0, 1.0) * slider->maximum())));
+        labels.back()->setText(QString::number(value, 'g', 4));
+    }
 }
 
 // The switch, state and game parameter rows the pick asks for, then those

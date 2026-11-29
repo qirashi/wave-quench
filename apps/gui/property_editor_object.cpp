@@ -169,6 +169,9 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     if (object.name() == "CAkMusicSwitchCntr" || object.name() == "CAkMusicRanSeqCntr") {
         pages_->add(tx(Text::PropsTabMusic), [this, &object] { return music_page(object); });
     }
+    if (object.name() == "CAkLayerCntr" && !wq::initial_values(object).list("pLayers").items().empty()) {
+        pages_->add(tx(Text::PropsTabBlendTracks), [this, &object] { return blend_page(object); });
+    }
     if (object.name() == "CAkSwitchCntr" && !wq::initial_values(object).list("rParams").items().empty()) {
         pages_->add(tx(Text::PropsTabSwitchChildren), [this, &object] { return switch_children_page(object); });
     }
