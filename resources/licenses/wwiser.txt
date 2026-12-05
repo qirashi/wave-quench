@@ -1,0 +1,8 @@
+wwiser by bnnm
+https://github.com/bnnm/wwiser
+
+The Wwise bank format research and original parser are credited to bnnm.
+Wave Quench uses wwiserlib, a C++ port of the wwiser parser, with bnnm's
+permission. The upstream revision used for the port is
+6d4b5bfb45afc52cda9d68fbbe0cbd97de0e26a3.
+See wwiserlib.txt for the license of wwiserlib.

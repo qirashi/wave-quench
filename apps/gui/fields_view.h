@@ -17,9 +17,6 @@ class Node;
 class Object;
 }  // namespace wwiser
 
-// The fields of a bank or of one object as wwiser reads them, a search
-// through them and the editor of the selected field beside the tree.
-
 namespace wq::gui {
 
 class FieldsModel;

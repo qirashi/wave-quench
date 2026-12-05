@@ -1,13 +1,6 @@
 # CLAUDE.md
 
-Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise для WoTB и WoT PC. C++20, CMake, Qt6. План — в README.md, имена программ, папок и форматов — там же, раздел «Сборка».
-
-## Справочные проекты (только чтение, вне репозитория)
-
-- `C:\Users\have_fun\Desktop\wwiser-master` — Python, парсер `.bnk` (`wwiser/parser/`).
-- `C:\Users\have_fun\Desktop\WoTB_Voice_Mod_Creater-main` — C#, логика модов (`Wwise_Class/`).
-
-Переносим смысл, а не код построчно. Их код и файлы в репозиторий не копируем.
+Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise. C++20, CMake, Qt6. План ведём в [IDEAS.md](IDEAS.md). Возможности и команды сборки описаны в [английском README](README.md) и [русском README](README.ru.md).
 
 ## Правила кода
 
@@ -16,8 +9,8 @@ Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание зву�
 - Форматирование — `.clang-format`; форматируем только изменённые строки (`git clang-format`), не файлы целиком.
 - RAII, без голых `new`/`delete`, `const` везде, где можно; `std::span`/`std::string_view` для представлений.
 - Ошибки — явно (исключения с контекстом или `expected`), никаких пустых `catch`.
-- Библиотека банков — отдельный репозиторий `R:\Github\wwiserlib` (submodule `external/wwiserlib`), правила в её CLAUDE.md. Она не зависит от Qt; всё специфичное для WoT — здесь, не в ней.
-- Библиотеку правим в её репозитории, не в `external/wwiserlib`. После коммита там: `git -C external/wwiserlib pull`, затем коммит нового указателя в проекте. В `.gitmodules` адрес относительный (`../wwiserlib.git`), локальный путь записан только в `.git/config`.
+- Библиотека банков — отдельный репозиторий `wwiserlib` (submodule `external/wwiserlib`), правила в её CLAUDE.md. Она не зависит от Qt. Всё специфичное для WoT находится в Wave Quench.
+- Библиотеку правим в её репозитории. После коммита там: `git -C external/wwiserlib pull`, затем коммит нового указателя в проекте. В `.gitmodules` адрес относительный (`../wwiserlib.git`).
 - Ветвления по версиям банка сохраняем как в wwiser, даже если сейчас нужна одна версия.
 - Тексты интерфейса и отчёта экспорта — только ключами `src/i18n` (`tx(Text::…)` в окнах), строк в коде окон нет. Новый текст — ключ в `texts.h` и строка в каждой таблице языка (docs/localization.md).
 

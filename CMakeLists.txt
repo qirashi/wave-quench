@@ -1,24 +1,46 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(wavequench
-    VERSION 0.5.0
+    VERSION 1.0.0
     DESCRIPTION "Editing game sound banks"
     LANGUAGES C CXX)
 # Shown after the number; empty for a release.
-set(WAVEQUENCH_VERSION_STAGE "Alpha")
+set(WAVEQUENCH_VERSION_STAGE "")
+set(WAVEQUENCH_VERSION_DISPLAY "${PROJECT_VERSION}")
+if(WAVEQUENCH_VERSION_STAGE)
+    string(APPEND WAVEQUENCH_VERSION_DISPLAY " ${WAVEQUENCH_VERSION_STAGE}")
+endif()
 
 option(WAVEQUENCH_BUILD_GUI "Build the Qt application next to the command line tool" ON)
+option(WAVEQUENCH_PACKAGE_MSVC_RUNTIME "Enable the optional app-local MSVC runtime install component" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# `cmake --install` produces ./WaveQuench-Release by default: a portable folder with both
-# programs and the Qt runtime.
+# The default CMake install uses the system MSVC runtime.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/WaveQuench-Release" CACHE PATH "" FORCE)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/WaveQuench-Release-NoMSVC" CACHE PATH "" FORCE)
 endif()
 set(CMAKE_INSTALL_BINDIR ".")
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION ".")
+
+if(WAVEQUENCH_PACKAGE_MSVC_RUNTIME)
+    if(NOT MSVC)
+        message(FATAL_ERROR "The app-local MSVC runtime requires an MSVC build.")
+    endif()
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+    foreach(runtime_name IN ITEMS msvcp140.dll vcruntime140.dll vcruntime140_1.dll)
+        if(NOT EXISTS "${MSVC_CRT_DIR}/${runtime_name}")
+            message(FATAL_ERROR "Missing ${runtime_name} in the Visual Studio redistributable directory.")
+        endif()
+    endforeach()
+    install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+        DESTINATION "." CONFIGURATIONS Release
+        COMPONENT MSVCRuntime EXCLUDE_FROM_ALL)
+endif()
 
 # ---------------------------------------------------------------------------
 # wwiserlib from the sources: a prebuilt GCC library can't be linked by MSVC.
@@ -27,6 +49,9 @@ set(WWISER_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(WWISER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WWISER_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/wwiserlib EXCLUDE_FROM_ALL)
+get_directory_property(WAVEQUENCH_WWISERLIB_VERSION DIRECTORY external/wwiserlib DEFINITION PROJECT_VERSION)
+install(FILES external/wwiserlib/LICENSE DESTINATION "licenses" RENAME "wwiserlib.txt")
+install(FILES resources/licenses/wwiser.txt DESTINATION "licenses")
 
 # ---------------------------------------------------------------------------
 # Version and icon of the executables. The resource compiler doesn't report the
@@ -537,3 +562,15 @@ qt_generate_deploy_app_script(
     DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
                         --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
 install(SCRIPT ${deploy_script})
+
+configure_file(resources/licenses/Qt.txt.in "${WAVEQUENCH_GENERATED}/Qt.txt" @ONLY)
+install(FILES
+    "${WAVEQUENCH_GENERATED}/Qt.txt"
+    resources/licenses/GPL-3.0-only.txt
+    resources/licenses/LGPL-3.0-only.txt
+    resources/licenses/Qt-BSD-3-Clause.txt
+    DESTINATION "licenses")
+install(FILES
+    "${QT6_INSTALL_PREFIX}/sbom/qtbase-${Qt6_VERSION}.spdx"
+    "${QT6_INSTALL_PREFIX}/sbom/qttranslations-${Qt6_VERSION}.spdx"
+    DESTINATION "licenses" OPTIONAL)

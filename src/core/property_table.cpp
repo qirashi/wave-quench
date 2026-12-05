@@ -103,8 +103,7 @@ constexpr Row flag(std::string_view name, ParamGroup group) noexcept {
     return field(name, group).editor(Editor::Flag);
 }
 
-// Named values of the fields, as the bank stores them (the lookup tables of
-// wwiser) and as the authoring tool calls them.
+// Map raw bank values to authoring labels and translation keys.
 constexpr Choice kBelowThreshold[] = {
     {0, "Continue to play", Text::ChoiceContinueToPlay},
     {1, "Kill voice", Text::ChoiceKillVoice},

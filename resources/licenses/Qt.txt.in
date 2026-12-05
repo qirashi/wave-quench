@@ -1,0 +1,23 @@
+Qt @Qt6_VERSION@ third-party notice
+
+Wave Quench uses Qt Core, Gui, Widgets, Concurrent, Network, and
+Windows plugins from Qt Base.
+Copyright (C) The Qt Company Ltd. and other Qt contributors.
+The Qt libraries are dynamically linked and used under the GNU LGPL
+version 3. See LGPL-3.0-only.txt and GPL-3.0-only.txt in this directory.
+
+The embedded Russian translation data from Qt Translations is distributed
+under the BSD 3-Clause License. See Qt-BSD-3-Clause.txt.
+
+Corresponding sources, build files, and third-party license notices:
+https://download.qt.io/official_releases/qt/@Qt6_VERSION_MAJOR@.@Qt6_VERSION_MINOR@/@Qt6_VERSION@/submodules/qtbase-everywhere-src-@Qt6_VERSION@.tar.xz
+https://download.qt.io/official_releases/qt/@Qt6_VERSION_MAJOR@.@Qt6_VERSION_MINOR@/@Qt6_VERSION@/submodules/qttranslations-everywhere-src-@Qt6_VERSION@.tar.xz
+The Qt SPDX manifests, when available in the Qt kit, identify components
+and additional license notices for the binaries used by this build.
+https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+To run with a compatible modified Qt build, close Wave Quench, then
+replace the Qt DLLs alongside WaveQuench.exe and the corresponding Qt
+plugins under plugins/ with the matching x64 DLLs from your build.
+Use the same Qt version, compiler ABI and build configuration.
+You may reverse engineer Wave Quench to debug modifications to Qt.

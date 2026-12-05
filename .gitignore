@@ -1,3 +1,6 @@
 build/
 WaveQuench-Release/
+WaveQuench-Release-NoMSVC/
 WaveQuench-Debug/
+WaveQuench-CLI/
+WaveQuench-Debug-CLI/

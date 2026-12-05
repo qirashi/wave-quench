@@ -385,7 +385,7 @@ void ProjectBuilder::apply_props(const NodeView& params, ProjectObject& out, Pro
                 out.reference("Attenuation", *ref);
             }
         } else if (prop.name == "HDRBusGameParam") {
-            // An id, but the parser (as wwiser) reads this union as a float.
+            // Recover the ID from the raw bits of the union's float representation.
             const auto id = std::bit_cast<std::uint32_t>(static_cast<float>(prop.value));
             if (const auto ref = game_param_ref(id)) {
                 out.reference("HdrPeakOutputGameParameter", *ref);

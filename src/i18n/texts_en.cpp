@@ -61,11 +61,12 @@ constexpr Entry kEnglish[] = {
     // Application, About
     {Text::AppAbout, "About"},
     {Text::AppModdingSoundBanksBnkPck,
-     "Modding game sound banks (.bnk, .pck).<br><br>Based on <a "
-     "href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>Audio: <a "
+     "Modding game sound banks (.bnk, .pck).<br>Wave Quench is licensed under MIT.<br><br>"
+     "Bank parser: <a href=\"https://github.com/qirashi/wwiserlib\">wwiserlib</a> %1, based on "
+     "<a href=\"https://github.com/bnnm/wwiser\">wwiser</a> by bnnm.<br>Audio: <a "
      "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
      "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>.<br>Icons: <a "
-     "href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>Qt %1 "
+     "href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>Qt %2 "
      "(GNU LGPL v3). Licenses are "
      "in the licenses folder."},
 

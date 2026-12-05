@@ -1,5 +1,3 @@
-// WaveQuenchCLI dump: the files as XML, the way wwiser dumps them.
-
 #include "commands.h"
 
 #include <wwiser/parser.h>

@@ -631,9 +631,8 @@ std::vector<StreamedCopy> Workspace::streamed_copies(const wwiser::MediaRef& sou
     return copies;
 }
 
-// A value the table of the field doesn't name, while it named the original:
-// the game may not know it. The tables come from wwiser and miss values real
-// banks use, so a field whose original was already unknown isn't reported.
+// Warn only if an edit replaces a known value with an unlisted one.
+// Lookup tables are incomplete, so an unlisted original is valid evidence for this field.
 bool Workspace::unknown_value(const Change& change) const {
     if (change.kind != ChangeKind::Field || change.block) {
         return false;

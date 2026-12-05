@@ -6,9 +6,7 @@
 
 #include <wwiser/node.h>
 
-// Every node under a bank or an object as wwiser reads it (objects, lists,
-// fields and the parts of fields), with type, offset and value. Edited
-// values are marked.
+// The parsed bank tree with types, offsets, values, and edit markers.
 
 namespace wq::gui {
 

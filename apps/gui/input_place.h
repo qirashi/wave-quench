@@ -12,7 +12,7 @@
 
 namespace wq::gui {
 
-// The name of a folder; the whole path for a drive ("D:/").
+// A drive root has no filename, so display its full path.
 inline QString folder_title(const std::filesystem::path& folder) {
     const auto name = folder.filename();
     return name.empty() ? QDir::fromNativeSeparators(qs(folder)) : qs(name);

@@ -134,7 +134,7 @@ void show_about(QWidget* parent) {
     box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WAVEQUENCH_VERSION)));
     box.setInformativeText(
         tx(Text::AppModdingSoundBanksBnkPck)
-            .arg(QString::fromLatin1(qVersion())));
+            .arg(QStringLiteral(WAVEQUENCH_WWISERLIB_VERSION), QString::fromLatin1(qVersion())));
     box.exec();
 }
 

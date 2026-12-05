@@ -1,36 +1,53 @@
 @echo off
-rem Builds Wave Quench with Visual Studio 2026 (x64) and puts a portable
-rem folder into "WaveQuench-Release": WaveQuench.exe, WaveQuenchCLI.exe, the Qt runtime and
-rem the codec DLLs of vgmstream (Vorbis, FFmpeg).
+rem Builds Wave Quench with Visual Studio 2026 (x64).
 rem
-rem   build.cmd            Release build into .\WaveQuench-Release
+rem   build.cmd            Choose a release package
+rem   build.cmd portable   Release with app-local MSVC DLLs
+rem   build.cmd system     Release requiring the installed VC++ Redistributable
+rem   build.cmd both       Build once and install both release packages
 rem   build.cmd debug      Debug build into .\WaveQuench-Debug
 rem   build.cmd cli        The command line tool only, no Qt needed
-rem
-rem Qt is taken from QT6_HOME_64 (e.g. C:\Qt\6.10.0\msvc2022_64).
-
 setlocal EnableExtensions
 cd /d "%~dp0"
 
 set "CONFIG=release"
-set "OUTPUT=%~dp0WaveQuench-Release"
 set "GUI=ON"
+set "PACKAGE="
 for %%a in (%*) do (
     if /i "%%~a"=="debug" (
         set "CONFIG=debug"
-        set "OUTPUT=%~dp0WaveQuench-Debug"
     ) else if /i "%%~a"=="cli" (
         set "GUI=OFF"
+    ) else if /i "%%~a"=="portable" (
+        set "PACKAGE=portable"
+    ) else if /i "%%~a"=="system" (
+        set "PACKAGE=system"
+    ) else if /i "%%~a"=="both" (
+        set "PACKAGE=both"
     ) else (
         echo [ERROR] Unknown argument: %%~a
-        echo         Usage: build.cmd [debug] [cli]
+        goto :usage
+    )
+)
+
+if defined PACKAGE if "%CONFIG%"=="debug" goto :usage
+if defined PACKAGE if "%GUI%"=="OFF" goto :usage
+if "%~1"=="" (
+    choice /c 123 /n /m "[1] With MSVC DLLs  [2] Without MSVC DLLs  [3] Both: "
+    if errorlevel 4 exit /b 1
+    if errorlevel 3 (
+        set "PACKAGE=both"
+    ) else if errorlevel 2 (
+        set "PACKAGE=system"
+    ) else if errorlevel 1 (
+        set "PACKAGE=portable"
+    ) else (
         exit /b 1
     )
 )
 
 if "%GUI%"=="ON" if not defined QT6_HOME_64 (
     echo [ERROR] QT6_HOME_64 is not set. Point it to the Qt kit, e.g.:
-    echo         set QT6_HOME_64=C:\Qt\6.10.0\msvc2022_64
     echo         or build the command line tool alone: build.cmd cli
     exit /b 1
 )
@@ -50,25 +67,42 @@ if not defined VSDIR (
 echo === Visual Studio: %VSDIR%
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 
+set "PACKAGE_RUNTIME=OFF"
+if "%PACKAGE%"=="portable" set "PACKAGE_RUNTIME=ON"
+if "%PACKAGE%"=="both" set "PACKAGE_RUNTIME=ON"
+if "%CONFIG%"=="release" if "%GUI%"=="OFF" set "PACKAGE_RUNTIME=ON"
+
 echo === Configure (%CONFIG%)
-cmake --preset %CONFIG% -DWAVEQUENCH_BUILD_GUI=%GUI% || goto :failed
+cmake --preset %CONFIG% -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PACKAGE_RUNTIME% || goto :failed
 
 echo === Build
 cmake --build --preset %CONFIG% || goto :failed
 
-echo === Deploy to %OUTPUT%
-if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%" 2>nul
-rem The folder itself may stay when it is open in Explorer or a terminal; only
-rem files left in it mean the program is still running.
-if exist "%OUTPUT%" dir /b /a "%OUTPUT%" | findstr "^" >nul && (
-    echo [ERROR] Cannot clean "%OUTPUT%". Close WaveQuench and try again.
-    exit /b 1
+if "%PACKAGE%"=="portable" call :deploy WaveQuench-Release msvc || goto :failed
+if "%PACKAGE%"=="system" call :deploy WaveQuench-Release-NoMSVC || goto :failed
+if "%PACKAGE%"=="both" (
+    call :deploy WaveQuench-Release msvc || goto :failed
+    call :deploy WaveQuench-Release-NoMSVC || goto :failed
 )
-cmake --install build\%CONFIG% --prefix "%OUTPUT%" || goto :failed
-
-echo.
-echo === Done: %OUTPUT%
+if "%CONFIG%-%GUI%"=="release-OFF" call :deploy WaveQuench-CLI msvc || goto :failed
+if "%CONFIG%-%GUI%"=="debug-OFF" call :deploy WaveQuench-Debug-CLI || goto :failed
+if "%CONFIG%-%GUI%"=="debug-ON" call :deploy WaveQuench-Debug || goto :failed
 exit /b 0
+
+:deploy
+set "WQ_PACKAGE_OUTPUT=%~dp0%~1"
+echo === Deploy to "%WQ_PACKAGE_OUTPUT%"
+if exist "%WQ_PACKAGE_OUTPUT%" (
+    powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $item = Get-Item -LiteralPath $env:WQ_PACKAGE_OUTPUT -Force; if ($item.FullName -ne $env:WQ_PACKAGE_OUTPUT -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected release directory' }; Remove-Item -LiteralPath $item.FullName -Recurse -Force" || exit /b 1
+)
+cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" || exit /b 1
+if "%~2"=="msvc" cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" --component MSVCRuntime || exit /b 1
+echo === Done: "%WQ_PACKAGE_OUTPUT%"
+exit /b 0
+
+:usage
+echo Usage: build.cmd [portable ^| system ^| both ^| debug [cli] ^| cli]
+exit /b 1
 
 :failed
 echo.

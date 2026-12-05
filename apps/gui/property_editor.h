@@ -24,15 +24,6 @@ class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-// The selected thing in detail: a header with its
-// icon, name and kind, buttons for what can be done with it, and tabs:
-// - General: readable fields, edited in place; for an audio object or a bus
-//   a table of its settings by group;
-// - Object: what its kind has (variants, switches, music grid), its parent
-//   and children; Game sync: states and RTPCs;
-// - Bank fields: every field as wwiser reads it, with the bytes;
-// - Actions of an event; Used in: parents and the events that play it.
-
 namespace wq::gui {
 
 class FieldsView;
