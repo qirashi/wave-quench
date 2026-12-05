@@ -172,8 +172,9 @@ private:
     void fade_in(std::size_t from, double seconds, CurveShape shape = CurveShape::Linear);
     std::optional<double> own_source(const wwiser::Object& object, double at);
     void apply_props(const wwiser::Object& sound, Voice& voice);
-    void apply_rtpcs(const NodeView& initial_rtpc, Voice& voice);
-    void apply_states(const NodeView& chunk, Voice& voice);
+    std::vector<const wwiser::Object*> output_buses(const wwiser::Object& sound) const;
+    void apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus = false);
+    void apply_states(const NodeView& chunk, Voice& voice, bool bus = false);
     std::size_t mine(int depth) const { return step_at_.at(depth); }
     void push(const wwiser::Object& container, PickStep::Way way, std::size_t count, int depth);
     void pop(int depth) { pick_.steps.resize(mine(depth)); }

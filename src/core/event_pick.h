@@ -25,8 +25,9 @@
 // transition (crossfade, delay, trigger rate); Switch all children of the
 // chosen value or the default one; Blend all children together. Volume and
 // pitch add up from the sound through its parents, with the Randomizer, the
-// states (StateChunk) and the curves of game parameters (straight between the
-// points: the shapes are left out), and the Blend crossfades. A switch group
+// states (StateChunk) and the curves of game parameters, and the Blend
+// crossfades. Gain also includes the output bus and its parents, with their
+// game-parameter curves and states. A switch group
 // on a game parameter takes its value from the parameter. SetSwitch,
 // SetState and SetGameParameter of the event apply before what plays after
 // them. Music: the tracks of a segment together, each clip at its place
@@ -45,7 +46,7 @@
 // fades; a Switch container with continuous validation stops or plays its
 // children to the end with their fades, as their settings say; a state
 // changes the volume and the pitch over its transition time, on music at the
-// sync point of the group. Left out: buses, other actions, effects,
+// sync point of the group. Left out: auxiliary sends, other actions, effects,
 // positioning.
 
 namespace wq {

@@ -50,6 +50,10 @@ bool volume_param(std::string_view name) {
     return name == "Volume" || name == "MakeUpGain";
 }
 
+bool bus_volume_param(std::string_view name) {
+    return name == "BusVolume" || volume_param(name);
+}
+
 bool pitch_param(std::string_view name) {
     return name == "Pitch";
 }
@@ -436,15 +440,48 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
             }
         }
     }
+    for (const wwiser::Object* bus : output_buses(sound)) {
+        const NodeView initial = initial_values(*bus);
+        const NodeView params = initial.object("BusInitialParams");
+        voice.volume_db += params.number_or("VolumeMain", 0);
+        for (const BankProp& prop : bank_props(params)) {
+            if (bus_volume_param(prop.name)) {
+                voice.volume_db += prop.value;
+            }
+        }
+        apply_rtpcs(initial.object("InitialRTPC"), voice, true);
+        apply_states(initial.object("StateChunk"), voice, true);
+    }
 }
 
-void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice) {
+std::vector<const wwiser::Object*> Picker::output_buses(const wwiser::Object& sound) const {
+    std::vector<const wwiser::Object*> buses;
+    int levels = 0;
+    for (const wwiser::Object* object = &sound; object && levels < kMaxDepth;
+         object = hierarchy_.parent(*object), ++levels) {
+        const auto id = node_base(*object).integer_or("OverrideBusId", 0);
+        if (id == 0) {
+            continue;
+        }
+        for (const wwiser::Object* bus = hierarchy_.object(id, *object);
+             bus && wwiser::Hierarchy::is_bus(*bus) && buses.size() < kMaxDepth &&
+             std::ranges::find(buses, bus) == buses.end();
+             bus = hierarchy_.parent(*bus)) {
+            buses.push_back(bus);
+        }
+        break;
+    }
+    return buses;
+}
+
+void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
+    const ParamTest gain = bus ? bus_volume_param : volume_param;
     for (const Rtpc& rtpc : read_rtpcs(initial_rtpc)) {
-        if (rtpc.source != RtpcSource::GameParameter) {
+        if (rtpc.source != RtpcSource::GameParameter || (bus && !gain(rtpc.param))) {
             continue;
         }
         const double x = use_parameter(rtpc.control_id, rtpc.curve);
-        if (volume_param(rtpc.param)) {
+        if (gain(rtpc.param)) {
             voice.volume_db += curve_value(rtpc.curve, x);
         } else if (rtpc.param == "Pitch") {
             voice.pitch_cents += curve_value(rtpc.curve, x);
@@ -453,7 +490,7 @@ void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice) {
 }
 
 // Each state group goes to the list; the values of the state set now are added.
-void Picker::apply_states(const NodeView& chunk, Voice& voice) {
+void Picker::apply_states(const NodeView& chunk, Voice& voice, bool bus) {
     if (!chunk) {
         return;
     }
@@ -466,11 +503,15 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice) {
         if (follows_changes()) {
             // The pitch it starts with sets the length; apply_state_changes
             // adds the volume and the changes after.
-            voice.pitch_cents += state_value(group, pitch_param, group_value_at(true, group.group_id, voice.start));
+            if (!bus) {
+                voice.pitch_cents += state_value(group, pitch_param, group_value_at(true, group.group_id, voice.start));
+            }
             continue;
         }
-        voice.volume_db += state_value(group, volume_param, value);
-        voice.pitch_cents += state_value(group, pitch_param, value);
+        voice.volume_db += state_value(group, bus ? bus_volume_param : volume_param, value);
+        if (!bus) {
+            voice.pitch_cents += state_value(group, pitch_param, value);
+        }
     }
 }
 
@@ -499,12 +540,19 @@ void Picker::apply_state_changes(Voice& voice) {
             add_state_curve(*object, group, pitch_param, voice);
         }
     }
+    if (voice.sound) {
+        for (const wwiser::Object* bus : output_buses(*voice.sound)) {
+            for (const StateGroupUse& group : read_state_chunk(initial_values(*bus).object("StateChunk")).groups) {
+                add_state_curve(*bus, group, bus_volume_param, voice);
+            }
+        }
+    }
 }
 
 // The volume the group gives the voice, or the change of its pitch from
 // the one it starts with (apply_states has added that).
 void Picker::add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, Voice& voice) {
-    const bool volume = param == volume_param;
+    const bool volume = param != pitch_param;
     const auto steps = state_steps(object, group, param, voice.start);
     if (steps.size() == 1) {
         if (volume) {

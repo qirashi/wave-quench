@@ -50,7 +50,7 @@ Bundled name databases live in `WaveQuench/names/` next to the executable. Enabl
 
 ### Known limitations
 
-- Playback does not apply bus gain, so the preview level can differ from the game.
+- Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
 - Wwise project export targets 2019.2. The export report lists settings that could not be transferred.
 
