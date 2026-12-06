@@ -1,53 +1,46 @@
 @echo off
 rem Builds Wave Quench with Visual Studio 2026 (x64).
 rem
-rem   build.cmd            Choose a release package
-rem   build.cmd portable   Release with app-local MSVC DLLs
-rem   build.cmd system     Release requiring the installed VC++ Redistributable
-rem   build.cmd both       Build once and install both release packages
-rem   build.cmd debug      Debug build into .\WaveQuench-Debug
-rem   build.cmd cli        The command line tool only, no Qt needed
+rem   build.cmd                 Choose a build (Enter selects local Release)
+rem   build.cmd release [cli]   Local Release with the system MSVC runtime
+rem   build.cmd debug [cli]     Local Debug with the system MSVC runtime
+rem   build.cmd portable [cli]  Release package with app-local MSVC DLLs
+rem   build.cmd cli             Local Release of the CLI only, no Qt needed
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-set "CONFIG=release"
+set "CONFIG="
 set "GUI=ON"
-set "PACKAGE="
+set "PORTABLE=OFF"
 for %%a in (%*) do (
-    if /i "%%~a"=="debug" (
+    if /i "%%~a"=="release" (
+        if defined CONFIG goto :usage
+        set "CONFIG=release"
+    ) else if /i "%%~a"=="debug" (
+        if defined CONFIG goto :usage
         set "CONFIG=debug"
     ) else if /i "%%~a"=="cli" (
         set "GUI=OFF"
     ) else if /i "%%~a"=="portable" (
-        set "PACKAGE=portable"
-    ) else if /i "%%~a"=="system" (
-        set "PACKAGE=system"
-    ) else if /i "%%~a"=="both" (
-        set "PACKAGE=both"
+        set "PORTABLE=ON"
     ) else (
         echo [ERROR] Unknown argument: %%~a
         goto :usage
     )
 )
 
-if defined PACKAGE if "%CONFIG%"=="debug" goto :usage
-if defined PACKAGE if "%GUI%"=="OFF" goto :usage
-if "%~1"=="" (
-    choice /c 123 /n /m "[1] With MSVC DLLs  [2] Without MSVC DLLs  [3] Both: "
-    if errorlevel 4 exit /b 1
-    if errorlevel 3 (
-        set "PACKAGE=both"
-    ) else if errorlevel 2 (
-        set "PACKAGE=system"
-    ) else if errorlevel 1 (
-        set "PACKAGE=portable"
-    ) else (
-        exit /b 1
-    )
-)
+if "%~1"=="" call :choose_build || exit /b 1
+if not defined CONFIG set "CONFIG=release"
+if "%CONFIG%-%PORTABLE%"=="debug-ON" goto :usage
+
+set "WQ_PACKAGE_NAME=WaveQuench-Release"
+if "%CONFIG%"=="debug" set "WQ_PACKAGE_NAME=WaveQuench-Debug"
+if "%PORTABLE%"=="ON" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-Portable"
+if "%GUI%"=="OFF" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-CLI"
+set "WQ_PACKAGE_OUTPUT=%~dp0%WQ_PACKAGE_NAME%"
 
 if "%GUI%"=="ON" if not defined QT6_HOME_64 (
-    echo [ERROR] QT6_HOME_64 is not set. Point it to the Qt kit, e.g.:
+    echo [ERROR] QT6_HOME_64 is not set. Point it to the MSVC x64 Qt kit,
     echo         or build the command line tool alone: build.cmd cli
     exit /b 1
 )
@@ -67,41 +60,77 @@ if not defined VSDIR (
 echo === Visual Studio: %VSDIR%
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 
-set "PACKAGE_RUNTIME=OFF"
-if "%PACKAGE%"=="portable" set "PACKAGE_RUNTIME=ON"
-if "%PACKAGE%"=="both" set "PACKAGE_RUNTIME=ON"
-if "%CONFIG%"=="release" if "%GUI%"=="OFF" set "PACKAGE_RUNTIME=ON"
+rem Keep CMake's /showIncludes detection and Ninja's build in UTF-8.
+for /f "tokens=2 delims=:" %%C in ('chcp') do set "WQ_ORIGINAL_CODE_PAGE=%%C"
+if not defined WQ_ORIGINAL_CODE_PAGE goto :failed
+chcp 65001 >nul || goto :failed
+call :build_and_deploy
+set "WQ_BUILD_EXIT=%errorlevel%"
+chcp %WQ_ORIGINAL_CODE_PAGE% >nul
+exit /b %WQ_BUILD_EXIT%
 
+:build_and_deploy
 echo === Configure (%CONFIG%)
-cmake --preset %CONFIG% -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PACKAGE_RUNTIME% || goto :failed
+rem Refresh caches created before the code page was fixed. CMake
+rem redetects the localized prefix and rebuilds the affected objects once.
+set "WQ_CONFIGURE_FRESH="
+if exist "build\%CONFIG%\CMakeCache.txt" if not exist "build\%CONFIG%\CMakeFiles\wavequench-ninja-utf8" set "WQ_CONFIGURE_FRESH=--fresh"
+cmake --preset %CONFIG% %WQ_CONFIGURE_FRESH% -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PORTABLE% || goto :failed
+if defined WQ_CONFIGURE_FRESH (
+    echo === Refresh build outputs once
+    cmake --build --preset %CONFIG% --target clean || goto :failed
+)
+if not exist "build\%CONFIG%\CMakeFiles\wavequench-ninja-utf8" type nul > "build\%CONFIG%\CMakeFiles\wavequench-ninja-utf8" || goto :failed
 
 echo === Build
 cmake --build --preset %CONFIG% || goto :failed
 
-if "%PACKAGE%"=="portable" call :deploy WaveQuench-Release msvc || goto :failed
-if "%PACKAGE%"=="system" call :deploy WaveQuench-Release-NoMSVC || goto :failed
-if "%PACKAGE%"=="both" (
-    call :deploy WaveQuench-Release msvc || goto :failed
-    call :deploy WaveQuench-Release-NoMSVC || goto :failed
-)
-if "%CONFIG%-%GUI%"=="release-OFF" call :deploy WaveQuench-CLI msvc || goto :failed
-if "%CONFIG%-%GUI%"=="debug-OFF" call :deploy WaveQuench-Debug-CLI || goto :failed
-if "%CONFIG%-%GUI%"=="debug-ON" call :deploy WaveQuench-Debug || goto :failed
-exit /b 0
-
-:deploy
-set "WQ_PACKAGE_OUTPUT=%~dp0%~1"
 echo === Deploy to "%WQ_PACKAGE_OUTPUT%"
-if exist "%WQ_PACKAGE_OUTPUT%" (
-    powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $item = Get-Item -LiteralPath $env:WQ_PACKAGE_OUTPUT -Force; if ($item.FullName -ne $env:WQ_PACKAGE_OUTPUT -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected release directory' }; Remove-Item -LiteralPath $item.FullName -Recurse -Force" || exit /b 1
+if "%PORTABLE%"=="ON" if exist "%WQ_PACKAGE_OUTPUT%" (
+    powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $item = Get-Item -LiteralPath $env:WQ_PACKAGE_OUTPUT -Force; if ($item.FullName -ne $env:WQ_PACKAGE_OUTPUT -or !$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected release directory' }; Remove-Item -LiteralPath $item.FullName -Recurse -Force" || goto :failed
 )
-cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" || exit /b 1
-if "%~2"=="msvc" cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" --component MSVCRuntime || exit /b 1
+cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" || goto :failed
+if "%PORTABLE%"=="ON" (
+    cmake --install build\%CONFIG% --prefix "%WQ_PACKAGE_OUTPUT%" --component MSVCRuntime || goto :failed
+)
 echo === Done: "%WQ_PACKAGE_OUTPUT%"
 exit /b 0
 
+:choose_build
+powershell.exe -NoLogo -NoProfile -Command ^
+    "Write-Host 'Local: [0/Enter] Release  [1] Debug  [2] Release CLI  [3] Debug CLI';" ^
+    "Write-Host 'Packages: [4] Portable  [5] Portable CLI' -NoNewline;" ^
+    "if ([Console]::IsInputRedirected) { $key = [Console]::ReadLine() } else { $key = [Console]::ReadKey($true).KeyChar; Write-Host };" ^
+    "if ([string]::IsNullOrEmpty($key) -or $key -eq [char]13) { exit 0 }; if ([string]$key -match '^[0-5]$') { exit ([int][string]$key) }; exit 6"
+set "WQ_CHOICE=%errorlevel%"
+if "%WQ_CHOICE%"=="0" exit /b 0
+if "%WQ_CHOICE%"=="1" (
+    set "CONFIG=debug"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="2" (
+    set "GUI=OFF"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="3" (
+    set "CONFIG=debug"
+    set "GUI=OFF"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="4" (
+    set "PORTABLE=ON"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="5" (
+    set "PORTABLE=ON"
+    set "GUI=OFF"
+    exit /b 0
+)
+echo [ERROR] Choose 0, 1, 2, 3, 4, or 5.
+exit /b 1
+
 :usage
-echo Usage: build.cmd [portable ^| system ^| both ^| debug [cli] ^| cli]
+echo Usage: build.cmd [release ^| debug ^| portable] [cli]
 exit /b 1
 
 :failed

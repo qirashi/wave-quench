@@ -8,8 +8,9 @@ Wave Quench edits Wwise sound banks and packages. The C++20 project builds a Qt 
 
 Initialize dependencies with `git submodule update --init --recursive`. Use Visual Studio 2026 with C++ support. For GUI builds, set `QT6_HOME_64` to the Qt 6 MSVC x64 kit.
 
-- `build.cmd` opens the release menu. Choose `portable` for app-local MSVC DLLs, `system` for the installed x64 redistributable, or `both`.
-- `build.cmd debug` produces `WaveQuench-Debug\WaveQuench.exe`. `build.cmd cli` produces `WaveQuench-CLI\WaveQuenchCLI.exe` without Qt. See the README for CMake presets.
+- `build.cmd` opens the build menu. Enter selects local Release. Use `release` or `debug` for local builds with the system MSVC runtime, and `portable` for a Release package with app-local MSVC DLLs.
+- Add `cli` to any mode to build only the command-line tool without Qt. The corresponding output folder ends in `-CLI`.
+- Local modes update their output folders in place. Portable modes recreate only the package folder. Compilation caches are shared by configuration under `build/release/` and `build/debug/`. See [Building](README.md#building) for the full menu and output paths.
 
 ## Coding Style
 

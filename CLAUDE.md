@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise. C++20, CMake, Qt6. План ведём в [IDEAS.md](IDEAS.md). Возможности и команды сборки описаны в [английском README](README.md) и [русском README](README.ru.md).
+Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise. C++20, CMake, Qt6. План ведём в [IDEAS.md](IDEAS.md). Режимы сборки и выходные папки описаны в разделах [Сборка](README.ru.md#сборка) и [Building](README.md#building).
 
 ## Правила кода
 

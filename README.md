@@ -13,31 +13,43 @@ A Windows editor for creating game audio mods from Wwise sound banks (`.bnk`), p
 
 ## Running on Windows
 
-Extract the complete package and launch `WaveQuench.exe`. Run `WaveQuenchCLI.exe` from the same directory for command-line access. The `WaveQuench-Release` package includes the MSVC runtime DLLs. `WaveQuench-Release-NoMSVC` requires the Microsoft Visual C++ Redistributable (x64).
+Extract `WaveQuench-Release-Portable` and launch `WaveQuench.exe` or `WaveQuenchCLI.exe`. The standalone `WaveQuench-Release-Portable-CLI` package contains only the command-line application and its dependencies. Both portable packages include the MSVC runtime DLLs.
 
 ## Building
 
-Use Visual Studio 2026 with the C++ workload, CMake 3.25 or newer, and Ninja. For the desktop app, set `QT6_HOME_64` to your Qt 6.10 or newer MSVC x64 kit. After cloning, initialize the dependencies and choose a package.
+Use Visual Studio 2026 with the C++ workload, CMake 3.25 or newer, and Ninja. For the desktop app, set `QT6_HOME_64` to your Qt 6.10 or newer MSVC x64 kit. After cloning, initialize the dependencies and open the build menu.
 
 ```bat
 git submodule update --init --recursive
 build.cmd
 ```
 
-| Command | Output |
-| --- | --- |
-| `build.cmd portable` | `WaveQuench-Release/` with app-local MSVC DLLs |
-| `build.cmd system` | `WaveQuench-Release-NoMSVC/` using the system runtime |
-| `build.cmd both` | Both release packages from one build |
-| `build.cmd debug` | `WaveQuench-Debug/` |
-| `build.cmd cli` | `WaveQuench-CLI/` with the CLI only, requires no Qt |
+| Menu | Command | Output |
+| --- | --- | --- |
+| 0 / Enter | `build.cmd release` | `WaveQuench-Release/` |
+| 1 | `build.cmd debug` | `WaveQuench-Debug/` |
+| 2 | `build.cmd release cli` or `build.cmd cli` | `WaveQuench-Release-CLI/` |
+| 3 | `build.cmd debug cli` | `WaveQuench-Debug-CLI/` |
+| 4 | `build.cmd portable` | `WaveQuench-Release-Portable/` |
+| 5 | `build.cmd portable cli` | `WaveQuench-Release-Portable-CLI/` |
 
-To compile both apps manually, run these commands from an MSVC x64 developer prompt. The executables are built into `build/release/bin/`.
+Local modes update their output folders in place and use the MSVC runtime installed on the development machine. Portable modes recreate their package folder and include the Release runtime DLLs. Adding `cli` builds only the command-line tool and requires no Qt.
+
+The Release variants share the compilation cache in `build/release/`. Debug uses `build/debug/`. Removing an output folder only causes it to be repackaged on the next run. Compilation reuses up-to-date objects from its cache.
+
+### CMake presets
+
+To compile both apps manually, run these commands from an MSVC x64 developer prompt. The executables are built into `build/release/bin/`. Use the `debug` preset for Debug or set `-DWAVEQUENCH_BUILD_GUI=OFF` for CLI-only builds.
 
 ```bat
+chcp 65001
 cmake --preset release -DWAVEQUENCH_BUILD_GUI=ON
 cmake --build --preset release
 ```
+
+Use the UTF-8 code page for both configure and build so Ninja can read MSVC's localized header dependencies.
+On the first run, `build.cmd` refreshes an older CMake cache and cleans its build outputs once. For a manual build
+with an older cache, add `--fresh` to configure and `--clean-first` to build once.
 
 ## Making a sound mod
 
@@ -46,7 +58,7 @@ cmake --build --preset release
 3. In **Export → Changes**, review the edits and validation messages. Choose **To a mod folder**, select an output folder, and export. The game files keep their relative folder structure.
 4. Use **File → Save project** (`Ctrl+S`) to keep your edits and replacement audio in a `.wqmod` file. Reopen it with **File → Open mod project…** to continue editing.
 
-Bundled name databases live in `WaveQuench/names/` next to the executable. Enable the ones you need under **Tools → Name bases…**.
+Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. Enable the ones you need under **Tools → Name bases…**. See [Name bases and the bundled wwiser dictionary](docs/wqn-format.md) for all lookup locations.
 
 ### Known limitations
 
