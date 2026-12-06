@@ -206,7 +206,8 @@ void PropertyEditor::add_music_path(const wwiser::Object& container) {
     const auto* names = workspace.names();
     const wq::DecisionTree tree = wq::read_decision_tree(wq::initial_values(container));
     QDialog dialog(this);
-    dialog.setWindowTitle(tx(Text::PropsMusicAddPath));
+    const auto title = tx(Text::PropsMusicAddPathTitle);
+    dialog.setWindowTitle(title);
     auto* form = new QFormLayout(&dialog);
     std::vector<QComboBox*> keys;
     for (const wq::DecisionArgument& argument : tree.arguments) {
@@ -233,7 +234,7 @@ void PropertyEditor::add_music_path(const wwiser::Object& container) {
         path.push_back(box->currentData().toLongLong());
     }
     if (has_path(tree, path)) {
-        QMessageBox::warning(this, tx(Text::PropsMusicAddPath), tx(Text::PropsMusicPathExists));
+        QMessageBox::warning(this, title, tx(Text::PropsMusicPathExists));
         return;
     }
     show_edit_error(session_.add_music_path(container, path, plays->currentData().toLongLong()));

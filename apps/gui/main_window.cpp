@@ -9,7 +9,6 @@
 #include "events_list.h"
 #include "explorer_view.h"
 #include "gui_text.h"
-#include "layout_memory.h"
 #include "log_view.h"
 #include "media_actions.h"
 #include "name_bases_dialog.h"
@@ -56,7 +55,6 @@
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSettings>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
@@ -82,13 +80,10 @@ const QString kSoundFolder = QStringLiteral("sound");
 const QString kModProjectFolder = QStringLiteral("mod-project");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
-const QString kSearchPlacedKey = QStringLiteral("ui/searchPlaced");  // a layout saved before the search widget
-const QString kCenterSplitter = QStringLiteral("properties-contents");
-const QList<int> kCenterSizes = {430, 400};
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
-constexpr int kLayoutVersion = 3;
-enum ExportDockPage { ChangesPage, LogPage, ProblemsPage };
+constexpr int kLayoutVersion = 4;
+enum ExportDockPage { ChangesPage, ProblemsPage };
 
 std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool replacing,
                                                        const Session::RecoverXorpad& recover) {
@@ -188,14 +183,6 @@ void fit_to_buttons(QToolBar* toolbar) {
     QTimer::singleShot(0, toolbar, [toolbar, fit] { fit(toolbar->orientation()); });
 }
 
-// The head of a widget's card: its name and the close button. The free space
-// drags the widget out (QDockWidget gets the mouse events the label ignores).
-QFrame* dock_title(QDockWidget* dock) {
-    QLabel* label = card_title(dock->windowTitle(), dock);
-    QObject::connect(dock, &QDockWidget::windowTitleChanged, label, &QLabel::setText);
-    return card_head({label, nullptr, close_button(dock)}, dock);
-}
-
 bool is_mod_project(const QString& path) {
     return path.endsWith(qs(wq::kModProjectExtension), Qt::CaseInsensitive);
 }
@@ -258,19 +245,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     create_toolbar();
     create_voice_toolbar();
 
-    properties_ = new PropertyEditor(*session_, this);
-    contents_ = new ContentsView(*session_, this);
-    center_ = new QSplitter(Qt::Vertical, this);
-    center_->setHandleWidth(6);
-    center_->setChildrenCollapsible(false);
-    center_->addWidget(
-        card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this), card_body(properties_, this), center_));
-    center_->addWidget(contents_);
-    center_->setStretchFactor(1, 1);
-    center_->setSizes(kCenterSizes);
-    remember_splitter(center_, kCenterSplitter);
-    setCentralWidget(center_);
-
     create_docks();
     create_menus(menu_bar);
     install_title_bar(this, menu_bar);
@@ -304,11 +278,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         resize(1440, 900);
     }
     restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
-    if (!settings().value(kSearchPlacedKey).toBool()) {
-        tabifyDockWidget(events_dock_, search_dock_);
-        events_dock_->raise();
-        settings().setValue(kSearchPlacedKey, true);
-    }
     watch_layout();
     files_changed();
 }
@@ -510,21 +479,32 @@ void MainWindow::create_voice_toolbar() {
 
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
-    int number = 1;
-    for (auto* dock : {explorer_dock_, events_dock_, export_dock_, player_dock_, search_dock_}) {
-        // A check box instead of the icon: it shows whether the widget is open.
-        QAction* action = dock->toggleViewAction();
-        action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number++)));
-        menu->addAction(action);
+    populate_view_menu(*menu);
+    int number = Qt::Key_1;
+    for (auto* action : menu->actions()) {
+        if (action->isSeparator()) {
+            continue;
+        }
+        action->setShortcut(QKeySequence(QKeyCombination(Qt::ControlModifier, static_cast<Qt::Key>(number++))));
         addAction(action);
     }
-    QAction* toolbar = toolbar_->toggleViewAction();
-    toolbar->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(static_cast<int>(Qt::Key_0) + number)));
-    menu->addAction(toolbar);
-    addAction(toolbar);
-    menu->addAction(voice_toolbar_->toggleViewAction());
     menu->addSeparator();
-    menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::reset_layout);
+    menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::default_layout);
+}
+
+QMenu* MainWindow::createPopupMenu() {
+    auto* menu = new QMenu(this);
+    populate_view_menu(*menu);
+    return menu;
+}
+
+void MainWindow::populate_view_menu(QMenu& menu) const {
+    for (auto* dock :
+         {explorer_dock_, events_dock_, search_dock_, properties_dock_, contents_dock_, export_dock_, player_dock_}) {
+        menu.addAction(dock->toggleViewAction());
+    }
+    menu.addSeparator();
+    menu.addActions({toolbar_->toggleViewAction(), voice_toolbar_->toggleViewAction()});
 }
 
 void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
@@ -723,13 +703,20 @@ void MainWindow::create_status_bar() {
 
 // ---------------------------------------------------------------- widgets
 
-QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content) {
+QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content,
+                                  QList<QWidget*> title_widgets) {
     auto* dock = new QDockWidget(title, this);
     dock->setObjectName(name);
     dock->setWindowIcon(icons::get(icon));
     dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
                       QDockWidget::DockWidgetFloatable);
-    dock->setTitleBarWidget(dock_title(dock));
+    if (title_widgets.empty()) {
+        auto* label = card_title(title, dock);
+        connect(dock, &QDockWidget::windowTitleChanged, label, &QLabel::setText);
+        title_widgets = {label, nullptr};
+    }
+    title_widgets.append(close_button(dock));
+    dock->setTitleBarWidget(card_head(title_widgets, dock));
     dock->setWidget(card_body(content, dock));
     return dock;
 }
@@ -740,20 +727,21 @@ QDockWidget* MainWindow::add_export_dock() {
     export_tabs_ = new QTabBar(content);
     export_tabs_->setDrawBase(false);
     export_tabs_->setExpanding(false);
-    export_tabs_->addTab(icons::get(QStringLiteral("changes")), tx(Text::MainChangesTab));
-    export_tabs_->addTab(icons::get(QStringLiteral("log")), tx(Text::MainLog));
-    export_tabs_->addTab(tx(Text::MainProblems));
-    export_pages_ = new QStackedWidget(content);
-    export_pages_->addWidget(changes_);
-    export_pages_->addWidget(log_);
-    export_pages_->addWidget(load_problems_);
+    auto* pages = new QStackedWidget(content);
+    const auto add_page = [this, pages](QWidget* page, Text label, const QIcon& icon) {
+        pages->addWidget(page);
+        export_tabs_->addTab(icon, tx(label));
+    };
+    add_page(changes_, Text::MainChangesTab, icons::get(QStringLiteral("changes")));
+    add_page(load_problems_, Text::MainProblems, {});
+    add_page(log_, Text::MainLog, icons::get(QStringLiteral("log")));
 
     auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
     layout->addWidget(export_tabs_);
-    layout->addWidget(export_pages_, 1);
-    connect(export_tabs_, &QTabBar::currentChanged, export_pages_, &QStackedWidget::setCurrentIndex);
+    layout->addWidget(pages, 1);
+    connect(export_tabs_, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
     return add_dock(QStringLiteral("notes"), tx(Text::MainExportDock), QStringLiteral("changes"), content);
 }
 
@@ -767,6 +755,8 @@ void MainWindow::create_docks() {
     explorer_ = new ExplorerView(*session_, this);
     events_ = new EventsList(*session_, this);
     search_ = new SearchView(*session_, this);
+    properties_ = new PropertyEditor(*session_, this);
+    contents_ = new ContentsView(*session_, this);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
     load_problems_ = new ProblemsView(*session_, this);
@@ -777,6 +767,10 @@ void MainWindow::create_docks() {
     explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
     events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
     search_dock_ = add_dock(QStringLiteral("search"), tx(Text::SearchTitle), QStringLiteral("search"), search_);
+    properties_dock_ =
+        add_dock(QStringLiteral("properties"), tx(Text::MainPropertyEditor), QStringLiteral("object"), properties_);
+    contents_dock_ = add_dock(QStringLiteral("contents"), tx(Text::ContentsContents), QStringLiteral("folder"),
+                              contents_, contents_->title_widgets());
     export_dock_ = add_export_dock();
     // "transport": the key of the saved layout
     player_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainPlayer), QStringLiteral("play"), player_);
@@ -798,7 +792,7 @@ void MainWindow::watch_layout() {
     layout_timer_->setInterval(500);
     connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
     const auto changed = [this] { layout_timer_->start(); };
-    for (auto* dock : {explorer_dock_, events_dock_, search_dock_, export_dock_, player_dock_}) {
+    for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
         dock->installEventFilter(this);  // floating: moved and resized on its own
         connect(dock, &QDockWidget::dockLocationChanged, this, changed);
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
@@ -820,17 +814,11 @@ void MainWindow::save_layout() {
     settings().setValue(kStateKey, saveState(kLayoutVersion));
 }
 
-// The menu's "default layout": the widgets and the middle as at first start.
-void MainWindow::reset_layout() {
-    default_layout();
-    center_->setSizes(kCenterSizes);
-    keep_splitter(*center_, kCenterSplitter);
-}
-
 void MainWindow::default_layout() {
-    for (auto* dock : {explorer_dock_, events_dock_, search_dock_, export_dock_, player_dock_}) {
+    const auto docks = findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly);
+    for (auto* dock : docks) {
         dock->setFloating(false);
-        dock->show();
+        removeDockWidget(dock);
     }
     for (auto* toolbar : {toolbar_, voice_toolbar_}) {
         removeToolBar(toolbar);  // docked again if it floats
@@ -838,14 +826,20 @@ void MainWindow::default_layout() {
         toolbar->show();
     }
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
+    splitDockWidget(explorer_dock_, properties_dock_, Qt::Horizontal);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
     tabifyDockWidget(events_dock_, search_dock_);
-    events_dock_->raise();
+    splitDockWidget(properties_dock_, contents_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, export_dock_);
     splitDockWidget(export_dock_, player_dock_, Qt::Vertical);
+    for (auto* dock : docks) {
+        dock->show();
+    }
+    events_dock_->raise();
     export_tabs_->setCurrentIndex(ChangesPage);
-    resizeDocks({explorer_dock_, export_dock_}, {320, 330}, Qt::Horizontal);
+    resizeDocks({explorer_dock_, properties_dock_, export_dock_}, {320, 760, 330}, Qt::Horizontal);
     resizeDocks({explorer_dock_, events_dock_}, {460, 360}, Qt::Vertical);
+    resizeDocks({properties_dock_, contents_dock_}, {430, 400}, Qt::Vertical);
     resizeDocks({export_dock_, player_dock_}, {420, 400}, Qt::Vertical);
 }
 
@@ -935,7 +929,7 @@ bool MainWindow::close_all() {
 }
 
 void MainWindow::open_mod_project() {
-    const QString file = QFileDialog::getOpenFileName(this, tx(Text::MainOpenModProject),
+    const QString file = QFileDialog::getOpenFileName(this, tx(Text::MainOpenModProjectTitle),
                                                       last_folder(kModProjectFolder), tx(Text::MainModProjects));
     if (!file.isEmpty()) {
         open_mod_project_file(file);
@@ -975,7 +969,8 @@ void MainWindow::save() {
 void MainWindow::save_as() {
     const auto& current = session_->mod_project_file();
     const QString start = current.empty() ? last_folder(kModProjectFolder) : qs(current);
-    QString file = QFileDialog::getSaveFileName(this, tx(Text::MainSaveProjectAs), start, tx(Text::MainModProjects));
+    QString file =
+        QFileDialog::getSaveFileName(this, tx(Text::MainSaveProjectAsTitle), start, tx(Text::MainModProjects));
     if (file.isEmpty()) {
         return;
     }

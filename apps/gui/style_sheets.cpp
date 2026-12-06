@@ -185,7 +185,7 @@ QString view_style(const QColor& window, bool dark) {
                "QLabel#hint { color: %1; border: 1px dashed %3; border-radius: 6px; padding: 8px; }\n"
                "#textBlock QPlainTextEdit { background: transparent; border: none; }\n"
                "QSplitter::handle { background: transparent; }\n"
-               "QMainWindow::separator { background: transparent; width: 6px; height: 6px; }\n")
+               "QMainWindow::separator { background: transparent; }\n")
         .arg(faded, color_name(colors::modified()),
              color_name(block_border_color(window, dark).lighter(dark ? 160 : 100)));
 }
@@ -250,12 +250,12 @@ QString button_style(const QColor& window, bool dark, const QColor& accent) {
         return QStringLiteral("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(alpha);
     };
     return QStringLiteral(
-               "QToolButton#chip { background: transparent; border: 1px solid %1; border-radius: 11px;"
+               "QPushButton#chip { background: transparent; border: 1px solid %1; border-radius: 11px;"
                " padding: %10px 11px; }\n"
-               "QToolButton#chip:hover { background: %2; }\n"
-               "QToolButton#chip:pressed { background: %3; }\n"
-               "QToolButton#chip:checked { background: %5; border-color: %6; }\n"
-               "QToolButton#chip:checked:hover { background: %7; }\n"
+               "QPushButton#chip:hover { background: %2; }\n"
+               "QPushButton#chip:pressed { background: %3; }\n"
+               "QPushButton#chip:checked { background: %5; border-color: %6; }\n"
+               "QPushButton#chip:checked:hover { background: %7; }\n"
                "QFrame#segmented { background: %4; border: 1px solid %1; border-radius: 8px; }\n"
                "QToolButton#voiceButton { background: %4; border: 1px solid %1; border-radius: 6px;"
                " padding: 0px 15px 0px 1px; }\n"
@@ -269,7 +269,7 @@ QString button_style(const QColor& window, bool dark, const QColor& accent) {
                "QToolButton#segment:pressed { background: %3; }\n"
                "QToolButton#segment:checked { background: %5; font-weight: 600; }\n"
                "QToolButton#segment:checked:hover { background: %7; }\n"
-               "QToolButton#segment:disabled, QToolButton#chip:disabled { color: palette(mid); }\n"
+               "QToolButton#segment:disabled, QPushButton#chip:disabled { color: palette(mid); }\n"
                "QToolButton#segment:checked:disabled { background: %2; }\n"
                "QToolButton#playButton { background: %6; border: none; border-radius: 23px; }\n"
                "QToolButton#playButton:hover { background: %8; }\n"

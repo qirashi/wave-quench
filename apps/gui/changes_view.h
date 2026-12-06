@@ -13,7 +13,6 @@ class QCheckBox;
 class QComboBox;
 class QGroupBox;
 class QLabel;
-class QToolButton;
 class QLineEdit;
 class QPushButton;
 class QTreeWidget;
@@ -68,7 +67,7 @@ private:
     QTreeWidget* issues_ = nullptr;
     QWidget* checks_ = nullptr;  // the block of the issues, hidden while there are none
     QLabel* summary_ = nullptr;
-    QToolButton* where_ = nullptr;  // unfolds the options
+    QPushButton* where_ = nullptr;  // unfolds the options
     QGroupBox* target_group_ = nullptr;
     QComboBox* target_ = nullptr;  // ModFolder, InPlace
     QLineEdit* folder_ = nullptr;

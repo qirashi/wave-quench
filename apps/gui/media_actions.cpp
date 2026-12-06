@@ -551,7 +551,7 @@ void export_xorpad(QWidget* parent, Session& session) {
     if (session.busy() || !key || key->empty()) {
         return;
     }
-    const auto title = tx(Text::MainExportXorpad);
+    const auto title = tx(Text::MediaExportXorpadTitle);
     const auto folder = choose_folder(parent, title, kExtractFolder);
     if (folder.isEmpty()) {
         return;

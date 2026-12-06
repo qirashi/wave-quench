@@ -4,6 +4,7 @@
 
 #include "i18n/texts.h"
 
+#include <QList>
 #include <QMainWindow>
 #include <QPointer>
 
@@ -13,8 +14,6 @@ class QKeyEvent;
 class QLabel;
 class QMenu;
 class QMenuBar;
-class QSplitter;
-class QStackedWidget;
 class QTabBar;
 class QTimer;
 class QToolBar;
@@ -56,6 +55,7 @@ public:
     ~MainWindow() override;
 
     void open(const QStringList& paths);
+    QMenu* createPopupMenu() override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -75,15 +75,16 @@ private:
     void create_project_menu(QMenu* export_menu);
     void create_edit_menu(QMenuBar* menu_bar);
     void create_view_menu(QMenuBar* menu_bar);
+    void populate_view_menu(QMenu& menu) const;
     void create_settings_menu(QMenuBar* menu_bar);
     void create_toolbar();
     void create_status_bar();
     void create_docks();
-    QDockWidget* add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content);
+    QDockWidget* add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content,
+                          QList<QWidget*> title_widgets = {});
     QDockWidget* add_export_dock();
     void show_export_dock(int page);
     void default_layout();
-    void reset_layout();
     void watch_layout();
     void save_layout();
     void select(const Target& target, Origin origin);
@@ -134,10 +135,10 @@ private:
     QDockWidget* explorer_dock_ = nullptr;
     QDockWidget* events_dock_ = nullptr;
     QDockWidget* search_dock_ = nullptr;
+    QDockWidget* properties_dock_ = nullptr;
+    QDockWidget* contents_dock_ = nullptr;
     QDockWidget* export_dock_ = nullptr;
     QTabBar* export_tabs_ = nullptr;
-    QStackedWidget* export_pages_ = nullptr;
-    QSplitter* center_ = nullptr;  // the property editor over the contents
     QDockWidget* player_dock_ = nullptr;
 
     QLabel* status_ = nullptr;

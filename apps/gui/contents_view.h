@@ -2,6 +2,7 @@
 
 #include "target.h"
 
+#include <QList>
 #include <QWidget>
 
 #include <optional>
@@ -35,6 +36,7 @@ class ContentsView final : public QWidget {
 public:
     explicit ContentsView(Session& session, QWidget* parent = nullptr);
 
+    QList<QWidget*> title_widgets();
     void show_target(const Target& target);
     void rebuild();  // files changed: the old rows are gone
     void refresh();  // edits
@@ -45,7 +47,6 @@ signals:
     void play_requested(const Target& target);
 
 private:
-    QWidget* make_header();
     void open_bank(const Target& entry);
     QTreeView* make_tree();
     QTableView* make_table(QAbstractItemModel* model);

@@ -15,9 +15,6 @@ class QWidget;
 
 namespace wq::gui {
 
-// A checkable pill, for a filter among a few.
-QToolButton* chip(const QString& text, QWidget* parent);
-
 // A button of a segmented switch: text only, checkable, takes the width.
 QToolButton* segment(const QString& text, QWidget* parent);
 

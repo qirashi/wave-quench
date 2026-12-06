@@ -210,7 +210,7 @@ void PropertyEditor::show_category(const Target& target) {
     page->add_row(tx(Text::PropsObjects), QString::number(total));
     page->add_row(tx(Text::PropsTopLevel),
                   QString::number(top_objects(hierarchy, *target.bank, target.category).size()));
-    page->add_text(tx(Text::PropsTheObjectsAreInContentsBelow), QStringLiteral("hint"));
+    page->add_text(tx(Text::PropsObjectsInContents), QStringLiteral("hint"));
 }
 
 void PropertyEditor::show_package(std::size_t package) {

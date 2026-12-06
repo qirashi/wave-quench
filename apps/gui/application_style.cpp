@@ -238,6 +238,9 @@ int ApplicationStyle::styleHint(StyleHint hint, const QStyleOption* option, cons
 
 // Any overlap lays the scroll bar over the contents; the whole strip is taken.
 int ApplicationStyle::pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const {
+    if (metric == PM_DockWidgetSeparatorExtent) {
+        return 2;
+    }
     if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight) {
         return kCheckBoxSize;
     }

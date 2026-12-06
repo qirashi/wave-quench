@@ -29,15 +29,13 @@ QColor level_color(wwiser::LogLevel level) {
 }  // namespace
 
 LogView::LogView(QWidget* parent) : QWidget(parent) {
-    auto* header = new QWidget(this);
-    only_problems_ = new QCheckBox(tx(Text::LogWarningsAndErrorsOnly), header);
-    auto* clear_button = new QPushButton(tx(Text::LogClear), header);
+    only_problems_ = new QCheckBox(tx(Text::LogWarningsAndErrorsOnly), this);
+    auto* clear_button = new QPushButton(tx(Text::LogClear), this);
 
-    auto* header_layout = new QHBoxLayout(header);
-    header_layout->setContentsMargins(4, 0, 0, 0);
-    header_layout->addStretch();
-    header_layout->addWidget(only_problems_);
-    header_layout->addWidget(clear_button);
+    auto* controls = new QHBoxLayout();
+    controls->addStretch();
+    controls->addWidget(only_problems_);
+    controls->addWidget(clear_button);
 
     text_ = new QPlainTextEdit(this);
     text_->setReadOnly(true);
@@ -47,9 +45,9 @@ LogView::LogView(QWidget* parent) : QWidget(parent) {
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
-    layout->addWidget(header);
-    layout->addWidget(text_block(text_, this));
+    layout->setSpacing(6);
+    layout->addWidget(text_block(text_, this), 1);
+    layout->addLayout(controls);
 
     connect(only_problems_, &QCheckBox::toggled, this, &LogView::refill);
     connect(clear_button, &QPushButton::clicked, this, &LogView::clear);

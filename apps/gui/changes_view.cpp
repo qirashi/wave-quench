@@ -2,12 +2,12 @@
 
 #include "application.h"
 #include "blocks.h"
-#include "buttons.h"
 #include "gui_text.h"
 #include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
+#include "style_parts.h"
 
 #include "core/node_text.h"
 #include "icons/icons.h"
@@ -27,6 +27,8 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSplitter>
+#include <QStyleOptionButton>
+#include <QStylePainter>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -39,6 +41,31 @@ namespace {
 
 constexpr int kChangeRole = Qt::UserRole;  // the index of the change of a row
 constexpr int kIssueRows = 4;              // shown at once, the rest scroll
+
+class ExportFolderButton final : public QPushButton {
+public:
+    explicit ExportFolderButton(QWidget* parent) : QPushButton(parent) {
+        setObjectName(QStringLiteral("chip"));
+        setAutoDefault(false);
+        setCheckable(true);
+        setCursor(Qt::PointingHandCursor);
+        setIcon(icons::get(QStringLiteral("open-folder")));
+        setFixedHeight(style_parts::pill_height(fontMetrics()));
+        setSizePolicy(QSizePolicy::Ignored, sizePolicy().verticalPolicy());
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        const auto contents = style()->subElementRect(QStyle::SE_PushButtonContents, &option, this);
+        const int text_width = contents.width() - option.iconSize.width() - 4;  // Qt's icon-to-text gap
+        option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, text_width, Qt::TextShowMnemonic);
+
+        QStylePainter painter(this);
+        painter.drawControl(QStyle::CE_PushButton, option);
+    }
+};
 
 // As high as its rows, up to `rows` of them; the rows are one line each.
 void fit_rows(QTreeWidget* list, int rows) {
@@ -338,6 +365,7 @@ QWidget* ChangesView::make_options() {
     export_->setDefault(true);
     export_->setObjectName(QStringLiteral("primaryButton"));
     export_->setCursor(Qt::PointingHandCursor);
+    export_->setSizePolicy(QSizePolicy::Ignored, export_->sizePolicy().verticalPolicy());
 
     // Folded: the button says where the files go, a click shows the options.
     target_group_ = new QGroupBox(tx(Text::ChangesWhereToExport), panel);
@@ -349,13 +377,10 @@ QWidget* ChangesView::make_options() {
     target_layout->addWidget(keep_structure_);
     target_layout->addWidget(verify_);
 
-    where_ = chip(QString(), panel);
-    where_->setIcon(icons::get(QStringLiteral("open-folder")));
-    where_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    where_->setToolTip(tx(Text::ChangesWhereAndHowToExport));
+    where_ = new ExportFolderButton(panel);
     auto* save_row = new QHBoxLayout();
     save_row->setSpacing(6);
-    save_row->addWidget(where_);
+    save_row->addWidget(where_, 1);
     save_row->addWidget(export_, 1);
 
     auto* layout = new QVBoxLayout(panel);
@@ -370,7 +395,7 @@ QWidget* ChangesView::make_options() {
         keep_structure_->setEnabled(!in_place());
         fill_outputs();
     };
-    connect(where_, &QToolButton::toggled, target_group_, &QWidget::setVisible);
+    connect(where_, &QPushButton::toggled, target_group_, &QWidget::setVisible);
     connect(target_, &QComboBox::currentIndexChanged, this, changed);
     connect(folder_, &QLineEdit::textChanged, this, changed);
     connect(keep_structure_, &QCheckBox::toggled, this, changed);
@@ -570,20 +595,32 @@ void ChangesView::fill_outputs() {
     const auto& workspace = session_.workspace();
     const auto files = workspace.saved_files();
     const auto settings = export_options();
-    QStringList lines;
-    for (const auto& file : files) {
-        // zero-width spaces let the label break long paths at the separators
-        lines << QDir::toNativeSeparators(qs(workspace.output_path(file, settings)))
-                     .replace(QLatin1Char('\\'), QStringLiteral("\\​"));
+    const bool mod_folder = settings.target == wq::SaveTarget::ModFolder;
+    const bool no_folder = mod_folder && settings.folder.empty();
+    QString where_text = !mod_folder ? tx(Text::ChangesOverTheOriginals)
+                         : no_folder ? tx(Text::ChangesNoModFolderSelected)
+                                     : tx(Text::ChangesSaveTo).arg(qs(settings.folder.filename()));
+    where_->setText(where_text.replace(QLatin1Char('&'), QStringLiteral("&&")));
+    QString where_tip = tx(Text::ChangesWhereAndHowToExport);
+    if (mod_folder && !no_folder) {
+        where_tip += QLatin1Char('\n') + QDir::toNativeSeparators(qs(settings.folder));
     }
-    const bool no_folder = settings.target == wq::SaveTarget::ModFolder && settings.folder.empty();
-    where_->setText(in_place()  ? tx(Text::ChangesOverTheOriginals)
-                    : no_folder ? tx(Text::ChangesNoModFolderSelected)
-                                : tx(Text::ChangesSaveTo).arg(qs(settings.folder.filename())));
-    // The paths are long for the panel: they are on the button.
-    export_->setToolTip(files.empty() ? QString()
-                        : no_folder   ? tx(Text::ChangesSelectTheModFolder)
-                                      : tx(Text::ChangesToBeWritten).arg(lines.join(QLatin1Char('\n'))));
+    where_->setToolTip(where_tip);
+    QString export_tip;
+    if (!files.empty()) {
+        if (no_folder) {
+            export_tip = tx(Text::ChangesSelectTheModFolder);
+        } else {
+            QStringList lines;
+            for (const auto& file : files) {
+                // Zero-width spaces let the tooltip wrap long paths at separators.
+                lines << QDir::toNativeSeparators(qs(workspace.output_path(file, settings)))
+                             .replace(QLatin1Char('\\'), QStringLiteral("\\​"));
+            }
+            export_tip = tx(Text::ChangesToBeWritten).arg(lines.join(QLatin1Char('\n')));
+        }
+    }
+    export_->setToolTip(export_tip);
     export_->setText(files.empty() ? tx(Text::ChangesExport) : tx(Text::ChangesExportFiles).arg(files.size()));
     export_->setEnabled(!files.empty());
 }

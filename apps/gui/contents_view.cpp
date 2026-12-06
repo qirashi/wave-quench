@@ -70,9 +70,16 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(make_header());
-    layout->addWidget(card_body(pages_, this), 1);
+    layout->addWidget(pages_);
+
+    up_ = new QToolButton(this);
+    up_->setIcon(icons::get(QStringLiteral("up")));
+    up_->setAutoRaise(true);
+    up_->setToolTip(tx(Text::ContentsToParent));
+    connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
+    title_ = card_title(QString(), this);
+    count_ = new QLabel(this);
+    count_->setObjectName(QStringLiteral("muted"));
 
     connect(media_model_, &MediaListModel::media_dropped, this, [this](std::int64_t id, const QString& file) {
         media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
@@ -102,20 +109,11 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     show_target(Target{});
 }
 
-QWidget* ContentsView::make_header() {
-    up_ = new QToolButton(this);
-    up_->setIcon(icons::get(QStringLiteral("up")));
-    up_->setAutoRaise(true);
-    up_->setToolTip(tx(Text::ContentsToParent));
-    title_ = card_title(QString(), this);
-    count_ = new QLabel(this);
-    count_->setObjectName(QStringLiteral("muted"));
+QList<QWidget*> ContentsView::title_widgets() {
     auto* hint = new QLabel(tx(Text::ContentsSpaceToListenDoubleClickTo), this);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
-
-    connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
-    return card_head({up_, title_, count_, nullptr, hint}, this);
+    return {up_, title_, count_, nullptr, hint};
 }
 
 QTreeView* ContentsView::make_tree() {

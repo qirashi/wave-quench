@@ -50,10 +50,6 @@ QVariantList column_widths(const QHeaderView& header) {
     return widths;
 }
 
-QString splitter_key(const QString& name) {
-    return QStringLiteral("ui/splitters/") + name;
-}
-
 }  // namespace
 
 void remember_geometry(QWidget* window, const QString& name) {
@@ -63,13 +59,10 @@ void remember_geometry(QWidget* window, const QString& name) {
 }
 
 void remember_splitter(QSplitter* splitter, const QString& name) {
-    splitter->restoreState(settings().value(splitter_key(name)).toByteArray());
+    const QString key = QStringLiteral("ui/splitters/") + name;
+    splitter->restoreState(settings().value(key).toByteArray());
     QObject::connect(splitter, &QSplitter::splitterMoved, splitter,
-                     [splitter, name] { keep_splitter(*splitter, name); });
-}
-
-void keep_splitter(const QSplitter& splitter, const QString& name) {
-    settings().setValue(splitter_key(name), splitter.saveState());
+                     [splitter, key] { settings().setValue(key, splitter->saveState()); });
 }
 
 void remember_columns(QHeaderView* header, const QString& name) {

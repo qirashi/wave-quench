@@ -18,17 +18,6 @@
 namespace wq::gui {
 namespace {
 
-QToolButton* text_button(const QString& name, const QString& text, QWidget* parent) {
-    auto* button = new QToolButton(parent);
-    button->setObjectName(name);
-    button->setText(text);
-    button->setCheckable(true);
-    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    button->setCursor(Qt::PointingHandCursor);
-    button->setFixedHeight(style_parts::pill_height(button->fontMetrics()));
-    return button;
-}
-
 bool any_section_open(const QTreeView* tree) {
     const QAbstractItemModel* model = tree->model();
     for (int row = 0; model && row < model->rowCount(); ++row) {
@@ -55,12 +44,14 @@ void show_fold(QToolButton* button, bool open, Text close_tip, Text open_tip) {
 
 }  // namespace
 
-QToolButton* chip(const QString& text, QWidget* parent) {
-    return text_button(QStringLiteral("chip"), text, parent);
-}
-
 QToolButton* segment(const QString& text, QWidget* parent) {
-    QToolButton* button = text_button(QStringLiteral("segment"), text, parent);
+    auto* button = new QToolButton(parent);
+    button->setObjectName(QStringLiteral("segment"));
+    button->setText(text);
+    button->setCheckable(true);
+    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setFixedHeight(style_parts::pill_height(button->fontMetrics()));
     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     return button;
 }
