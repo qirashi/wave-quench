@@ -70,8 +70,7 @@ QString PackageModel::used_by(const wwiser::PackageEntry& entry) const {
     }
     const auto& owner = *owners.front();
     auto name = wq::object_name(owner);
-    QString text = name.empty() ? QStringLiteral("%1 · %2").arg(qs(wq::object_kind(owner)),
-                                                                qs(owner.root().filename()))
+    QString text = name.empty() ? QStringLiteral("%1 · %2").arg(qs(wq::object_kind(owner)), qs(owner.root().filename()))
                                 : qs(name);
     if (owners.size() > 1) {
         text += tx(Text::CommonAndMore).arg(owners.size() - 1);
@@ -106,11 +105,11 @@ QVariant PackageModel::data(const QModelIndex& index, int role) const {
             case Id: return QString::number(item->id);
             case UsedBy: return used_by(*item);
             case Language:
-                return qs(session_.workspace().language_name({wq::FileKind::Package, *package_},
-                                                             item->language_id));
+                return qs(session_.workspace().language_name({wq::FileKind::Package, *package_}, item->language_id));
             case Size: return qs(wq::size_text(item->size));
-            case Offset: return item->offset != 0 ? QStringLiteral("0x") + QString::number(item->offset, 16).toUpper()
-                                                  : QString();
+            case Offset:
+                return item->offset != 0 ? QStringLiteral("0x") + QString::number(item->offset, 16).toUpper()
+                                         : QString();
             case Status:
                 if (changed(*item)) {
                     return table_ == wwiser::PackageTable::Banks ? tx(Text::PackageToBeUpdated)

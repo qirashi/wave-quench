@@ -77,16 +77,13 @@ constexpr auto members(const ChangeRecord*) {
 
 constexpr auto members(const ModProject*) {
     using P = ModProject;
-    return std::tuple{member("format", &P::format, Write::Always),
-                      member("game_folder", &P::game_folder, Write::Always),
-                      member("mod_folder", &P::mod_folder),
-                      member("export_in_place", &P::export_in_place),
-                      member("keep_structure", &P::keep_structure),
-                      member("verify_export", &P::verify_export),
-                      member("whole_folder", &P::whole_folder),
-                      member("files", &P::files),
-                      member("voice_language", &P::voice_language),
-                      member("changes", &P::changes, Write::Always)};
+    return std::tuple{
+        member("format", &P::format, Write::Always),  member("game_folder", &P::game_folder, Write::Always),
+        member("mod_folder", &P::mod_folder),         member("export_in_place", &P::export_in_place),
+        member("keep_structure", &P::keep_structure), member("verify_export", &P::verify_export),
+        member("whole_folder", &P::whole_folder),     member("files", &P::files),
+        member("voice_language", &P::voice_language), member("xorpad", &P::xorpad),
+        member("changes", &P::changes, Write::Always)};
 }
 
 template <class T>
@@ -152,6 +149,7 @@ public:
     json::Value operator()(const std::string& value) const { return value; }
     json::Value operator()(bool value) const { return value; }
     json::Value operator()(std::int64_t value) const { return value; }
+    json::Value operator()(std::uint8_t value) const { return std::int64_t{value}; }
     json::Value operator()(std::uint32_t value) const { return std::int64_t{value}; }
     json::Value operator()(std::uint64_t value) const { return value; }
     json::Value operator()(const std::filesystem::path& value) const {
@@ -247,6 +245,11 @@ public:
     void operator()(const json::Value& value, std::int64_t& out) const {
         const auto* number = value.as<std::int64_t>();
         out = number ? *number : bad_type<std::int64_t>("a whole number");
+    }
+    void operator()(const json::Value& value, std::uint8_t& out) const {
+        const auto* number = value.as<std::int64_t>();
+        out = number && *number >= 0 && *number <= UINT8_MAX ? static_cast<std::uint8_t>(*number)
+                                                             : bad_type<std::uint8_t>("a byte (0 to 255)");
     }
     void operator()(const json::Value& value, std::uint32_t& out) const {
         const auto* number = value.as<std::int64_t>();

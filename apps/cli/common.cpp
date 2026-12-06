@@ -16,6 +16,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -72,7 +73,6 @@ void use_names(wq::Workspace& workspace, const wq::NameSet& names) {
     workspace.set_names(names.names, coverage);
 }
 
-
 // The files next to the new banks with their streamed .wem: opened with
 // --linked, else named in a note.
 void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, bool open) {
@@ -81,7 +81,7 @@ void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, b
         return;
     }
     if (open) {
-        workspace.add(wq::load_inputs(linked.inputs(), print_log));
+        workspace.add(wq::load_inputs(linked.inputs(), print_log, workspace.bank_options()));
         return;
     }
     std::string files = file_list(linked.packages);
@@ -115,8 +115,8 @@ void choose_language(wq::Workspace& workspace, const std::string& name) {
 std::string hit_line(const wq::EventIndex& index, std::size_t hit) {
     const auto& event = index.events()[hit];
     const auto& bank = index.banks()[event.bank];
-    auto line = std::format("{} [{}]  {}", event.name, event.id,
-                            path_to_utf8(bank.file.lexically_relative(index.folder())));
+    auto line =
+        std::format("{} [{}]  {}", event.name, event.id, path_to_utf8(bank.file.lexically_relative(index.folder())));
     if (!bank.exists) {
         line += bank.package.empty() ? " (no file)" : std::format(" (in {})", path_to_utf8(bank.package.filename()));
     }
@@ -132,12 +132,31 @@ wq::EventIndex event_index(const std::filesystem::path& folder) {
 
 wq::Workspace open_workspace(const Options& options) {
     wq::Workspace workspace(print_log);
+    if (!options.xorpad.empty()) {
+        workspace.set_xorpad(read_xorpad(options.xorpad));
+    } else {
+        std::unordered_set<std::string> checked;
+        for (const auto& path : options.inputs) {
+            std::error_code error;
+            const auto absolute = std::filesystem::absolute(path, error);
+            if (error) {
+                continue;
+            }
+            const auto folder = std::filesystem::is_directory(absolute, error) ? absolute : absolute.parent_path();
+            if (checked.insert(wq::file_key(folder)).second) {
+                if (auto key = wq::find_xorpad(folder)) {
+                    workspace.set_xorpad(std::move(key));
+                    break;
+                }
+            }
+        }
+    }
     std::vector<wq::PackedBankRef> packed_refs;
     const auto inputs = chosen_inputs(options, packed_refs);
-    auto banks = workspace.add(wq::load_inputs(inputs, print_log));
+    auto banks = workspace.add(load_with_xorpad(workspace, options, inputs));
     if (const auto packed = wq::packed_inputs(workspace, packed_refs); !packed.empty()) {
         const auto before = workspace.banks().size();
-        workspace.add(wq::load_packed_banks(packed, print_log));
+        workspace.add(load_with_xorpad(workspace, options, {}, packed));
         for (auto i = before; i < workspace.banks().size(); ++i) {
             banks.push_back(i);
         }
@@ -146,7 +165,6 @@ wq::Workspace open_workspace(const Options& options) {
 
     wq::NameSources sources;
     sources.lists.push_back(options.program_folder / "wwnames.txt");
-    sources.database = wq::load_name_db(options.program_folder / "wwnames.db3", print_log);
     sources.bases = options.name_bases;
     sources.package_folders = workspace.package_folders();
     auto names = wq::load_names(workspace.roots(), sources, print_log);
@@ -161,7 +179,7 @@ wq::Workspace open_workspace(const Options& options) {
         }
         if (!packed.empty()) {
             const auto before = workspace.banks().size();
-            workspace.add(wq::load_packed_banks(packed, print_log));
+            workspace.add(load_with_xorpad(workspace, options, {}, packed));
             const auto roots = workspace.roots();
             wq::add_names(names, std::span(roots).subspan(before), sources, print_log);
             use_names(workspace, names);
@@ -171,6 +189,60 @@ wq::Workspace open_workspace(const Options& options) {
         choose_language(workspace, *options.language);
     }
     return workspace;
+}
+
+std::vector<std::uint8_t> read_xorpad(const std::filesystem::path& file) {
+    auto key = wq::read_bytes(file);
+    if (key.empty()) {
+        throw std::runtime_error(std::format("empty xorpad file: {}", path_to_utf8(file)));
+    }
+    return key;
+}
+
+wq::LoadBatch load_with_xorpad(wq::Workspace& workspace, const Options& options, std::span<const wq::InputFile> files,
+                               std::span<const wq::PackedBankInput> packed) {
+    const auto load = [&] {
+        return packed.empty() ? wq::load_inputs(files, print_log, workspace.bank_options())
+                              : wq::load_packed_banks(packed, print_log, workspace.bank_options());
+    };
+    auto batch = load();
+    if (!options.recover_xorpad || !std::ranges::any_of(batch.failures, &wq::LoadFailure::needs_xorpad)) {
+        return batch;
+    }
+    std::vector<wq::InputFile> failed_files;
+    std::vector<wq::PackedBankInput> failed_packed;
+    for (const auto& failure : batch.failures) {
+        if (!failure.needs_xorpad) {
+            continue;
+        }
+        if (!failure.packed) {
+            failed_files.push_back(failure.input);
+            continue;
+        }
+        const auto& slot = *failure.packed;
+        const auto input = std::ranges::find_if(packed, [&](const wq::PackedBankInput& bank) {
+            return bank.slot.package == slot.package && bank.slot.id == slot.id && bank.slot.language == slot.language;
+        });
+        if (input != packed.end()) {
+            failed_packed.push_back(*input);
+        }
+    }
+    auto candidates = wq::recover_xorpad(failed_files, failed_packed, options.bank_version);
+    if (candidates.empty()) {
+        std::cerr << "could not recover xorpad from the encrypted bank headers\n";
+        return batch;
+    }
+    if (candidates.size() > 1) {
+        std::cerr << "multiple plausible bank versions; choose one with --bank-version:";
+        for (const auto& candidate : candidates) {
+            std::cerr << ' ' << candidate.version;
+        }
+        std::cerr << '\n';
+        return batch;
+    }
+    std::cerr << std::format("trying a recovered BKHD key for bank version {}\n", candidates.front().version);
+    workspace.set_xorpad(std::move(candidates.front().key));
+    return load();
 }
 
 std::string wem_text(std::span<const std::uint8_t> bytes) {
@@ -290,6 +362,5 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
     }
     return report.errors.empty() ? 0 : 1;
 }
-
 
 }  // namespace wq::cli

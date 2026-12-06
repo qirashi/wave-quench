@@ -27,14 +27,13 @@ namespace {
 
 // Where added sounds go: the switch, the bank or the package.
 wq::Workspace::VariantOptions variant_options(const wq::Workspace& workspace, const Options& options,
-                                                   const wwiser::Object& like) {
+                                              const wwiser::Object& like) {
     wq::Workspace::VariantOptions result;
     result.switch_id = options.switch_id;
     if (options.stream) {
         // as the copied sound streams, or only from the package if it is kept in the bank
-        result.storage = wq::storage_of(like) == wwiser::MediaStorage::Prefetch
-                             ? wwiser::MediaStorage::Prefetch
-                             : wwiser::MediaStorage::Streamed;
+        result.storage = wq::storage_of(like) == wwiser::MediaStorage::Prefetch ? wwiser::MediaStorage::Prefetch
+                                                                                : wwiser::MediaStorage::Streamed;
         result.package = workspace.stream_package(like);
         if (!result.package) {
             throw wwiser::Error(std::format("no package is loaded to stream {} from", *wwiser::Hierarchy::id(like)));
@@ -77,8 +76,8 @@ int variant(wq::Workspace& workspace, const Options& options) {
         auto data = wq::audio::replacement_wem(workspace, media, wq::read_bytes(sound), sound);
         std::cout << std::format("{}: {}\n", path_to_utf8(sound.filename()), wem_text(data));
         const auto like_id = wwiser::Hierarchy::id(*like).value_or(0);  // `like` is stale after the edit
-        const auto id =
-            workspace.add_variant(container(), *like, std::move(data), sound, variant_options(workspace, options, *like));
+        const auto id = workspace.add_variant(container(), *like, std::move(data), sound,
+                                              variant_options(workspace, options, *like));
         std::cout << std::format("added sound {} (like {})\n", id, like_id);
     }
     for (const auto id : options.remove) {
@@ -90,9 +89,8 @@ int variant(wq::Workspace& workspace, const Options& options) {
             for (const auto& reference : workspace.references(id)) {
                 const auto owner = wwiser::Hierarchy::id(*reference.object).value_or(0);
                 if (owner != *options.container) {
-                    std::cerr << std::format("warning: {} {} refers to {} ({})\n",
-                                             wq::object_kind(*reference.object), owner, id,
-                                             reference.field->name());
+                    std::cerr << std::format("warning: {} {} refers to {} ({})\n", wq::object_kind(*reference.object),
+                                             owner, id, reference.field->name());
                 }
             }
         }

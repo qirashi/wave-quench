@@ -31,7 +31,6 @@
 namespace wq::gui {
 namespace {
 
-
 // A link in a row of the inspector: a flat button with the text on the left.
 QPushButton* flat_link(const QIcon& icon, const QString& text) {
     auto* button = new QPushButton(icon, text);
@@ -156,9 +155,8 @@ void PropertyEditor::show_target(const Target& target) {
     reset();
     switch (target.kind) {
         case Target::Kind::None:
-            show_empty(session_.workspace().empty()
-                           ? tx(Text::PropsOpenBanksBnkPackagesPckOr)
-                           : tx(Text::PropsSelectABankEventOrObject));
+            show_empty(session_.workspace().empty() ? tx(Text::PropsOpenBanksBnkPackagesPckOr)
+                                                    : tx(Text::PropsSelectABankEventOrObject));
             break;
         case Target::Kind::Folder:
             set_header(icons::get(QStringLiteral("folder")), target.title, tx(Text::PropsFolder));
@@ -267,6 +265,5 @@ QWidget* PropertyEditor::package_link(std::size_t package) {
     connect(button, &QPushButton::clicked, this, [this, target] { emit navigate(target); });
     return button;
 }
-
 
 }  // namespace wq::gui

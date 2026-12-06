@@ -98,12 +98,12 @@ std::optional<PackedBankInput> Workspace::packed_bank_input(std::size_t package,
     if (!language.empty() && language != "sfx" && path_to_utf8(folder.filename()) != language) {
         folder /= wwiser::utf8_to_path(language);
     }
-    PackedBankInput input;
-    input.input = {folder / wwiser::utf8_to_path(name + ".bnk"), file.input.base, FileKind::Bank,
-                   file.input.in_folder};
-    input.slot = {package, entry.language_id};
-    input.bytes = file.package->bytes(entry);
-    return input;
+    return PackedBankInput{
+        {folder / wwiser::utf8_to_path(name + ".bnk"), file.input.base, FileKind::Bank, file.input.in_folder},
+        {package, entry.language_id, entry.id},
+        *file.package,
+        entry,
+    };
 }
 
 // ---------------------------------------------------------------- saving
@@ -172,7 +172,7 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
         case FileKind::Bank: {
             const auto& root = *banks_.at(file.index).root;
             // The copy lies elsewhere: an encrypted bank is read with its own key.
-            wwiser::ParseOptions options;
+            wwiser::ParseOptions options{.search_xorpad = false};
             if (const auto key = root.reader().xorpad(); !key.empty()) {
                 options.xorpad.emplace(key.begin(), key.end());
             }

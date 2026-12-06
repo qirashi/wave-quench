@@ -36,9 +36,9 @@ struct LoadJob {
     wq::LoadBatch batch;
     wq::NameSet names;
     wq::NameCoverage coverage;
-    std::shared_ptr<const wwiser::NameDb> name_db;
     std::unordered_set<std::uint32_t> hashed_ids;
     bool names_only = false;  // no files: the names again, with other bases
+    bool offer_xorpad = true;
 };
 
 namespace {
@@ -80,11 +80,10 @@ QString pick_language(const std::vector<wq::VoiceLanguage>& languages, const QSt
 
 // Where the names of the banks are looked up; the folders of the packages
 // of `batch` are added to `package_folders`.
-wq::NameSources name_sources(std::shared_ptr<const wwiser::NameDb> database, std::vector<std::filesystem::path> bases,
+wq::NameSources name_sources(std::vector<std::filesystem::path> bases,
                              std::vector<std::filesystem::path> package_folders, const wq::LoadBatch& batch) {
     wq::NameSources sources;
     sources.lists.push_back(program_folder() / "wwnames.txt");
-    sources.database = std::move(database);
     sources.bases = std::move(bases);
     sources.package_folders = std::move(package_folders);
     sources.reports = true;
@@ -96,9 +95,10 @@ wq::NameSources name_sources(std::shared_ptr<const wwiser::NameDb> database, std
 
 }  // namespace
 
-Session::Session(QObject* parent)
+Session::Session(ChooseXorpad choose_xorpad, QObject* parent)
     : QObject(parent),
       workspace_(thread_logger()),
+      choose_xorpad_(std::move(choose_xorpad)),
       chosen_voice_language_(settings().value(kVoiceLanguageKey).toString()) {}
 
 Session::~Session() {
@@ -114,7 +114,8 @@ wwiser::Logger Session::thread_logger() {
             return;
         }
         QMetaObject::invokeMethod(
-            self.data(), [self, level, message = qs(text)] {
+            self.data(),
+            [self, level, message = qs(text)] {
                 if (self) {
                     emit self->message(level, message);
                 }
@@ -187,11 +188,12 @@ void Session::open_packed_banks(std::size_t package, std::span<const wwiser::Pac
         log(wwiser::LogLevel::Info, tx(Text::SessionTheseBanksAreOpenAlready));
         return;
     }
-    log(wwiser::LogLevel::Info, tx(Text::SessionOpeningBanksFromPackage).arg(qs(workspace_.file_name({wq::FileKind::Package, package}))));
+    log(wwiser::LogLevel::Info,
+        tx(Text::SessionOpeningBanksFromPackage).arg(qs(workspace_.file_name({wq::FileKind::Package, package}))));
     start_job({}, std::move(inputs));
 }
 
-void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more) {
+void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more, bool offer_xorpad) {
     std::vector<std::filesystem::path> files;
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));
@@ -203,7 +205,48 @@ void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> mo
         return;
     }
     log(wwiser::LogLevel::Info, tx(Text::SessionLoadingFiles).arg(inputs.size()));
-    start_job(std::move(inputs));
+    start_job(std::move(inputs), {}, offer_xorpad);
+}
+
+void Session::retry_load_problems() {
+    if (busy() || load_problems_.empty()) {
+        return;
+    }
+    if (mod_project_file_.empty() && !workspace_.bank_options().xorpad) {
+        workspace_.set_xorpad(wq::find_xorpad(project_folder_));
+    }
+    retry_failed_files(false);
+}
+
+std::pair<std::vector<wq::InputFile>, std::vector<wq::PackedBankInput>> Session::failed_inputs(bool xorpad_only) const {
+    std::vector<wq::InputFile> files;
+    std::vector<wq::PackedBankInput> packed;
+    for (const auto& [key, problem] : load_problems_) {
+        if (!key.entry && (!xorpad_only || problem.needs_xorpad)) {
+            files.push_back(problem.input);
+        }
+    }
+    for (std::size_t index = 0; index < workspace_.packages().size(); ++index) {
+        const auto& package = workspace_.packages()[index];
+        LoadProblemKey key{wq::file_key(package.input.file)};
+        for (const auto& entry : package.package->entries(wwiser::PackageTable::Banks)) {
+            key.entry.emplace(entry.id, entry.language_id);
+            const auto problem = load_problems_.find(key);
+            if (problem != load_problems_.end() && (!xorpad_only || problem->second.needs_xorpad)) {
+                if (auto input = workspace_.packed_bank_input(index, entry)) {
+                    packed.push_back(std::move(*input));
+                }
+            }
+        }
+    }
+    return {std::move(files), std::move(packed)};
+}
+
+void Session::retry_failed_files(bool xorpad_only) {
+    auto [files, packed] = failed_inputs(xorpad_only);
+    if (!files.empty() || !packed.empty()) {
+        start_job(std::move(files), std::move(packed));
+    }
 }
 
 void Session::reload_names() {
@@ -219,61 +262,58 @@ void Session::reload_names() {
 
 // New files get their names added to a copy of the names in use: only their
 // own companion files are read. A reload of the names reads everything.
-void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed) {
+void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed, bool offer_xorpad) {
     names_queued_ = false;
     const auto existing = workspace_.roots();
     const auto package_folders = workspace_.package_folders();
     const auto logger = thread_logger();
-    const auto name_db = name_db_;
-    const bool load_db = !name_db_loaded_;
-    name_db_loaded_ = true;
+    const auto bank_options = workspace_.bank_options();
     const bool names_only = inputs.empty() && packed.empty();
     // copied here: the views look names up meanwhile, and lookups add names
     auto names = names_only ? wq::NameSet{} : names_.copy();
 
     watcher_ = std::make_unique<QFutureWatcher<std::shared_ptr<LoadJob>>>();
     connect(watcher_.get(), &QFutureWatcherBase::finished, this, &Session::finish_load);
-    auto bases = enabled_base_files();
-    watcher_->setFuture(QtConcurrent::run([inputs = std::move(inputs), packed = std::move(packed), existing,
-                                           package_folders, logger, name_db, load_db, bases = std::move(bases),
-                                           names = std::move(names), names_only]() mutable {
-        auto job = std::make_shared<LoadJob>();
-        job->names_only = names_only;
-        job->batch = wq::load_inputs(inputs, logger);
-        auto from_packages = wq::load_packed_banks(packed, logger);
-        for (auto& bank : from_packages.banks) {
-            job->batch.banks.push_back(std::move(bank));
-        }
-        job->batch.failed += from_packages.failed;
-        job->name_db = load_db ? wq::load_name_db(program_folder() / "wwnames.db3", logger) : name_db;
+    watcher_->setFuture(
+        QtConcurrent::run([inputs = std::move(inputs), packed = std::move(packed), existing, package_folders, logger,
+                           bases = enabled_base_files(), names = std::move(names), names_only, bank_options,
+                           offer_xorpad]() mutable {
+            auto job = std::make_shared<LoadJob>();
+            job->names_only = names_only;
+            job->offer_xorpad = offer_xorpad;
+            job->batch = wq::load_inputs(inputs, logger, bank_options);
+            auto from_packages = wq::load_packed_banks(packed, logger, bank_options);
+            for (auto& bank : from_packages.banks) {
+                job->batch.banks.push_back(std::move(bank));
+            }
+            std::ranges::move(from_packages.failures, std::back_inserter(job->batch.failures));
 
-        std::vector<const wwiser::Root*> added;
-        for (const auto& bank : job->batch.banks) {
-            added.push_back(bank.root.get());
-        }
-        std::vector<const wwiser::Root*> banks = existing;
-        banks.insert(banks.end(), added.begin(), added.end());
-        const auto sources = name_sources(job->name_db, bases, package_folders, job->batch);
-        if (names.names) {
-            wq::add_names(names, added, sources, logger);
-            job->names = std::move(names);
-        } else {
-            job->names = wq::load_names(banks, sources, logger);
-        }
-        job->coverage = wq::name_coverage(banks, *job->names.names);
-        job->hashed_ids = wq::hashed_ids(banks);
-        return job;
-    }));
+            std::vector<const wwiser::Root*> added;
+            for (const auto& bank : job->batch.banks) {
+                added.push_back(bank.root.get());
+            }
+            std::vector<const wwiser::Root*> banks = existing;
+            banks.insert(banks.end(), added.begin(), added.end());
+            const auto sources = name_sources(std::move(bases), package_folders, job->batch);
+            if (names.names) {
+                wq::add_names(names, added, sources, logger);
+                job->names = std::move(names);
+            } else {
+                job->names = wq::load_names(banks, sources, logger);
+            }
+            job->coverage = wq::name_coverage(banks, *job->names.names);
+            job->hashed_ids = wq::hashed_ids(banks);
+            return job;
+        }));
     emit busy_changed(true);
 }
 
 void Session::finish_load() {
     const auto job = watcher_->result();
-    watcher_.reset();
-    name_db_ = job->name_db;
     hashed_ids_ = std::move(job->hashed_ids);
     names_ = std::move(job->names);
     if (job->names_only) {
+        watcher_.reset();
         workspace_.set_names(names_.names, job->coverage);
         log(wwiser::LogLevel::Info,
             tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
@@ -285,9 +325,14 @@ void Session::finish_load() {
     const auto banks = job->batch.banks.size();
     const auto packages = job->batch.packages.size();
     const auto media = job->batch.media.size();
-    const auto failed = job->batch.failed;
+    const auto failed = job->batch.failures.size();
+    const bool needs_xorpad = std::ranges::any_of(job->batch.failures, &wq::LoadFailure::needs_xorpad);
+    const bool problems_changed = update_load_problems(job->batch);
     const auto added = workspace_.add(std::move(job->batch));
     workspace_.set_names(names_.names, job->coverage);
+    if (problems_changed) {
+        emit load_problems_changed();
+    }
 
     QString summary = tx(Text::SessionLoadedBanksPackagesWem).arg(banks).arg(packages).arg(media);
     if (failed != 0) {
@@ -296,8 +341,69 @@ void Session::finish_load() {
     log(failed != 0 ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info, summary);
     use_voice_language();
     emit files_changed();
+    bool retry_xorpad = false;
+    if (job->offer_xorpad && needs_xorpad && problems_changed) {
+        const auto recover = [this] {
+            const auto [files, packed] = failed_inputs(true);
+            return wq::recover_xorpad(files, packed);
+        };
+        auto key = choose_xorpad_(workspace_.bank_options().xorpad.has_value(), recover);
+        if (key && key != workspace_.bank_options().xorpad) {
+            workspace_.set_xorpad(std::move(key));
+            xorpad_changed_ = true;
+            retry_xorpad = true;
+        } else if (pending_project_) {
+            watcher_.reset();
+            clear();
+            log(wwiser::LogLevel::Warning, tx(Text::SessionModProjectXorpadCanceled));
+            emit files_changed();
+            start_queued();
+            return;
+        }
+    }
+    watcher_.reset();
     find_linked(added);
-    start_queued();
+    if (retry_xorpad) {
+        retry_failed_files(true);
+    }
+    if (!busy()) {
+        start_queued();
+    }
+}
+
+bool Session::update_load_problems(wq::LoadBatch& batch) {
+    if (batch.failures.empty() && load_problems_.empty()) {
+        return false;
+    }
+    const auto key_for = [this](const wq::InputFile& input, const std::optional<wq::PackedSlot>& packed) {
+        return packed ? LoadProblemKey{wq::file_key(workspace_.packages().at(packed->package).input.file),
+                                       std::pair{packed->id, packed->language}}
+                      : LoadProblemKey{wq::file_key(input.file)};
+    };
+
+    bool changed = false;
+    const auto open = batch.failures.empty() ? std::unordered_set<std::string>{} : workspace_.open_files();
+    for (auto& failure : batch.failures) {
+        auto key = key_for(failure.input, failure.packed);
+        if (key.entry || !open.contains(key.path)) {
+            if (failure.needs_xorpad) {
+                failure.reason = tx(Text::SessionMissingXorpad).toStdString();
+            }
+            load_problems_.insert_or_assign(
+                std::move(key), LoadProblem{std::move(failure.input), std::move(failure.reason), failure.needs_xorpad});
+            changed = true;
+        }
+    }
+    for (const auto& bank : batch.banks) {
+        changed |= load_problems_.erase(key_for(bank.input, bank.packed)) != 0;
+    }
+    for (const auto& package : batch.packages) {
+        changed |= load_problems_.erase(key_for(package.input, std::nullopt)) != 0;
+    }
+    for (const auto& media : batch.media) {
+        changed |= load_problems_.erase(key_for(media.input, std::nullopt)) != 0;
+    }
+    return changed;
 }
 
 void Session::add_banks(wq::LoadBatch batch) {
@@ -310,15 +416,19 @@ void Session::add_banks(wq::LoadBatch batch) {
             added.push_back(bank.root.get());
         }
         auto names = names_.copy();  // lookups of the views add to the names in use
-        wq::add_names(names, added, name_sources(name_db_, enabled_base_files(), workspace_.package_folders(), batch),
+        wq::add_names(names, added, name_sources(enabled_base_files(), workspace_.package_folders(), batch),
                       thread_logger());
         names_ = std::move(names);
     }
+    const bool problems_changed = update_load_problems(batch);
     const auto banks = workspace_.add(std::move(batch));
     if (names_.names) {
         workspace_.set_names(names_.names, wq::name_coverage(workspace_.roots(), *names_.names));
     }
     hashed_ids_ = wq::hashed_ids(workspace_.roots());
+    if (problems_changed) {
+        emit load_problems_changed();
+    }
     use_voice_language();
     log(wwiser::LogLevel::Info, tx(Text::SessionOpenedBanksWithTheWem).arg(banks.size()));
     emit files_changed();
@@ -374,6 +484,9 @@ void Session::open_mod_project(const QString& file) {
     }
     clear();
     mod_project_file_ = path;
+    if (!project.xorpad.empty()) {
+        workspace_.set_xorpad(std::move(project.xorpad));
+    }
     if (project.whole_folder) {
         project_folder_ = project.game_folder;
     }
@@ -473,6 +586,7 @@ std::optional<QString> Session::save_mod_project(const QString& file, const wq::
     }
     mod_project_file_ = path;
     saved_edit_count_ = workspace_.edit_count();
+    xorpad_changed_ = false;
     log(wwiser::LogLevel::Info, tx(Text::SessionModProjectSaved).arg(QDir::toNativeSeparators(file)));
     emit content_changed();
     return std::nullopt;
@@ -484,8 +598,9 @@ void Session::open_project(const QString& folder) {
     }
     clear();
     project_folder_ = to_path(QDir::fromNativeSeparators(folder));
+    workspace_.set_xorpad(wq::find_xorpad(project_folder_));
     emit files_changed();
-    start_load({folder});
+    start_load({folder}, {}, false);
 }
 
 void Session::close_all() {
@@ -515,6 +630,11 @@ void Session::use_voice_language() {
 
 void Session::clear() {
     workspace_.clear();
+    xorpad_changed_ = false;
+    if (!load_problems_.empty()) {
+        load_problems_.clear();
+        emit load_problems_changed();
+    }
     saved_edit_count_ = workspace_.edit_count();
     mod_project_file_.clear();
     pending_project_.reset();
@@ -538,6 +658,14 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         return qs(e.what());
     }
+    if (!load_problems_.empty()) {
+        const auto open = workspace_.open_files();
+        if (std::erase_if(load_problems_, [&open](const auto& problem) {
+                return problem.first.entry && !open.contains(problem.first.path);
+            }) != 0) {
+            emit load_problems_changed();
+        }
+    }
     if (workspace_.empty()) {
         project_folder_.clear();
         names_ = {};
@@ -549,7 +677,7 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
 }
 
 std::optional<QString> Session::replace_media(std::vector<wq::MediaReplacement> replacements,
-                                             std::vector<std::size_t>* copies) {
+                                              std::vector<std::size_t>* copies) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
     }
@@ -734,8 +862,7 @@ std::optional<QString> Session::edit_structure(Edit edit) {
 }
 
 std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
-                                            wq::MediaReplacement wem,
-                                            const wq::Workspace::VariantOptions& options) {
+                                            wq::MediaReplacement wem, const wq::Workspace::VariantOptions& options) {
     return edit_structure(
         [&] { return workspace_.add_variant(container, like, std::move(wem.data), wem.source, options); });
 }
@@ -793,8 +920,7 @@ std::optional<QString> Session::remove_music_path(const wwiser::Object& containe
 }
 
 std::optional<QString> Session::remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
-                                               bool drop_references,
-                                               std::vector<wwiser::DroppedReference>* dropped) {
+                                               bool drop_references, std::vector<wwiser::DroppedReference>* dropped) {
     const auto id = wwiser::Hierarchy::id(container).value_or(0);
     return edit_structure([&] {
         auto removed = workspace_.remove_variant(container, sound, drop_references);

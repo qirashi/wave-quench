@@ -7,7 +7,6 @@
 #include <QCheckBox>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -31,14 +30,11 @@ QColor level_color(wwiser::LogLevel level) {
 
 LogView::LogView(QWidget* parent) : QWidget(parent) {
     auto* header = new QWidget(this);
-    counter_ = new QLabel(header);
-    counter_->setObjectName(QStringLiteral("warning"));
     only_problems_ = new QCheckBox(tx(Text::LogWarningsAndErrorsOnly), header);
     auto* clear_button = new QPushButton(tx(Text::LogClear), header);
 
     auto* header_layout = new QHBoxLayout(header);
     header_layout->setContentsMargins(4, 0, 0, 0);
-    header_layout->addWidget(counter_);
     header_layout->addStretch();
     header_layout->addWidget(only_problems_);
     header_layout->addWidget(clear_button);
@@ -78,11 +74,6 @@ void LogView::add(wwiser::LogLevel level, const QString& text) {
     if (shown(entry)) {
         append(entry);
     }
-    if (level >= wwiser::LogLevel::Warning) {
-        ++problems_;
-        counter_->setText(QStringLiteral("⚠ %1").arg(problems_));
-        emit problems_changed(problems_);
-    }
 }
 
 void LogView::changeEvent(QEvent* event) {
@@ -105,9 +96,6 @@ void LogView::refill() {
 void LogView::clear() {
     entries_.clear();
     text_->clear();
-    problems_ = 0;
-    counter_->clear();
-    emit problems_changed(0);
 }
 
 }  // namespace wq::gui

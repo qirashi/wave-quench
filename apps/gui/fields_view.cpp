@@ -253,7 +253,8 @@ void FieldsView::add_hex(const wwiser::Field& field) {
     if (session_.workspace().field_change(field) && field.type() != wwiser::FieldType::Gap) {
         try {
             const auto encoded = wwiser::encode_field(bank, field.type(), field.value());
-            inspector_->add_row(tx(Text::FieldsToBeWritten), hex(encoded), true)->setObjectName(QStringLiteral("warning"));
+            inspector_->add_row(tx(Text::FieldsToBeWritten), hex(encoded), true)
+                ->setObjectName(QStringLiteral("warning"));
         } catch (const std::exception& e) {
             inspector_->add_text(qs(e.what()), QStringLiteral("warning"));
         }

@@ -20,8 +20,8 @@ class QWidget;
 namespace wq::gui {
 
 // The matches to replace; none if the window is closed.
-std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(
-    QWidget* parent, const wq::Workspace& workspace, const QString& folder,
-    std::span<const std::filesystem::path> files);
+std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(QWidget* parent, const wq::Workspace& workspace,
+                                                                     const QString& folder,
+                                                                     std::span<const std::filesystem::path> files);
 
 }  // namespace wq::gui

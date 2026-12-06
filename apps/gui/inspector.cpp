@@ -11,8 +11,8 @@
 #include <algorithm>
 
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -173,12 +173,14 @@ void Inspector::add_wem_rows(std::span<const std::uint8_t> bytes, bool start_onl
         add_row(tx(Text::CommonSize), size);
         return;
     }
-    add_row(tx(Text::CommonCodec), QString::fromUtf8(info->codec().data(), static_cast<qsizetype>(info->codec().size())));
+    add_row(tx(Text::CommonCodec),
+            QString::fromUtf8(info->codec().data(), static_cast<qsizetype>(info->codec().size())));
     add_row(tx(Text::InspectorChannels), QString::number(info->channels));
     add_row(tx(Text::InspectorSampleRate), tx(Text::CommonHz).arg(info->sample_rate));
     if (const auto seconds = info->seconds()) {
-        add_row(tx(Text::InspectorDuration),
-                tx(Text::InspectorSeconds).arg(info->exact_length() ? QString() : QStringLiteral("≈ ")).arg(*seconds, 0, 'f', 2));
+        add_row(tx(Text::InspectorDuration), tx(Text::InspectorSeconds)
+                                                 .arg(info->exact_length() ? QString() : QStringLiteral("≈ "))
+                                                 .arg(*seconds, 0, 'f', 2));
     }
     add_row(tx(Text::CommonSize), start_only ? tx(Text::InspectorStartOnly).arg(size) : size);
 }

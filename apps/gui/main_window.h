@@ -22,8 +22,8 @@ class QToolButton;
 
 // The window: the property editor and the contents in
 // the middle; around them widgets that can be moved, put in tabs, floated and
-// closed: the explorer and the events on the left, the export (the
-// changes and the log in two tabs) and the player on the right. The title bar with the menus, the tool bar
+// closed: the explorer and the events on the left, the export and the
+// player on the right. The title bar with the menus, the tool bar
 // and the status bar are Texture Core's.
 
 namespace wq {
@@ -40,6 +40,7 @@ class SearchView;
 class ExplorerView;
 class LogView;
 class Playback;
+class ProblemsView;
 class PropertyEditor;
 class Session;
 class EventSearchDialog;
@@ -127,12 +128,13 @@ private:
     ContentsView* contents_ = nullptr;
     ChangesView* changes_ = nullptr;
     LogView* log_ = nullptr;
+    ProblemsView* load_problems_ = nullptr;
     Transport* player_ = nullptr;
 
     QDockWidget* explorer_dock_ = nullptr;
     QDockWidget* events_dock_ = nullptr;
     QDockWidget* search_dock_ = nullptr;
-    QDockWidget* export_dock_ = nullptr;  // the changes to export and the log
+    QDockWidget* export_dock_ = nullptr;
     QTabBar* export_tabs_ = nullptr;
     QStackedWidget* export_pages_ = nullptr;
     QSplitter* center_ = nullptr;  // the property editor over the contents
@@ -147,7 +149,7 @@ private:
     QToolBar* toolbar_ = nullptr;
     QToolBar* voice_toolbar_ = nullptr;
     QToolButton* voice_button_ = nullptr;  // the voice language in use, opens the list
-    QTimer* layout_timer_ = nullptr;  // the layout is kept a moment after it changes
+    QTimer* layout_timer_ = nullptr;       // the layout is kept a moment after it changes
 
     QAction* open_folder_action_ = nullptr;
     QAction* add_banks_action_ = nullptr;
@@ -164,6 +166,7 @@ private:
     QAction* find_action_ = nullptr;
     QAction* field_search_action_ = nullptr;
     QAction* event_search_action_ = nullptr;
+    QAction* export_xorpad_action_ = nullptr;
     QAction* dump_action_ = nullptr;
     QAction* converter_action_ = nullptr;
     QPointer<SoundConverter> converter_;

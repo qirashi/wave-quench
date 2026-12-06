@@ -16,9 +16,9 @@
 #include <QPainterPath>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <wwiser/wem.h>
 #include <algorithm>
 #include <cmath>
-#include <wwiser/wem.h>
 
 namespace wq::gui {
 namespace {
@@ -94,7 +94,8 @@ void Waveform::paintEvent(QPaintEvent*) {
     const int bars = std::max(1, static_cast<int>((width() - 8) / kStep));
     for (int bar = 0; bar < bars; ++bar) {
         const auto from = static_cast<std::size_t>(bar * static_cast<int>(peaks_.size()) / bars);
-        const auto to = std::max(from + 1, static_cast<std::size_t>((bar + 1) * static_cast<int>(peaks_.size()) / bars));
+        const auto to =
+            std::max(from + 1, static_cast<std::size_t>((bar + 1) * static_cast<int>(peaks_.size()) / bars));
         float peak = 0.0f;
         for (std::size_t i = from; i < to && i < peaks_.size(); ++i) {
             peak = std::max(peak, peaks_[i]);
@@ -171,6 +172,5 @@ void ElidedLabel::resizeEvent(QResizeEvent* event) {
     QLabel::resizeEvent(event);
     elide();
 }
-
 
 }  // namespace wq::gui

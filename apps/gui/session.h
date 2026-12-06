@@ -14,14 +14,19 @@
 #include <QString>
 #include <QStringList>
 
+#include <compare>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // The workspace of the window. Files are read and names loaded on a worker
@@ -31,11 +36,27 @@ namespace wq::gui {
 
 struct LoadJob;
 
+struct LoadProblemKey {
+    std::string path;
+    std::optional<std::pair<std::uint64_t, std::uint32_t>> entry;  // bank ID and language in the package
+
+    auto operator<=>(const LoadProblemKey&) const = default;
+};
+
+struct LoadProblem {
+    wq::InputFile input;
+    std::string reason;
+    bool needs_xorpad = false;
+};
+
 class Session final : public QObject {
     Q_OBJECT
 
 public:
-    explicit Session(QObject* parent = nullptr);
+    using RecoverXorpad = std::function<std::vector<wwiser::XorpadCandidate>()>;
+    using ChooseXorpad =
+        std::function<std::optional<std::vector<std::uint8_t>>(bool replacing, const RecoverXorpad& recover)>;
+    explicit Session(ChooseXorpad choose_xorpad, QObject* parent = nullptr);
     ~Session() override;
 
     const wq::Workspace& workspace() const noexcept { return workspace_; }
@@ -48,6 +69,8 @@ public:
         return names_.reports ? names_.reports->duration(event) : std::nullopt;
     }
     bool busy() const noexcept { return watcher_ != nullptr; }
+    const std::map<LoadProblemKey, LoadProblem>& load_problems() const noexcept { return load_problems_; }
+    void retry_load_problems();
 
     // Files and folders; queued while a load is running.
     void open(const QStringList& paths);
@@ -64,7 +87,7 @@ public:
     // opened. Without a file, only if there are changes to lose.
     bool has_unsaved_edits() const noexcept {
         const bool edited = workspace_.edit_count() != saved_edit_count_;
-        return edited && (!mod_project_file_.empty() || !workspace_.changes().empty());
+        return xorpad_changed_ || (edited && (!mod_project_file_.empty() || !workspace_.changes().empty()));
     }
     // The files of the project in place of what is open; its changes are
     // applied once they are loaded (export_options_set). Refused while a
@@ -116,8 +139,7 @@ public:
     // are built anew (files_changed), then `focus` names the object to show.
     // The objects passed are stale after the call.
     std::optional<QString> add_variant(const wwiser::Object& container, const wwiser::Object& like,
-                                       wq::MediaReplacement wem,
-                                       const wq::Workspace::VariantOptions& options);
+                                       wq::MediaReplacement wem, const wq::Workspace::VariantOptions& options);
     // `dropped` gets the references of other objects removed with it.
     std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                           bool drop_references,
@@ -167,13 +189,14 @@ public:
 
 signals:
     void busy_changed(bool busy);
-    void files_changed();    // files were added, closed or parsed again: rebuild the views
+    void files_changed();  // files were added, closed or parsed again: rebuild the views
     // After a load: files next to the new banks with their streamed .wem
     // (wq::find_linked_files), to offer to open.
     void linked_files_found(const wq::LinkedFiles& linked);
     void focus(std::int64_t object);  // after a structure edit: the object to show
-    void content_changed();  // an edit, a revert or a save: refresh them
+    void content_changed();           // an edit, a revert or a save: refresh them
     void message(wwiser::LogLevel level, const QString& text);
+    void load_problems_changed();
     // How to export: the defaults for new files, a mod project's own once
     // it is applied.
     void export_options_set(const wq::SaveOptions& options);
@@ -183,9 +206,13 @@ signals:
 private:
     void clear();
     void use_voice_language();
-    void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
-    void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
+    void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {}, bool offer_xorpad = true);
+    void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {},
+                   bool offer_xorpad = true);
+    void retry_failed_files(bool xorpad_only);
+    std::pair<std::vector<wq::InputFile>, std::vector<wq::PackedBankInput>> failed_inputs(bool xorpad_only) const;
     void finish_load();
+    bool update_load_problems(wq::LoadBatch& batch);
     void finish_step(const std::optional<wq::StepSummary>& step);
     void find_linked(std::span<const std::size_t> banks);
     void start_queued();
@@ -198,6 +225,9 @@ private:
     std::optional<QString> edit_structure(Edit edit);
 
     wq::Workspace workspace_;
+    ChooseXorpad choose_xorpad_;
+    bool xorpad_changed_ = false;
+    std::map<LoadProblemKey, LoadProblem> load_problems_;
     std::unordered_map<std::int64_t, double> game_parameters_;  // as the player has them
     std::filesystem::path project_folder_;
     std::filesystem::path mod_project_file_;
@@ -211,9 +241,7 @@ private:
     std::optional<PendingProject> pending_project_;
     QString chosen_voice_language_;  // as last chosen
     QString voice_language_;         // in use
-    wq::NameSet names_;  // the names of the open banks, added to as more open
-    std::shared_ptr<const wwiser::NameDb> name_db_;
-    bool name_db_loaded_ = false;
+    wq::NameSet names_;              // the names of the open banks, added to as more open
     QStringList queued_;
     std::vector<wq::InputFile> queued_inputs_;
     std::vector<wq::PackedBankRef> pending_packed_;  // opened once their packages are

@@ -3,7 +3,6 @@
 #include "core/event_reports.h"
 
 #include <wwiser/log.h>
-#include <wwiser/name_db.h>
 #include <wwiser/names.h>
 #include <wwiser/node.h>
 #include <wwiser/package.h>
@@ -11,6 +10,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -43,8 +43,8 @@ std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path
 // without touching the disk.
 std::string file_key(const std::filesystem::path& file);
 
-// How to read a bank file: with the nearest xorpad.bin in its folder or above.
-wwiser::ParseOptions bank_options(const std::filesystem::path& bank);
+// Reads a key from the opened sound folder or its immediate parent.
+std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder);
 
 // Files and folders (searched recursively) as files to load, in a stable order.
 std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> paths);
@@ -53,6 +53,7 @@ std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> pat
 struct PackedSlot {
     std::size_t package = 0;  // index in the workspace
     std::uint32_t language = 0;
+    std::uint64_t id = 0;
 };
 
 struct LoadedBank {
@@ -73,16 +74,24 @@ struct LoadedMedia {
     std::uint64_t size = 0;
 };
 
+struct LoadFailure {
+    InputFile input;
+    std::optional<PackedSlot> packed;
+    std::string reason;
+    bool needs_xorpad = false;
+};
+
 struct LoadBatch {
     std::vector<LoadedBank> banks;
     std::vector<LoadedPackage> packages;
     std::vector<LoadedMedia> media;
-    std::size_t failed = 0;
+    std::vector<LoadFailure> failures;
 };
 
-// Files that can't be read are reported through the logger and counted.
+// Files that can't be read are returned with the reason and reported to the logger.
 // The files are read on all cores, the result keeps the order of `inputs`.
-LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger);
+LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger,
+                      const wwiser::ParseOptions& options);
 
 // A bank kept only in a package, without a .bnk next to it. Its `input` is
 // a .bnk named after the bank, next to the package (in the folder of its
@@ -90,11 +99,18 @@ LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& l
 struct PackedBankInput {
     InputFile input;
     PackedSlot slot;
-    std::vector<std::uint8_t> bytes;
+    std::reference_wrapper<const wwiser::Package> package;  // kept open by the workspace during the load
+    wwiser::PackageEntry entry;
 };
 
-// Banks that can't be read are reported through the logger and counted.
-LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger);
+// Banks that can't be read are returned with the reason and reported to the logger.
+LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger,
+                            const wwiser::ParseOptions& options);
+
+// Prefer Init.bnk and banks with ID and language metadata for recovery.
+std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> files,
+                                                    std::span<const PackedBankInput> packed,
+                                                    std::optional<std::uint32_t> version = std::nullopt);
 
 // What the names are looked up in.
 struct NameSources {
@@ -103,12 +119,8 @@ struct NameSources {
     // Folders of the packages: their SoundbanksInfo names the banks kept
     // only in them, and the objects of those banks.
     std::vector<std::filesystem::path> package_folders;
-    std::shared_ptr<const wwiser::NameDb> database;
     bool reports = false;  // also read what the reports say of the events (event_reports.h)
 };
-
-// Loads wwnames.db3 if the file exists; errors are logged.
-std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger);
 
 // Names of the open banks; the files read for them are remembered, so that
 // the names of more banks can be added later. What the reports say of the
@@ -121,7 +133,7 @@ struct NameSet {
     NameSet copy() const;
 };
 
-// Names of all `banks` from their companion files, the lists and the database.
+// Names of all `banks` from their companion files, the lists and the name bases.
 // A report's .json is read instead of its .xml (SoundbanksInfo of a big game
 // is hundreds of MB), its strings unescaped. The names of SoundbanksInfo next
 // to the packages and one folder up (the banks of a language lie in a

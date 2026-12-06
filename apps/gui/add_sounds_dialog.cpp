@@ -31,24 +31,18 @@ namespace {
 
 QString kind_hint(wq::ContainerKind kind) {
     switch (kind) {
-        case wq::ContainerKind::Random:
-            return tx(Text::AddSoundsEachFileBecomesAVariantThe);
-        case wq::ContainerKind::Switch:
-            return tx(Text::AddSoundsTheSoundsOfOneSwitchPlay);
-        case wq::ContainerKind::Blend:
-            return tx(Text::AddSoundsAllSoundsOfABlendContainer);
+        case wq::ContainerKind::Random: return tx(Text::AddSoundsEachFileBecomesAVariantThe);
+        case wq::ContainerKind::Switch: return tx(Text::AddSoundsTheSoundsOfOneSwitchPlay);
+        case wq::ContainerKind::Blend: return tx(Text::AddSoundsAllSoundsOfABlendContainer);
     }
     return {};
 }
 
 QString storage_hint(wwiser::MediaStorage storage) {
     switch (storage) {
-        case wwiser::MediaStorage::Bank:
-            return tx(Text::AddSoundsTheSoundIsLoadedWithThe);
-        case wwiser::MediaStorage::Prefetch:
-            return tx(Text::AddSoundsHowTheGameStoresMostSounds);
-        case wwiser::MediaStorage::Streamed:
-            return tx(Text::AddSoundsTheSoundIsReadFromThe);
+        case wwiser::MediaStorage::Bank: return tx(Text::AddSoundsTheSoundIsLoadedWithThe);
+        case wwiser::MediaStorage::Prefetch: return tx(Text::AddSoundsHowTheGameStoresMostSounds);
+        case wwiser::MediaStorage::Streamed: return tx(Text::AddSoundsTheSoundIsReadFromThe);
     }
     return {};
 }
@@ -60,11 +54,11 @@ public:
         : QDialog(parent), kind_(*wq::container_kind(container)) {
         setWindowTitle(tx(Text::CommonAddSounds));
 
-        auto* title = new QLabel(QStringLiteral("%1 · %2").arg(object_title(container), object_kind_text(container)), this);
+        auto* title =
+            new QLabel(QStringLiteral("%1 · %2").arg(object_title(container), object_kind_text(container)), this);
         title->setObjectName(QStringLiteral("sectionTitle"));
         auto* hint = muted(kind_hint(kind_));
-        auto* copy = muted(tx(Text::AddSoundsANewSoundIsACopy)
-                               .arg(object_title(like)));
+        auto* copy = muted(tx(Text::AddSoundsANewSoundIsACopy).arg(object_title(like)));
 
         list_ = new QListWidget(this);
         list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -177,12 +171,13 @@ private:
     QComboBox* make_storage(const wq::Workspace& workspace, const wwiser::Object& like) {
         storage_ = new QComboBox(this);
         package_ = workspace.stream_package(like);
-        const QString package =
-            package_ ? qs(workspace.packages()[*package_].input.file.filename()) : tx(Text::AddSoundsThePackageIsNotOpen);
+        const QString package = package_ ? qs(workspace.packages()[*package_].input.file.filename())
+                                         : tx(Text::AddSoundsThePackageIsNotOpen);
         storage_->addItem(tx(Text::AddSoundsWholeInTheBank), static_cast<int>(wwiser::MediaStorage::Bank));
         storage_->addItem(tx(Text::AddSoundsStartInTheBankTheWhole).arg(package),
                           static_cast<int>(wwiser::MediaStorage::Prefetch));
-        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package), static_cast<int>(wwiser::MediaStorage::Streamed));
+        storage_->addItem(tx(Text::AddSoundsOnlyInStreamed).arg(package),
+                          static_cast<int>(wwiser::MediaStorage::Streamed));
         const auto like_storage = wq::storage_of(like);
         if (package_ && like_storage != wwiser::MediaStorage::Bank) {
             storage_->setCurrentIndex(storage_->findData(static_cast<int>(like_storage)));

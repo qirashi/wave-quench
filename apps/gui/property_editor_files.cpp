@@ -37,9 +37,9 @@ void PropertyEditor::show_media(const Target& target) {
     const auto owners = workspace.media_owners(id);
     const auto scope = media_actions::shown_in(session_, target.bank);
     set_header(icons::get(QStringLiteral("wem")), QStringLiteral("%1.wem").arg(id),
-               (owners.empty() ? tx(Text::PropsSound)
-                               : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()),
-                                                             object_title(*owners.front()))) +
+               (owners.empty()
+                    ? tx(Text::PropsSound)
+                    : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()), object_title(*owners.front()))) +
                    media_actions::language_note(session_, id, scope));
 
     const auto copies = workspace.locate_media(id);
@@ -80,13 +80,12 @@ void PropertyEditor::show_media(const Target& target) {
     }
     page->add_section(tx(Text::PropsLocation));
     if (copies.empty()) {
-        page->add_text(tx(Text::PropsNotFoundInTheOpenFiles),
-                       QStringLiteral("warning"));
+        page->add_text(tx(Text::PropsNotFoundInTheOpenFiles), QStringLiteral("warning"));
     }
     for (const auto& copy : copies) {
-        page->add_row(qs(workspace.location_name(copy)),
-                      copy.prefetch ? tx(Text::PropsStartOnly).arg(qs(wq::size_text(copy.size)))
-                                    : qs(wq::size_text(copy.size)));
+        page->add_row(
+            qs(workspace.location_name(copy)),
+            copy.prefetch ? tx(Text::PropsStartOnly).arg(qs(wq::size_text(copy.size))) : qs(wq::size_text(copy.size)));
     }
     if (!owners.empty()) {
         page->add_section(tx(Text::PropsPlayedBy));
@@ -180,8 +179,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
         for (const auto package : packages) {
             page->add_row(tx(Text::PropsPackage), package_link(package.index));
         }
-        page->add_text(tx(Text::PropsTheGameMayLoadTheBank),
-                       QStringLiteral("hint"));
+        page->add_text(tx(Text::PropsTheGameMayLoadTheBank), QStringLiteral("hint"));
     }
 
     std::map<Category, std::size_t> counts;
@@ -189,14 +187,13 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
         ++counts[object_category(*object)];
     }
     page->add_section(tx(Text::PropsContents));
-    for (const auto category : {Category::Events, Category::Actions, Category::Sounds, Category::Music,
-                                Category::Buses, Category::Other}) {
+    for (const auto category :
+         {Category::Events, Category::Actions, Category::Sounds, Category::Music, Category::Buses, Category::Other}) {
         if (counts[category] > 0) {
             page->add_row(category_title(category), QString::number(counts[category]));
         }
     }
-    page->add_row(tx(Text::CommonMediaWem),
-                  QString::number(workspace.file_media({wq::FileKind::Bank, index}).size()));
+    page->add_row(tx(Text::CommonMediaWem), QString::number(workspace.file_media({wq::FileKind::Bank, index}).size()));
     add_fields_page(bank);
 }
 
@@ -236,7 +233,8 @@ void PropertyEditor::show_package(std::size_t package) {
         languages << qs(name);
     }
     page->add_section(tx(Text::PropsLanguages));
-    page->add_text(languages.isEmpty() ? QStringLiteral("—") : languages.join(QStringLiteral(", ")), QStringLiteral(""));
+    page->add_text(languages.isEmpty() ? QStringLiteral("—") : languages.join(QStringLiteral(", ")),
+                   QStringLiteral(""));
 }
 
 void PropertyEditor::show_entry(const Target& target) {
@@ -244,8 +242,7 @@ void PropertyEditor::show_entry(const Target& target) {
     const auto& pck = *workspace.packages()[target.package].package;
     const auto& entry = *target.entry;
     const bool sound = target.table == wwiser::PackageTable::Sounds;
-    const QString language = qs(workspace.language_name({wq::FileKind::Package, target.package},
-                                                        entry.language_id));
+    const QString language = qs(workspace.language_name({wq::FileKind::Package, target.package}, entry.language_id));
     set_header(sound ? icons::get(QStringLiteral("wem")) : bank_icon(),
                sound ? QStringLiteral("%1.wem").arg(entry.id) : id_text(static_cast<std::int64_t>(entry.id)),
                QStringLiteral("%1 · %2").arg(qs(workspace.packages()[target.package].input.file.filename()), language));

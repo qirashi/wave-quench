@@ -133,17 +133,17 @@ constexpr Entry kEnglish[] = {
     {Text::SearchDefault, "%1 (default)"},
     {Text::MainHelp, "&Help"},
     {Text::MainHowManyObjectsHaveNamesFiles,
-     "How many objects have names: files next to the banks, wwnames.txt and wwnames.db3 next to the "
-     "program"},
+     "How many objects have names from files next to the banks, wwnames.txt, enabled name bases"},
     {Text::MainLanguage, "&Language"},
     {Text::MainLight, "Light"},
     {Text::MainLoading, "Loading…"},
     {Text::MainMixingTheSound, "Mixing the sound…"},
     {Text::MainLog, "Log"},
-    {Text::MainLogCount, "Log · %1"},
+    {Text::MainProblems, "Problems"},
+    {Text::MainProblemsCount, "Problems · %1"},
     {Text::MainNameBases, "&Name bases…"},
     {Text::MainNamesFound, "Names: %1 of %2 (%3%)"},
-    {Text::MainOpenLog, "Open log"},
+    {Text::MainOpenProblems, "Open problems"},
     {Text::MainOpenSoundFolder, "&Open sound folder…"},
     {Text::MainOpenSoundFolderTip,
      "The sound folder of the game or a mod, for example WwiseSound: what is open is closed, then "
@@ -181,12 +181,12 @@ constexpr Entry kEnglish[] = {
      "The voice language, as in the game: a voice that is in several languages plays and is replaced in this one. "
      "Sounds without a language (SFX) always"},
     {Text::MainVoiceToolbar, "Voice"},
-    {Text::MainWarningsOpenTheLog, "Warnings: %1 — open the log"},
     {Text::MainWqnFilesNamesOfEventsSwitches,
      ".wqn files: names of events, switches, states, parameters and busses for banks without names"},
     {Text::MainSaveProjectTip,
      "Changes and sounds in a .wqmod project file: it opens again and builds the mod for a new version of the game"},
     {Text::MainXMLDump, "&XML dump…"},
+    {Text::MainExportXorpad, "Export xorpad.bin…"},
 
     // Explorer
     {Text::ExplorerACopyIsInSavedTogether, "\nA copy is in %1, saved together with the bank"},
@@ -756,7 +756,11 @@ constexpr Entry kEnglish[] = {
      "Write over the originals? A copy of each file stays next to it with the .bak extension."},
 
     // Log
-    {Text::LogClear, "Clear"},
+    {Text::LogClear, "Clear log"},
+    {Text::ProblemsEmpty, "No active load problems"},
+    {Text::ProblemsReason, "Reason"},
+    {Text::ProblemsRetry, "Retry loading"},
+    {Text::ProblemsPackedFile, "%1\nPackage: %2\nBank ID: %3, language ID: %4"},
     {Text::LogWarningsAndErrorsOnly, "Warnings and errors only"},
 
     // Transport
@@ -831,6 +835,20 @@ constexpr Entry kEnglish[] = {
      "These files have unsaved changes. Save or revert them in Changes of the Export panel, "
      "then the files can be closed."},
     {Text::SessionWithErrors, ", failed %1"},
+    {Text::SessionMissingXorpad, "Could not read the encrypted bank header. Retry to load a suitable xorpad.bin."},
+    {Text::SessionChooseXorpad, "Open xorpad.bin"},
+    {Text::SessionChooseXorpadQuestion,
+     "Some banks need xorpad.bin. Would you like to load it for this project and retry?"},
+    {Text::SessionReplaceXorpadQuestion,
+     "The current xorpad.bin could not open some banks. Would you like to load a different key and retry?"},
+    {Text::SessionXorpadFiles, "XOR key (*.bin);;All files (*)"},
+    {Text::SessionXorpadNotRead, "Could not read a key from %1."},
+    {Text::SessionRecoverXorpad, "Recover from bank…"},
+    {Text::SessionRecoveringXorpad, "Trying Wwise bank versions…"},
+    {Text::SessionXorpadRecoveryFailed, "Could not recover a key from these bank headers."},
+    {Text::SessionXorpadRecoveredVersion,
+     "Choose the bank version. Recovery estimates the bank ID, language and header flags."},
+    {Text::SessionModProjectXorpadCanceled, "The mod project needs a suitable xorpad.bin. Opening was canceled."},
     {Text::SessionLinkedTitle, "Sounds next to the banks"},
     {Text::SessionLinkedFound,
      "The open banks play %1 .wem that no open file holds. %2 of them lie next to the banks:"},
@@ -891,6 +909,8 @@ constexpr Entry kEnglish[] = {
     {Text::MediaBatchReplaceFolder, "A folder of new sounds named by .wem ID or event name"},
     {Text::MediaCouldntWrite, "Couldn’t write %1"},
     {Text::MediaDumpWritten, "Dump written: %1"},
+    {Text::MediaReplaceXorpadFile, "Replace the existing file %1?"},
+    {Text::MediaXorpadExported, "xorpad.bin exported to %1"},
     {Text::MediaEncodedIntoWemLikeTheOriginal, "%1 encoded into %2.wem like the original (%3 s)"},
     {Text::MediaEncodingLikeTheOriginal, "Encoding %1 like the original…"},
     {Text::MediaEncodingOf, "Encoding: %1 of %2"},

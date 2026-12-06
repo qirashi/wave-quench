@@ -30,8 +30,8 @@ using ExportResult = std::variant<wq::project::ProjectExportReport, std::string>
 
 // An empty folder for the project: the chosen one, or a new folder in it.
 QString project_folder(QWidget* parent) {
-    const QString chosen = QFileDialog::getExistingDirectory(parent, tx(Text::ProjectFolderForTheProject),
-                                                             last_folder(kProjectFolder));
+    const QString chosen =
+        QFileDialog::getExistingDirectory(parent, tx(Text::ProjectFolderForTheProject), last_folder(kProjectFolder));
     if (chosen.isEmpty()) {
         return {};
     }
@@ -40,9 +40,9 @@ QString project_folder(QWidget* parent) {
         return chosen;
     }
     const QString inner = QDir(chosen).filePath(QStringLiteral("Wwise Project"));
-    const auto answer = QMessageBox::question(
-        parent, tx(Text::ProjectExport),
-        tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen)));
+    const auto answer =
+        QMessageBox::question(parent, tx(Text::ProjectExport),
+                              tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen)));
     return answer == QMessageBox::Yes ? inner : QString();
 }
 
@@ -67,14 +67,12 @@ QString summary(const wq::project::ProjectExportReport& report) {
 }
 
 void report_to_log(Session& session, const wq::project::ProjectExportReport& report) {
-    session.log(wwiser::LogLevel::Info, tx(Text::ProjectExportWritten)
-                                            .arg(QDir::toNativeSeparators(QString::fromStdWString(
-                                                report.project_file.wstring())))
-                                            .arg(summary(report)));
+    session.log(wwiser::LogLevel::Info,
+                tx(Text::ProjectExportWritten)
+                    .arg(QDir::toNativeSeparators(QString::fromStdWString(report.project_file.wstring())))
+                    .arg(summary(report)));
     if (report.unnamed_hashed > 0) {
-        session.log(wwiser::LogLevel::Info,
-                    tx(Text::ProjectWithoutAKnownNameEventsBusses)
-                        .arg(report.unnamed_hashed));
+        session.log(wwiser::LogLevel::Info, tx(Text::ProjectWithoutAKnownNameEventsBusses).arg(report.unnamed_hashed));
     }
     for (const std::string& note : report.notes) {
         session.log(wwiser::LogLevel::Warning, tx(Text::ProjectExportError).arg(qs(note)));
@@ -118,10 +116,7 @@ void export_project(QWidget* parent, Session& session, wq::project::ProjectVersi
                     QMetaObject::invokeMethod(
                         dialog,
                         [dialog, text, done, total] {
-                            dialog->set_text(tx(Text::ProjectStageProgress)
-                                                 .arg(text)
-                                                 .arg(done)
-                                                 .arg(total));
+                            dialog->set_text(tx(Text::ProjectStageProgress).arg(text).arg(done).arg(total));
                             dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
                         },
                         Qt::QueuedConnection);
@@ -143,8 +138,7 @@ void export_project(QWidget* parent, Session& session, wq::project::ProjectVersi
     report_to_log(session, report);
 
     QMessageBox box(QMessageBox::Information, tx(Text::ProjectExport),
-                    tx(Text::ProjectTheProjectIsWrittenWhatWasnt).arg(summary(report)), QMessageBox::Ok,
-                    parent);
+                    tx(Text::ProjectTheProjectIsWrittenWhatWasnt).arg(summary(report)), QMessageBox::Ok, parent);
     QPushButton* open = box.addButton(tx(Text::CommonOpenFolder), QMessageBox::ActionRole);
     box.exec();
     if (box.clickedButton() == open) {

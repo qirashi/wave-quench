@@ -81,7 +81,7 @@ private:
         std::optional<Playback::Sound> original;
         QString title;
         QString subtitle;
-        std::optional<double> length;  // from the header, until it plays
+        std::optional<double> length;           // from the header, until it plays
         const wwiser::Object* start = nullptr;  // the event or container it was picked from
         std::string start_bank;                 // its bank (bank_key) and its id: found again in a new tree
         std::int64_t start_id = 0;

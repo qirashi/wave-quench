@@ -7,7 +7,6 @@
 #include <QWidget>
 
 class QCheckBox;
-class QLabel;
 class QPlainTextEdit;
 
 // The log under the views: every message, or only warnings and errors.
@@ -15,15 +14,10 @@ class QPlainTextEdit;
 namespace wq::gui {
 
 class LogView final : public QWidget {
-    Q_OBJECT
-
 public:
     explicit LogView(QWidget* parent = nullptr);
 
     void add(wwiser::LogLevel level, const QString& text);
-
-signals:
-    void problems_changed(int count);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -41,9 +35,7 @@ private:
 
     QPlainTextEdit* text_ = nullptr;
     QCheckBox* only_problems_ = nullptr;
-    QLabel* counter_ = nullptr;
     QVector<Entry> entries_;
-    int problems_ = 0;
 };
 
 }  // namespace wq::gui

@@ -56,7 +56,7 @@ QStringList choose_sounds(QWidget* parent, const QString& title);
 // the id of `like`. Nothing if stopped or none could be encoded; failures
 // are logged and the first one shown.
 std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
-                                                   const QStringList& files, const QString& title);
+                                              const QStringList& files, const QString& title);
 
 // The whole copy if one is loaded, else the start a bank keeps.
 void extract(QWidget* parent, Session& session, std::int64_t id);
@@ -68,6 +68,7 @@ void extract_all(QWidget* parent, Session& session, std::span<const std::int64_t
 void extract_banks(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks);
 // All banks, then what packages and loose .wem have besides.
 void extract_everything(QWidget* parent, Session& session);
+void export_xorpad(QWidget* parent, Session& session);
 void dump_xml(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks);
 
 void extract_package(QWidget* parent, Session& session, std::size_t package);

@@ -32,7 +32,8 @@ QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
     layout->addWidget(edit, 1);
     layout->addWidget(browse);
     QObject::connect(browse, &QPushButton::clicked, dialog, [dialog, edit] {
-        const QString folder = QFileDialog::getExistingDirectory(dialog, tx(Text::ExtractFolderForTheSounds), edit->text());
+        const QString folder =
+            QFileDialog::getExistingDirectory(dialog, tx(Text::ExtractFolderForTheSounds), edit->text());
         if (!folder.isEmpty()) {
             edit->setText(QDir::toNativeSeparators(folder));
         }
@@ -43,8 +44,7 @@ QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
 QComboBox* naming_combo(QWidget* parent) {
     auto* combo = new QComboBox(parent);
     combo->addItem(tx(Text::ExtractByID123456Wav), static_cast<int>(wq::audio::MediaNaming::Id));
-    combo->addItem(tx(Text::ExtractReadableSoundOrEventName123456),
-                   static_cast<int>(wq::audio::MediaNaming::Readable));
+    combo->addItem(tx(Text::ExtractReadableSoundOrEventName123456), static_cast<int>(wq::audio::MediaNaming::Readable));
     combo->setToolTip(tx(Text::ExtractTheNameOfTheSoundOr));
     const int saved = settings().value(kNamingKey, static_cast<int>(wq::audio::MediaNaming::Readable)).toInt();
     combo->setCurrentIndex(std::max(0, combo->findData(saved)));
@@ -54,7 +54,7 @@ QComboBox* naming_combo(QWidget* parent) {
 }  // namespace
 
 std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent, const QString& title,
-                                                                      std::size_t count) {
+                                                                 std::size_t count) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
 

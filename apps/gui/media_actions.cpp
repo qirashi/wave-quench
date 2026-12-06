@@ -24,6 +24,7 @@
 #include <QFutureWatcher>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
@@ -49,7 +50,8 @@ const QString kExtractFolder = QStringLiteral("extract");
 QString replacement_filter() {
     QStringList patterns{QStringLiteral("*.wem")};
     for (const auto extension : wq::audio::sound_extensions()) {
-        patterns << QStringLiteral("*.") + QString::fromLatin1(extension.data(), static_cast<qsizetype>(extension.size()));
+        patterns << QStringLiteral("*.") +
+                        QString::fromLatin1(extension.data(), static_cast<qsizetype>(extension.size()));
     }
     return tx(Text::MediaSoundsWemAllFiles).arg(patterns.join(QLatin1Char(' ')));
 }
@@ -107,8 +109,7 @@ Result run_with_progress(QWidget* parent, const QString& title, const QString& t
 
 using ExportResult = std::variant<wq::audio::MediaExportReport, std::string>;
 
-ExportResult run_export(QWidget* parent, const wq::Workspace& workspace,
-                        std::span<const wq::audio::MediaJob> jobs,
+ExportResult run_export(QWidget* parent, const wq::Workspace& workspace, std::span<const wq::audio::MediaJob> jobs,
                         const wq::audio::MediaExportOptions& options) {
     const QString counter = tx(Text::MediaSoundsProgress);
     return run_with_progress<ExportResult>(
@@ -124,12 +125,10 @@ void report_export(QWidget* parent, Session& session, const wq::audio::MediaExpo
         session.log(wwiser::LogLevel::Error, tx(Text::MediaWemNotExtracted).arg(failure.id).arg(qs(failure.error)));
     }
     if (report.partial > 0) {
-        session.log(wwiser::LogLevel::Warning,
-                    tx(Text::MediaSoundsHaveOnlyTheStartThe).arg(report.partial));
+        session.log(wwiser::LogLevel::Warning, tx(Text::MediaSoundsHaveOnlyTheStartThe).arg(report.partial));
     }
     if (report.missing > 0) {
-        session.log(wwiser::LogLevel::Warning,
-                    tx(Text::MediaSoundsNotFoundTheyAreIn).arg(report.missing));
+        session.log(wwiser::LogLevel::Warning, tx(Text::MediaSoundsNotFoundTheyAreIn).arg(report.missing));
     }
     const QString summary = tx(Text::MediaExtractedSoundsTo)
                                 .arg(report.cancelled ? tx(Text::CommonStopped) : QString())
@@ -137,7 +136,8 @@ void report_export(QWidget* parent, Session& session, const wq::audio::MediaExpo
                                 .arg(QDir::toNativeSeparators(folder));
     session.log(wwiser::LogLevel::Info, summary);
 
-    QMessageBox box(report.failures.empty() ? QMessageBox::Information : QMessageBox::Warning, tx(Text::MediaExtractSounds),
+    QMessageBox box(report.failures.empty() ? QMessageBox::Information : QMessageBox::Warning,
+                    tx(Text::MediaExtractSounds),
                     summary + (report.failures.empty() && report.partial == 0 && report.missing == 0
                                    ? QString()
                                    : tx(Text::MediaWhatFailedIsInTheLog)),
@@ -191,8 +191,7 @@ bool needs_encoding(const ReplaceJobs& jobs) {
 
 // The new .wem: sounds are encoded on a worker under the progress window, a
 // .wem is only read.
-PrepareResult prepare(QWidget* parent, const wq::Workspace& workspace, const ReplaceJobs& jobs,
-                      const QString& title) {
+PrepareResult prepare(QWidget* parent, const wq::Workspace& workspace, const ReplaceJobs& jobs, const QString& title) {
     const auto work = [&workspace, &jobs](const wq::audio::ConvertProgress& progress, std::stop_token token) {
         return wq::audio::prepare_replacements(workspace, jobs, progress, token);
     };
@@ -221,13 +220,12 @@ void log_prefetch(Session& session, std::int64_t id, const wq::ReplaceScope& sco
     }
     if (streams.isEmpty()) {
         session.log(wwiser::LogLevel::Warning,
-                    tx(Text::MediaWemHoldsOnlyTheStartOf)
-                        .arg(id)
-                        .arg(banks.join(QStringLiteral(", "))));
+                    tx(Text::MediaWemHoldsOnlyTheStartOf).arg(id).arg(banks.join(QStringLiteral(", "))));
     } else if (!only_problems) {
-        session.log(wwiser::LogLevel::Info, tx(Text::MediaWemHasTheStartOfThe)
-                                                .arg(id)
-                                                .arg(banks.join(QStringLiteral(", ")), streams.join(QStringLiteral(", "))));
+        session.log(wwiser::LogLevel::Info,
+                    tx(Text::MediaWemHasTheStartOfThe)
+                        .arg(id)
+                        .arg(banks.join(QStringLiteral(", ")), streams.join(QStringLiteral(", "))));
     }
 }
 
@@ -414,7 +412,8 @@ void replace_each(QWidget* parent, Session& session, std::span<const FileForWem>
 }
 
 QStringList choose_sounds(QWidget* parent, const QString& title) {
-    const QStringList files = QFileDialog::getOpenFileNames(parent, title, last_folder(kWemFolder), replacement_filter());
+    const QStringList files =
+        QFileDialog::getOpenFileNames(parent, title, last_folder(kWemFolder), replacement_filter());
     if (!files.isEmpty()) {
         remember_folder(kWemFolder, files.front());
     }
@@ -422,7 +421,7 @@ QStringList choose_sounds(QWidget* parent, const QString& title) {
 }
 
 std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
-                                                   const QStringList& files, const QString& title) {
+                                              const QStringList& files, const QString& title) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return {};
@@ -513,7 +512,8 @@ void extract(QWidget* parent, Session& session, std::int64_t id) {
         return;
     }
     const QString start = last_folder(kWemFolder) + QStringLiteral("/%1.wem").arg(id);
-    const QString file = QFileDialog::getSaveFileName(parent, tx(Text::MediaExtractWem), start, tx(Text::MediaWemSound));
+    const QString file =
+        QFileDialog::getSaveFileName(parent, tx(Text::MediaExtractWem), start, tx(Text::MediaWemSound));
     if (file.isEmpty()) {
         return;
     }
@@ -523,9 +523,9 @@ void extract(QWidget* parent, Session& session, std::int64_t id) {
             QMessageBox::warning(parent, tx(Text::MediaExtractWem), tx(Text::MediaCouldntWrite).arg(file));
             return;
         }
-        session.log(copy->prefetch ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info,
-                    copy->prefetch ? tx(Text::MediaOnlyTheStartOfTheSound).arg(file)
-                                   : tx(Text::MediaExtracted).arg(file));
+        session.log(
+            copy->prefetch ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info,
+            copy->prefetch ? tx(Text::MediaOnlyTheStartOfTheSound).arg(file) : tx(Text::MediaExtracted).arg(file));
     } catch (const std::exception& e) {
         QMessageBox::warning(parent, tx(Text::MediaExtractWem), qs(e.what()));
     }
@@ -544,6 +544,32 @@ void extract_banks(QWidget* parent, Session& session, std::span<const wwiser::Ro
 
 void extract_everything(QWidget* parent, Session& session) {
     extract_sounds(parent, session, wq::audio::all_media_jobs(session.workspace()), tx(Text::MediaExtractAllSounds));
+}
+
+void export_xorpad(QWidget* parent, Session& session) {
+    const auto key = session.workspace().bank_options().xorpad;
+    if (session.busy() || !key || key->empty()) {
+        return;
+    }
+    const auto title = tx(Text::MainExportXorpad);
+    const auto folder = choose_folder(parent, title, kExtractFolder);
+    if (folder.isEmpty()) {
+        return;
+    }
+    const auto path = QDir(folder).filePath(QStringLiteral("xorpad.bin"));
+    if (QFileInfo::exists(path) &&
+        QMessageBox::question(parent, title, tx(Text::MediaReplaceXorpadFile).arg(path),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+    QSaveFile file(path);
+    const auto size = static_cast<qint64>(key->size());
+    if (!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char*>(key->data()), size) != size ||
+        !file.commit()) {
+        QMessageBox::warning(parent, title, tx(Text::MediaCouldntWrite).arg(path));
+        return;
+    }
+    session.log(wwiser::LogLevel::Info, tx(Text::MediaXorpadExported).arg(path));
 }
 
 void dump_xml(QWidget* parent, Session& session, std::span<const wwiser::Root* const> banks) {

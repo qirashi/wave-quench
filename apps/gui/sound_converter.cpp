@@ -62,8 +62,10 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     output_->setText(settings().value(kOutputKey).toString());
 
     auto* folders = new QFormLayout;
-    folders->addRow(tx(Text::ConverterFrom), folder_row(input_, QStringLiteral("converter-input"), tx(Text::ConverterFolderWithSounds)));
-    folders->addRow(tx(Text::ConverterTo), folder_row(output_, QStringLiteral("converter-output"), tx(Text::ConverterFolderForTheResult)));
+    folders->addRow(tx(Text::ConverterFrom),
+                    folder_row(input_, QStringLiteral("converter-input"), tx(Text::ConverterFolderWithSounds)));
+    folders->addRow(tx(Text::ConverterTo),
+                    folder_row(output_, QStringLiteral("converter-output"), tx(Text::ConverterFolderForTheResult)));
     auto* readable = new QLabel(tx(Text::ConverterRead).arg(extensions_text()), this);
     readable->setObjectName(QStringLiteral("muted"));
     readable->setWordWrap(true);
@@ -188,17 +190,18 @@ void SoundConverter::start() {
                 encode.wem_like = wq::read_bytes(like_path);
             }
             const auto jobs = wq::audio::plan_folder(in, out, encode.format, true);
-            return wq::audio::convert_files(jobs, encode, true,
-                                                 [this](std::size_t done, std::size_t total) {
-                                                     QMetaObject::invokeMethod(
-                                                         progress_,
-                                                         [bar = progress_, done, total] {
-                                                             bar->setRange(0, static_cast<int>(total));
-                                                             bar->setValue(static_cast<int>(done));
-                                                         },
-                                                         Qt::QueuedConnection);
-                                                 },
-                                                 token);
+            return wq::audio::convert_files(
+                jobs, encode, true,
+                [this](std::size_t done, std::size_t total) {
+                    QMetaObject::invokeMethod(
+                        progress_,
+                        [bar = progress_, done, total] {
+                            bar->setRange(0, static_cast<int>(total));
+                            bar->setValue(static_cast<int>(done));
+                        },
+                        Qt::QueuedConnection);
+                },
+                token);
         } catch (const std::exception& e) {
             return std::string(e.what());
         }

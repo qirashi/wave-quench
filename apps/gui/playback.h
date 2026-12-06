@@ -63,7 +63,7 @@ public:
     bool playing() const { return player_.loaded() && !player_.paused(); }
     bool paused() const { return player_.loaded() && player_.paused(); }
     bool finished() const { return player_.loaded() && player_.finished(); }  // played to the end
-    double position() const;  // seconds
+    double position() const;                                                  // seconds
     double duration() const;
 
     // 0..100, kept in the settings. The gain grows with its square: the ear

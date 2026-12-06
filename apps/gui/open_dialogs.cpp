@@ -90,7 +90,8 @@ QStringList native_folders(QWidget* parent, const QString& title, const QString&
     dialog->SetTitle(title.toStdWString().c_str());
     ComPtr<IShellItem> folder;
     const std::wstring start_path = QDir::toNativeSeparators(start).toStdWString();
-    if (!start.isEmpty() && SUCCEEDED(SHCreateItemFromParsingName(start_path.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+    if (!start.isEmpty() &&
+        SUCCEEDED(SHCreateItemFromParsingName(start_path.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
         dialog->SetFolder(folder.Get());
     }
     return dialog->Show(owner_window(parent)) == S_OK ? result_paths(*dialog.Get()) : QStringList{};

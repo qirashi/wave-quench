@@ -91,10 +91,10 @@ void initialize_application(QApplication& app) {
     // resets the palette when the scheme changes, so ours goes back on afterwards.
     const QString chosen = theme();
     request_color_scheme(chosen);
-    apply_color_scheme(chosen == QLatin1StringView("dark") ||
-                         (chosen != QLatin1StringView("light") &&
-                          QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark),
-                     true);
+    apply_color_scheme(
+        chosen == QLatin1StringView("dark") || (chosen != QLatin1StringView("light") &&
+                                                QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark),
+        true);
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme scheme) {
         QTimer::singleShot(0, qApp, [scheme] { apply_color_scheme(scheme == Qt::ColorScheme::Dark, true); });
     });
@@ -132,9 +132,8 @@ void show_about(QWidget* parent) {
     box.setIconPixmap(QApplication::windowIcon().pixmap(64, 64));
     box.setTextFormat(Qt::RichText);
     box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WAVEQUENCH_VERSION)));
-    box.setInformativeText(
-        tx(Text::AppModdingSoundBanksBnkPck)
-            .arg(QStringLiteral(WAVEQUENCH_WWISERLIB_VERSION), QString::fromLatin1(qVersion())));
+    box.setInformativeText(tx(Text::AppModdingSoundBanksBnkPck)
+                               .arg(QStringLiteral(WAVEQUENCH_WWISERLIB_VERSION), QString::fromLatin1(qVersion())));
     box.exec();
 }
 

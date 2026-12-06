@@ -54,8 +54,7 @@ ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent),
 
 QToolButton* ExplorerView::make_filter_button() {
     auto* menu = new QMenu(this);
-    show_ = add_choices(*menu, tx(Text::EventsListShow),
-                        {tx(Text::ExplorerAllFiles), tx(Text::ExplorerChangedFiles)});
+    show_ = add_choices(*menu, tx(Text::EventsListShow), {tx(Text::ExplorerAllFiles), tx(Text::ExplorerChangedFiles)});
     scope_ = add_choices(*menu, tx(Text::ExplorerSearchIn),
                          {tx(Text::ExplorerSearchEverywhere), tx(Text::ExplorerSearchFileNames)});
     choose(*scope_, settings().value(kScopeKey, 0).toInt());
@@ -160,10 +159,10 @@ void ExplorerView::show_menu(const QPoint& at) {
         return;
     }
     QMenu menu(this);
-    QAction* close = menu.addAction(
-        icons::get(QStringLiteral("close")),
-        files.size() == 1 ? tx(Text::ExplorerCloseFile) : tx(Text::ExplorerCloseFiles).arg(files.size()), this,
-        &ExplorerView::close_selected);
+    QAction* close =
+        menu.addAction(icons::get(QStringLiteral("close")),
+                       files.size() == 1 ? tx(Text::ExplorerCloseFile) : tx(Text::ExplorerCloseFiles).arg(files.size()),
+                       this, &ExplorerView::close_selected);
     close->setShortcut(QKeySequence::Delete);
     menu.exec(tree_->viewport()->mapToGlobal(at));
 }

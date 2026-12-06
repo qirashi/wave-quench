@@ -168,7 +168,7 @@ QModelIndex ObjectTreeModel::index(int row, int column, const QModelIndex& paren
     Item* up = item(parent);
     populate(*up);
     return row < static_cast<int>(up->children.size()) ? createIndex(row, column, up->children[row].get())
-                                                        : QModelIndex();
+                                                       : QModelIndex();
 }
 
 QModelIndex ObjectTreeModel::parent(const QModelIndex& child) const {
@@ -317,8 +317,7 @@ QVariant ObjectTreeModel::data(const QModelIndex& index, int role) const {
             }
             return {};
         }
-        case MediaIdRole:
-            return entry.node.media ? QVariant::fromValue(entry.node.media->source_id) : QVariant();
+        case MediaIdRole: return entry.node.media ? QVariant::fromValue(entry.node.media->source_id) : QVariant();
         case ChangedRole: return changed(entry);
         default: return {};
     }
@@ -445,7 +444,8 @@ QStringList ObjectTreeModel::dropped_sounds(const QMimeData* data) {
     return files;
 }
 
-bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
+bool ObjectTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int,
+                                      const QModelIndex& parent) const {
     if (const auto* child = dragged(data)) {
         const auto* entry = node(parent);
         return entry && !entry->media && entry->object && takes(*entry->object, *child);

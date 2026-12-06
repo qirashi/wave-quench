@@ -14,7 +14,7 @@ class ExplorerModel;
 
 class ExplorerFilter final : public QSortFilterProxyModel {
 public:
-    enum class Show : std::uint8_t { All, Changed };             // in the order of the menu
+    enum class Show : std::uint8_t { All, Changed };            // in the order of the menu
     enum class Scope : std::uint8_t { Everywhere, FileNames };  // in the order of the menu
 
     ExplorerFilter(ExplorerModel& model, QObject* parent);

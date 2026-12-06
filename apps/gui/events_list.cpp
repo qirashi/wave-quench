@@ -49,7 +49,7 @@ struct EventRow {
 
 namespace {
 
-constexpr int kEventRole = Qt::UserRole + 1;   // the event, as quintptr; none on folder rows
+constexpr int kEventRole = Qt::UserRole + 1;  // the event, as quintptr; none on folder rows
 constexpr int kSearchRole = Qt::UserRole + 2;
 const QString kGroupingKey = QStringLiteral("events/grouping");
 constexpr int kDefaultGrouping = static_cast<int>(EventsList::Grouping::Bank);
@@ -216,8 +216,8 @@ class EventsFilter final : public QSortFilterProxyModel {
 public:
     enum class Choice : std::uint8_t { All, WithMedia, Changed };  // in the order of the menu
 
-    EventsFilter(const Session& session, const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media,
-                 QObject* parent)
+    EventsFilter(const Session& session,
+                 const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media, QObject* parent)
         : QSortFilterProxyModel(parent), session_(session), media_(media) {
         setRecursiveFilteringEnabled(true);
     }
@@ -260,10 +260,9 @@ protected:
         if (choice_ == Choice::WithMedia && !has_media) {
             return false;
         }
-        if (choice_ == Choice::Changed &&
-            (!has_media || std::ranges::none_of(found->second, [this](std::int64_t id) {
-                 return session_.workspace().media_changed(id);
-             }))) {
+        if (choice_ == Choice::Changed && (!has_media || std::ranges::none_of(found->second, [this](std::int64_t id) {
+                return session_.workspace().media_changed(id);
+            }))) {
             return false;
         }
         return text_.isEmpty() || index.data(kSearchRole).toString().contains(text_, Qt::CaseInsensitive);
@@ -376,8 +375,8 @@ const wwiser::Object* EventsList::event_at(const QModelIndex& index) const {
 // The chosen grouping; Wwise folders only when the reports of the banks have them.
 EventsList::Grouping EventsList::grouping(const std::vector<EventRow>& rows) const {
     const int value = settings().value(kGroupingKey, kDefaultGrouping).toInt();
-    const auto saved = value >= 0 && value <= static_cast<int>(Grouping::None) ? static_cast<Grouping>(value)
-                                                                               : Grouping::Bank;
+    const auto saved =
+        value >= 0 && value <= static_cast<int>(Grouping::None) ? static_cast<Grouping>(value) : Grouping::Bank;
     const bool has_paths = has_object_paths(session_.workspace(), rows);
     QAction* wwise = group_->actions()[static_cast<int>(Grouping::WwiseFolders)];
     wwise->setEnabled(has_paths);
@@ -470,7 +469,8 @@ void EventsList::add_in_folders(const std::vector<EventRow>& rows, Grouping grou
             parent.appendRow({item, count_item()});
             add(*item, *child);
         }
-        std::ranges::sort(folder.rows, [&](std::size_t a, std::size_t b) { return order(rows[a].title, rows[b].title); });
+        std::ranges::sort(folder.rows,
+                          [&](std::size_t a, std::size_t b) { return order(rows[a].title, rows[b].title); });
         for (const std::size_t i : folder.rows) {
             QStringList banks;
             for (const std::size_t bank : rows[i].banks) {

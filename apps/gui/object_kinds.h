@@ -18,12 +18,12 @@
 namespace wq::gui {
 
 enum class Category : std::uint8_t {
-    Events,     // events and dialogue events
-    Sounds,     // actor-mixers, containers, sounds
-    Music,      // interactive music
-    Buses,      // buses and audio devices
-    Other,      // states, attenuations, effects, modulators...
-    Actions,    // shown under their events only
+    Events,   // events and dialogue events
+    Sounds,   // actor-mixers, containers, sounds
+    Music,    // interactive music
+    Buses,    // buses and audio devices
+    Other,    // states, attenuations, effects, modulators...
+    Actions,  // shown under their events only
 };
 
 Category object_category(const wwiser::Object& object);

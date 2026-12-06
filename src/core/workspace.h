@@ -115,6 +115,9 @@ public:
     void close(std::span<const FileRef> files);
     bool empty() const noexcept;
 
+    const wwiser::ParseOptions& bank_options() const noexcept { return bank_options_; }
+    void set_xorpad(std::optional<std::vector<std::uint8_t>> key) { bank_options_.xorpad = std::move(key); }
+
     // Names for every bank; usually loaded with load_names() for roots().
     void set_names(std::shared_ptr<wwiser::Names> names, NameCoverage coverage = {});
     const wwiser::Names* names() const noexcept { return names_.get(); }
@@ -411,6 +414,7 @@ private:
     std::vector<FileRef> files_to_save();
 
     wwiser::Logger logger_;
+    wwiser::ParseOptions bank_options_{.search_xorpad = false};
     std::vector<BankFile> banks_;
     std::vector<PackageFile> packages_;
     std::vector<MediaFile> media_;

@@ -14,8 +14,8 @@ class QToolButton;
 class QTreeView;
 
 // The explorer widget: the opened banks and packages in one tree, with a
-// filter and its menu (all or changed files, where to search). Selected files and folders are closed from the context menu or
-// with Delete.
+// filter and its menu (all or changed files, where to search). Selected files and folders are closed from the context
+// menu or with Delete.
 
 namespace wq::gui {
 

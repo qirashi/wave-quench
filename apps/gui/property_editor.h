@@ -132,7 +132,7 @@ private:
     // all the open files ("Used in", "Game sync").
     PageStack* pages_ = nullptr;
     FieldsView* fields_ = nullptr;
-    QString chosen_tab_;  // the tab the user chose last, kept between selections
+    QString chosen_tab_;        // the tab the user chose last, kept between selections
     CurveChoice rtpc_choice_;   // on the Game sync page
     CurveChoice blend_choice_;  // on the crossfades page
 };

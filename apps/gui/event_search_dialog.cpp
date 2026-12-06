@@ -86,8 +86,8 @@ EventSearchDialog::EventSearchDialog(Session& session, const QString& folder, QW
 
     list_ = new QTreeWidget(this);
     list_->setColumnCount(Columns);
-    list_->setHeaderLabels({tx(Text::EventSearchEvent), tx(Text::CommonID), tx(Text::CommonBank),
-                            tx(Text::CommonLanguage)});
+    list_->setHeaderLabels(
+        {tx(Text::EventSearchEvent), tx(Text::CommonID), tx(Text::CommonBank), tx(Text::CommonLanguage)});
     list_->setRootIsDecorated(false);
     list_->setUniformRowHeights(true);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -130,11 +130,9 @@ EventSearchDialog::EventSearchDialog(Session& session, const QString& folder, QW
     connect(query_, &QLineEdit::textChanged, filter_timer_, qOverload<>(&QTimer::start));
     connect(absent_, &QCheckBox::toggled, this, &EventSearchDialog::fill);
     connect(browse, &QPushButton::clicked, this, &EventSearchDialog::choose_folder);
-    connect(list_, &QTreeWidget::itemSelectionChanged, this,
-            [this] { open_->setEnabled(!selected_events().empty()); });
-    connect(list_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
-        open_banks({item->data(EventColumn, kEventRole).value<std::size_t>()});
-    });
+    connect(list_, &QTreeWidget::itemSelectionChanged, this, [this] { open_->setEnabled(!selected_events().empty()); });
+    connect(list_, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem* item) { open_banks({item->data(EventColumn, kEventRole).value<std::size_t>()}); });
     connect(open_, &QPushButton::clicked, this, [this] { open_banks(selected_events()); });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
 
@@ -211,10 +209,8 @@ void EventSearchDialog::fill() {
         status_->setText(tx(Text::EventSearchNoReports));
         return;
     }
-    const QString summary = tx(Text::EventSearchIndexed)
-                                .arg(index_->events().size())
-                                .arg(index_->banks().size())
-                                .arg(index_->reports());
+    const QString summary =
+        tx(Text::EventSearchIndexed).arg(index_->events().size()).arg(index_->banks().size()).arg(index_->reports());
     const auto text = query_->text().trimmed().toStdString();
     if (text.empty()) {
         status_->setText(summary);
@@ -274,7 +270,8 @@ void EventSearchDialog::open_banks(const std::vector<std::size_t>& events) {
     for (const auto& input : opening.inputs) {
         names.insert(qs(input.file.filename()));
     }
-    session_.log(wwiser::LogLevel::Info, tx(Text::EventSearchOpening).arg(QStringList(names.begin(), names.end()).join(QStringLiteral(", "))));
+    session_.log(wwiser::LogLevel::Info,
+                 tx(Text::EventSearchOpening).arg(QStringList(names.begin(), names.end()).join(QStringLiteral(", "))));
     session_.open_found(std::move(opening.inputs), std::move(opening.packed));
 }
 

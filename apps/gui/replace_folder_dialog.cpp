@@ -54,7 +54,10 @@ QString miss_text(const wq::FileMiss& miss) {
                 .arg(miss.name.empty() ? QString() : qs(miss.name) + QStringLiteral(": "));
         case wq::MissReason::UnknownName: return tx(Text::ReplaceFolderTheNameHasNoIDAnd);
         case wq::MissReason::SeveralMedia:
-            return tx(Text::ReplaceFolderPlaysWem).arg(qs(miss.name)).arg(miss.candidates.size()).arg(wem_list(miss.candidates));
+            return tx(Text::ReplaceFolderPlaysWem)
+                .arg(qs(miss.name))
+                .arg(miss.candidates.size())
+                .arg(wem_list(miss.candidates));
         case wq::MissReason::SeveralFiles:
             return tx(Text::ReplaceFolderAnotherFileIsAlsoFor).arg(wem_list(miss.candidates));
     }
@@ -104,14 +107,14 @@ public:
         auto* where = new QLabel(QDir::toNativeSeparators(folder), this);
         where->setObjectName(QStringLiteral("sectionTitle"));
         where->setWordWrap(true);
-        auto* rules = new QLabel(tx(Text::ReplaceFolderAFileFindsItsWemBy),
-                                 this);
+        auto* rules = new QLabel(tx(Text::ReplaceFolderAFileFindsItsWemBy), this);
         rules->setObjectName(QStringLiteral("muted"));
         rules->setWordWrap(true);
 
         tree_ = new QTreeWidget(this);
         tree_->setColumnCount(3);
-        tree_->setHeaderLabels({tx(Text::CommonFile), tx(Text::ReplaceFolderReplaces), tx(Text::ReplaceFolderCopiesOrReason)});
+        tree_->setHeaderLabels(
+            {tx(Text::CommonFile), tx(Text::ReplaceFolderReplaces), tx(Text::ReplaceFolderCopiesOrReason)});
         tree_->setRootIsDecorated(true);
         tree_->setUniformRowHeights(true);
         tree_->header()->setStretchLastSection(true);
@@ -202,12 +205,10 @@ private:
             notes << tx(Text::ReplaceFolderVoiceLanguage).arg(qs(workspace_.voice_language_name(*language)));
         }
         if (prefetch > 0) {
-            notes << tx(Text::ReplaceFolderForWemTheBankHoldsOnly)
-                         .arg(prefetch);
+            notes << tx(Text::ReplaceFolderForWemTheBankHoldsOnly).arg(prefetch);
         }
         if (without_stream > 0) {
-            notes << tx(Text::ReplaceFolderForOfThemThePckIs)
-                         .arg(without_stream);
+            notes << tx(Text::ReplaceFolderForOfThemThePckIs).arg(without_stream);
         }
         if (music > 0) {
             notes << tx(Text::ReplaceFolderWemAreMusicTheLengthOf).arg(music);
@@ -264,9 +265,9 @@ private:
 
 }  // namespace
 
-std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(
-    QWidget* parent, const wq::Workspace& workspace, const QString& folder,
-    std::span<const std::filesystem::path> files) {
+std::optional<std::vector<wq::FileMatch>> confirm_folder_replacement(QWidget* parent, const wq::Workspace& workspace,
+                                                                     const QString& folder,
+                                                                     std::span<const std::filesystem::path> files) {
     ReplaceFolderDialog dialog(parent, workspace, folder, files);
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;

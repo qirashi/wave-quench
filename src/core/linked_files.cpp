@@ -165,45 +165,29 @@ private:
     Ids found_;
 };
 
-// A folder of open banks: the folder its first bank was opened from and how
-// its banks are read.
 struct BankFolder {
     std::filesystem::path folder;
     std::filesystem::path base;
-    wwiser::ParseOptions options;
 };
 
-// The folder of each open bank file and the one above, by file_key.
-std::map<std::string, BankFolder> bank_folders(const Workspace& workspace) {
-    std::map<std::string, BankFolder> found;
+std::vector<InputFile> closed_banks(const Workspace& workspace) {
+    std::map<std::string, BankFolder> folders;
     for (const auto& bank : workspace.banks()) {
         if (bank.in_package) {
             continue;
         }
         const auto folder = bank.input.file.parent_path();
         for (const auto& dir : {folder, folder.parent_path()}) {
-            if (const auto key = file_key(dir); !found.contains(key)) {
-                found.emplace(key, BankFolder{dir, bank.input.base, bank_options(dir / bank.input.file.filename())});
-            }
+            folders.try_emplace(file_key(dir), BankFolder{dir, bank.input.base});
         }
     }
-    return found;
-}
-
-// A bank that isn't open and how to read it.
-struct ClosedBank {
-    InputFile input;
-    const wwiser::ParseOptions* options;
-};
-
-std::vector<ClosedBank> closed_banks(const Workspace& workspace, const std::map<std::string, BankFolder>& folders) {
     auto seen = workspace.open_files();
-    std::vector<ClosedBank> banks;
+    std::vector<InputFile> banks;
     for (const auto& [key, folder] : folders) {
         for (auto& file : files_in(folder.folder, FileKind::Bank)) {
             if (seen.insert(file_key(file)).second) {
-                auto base = base_for(file, folder.base);
-                banks.push_back({{std::move(file), std::move(base), FileKind::Bank}, &folder.options});
+                auto input_base = base_for(file, folder.base);
+                banks.push_back({std::move(file), std::move(input_base), FileKind::Bank});
             }
         }
     }
@@ -249,15 +233,16 @@ private:
 };
 
 // The banks whose bytes hold one of the ids; a bank that can't be read is logged.
-std::vector<InputFile> banks_with_bytes(std::span<const ClosedBank> banks, const IdBytes& ids,
-                                        const wwiser::Logger& logger, std::stop_token stop) {
+std::vector<InputFile> banks_with_bytes(std::span<const InputFile> banks, const IdBytes& ids,
+                                        const wwiser::ParseOptions& options, const wwiser::Logger& logger,
+                                        std::stop_token stop) {
     std::vector<char> hits(banks.size());
     std::vector<std::string> errors(banks.size());
     const auto look = [&](std::size_t i) {
         try {
-            hits[i] = ids.found_in(wwiser::read_bank_without_media(banks[i].input.file, *banks[i].options));
+            hits[i] = ids.found_in(wwiser::read_bank_without_media(banks[i].file, options));
         } catch (const std::exception& e) {
-            errors[i] = std::format("{}: {}", wwiser::path_to_utf8(banks[i].input.file.filename()), e.what());
+            errors[i] = std::format("{}: {}", wwiser::path_to_utf8(banks[i].file.filename()), e.what());
         }
     };
     parallel_for(banks.size(), look, stop);
@@ -267,7 +252,7 @@ std::vector<InputFile> banks_with_bytes(std::span<const ClosedBank> banks, const
     std::vector<InputFile> found;
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (hits[i]) {
-            found.push_back(banks[i].input);
+            found.push_back(banks[i]);
         } else if (!errors[i].empty() && logger) {
             logger(wwiser::LogLevel::Warning, errors[i]);
         }
@@ -318,9 +303,9 @@ LoadBatch load_sharing_banks(const Workspace& workspace, std::span<const std::in
     if (ids.empty()) {
         return {};
     }
-    const auto folders = bank_folders(workspace);
-    const auto banks = closed_banks(workspace, folders);
-    auto batch = load_inputs(banks_with_bytes(banks, IdBytes(ids), logger, stop), logger);
+    const auto banks = closed_banks(workspace);
+    const auto& options = workspace.bank_options();
+    auto batch = load_inputs(banks_with_bytes(banks, IdBytes(ids), options, logger, stop), logger, options);
     const std::unordered_set<std::int64_t> wanted(ids.begin(), ids.end());
     std::erase_if(batch.banks, [&](const LoadedBank& bank) {
         try {

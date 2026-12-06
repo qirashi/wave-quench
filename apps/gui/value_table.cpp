@@ -30,9 +30,9 @@
 namespace wq::gui {
 namespace {
 
-constexpr int kFieldRole = Qt::UserRole + 10;  // the field of a cell, as quintptr
-constexpr int kSpecRole = Qt::UserRole + 11;   // its wq::ValueSpec, as quintptr; a number if none
-constexpr int kBlockRole = Qt::UserRole + 12;  // its wq::BlockValue, as quintptr: the value is in the field's bytes
+constexpr int kFieldRole = Qt::UserRole + 10;    // the field of a cell, as quintptr
+constexpr int kSpecRole = Qt::UserRole + 11;     // its wq::ValueSpec, as quintptr; a number if none
+constexpr int kBlockRole = Qt::UserRole + 12;    // its wq::BlockValue, as quintptr: the value is in the field's bytes
 constexpr int kScalingRole = Qt::UserRole + 13;  // its wq::CurveScaling, as int: the Y of a curve point
 constexpr int kPartRole = Qt::UserRole + 14;     // the part of the field the cell is, plus 1; 0: the field
 constexpr int kMissingRole = Qt::UserRole + 15;  // its MissingProperty, as quintptr: a property the bank leaves out

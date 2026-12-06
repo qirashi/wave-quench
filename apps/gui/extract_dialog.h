@@ -16,6 +16,6 @@ namespace wq::gui {
 
 // None if the dialog is closed. Remembers the choice.
 std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent, const QString& title,
-                                                                      std::size_t count);
+                                                                 std::size_t count);
 
 }  // namespace wq::gui

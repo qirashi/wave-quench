@@ -72,7 +72,8 @@ QWidget* Transport::group_row(const wq::GroupUse& group) {
     const QFont small = scaled_font(font(), 0.9);
     auto* label = new ElidedLabel(row);
     label->setFont(small);
-    label->set_full_text(tx(group.state ? Text::TransportGroupState : Text::TransportGroupSwitch).arg(id_text(group.id)));
+    label->set_full_text(
+        tx(group.state ? Text::TransportGroupState : Text::TransportGroupSwitch).arg(id_text(group.id)));
     auto* values = new QComboBox(row);
     values->setFont(small);
     values->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -94,8 +95,9 @@ QWidget* Transport::group_row(const wq::GroupUse& group) {
         }
         values->setCurrentIndex(index);
     }
-    const QString tip = group.set_by_event ? tx(Text::TransportSetByEvent)
-                                           : tx(group.state ? Text::TransportGroupStateTip : Text::TransportGroupSwitchTip);
+    const QString tip = group.set_by_event
+                            ? tx(Text::TransportSetByEvent)
+                            : tx(group.state ? Text::TransportGroupStateTip : Text::TransportGroupSwitchTip);
     row->setToolTip(tip);
     values->setToolTip(tip);
     values->setEnabled(!group.set_by_event);
@@ -394,8 +396,9 @@ void Transport::add_way_lines() {
                                                             : Text::TransportStepBlend;
             const bool counted = step.way == Way::Continuous || step.way == Way::Playlist ||
                                  step.way == Way::Together || step.way == Way::Blend;
-            auto* item = new QListWidgetItem(object_icon(*step.container),
-                                             tx(text).arg(title).arg(counted ? step.index : step.index + 1).arg(step.count));
+            auto* item =
+                new QListWidgetItem(object_icon(*step.container),
+                                    tx(text).arg(title).arg(counted ? step.index : step.index + 1).arg(step.count));
             item->setForeground(colors::muted());
             plan_->addItem(item);
             continue;
@@ -416,7 +419,8 @@ void Transport::add_way_lines() {
         if (plays_nothing) {
             value = tx(Text::TransportSwitchPlaysNothing).arg(value);
         }
-        auto* item = new QListWidgetItem(object_icon(*step.container), tx(Text::TransportSwitchValue).arg(title, value));
+        auto* item =
+            new QListWidgetItem(object_icon(*step.container), tx(Text::TransportSwitchValue).arg(title, value));
         item->setForeground(colors::muted());
         plan_->addItem(item);
     }

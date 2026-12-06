@@ -53,6 +53,9 @@ int usage() {
                  "          --drop-references: removed sounds leave actions, events and other lists;\n"
                  "          --weight: the share of plays of a sound in Random mode, 0.001..100 as in Wwise\n"
                  "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n"
+                 "--xorpad <file>: use this shared bank-header key\n"
+                 "--recover-xorpad: try recovering a BKHD key from an encrypted bank\n"
+                 "--bank-version <number>: restrict --recover-xorpad to this Wwise bank version\n"
                  "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
                  "          of such a bank is saved into its .pck\n"
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
@@ -145,6 +148,21 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.output = args[++i];
         } else if (arg == "--wem" && has_value) {
             options.wem = args[++i];
+        } else if (arg == "--xorpad") {
+            if (!has_value || path_to_utf8(args[i + 1]).starts_with("--")) {
+                return std::nullopt;
+            }
+            options.xorpad = args[++i];
+        } else if (arg == "--recover-xorpad") {
+            options.recover_xorpad = true;
+        } else if (arg == "--bank-version") {
+            if (!has_value) {
+                return std::nullopt;
+            }
+            options.bank_version = parse_number<std::uint32_t>(path_to_utf8(args[++i]));
+            if (!options.bank_version || *options.bank_version == 0) {
+                return std::nullopt;
+            }
         } else if (arg == "--id" && has_value) {
             options.id = parse_id(path_to_utf8(args[++i]));
             if (!options.id) {
@@ -218,7 +236,7 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.inputs.push_back(args[i]);
         }
     }
-    if (options.inputs.empty()) {
+    if (options.inputs.empty() || (options.bank_version && !options.recover_xorpad)) {
         return std::nullopt;
     }
     return options;

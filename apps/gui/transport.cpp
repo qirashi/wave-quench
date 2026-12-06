@@ -457,5 +457,4 @@ void Transport::update_levels() {
     meter_->push(peaks.left, peaks.right);
 }
 
-
 }  // namespace wq::gui

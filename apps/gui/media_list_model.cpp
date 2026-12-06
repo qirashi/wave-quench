@@ -116,8 +116,7 @@ Qt::DropActions MediaListModel::supportedDropActions() const {
     return Qt::CopyAction | Qt::LinkAction | Qt::MoveAction;
 }
 
-bool MediaListModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int,
-                                     const QModelIndex& parent) const {
+bool MediaListModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
     return location(parent) && ObjectTreeModel::dropped_wem(data);
 }
 

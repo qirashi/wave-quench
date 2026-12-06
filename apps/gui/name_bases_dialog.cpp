@@ -49,9 +49,9 @@ bool copy_base(QWidget* parent, const QString& source, const QString& folder) {
         return false;
     }
     if (QFile::exists(target)) {
-        const auto answer = QMessageBox::question(
-            parent, tx(Text::NameBasesNameBases),
-            tx(Text::NameBasesBaseAlreadyExistsReplaceIt).arg(QFileInfo(target).fileName()));
+        const auto answer =
+            QMessageBox::question(parent, tx(Text::NameBasesNameBases),
+                                  tx(Text::NameBasesBaseAlreadyExistsReplaceIt).arg(QFileInfo(target).fileName()));
         if (answer != QMessageBox::Yes || !QFile::remove(target)) {
             return false;
         }
@@ -111,8 +111,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     auto* content = new QVBoxLayout;
     content->setContentsMargins(12, 10, 12, 12);
     content->setSpacing(10);
-    content->addWidget(note_label(tx(Text::NameBasesNamesForHashedIds),
-                                  this));
+    content->addWidget(note_label(tx(Text::NameBasesNamesForHashedIds), this));
     content->addWidget(list_, 1);
     content->addLayout(buttons);
 
@@ -183,15 +182,16 @@ void NameBasesDialog::toggled(QTreeWidgetItem* item, int column) {
 }
 
 void NameBasesDialog::add_files() {
-    const QStringList files = QFileDialog::getOpenFileNames(this, tx(Text::NameBasesAddNameBases), last_folder(QStringLiteral("names")),
-                                                            tx(Text::NameBasesNameBasesWqn));
+    const QStringList files = QFileDialog::getOpenFileNames(
+        this, tx(Text::NameBasesAddNameBases), last_folder(QStringLiteral("names")), tx(Text::NameBasesNameBasesWqn));
     if (files.isEmpty()) {
         return;
     }
     remember_folder(QStringLiteral("names"), files.front());
     const QString folder = user_bases_folder();
     if (!QDir().mkpath(folder)) {
-        QMessageBox::warning(this, tx(Text::NameBasesNameBases), tx(Text::NameBasesCouldntCreateFolder).arg(QDir::toNativeSeparators(folder)));
+        QMessageBox::warning(this, tx(Text::NameBasesNameBases),
+                             tx(Text::NameBasesCouldntCreateFolder).arg(QDir::toNativeSeparators(folder)));
         return;
     }
     QStringList failed;
@@ -201,7 +201,8 @@ void NameBasesDialog::add_files() {
         }
     }
     if (!failed.isEmpty()) {
-        session_.log(wwiser::LogLevel::Error, tx(Text::NameBasesNameBasesNotCopied).arg(failed.join(QStringLiteral(", "))));
+        session_.log(wwiser::LogLevel::Error,
+                     tx(Text::NameBasesNameBasesNotCopied).arg(failed.join(QStringLiteral(", "))));
     }
     fill();
 }

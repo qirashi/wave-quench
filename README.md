@@ -62,6 +62,11 @@ Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. En
 
 ### Known limitations
 
+Banks with encrypted headers may require `xorpad.bin`. **Open sound folder** reads one key from the selected
+folder or its immediate parent. **Open mod project** uses the key embedded in the project. If a key is needed
+when opening a mod project or adding files, the GUI offers to load it and retries the affected banks. The
+current key is shared by the project and embedded when it is saved.
+
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
 - Wwise project export targets 2019.2. The export report lists settings that could not be transferred.

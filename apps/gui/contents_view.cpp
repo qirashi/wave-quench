@@ -74,10 +74,9 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     layout->addWidget(make_header());
     layout->addWidget(card_body(pages_, this), 1);
 
-    connect(media_model_, &MediaListModel::media_dropped, this,
-            [this](std::int64_t id, const QString& file) {
-                media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
-            });
+    connect(media_model_, &MediaListModel::media_dropped, this, [this](std::int64_t id, const QString& file) {
+        media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
+    });
     // After the drop is over: the menu waits for a choice and an edit may
     // parse the bank again, rebuilding this view.
     connect(tree_model_, &ObjectTreeModel::sounds_dropped, this,
@@ -111,8 +110,7 @@ QWidget* ContentsView::make_header() {
     title_ = card_title(QString(), this);
     count_ = new QLabel(this);
     count_->setObjectName(QStringLiteral("muted"));
-    auto* hint = new QLabel(
-        tx(Text::ContentsSpaceToListenDoubleClickTo), this);
+    auto* hint = new QLabel(tx(Text::ContentsSpaceToListenDoubleClickTo), this);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
 
@@ -299,10 +297,7 @@ void ContentsView::show_target(const Target& target) {
                 }
                 found += any ? 1 : 0;
             }
-            title = tx(Text::ContentsStreamedWemOfOpen)
-                        .arg(qs(target.bank->filename()))
-                        .arg(found)
-                        .arg(ids.size());
+            title = tx(Text::ContentsStreamedWemOfOpen).arg(qs(target.bank->filename())).arg(found).arg(ids.size());
             media_model_->set_media(std::move(media));
             page = MediaPage;
             break;
@@ -320,8 +315,7 @@ void ContentsView::show_target(const Target& target) {
         }
         case Target::Kind::Package:
         case Target::Kind::PackageTable: {
-            const auto table =
-                target.kind == Target::Kind::Package ? wwiser::PackageTable::Sounds : target.table;
+            const auto table = target.kind == Target::Kind::Package ? wwiser::PackageTable::Sounds : target.table;
             title = qs(workspace.packages()[target.package].input.file.filename());
             package_model_->show(target.package, table);
             package_table_->sortByColumn(-1, Qt::AscendingOrder);
@@ -329,8 +323,7 @@ void ContentsView::show_target(const Target& target) {
             break;
         }
         case Target::Kind::Media:
-        case Target::Kind::PackageEntry:
-            return;  // a row of the contents: they stay
+        case Target::Kind::PackageEntry: return;  // a row of the contents: they stay
         case Target::Kind::None:
         case Target::Kind::Folder:
             empty_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
@@ -343,8 +336,8 @@ void ContentsView::show_target(const Target& target) {
     }
     pages_->setCurrentIndex(page);
     title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
-    const int rows = page == TreePage ? tree_model_->rowCount()
-                     : page == MediaPage ? media_model_->rowCount()
+    const int rows = page == TreePage      ? tree_model_->rowCount()
+                     : page == MediaPage   ? media_model_->rowCount()
                      : page == PackagePage ? package_model_->rowCount()
                                            : 0;
     count_->setText(page == EmptyPage ? QString() : tx(Text::ContentsRows).arg(rows));
@@ -391,9 +384,9 @@ void ContentsView::go_up() {
 void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& object) {
     if (wq::takes_sounds(object)) {
         menu.addSeparator();
-        menu.addAction(icons::get(QStringLiteral("add")), structure_actions::add_text(object), this,
-                       [this, &object] { structure_actions::add_sounds(this, session_, object); },
-                       Qt::QueuedConnection);
+        menu.addAction(
+            icons::get(QStringLiteral("add")), structure_actions::add_text(object), this,
+            [this, &object] { structure_actions::add_sounds(this, session_, object); }, Qt::QueuedConnection);
         if (!structure_actions::container_media(object).empty()) {
             menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::ContentsReplaceSoundsInOrder), this,
                            [this, &object] { structure_actions::replace_in_order(this, session_, object); });
@@ -401,9 +394,9 @@ void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& obje
     }
     if (structure_actions::sound_container(session_, object)) {
         menu.addSeparator();
-        menu.addAction(icons::get(QStringLiteral("delete")), tx(Text::CommonRemoveFromContainer), this,
-                       [this, &object] { structure_actions::remove_sound(this, session_, object); },
-                       Qt::QueuedConnection);
+        menu.addAction(
+            icons::get(QStringLiteral("delete")), tx(Text::CommonRemoveFromContainer), this,
+            [this, &object] { structure_actions::remove_sound(this, session_, object); }, Qt::QueuedConnection);
     }
 }
 
@@ -422,7 +415,8 @@ void ContentsView::context_menu(const QPoint& position) {
         media = tree_model_->media_id(index);
     }
     if (target->kind == Target::Kind::Object) {
-        menu.addAction(object_icon(*target->object), tx(Text::CommonOpen), this, [this, t = *target] { emit opened(t); });
+        menu.addAction(object_icon(*target->object), tx(Text::CommonOpen), this,
+                       [this, t = *target] { emit opened(t); });
     }
     if (media || target->kind == Target::Kind::PackageEntry) {
         menu.addAction(icons::get(QStringLiteral("play")), tx(Text::ContentsListenSpace), this,
@@ -471,13 +465,14 @@ void ContentsView::context_menu(const QPoint& position) {
                 }
             }
             if (!closed.empty()) {
-                menu.addAction(icons::get(QStringLiteral("open")),
-                               closed.size() == 1 ? tx(Text::PackageOpenBank)
-                                                  : tx(Text::PackageOpenBanks).arg(closed.size()),
-                               this, [this, package, closed] { session_.open_packed_banks(package, closed); });
+                menu.addAction(
+                    icons::get(QStringLiteral("open")),
+                    closed.size() == 1 ? tx(Text::PackageOpenBank) : tx(Text::PackageOpenBanks).arg(closed.size()),
+                    this, [this, package, closed] { session_.open_packed_banks(package, closed); });
             }
         }
-        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSelected).arg(entries.size()), this,
+        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSelected).arg(entries.size()),
+                       this,
                        [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
     }
     if (!menu.isEmpty()) {

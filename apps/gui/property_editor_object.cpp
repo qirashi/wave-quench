@@ -124,7 +124,6 @@ QTreeWidget* object_list(const QStringList& headers) {
 
 }  // namespace
 
-
 void PropertyEditor::show_object(const wwiser::Object& object) {
     const auto id = object_id(object);
     set_header(object_icon(object), object_title(object),
@@ -223,8 +222,8 @@ QString PropertyEditor::child_label(const wwiser::Object& child) const {
     const auto& workspace = session_.workspace();
     const auto id = object_id(child).value_or(0);
     const bool added = std::ranges::any_of(workspace.changes(), [id](const wq::Change& change) {
-        return change.kind == wq::ChangeKind::Structure &&
-               change.structure == wq::StructureEdit::VariantAdded && change.object == id;
+        return change.kind == wq::ChangeKind::Structure && change.structure == wq::StructureEdit::VariantAdded &&
+               change.object == id;
     });
     const auto media = media_ids(workspace.hierarchy(), child);
     const bool replaced = std::ranges::any_of(media, [&](std::int64_t wem) { return workspace.media_changed(wem); });
@@ -421,8 +420,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
             page.add_row(child_label(*child), link(*child));
         }
         add_field_row(page, tx(Text::PropsCrossfadeLayers), object, "ulNumLayers");
-        page.add_text(tx(Text::PropsAllSoundsOfABlendContainer),
-                      QStringLiteral("hint"));
+        page.add_text(tx(Text::PropsAllSoundsOfABlendContainer), QStringLiteral("hint"));
     } else if (kind == "CAkSound") {
         // the codec and storage are in the General table
         page.add_section(tx(Text::PropsSource));
@@ -462,8 +460,7 @@ void PropertyEditor::add_music_rows(Inspector& page, const wwiser::Object& objec
     add_field_row(page, tx(Text::PropsTransitionRules), object, "numRules");
 }
 
-void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media,
-                                    const wwiser::Root& bank) {
+void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Root& bank) {
     const auto& workspace = session_.workspace();
     const auto changed = std::ranges::count_if(media, [&](std::int64_t id) { return workspace.media_changed(id); });
     const auto loaded =
@@ -584,6 +581,5 @@ QWidget* PropertyEditor::used_in_page(const std::vector<const wwiser::Object*>& 
     }
     return object_list_page(list);
 }
-
 
 }  // namespace wq::gui

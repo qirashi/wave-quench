@@ -5,7 +5,10 @@
 #include "core/parallel.h"
 #include "core/strings.h"
 
+#include <wwiser/errors.h>
+#include <wwiser/fnv.h>
 #include <wwiser/parser.h>
+#include <wwiser/soundbanks_info.h>
 
 #include <algorithm>
 #include <charconv>
@@ -13,8 +16,10 @@
 #include <format>
 #include <iterator>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace wq {
@@ -72,15 +77,20 @@ void append(LoadBatch& batch, LoadBatch part) {
     std::ranges::move(part.banks, std::back_inserter(batch.banks));
     std::ranges::move(part.packages, std::back_inserter(batch.packages));
     std::ranges::move(part.media, std::back_inserter(batch.media));
-    batch.failed += part.failed;
+    std::ranges::move(part.failures, std::back_inserter(batch.failures));
 }
 
-const std::filesystem::path& file_of(const InputFile& input) {
-    return input.file;
+bool is_file(const std::filesystem::path& file) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(file, error);
 }
 
-const std::filesystem::path& file_of(const PackedBankInput& input) {
-    return input.input.file;
+LoadFailure load_failure(const InputFile& input, const char* reason) {
+    return {input, std::nullopt, reason};
+}
+
+LoadFailure load_failure(const PackedBankInput& input, const char* reason) {
+    return {input.input, input.slot, reason};
 }
 
 // load(input, batch, logger) for every input on all cores; the batches are
@@ -93,10 +103,12 @@ LoadBatch load_all(std::span<const Input> inputs, const Load& load, const wwiser
         try {
             load(inputs[i], parts[i], safe_logger);
         } catch (const std::exception& e) {
-            parts[i] = {};
-            parts[i].failed = 1;
+            auto failure = load_failure(inputs[i], e.what());
+            failure.needs_xorpad = dynamic_cast<const wwiser::XorpadError*>(&e) != nullptr;
             log(safe_logger, wwiser::LogLevel::Error,
-                std::format("{}: {}", wwiser::path_to_utf8(file_of(inputs[i]).filename()), e.what()));
+                std::format("{}: {}", wwiser::path_to_utf8(failure.input.file.filename()), failure.reason));
+            parts[i] = {};
+            parts[i].failures.push_back(std::move(failure));
         }
     });
     LoadBatch batch;
@@ -106,14 +118,14 @@ LoadBatch load_all(std::span<const Input> inputs, const Load& load, const wwiser
     return batch;
 }
 
-void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& logger) {
+void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& logger,
+                const wwiser::ParseOptions& options) {
     switch (input.kind) {
         case FileKind::Bank:
-            batch.banks.push_back({input, wwiser::parse_bank_file(input.file, bank_options(input.file), logger)});
+            batch.banks.push_back({input, wwiser::parse_bank_file(input.file, options, logger)});
             break;
         case FileKind::Package:
-            batch.packages.push_back(
-                {input, std::make_unique<wwiser::Package>(wwiser::Package::open(input.file))});
+            batch.packages.push_back({input, std::make_unique<wwiser::Package>(wwiser::Package::open(input.file))});
             break;
         case FileKind::Media:
             batch.media.push_back({input, media_id(input.file).value_or(0), std::filesystem::file_size(input.file)});
@@ -126,11 +138,6 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
 // the banks with a report of their own: only it names the states and game
 // parameters of the whole game.
 constexpr wwiser::CompanionFiles kCompanionFiles{.json_over_xml = true};
-
-bool is_file(const std::filesystem::path& file) {
-    std::error_code error;
-    return std::filesystem::is_regular_file(file, error);
-}
 
 // SoundbanksInfo in the folders of the banks and packages and one level up
 // (the banks of a language lie in a subfolder), each file once. Each folder
@@ -228,22 +235,33 @@ void add_names_and_reports(NameSet& set, std::span<const wwiser::Root* const> ba
 
 }  // namespace
 
-// The game keeps one xorpad.bin for all its banks, while the banks of a
-// voice lie in subfolders (Aria/Aria_crew). The library looks only next to
-// the bank, so the nearest key in the bank's folder or above is passed.
-wwiser::ParseOptions bank_options(const std::filesystem::path& bank) {
+std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder) {
+    if (folder.empty()) {
+        return {};
+    }
     std::error_code error;
-    const auto absolute = std::filesystem::absolute(bank, error);
-    for (auto folder = (error ? bank : absolute).parent_path(); !folder.empty(); folder = folder.parent_path()) {
-        const auto key = folder / "xorpad.bin";
-        if (std::filesystem::is_regular_file(key, error)) {
-            return {read_bytes(key)};
+    const auto absolute = std::filesystem::absolute(folder, error);
+    auto opened = (error ? folder : absolute).lexically_normal();
+    if (!opened.has_filename() && opened.has_relative_path()) {
+        opened = opened.parent_path();
+    }
+    const auto parent = opened.parent_path();
+    for (const auto& dir : {opened, opened == parent ? std::filesystem::path{} : parent}) {
+        if (dir.empty()) {
+            continue;
         }
-        if (folder == folder.parent_path()) {
-            break;  // the root of the drive
+        const auto file = dir / "xorpad.bin";
+        if (is_file(file)) {
+            try {
+                if (auto key = read_bytes(file); !key.empty()) {
+                    return key;
+                }
+            } catch (const std::runtime_error&) {
+                // Try the other location if the file cannot be read.
+            }
         }
     }
-    return {};
+    return std::nullopt;
 }
 
 std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path& folder) {
@@ -293,41 +311,211 @@ std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> pat
     return inputs;
 }
 
-LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger) {
-    return load_all(inputs, load_input, logger);
+LoadBatch load_inputs(std::span<const InputFile> inputs, const wwiser::Logger& logger,
+                      const wwiser::ParseOptions& options) {
+    const auto load = [&](const InputFile& input, LoadBatch& batch, const wwiser::Logger& safe_logger) {
+        load_input(input, batch, safe_logger, options);
+    };
+    return load_all(inputs, load, logger);
 }
 
-LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger) {
-    const auto load = [](const PackedBankInput& input, LoadBatch& batch, const wwiser::Logger& safe_logger) {
+LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger,
+                            const wwiser::ParseOptions& options) {
+    const auto load = [&](const PackedBankInput& input, LoadBatch& batch, const wwiser::Logger& safe_logger) {
         const auto& file = input.input.file;
-        auto root = wwiser::parse_bank(input.bytes, wwiser::path_to_utf8(file.filename()),
-                                       wwiser::path_to_utf8(file.parent_path()), bank_options(file), safe_logger);
+        auto root = wwiser::parse_bank(input.package.get().bytes(input.entry), wwiser::path_to_utf8(file.filename()),
+                                       wwiser::path_to_utf8(file.parent_path()), options, safe_logger);
         batch.banks.push_back({input.input, std::move(root), input.slot});
     };
     return load_all(inputs, load, logger);
 }
 
-std::shared_ptr<const wwiser::NameDb> load_name_db(const std::filesystem::path& file, const wwiser::Logger& logger) {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(file, error)) {
-        log(logger, wwiser::LogLevel::Info, std::format("names: no {}", wwiser::path_to_utf8(file)));
-        return nullptr;
+namespace {
+
+struct BankIdentity {
+    std::uint32_t id = 0;
+    std::string language;
+
+    void add(const BankIdentity& other) {
+        if (id != 0 && other.id != 0 && id != other.id) {
+            return;  // the reports describe different banks
+        }
+        if (id == 0) {
+            id = other.id;
+        }
+        if (language.empty()) {
+            language = other.language;
+        }
     }
+
+    bool complete() const noexcept { return id != 0 && !language.empty(); }
+};
+
+std::vector<wwiser::InfoBank> recovery_report(const std::filesystem::path& file) {
     try {
-        auto database = std::make_shared<const wwiser::NameDb>(wwiser::NameDb::load(file));
-        log(logger, wwiser::LogLevel::Info,
-            std::format("names: {} names in {}", database->size(), wwiser::path_to_utf8(file)));
-        return database;
-    } catch (const std::exception& e) {
-        log(logger, wwiser::LogLevel::Error, std::format("names: {}: {}", wwiser::path_to_utf8(file), e.what()));
-        return nullptr;
+        return wwiser::read_info_banks(file);
+    } catch (const wwiser::ReaderError&) {
+        return {};  // the report supplies optional plaintext hints
     }
+}
+
+BankIdentity own_bank_identity(const std::filesystem::path& file, std::string_view stem) {
+    for (const char* extension : {".json", ".xml"}) {
+        auto report = file;
+        report.replace_extension(extension);
+        if (is_file(report)) {
+            const auto banks = recovery_report(report);
+            const auto info =
+                std::ranges::find_if(banks, [&](const wwiser::InfoBank& bank) { return lowercase(bank.name) == stem; });
+            if (info != banks.end()) {
+                return {info->id, info->language};
+            }
+            if (banks.size() == 1) {
+                return {banks.front().id, banks.front().language};
+            }
+        }
+    }
+    return {};
+}
+
+// Shared reports may list many banks with the same name in different languages.
+// Match their paths, and read each folder's report only once per recovery.
+class RecoveryReports {
+public:
+    BankIdentity identity(const InputFile& input, std::string_view stem) {
+        auto identity = own_bank_identity(input.file, stem);
+        const auto path = file_key(input.file);
+        const auto folder = input.file.parent_path();
+        for (const auto& dir : {folder, folder.parent_path(), input.base}) {
+            if (identity.complete()) {
+                break;
+            }
+            if (dir.empty()) {
+                continue;
+            }
+            const auto& banks = banks_in(dir);
+            if (const auto bank = banks.find(path); bank != banks.end()) {
+                identity.add(bank->second);
+            }
+        }
+        return identity;
+    }
+
+private:
+    using BankIdentities = std::unordered_map<std::string, BankIdentity>;
+
+    const BankIdentities& banks_in(const std::filesystem::path& folder) {
+        auto [found, inserted] = folders_.try_emplace(file_key(folder));
+        if (inserted) {
+            if (const auto file = soundbanks_info(folder)) {
+                for (auto& bank : recovery_report(*file)) {
+                    if (!bank.path.empty()) {
+                        std::ranges::replace(bank.path, '\\', '/');
+                        const auto path = folder / wwiser::utf8_to_path(bank.path);
+                        found->second.try_emplace(file_key(path), BankIdentity{bank.id, std::move(bank.language)});
+                    }
+                }
+            }
+        }
+        return found->second;
+    }
+
+    std::unordered_map<std::string, BankIdentities> folders_;
+};
+
+wwiser::XorpadHints recovery_hints(const InputFile& file, const BankIdentity& identity, std::string_view stem,
+                                   std::optional<std::uint32_t> version) {
+    const auto id = identity.id != 0 ? identity.id : media_id(file.file).value_or(wwiser::fnv::hash(stem));
+    return {
+        .bank_id = static_cast<std::uint32_t>(id),
+        .language_hash = wwiser::fnv::hash(identity.language.empty() ? std::string_view("sfx") : identity.language),
+        .version = version,
+    };
+}
+
+std::vector<wwiser::XorpadCandidate> recover_packed_xorpad(const PackedBankInput& bank,
+                                                           std::optional<std::uint32_t> version) {
+    if (bank.entry.id > UINT32_MAX) {
+        return {};
+    }
+    const auto& package = bank.package.get();
+    const auto language = package.languages().find(bank.entry.language_id);
+    const wwiser::XorpadHints hints{
+        .bank_id = static_cast<std::uint32_t>(bank.entry.id),
+        .language_hash = wwiser::fnv::hash(language == package.languages().end() ? "sfx" : language->second),
+        .language_id = bank.entry.language_id,
+        .version = version,
+    };
+    try {
+        return wwiser::recover_xorpad(package.bytes(bank.entry), hints);
+    } catch (const wwiser::ReaderError&) {
+        return {};  // another source may be readable
+    }
+}
+
+}  // namespace
+
+std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> files,
+                                                    std::span<const PackedBankInput> packed,
+                                                    std::optional<std::uint32_t> version) {
+    RecoveryReports reports;
+    // Init.bnk has the conventional Init ID and SFX language. Other banks
+    // may share the same filename across languages, so an SFX guess is weaker.
+    for (const auto& file : files) {
+        if (file.kind == FileKind::Bank && lowercase(wwiser::path_to_utf8(file.file.stem())) == "init") {
+            const auto hints = recovery_hints(file, reports.identity(file, "init"), "init", version);
+            if (auto candidates = wwiser::recover_xorpad(file.file, hints); !candidates.empty()) {
+                return candidates;
+            }
+        }
+    }
+
+    std::vector<std::pair<const InputFile*, wwiser::XorpadHints>> fallback;
+    for (const auto& file : files) {
+        if (file.kind != FileKind::Bank) {
+            continue;
+        }
+        const auto stem = lowercase(wwiser::path_to_utf8(file.file.stem()));
+        if (stem == "init") {
+            continue;  // already tried
+        }
+        const auto identity = reports.identity(file, stem);
+        const auto hints = recovery_hints(file, identity, stem, version);
+        if (identity.complete()) {
+            if (auto candidates = wwiser::recover_xorpad(file.file, hints); !candidates.empty()) {
+                return candidates;
+            }
+        } else {
+            fallback.emplace_back(&file, hints);
+        }
+    }
+
+    for (const auto& bank : packed) {
+        const auto& languages = bank.package.get().languages();
+        if (languages.contains(bank.entry.language_id)) {
+            if (auto candidates = recover_packed_xorpad(bank, version); !candidates.empty()) {
+                return candidates;
+            }
+        }
+    }
+    for (const auto& [file, hints] : fallback) {
+        if (auto candidates = wwiser::recover_xorpad(file->file, hints); !candidates.empty()) {
+            return candidates;
+        }
+    }
+    for (const auto& bank : packed) {
+        if (!bank.package.get().languages().contains(bank.entry.language_id)) {
+            if (auto candidates = recover_packed_xorpad(bank, version); !candidates.empty()) {
+                return candidates;
+            }
+        }
+    }
+    return {};
 }
 
 NameSet load_names(std::span<const wwiser::Root* const> banks, const NameSources& sources,
                    const wwiser::Logger& logger) {
     NameSet set{std::make_shared<wwiser::Names>(logger), std::make_shared<EventReports>()};
-    set.names->set_database(sources.database);
     set.names->set_unescape_json(true);  // file paths as the .xml has them
     add_names_and_reports(set, banks, sources, logger);
     for (const auto& base : sources.bases) {

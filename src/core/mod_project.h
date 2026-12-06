@@ -26,7 +26,7 @@ namespace wq {
 class ZipReader;
 
 inline constexpr std::string_view kModProjectExtension = ".wqmod";
-inline constexpr std::int64_t kModProjectFormat = 1;
+inline constexpr std::int64_t kModProjectFormat = 2;
 
 // A file of the game by its path below the game folder ("/" between the
 // folders); a bank kept in a package by the package, its id and language.
@@ -111,6 +111,7 @@ struct ModProject {
     bool whole_folder = false;         // the game folder was opened as a whole
     std::vector<ProjectFile> files;    // the files that were open
     std::string voice_language;        // the one chosen, if any
+    std::vector<std::uint8_t> xorpad;  // the project's shared bank-header key, if any
     std::vector<ChangeRecord> changes;
 };
 

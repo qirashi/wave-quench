@@ -69,22 +69,14 @@ std::uint64_t voice_id(const wq::Voice& voice) {
 wq::audio::MixVoice mix_voice(const wq::Voice& voice, const std::optional<wq::LoopRegion>& loop,
                               std::shared_ptr<wq::audio::MixSound> sound) {
     const bool cut = voice.end && (!loop || *voice.end < loop->end - kCutTolerance);
-    return {voice_id(voice),
-            std::move(sound),
-            voice.start,
-            voice.volume_db,
-            voice.pitch_cents,
-            voice.offset,
-            voice.plays,
-            voice.infinite,
-            voice.wem_loop,
-            voice.fade_in,
-            voice.fade_out,
-            voice.fade_in_shape,
-            voice.fade_out_shape,
-            voice.infinite && !cut ? std::nullopt : voice.end,
-            voice.volume,
-            voice.pitch};
+    return {voice_id(voice),      std::move(sound),
+            voice.start,          voice.volume_db,
+            voice.pitch_cents,    voice.offset,
+            voice.plays,          voice.infinite,
+            voice.wem_loop,       voice.fade_in,
+            voice.fade_out,       voice.fade_in_shape,
+            voice.fade_out_shape, voice.infinite && !cut ? std::nullopt : voice.end,
+            voice.volume,         voice.pitch};
 }
 
 // The length of a .wem and its loop by its header (a prefetched start has them too).
@@ -295,9 +287,10 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
                 return std::nullopt;
             }
             const auto owners = workspace.media_owners(target.media);
-            return media_choice(target.media, owners.empty() ? qs(workspace.location_name(*copy))
-                                                             : QStringLiteral("%1 · %2").arg(object_kind_text(*owners.front()),
-                                                                                 object_title(*owners.front())));
+            return media_choice(target.media, owners.empty()
+                                                  ? qs(workspace.location_name(*copy))
+                                                  : QStringLiteral("%1 · %2").arg(object_kind_text(*owners.front()),
+                                                                                  object_title(*owners.front())));
         }
         case Target::Kind::Object: {
             if (picks(*target.object)) {
@@ -307,7 +300,7 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
             for (const auto& ref : workspace.hierarchy().media(*target.object)) {
                 if (workspace.preferred_copy(ref.source_id)) {
                     return media_choice(ref.source_id, QStringLiteral("%1 · %2").arg(object_kind_text(*ref.owner),
-                                                                         object_title(*ref.owner)));
+                                                                                     object_title(*ref.owner)));
                 }
             }
             if (plays_itself(*target.object)) {
@@ -330,9 +323,9 @@ std::optional<Transport::Choice> Transport::choice_for(const Target& target) {
                                 return workspace.packages().at(package).package->bytes(entry);
                             }};
             choice.title = QStringLiteral("%1.wem").arg(entry.id);
-            choice.subtitle = QStringLiteral("%1 · %2").arg(qs(file.input.file.filename()),
-                                                qs(workspace.language_name({wq::FileKind::Package, package},
-                                                                           entry.language_id)));
+            choice.subtitle = QStringLiteral("%1 · %2").arg(
+                qs(file.input.file.filename()),
+                qs(workspace.language_name({wq::FileKind::Package, package}, entry.language_id)));
             try {
                 if (const auto info = wwiser::read_wem_info(file.package->bytes(entry))) {
                     choice.length = info->seconds();

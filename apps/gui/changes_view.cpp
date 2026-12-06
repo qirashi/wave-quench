@@ -130,8 +130,7 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
             return text;
         }
         case wq::StructureEdit::VariantRemoved: {
-            QString text =
-                tx(Text::CommonRemovedFromContainer).arg(change.object).arg(change.container);
+            QString text = tx(Text::CommonRemovedFromContainer).arg(change.object).arg(change.container);
             const auto dropped = std::ranges::count_if(change.dropped, [](const wwiser::DroppedReference& reference) {
                 return reference.fix != wwiser::ReferenceFix::Kept;
             });
@@ -226,24 +225,14 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
     const QString wem = QStringLiteral("%1.wem").arg(change.location.id);
     const QString owner = qs(issue.owner.empty() ? change.owner : issue.owner);  // of the source checked
     switch (issue.kind) {
-        case wq::IssueKind::NotWem:
-            return tx(Text::ChangesIsNotARIFFWemThe)
-                .arg(wem, qs(change.source.filename()));
+        case wq::IssueKind::NotWem: return tx(Text::ChangesIsNotARIFFWemThe).arg(wem, qs(change.source.filename()));
         case wq::IssueKind::CodecChanged:
             return tx(Text::ChangesCodecInsteadOf).arg(wem, qs(issue.after->codec()), qs(issue.before->codec()));
         case wq::IssueKind::ChannelsChanged:
-            return tx(Text::ChangesChannelsInsteadOf)
-                .arg(wem)
-                .arg(issue.after->channels)
-                .arg(issue.before->channels);
+            return tx(Text::ChangesChannelsInsteadOf).arg(wem).arg(issue.after->channels).arg(issue.before->channels);
         case wq::IssueKind::SampleRateChanged:
-            return tx(Text::ChangesHzInsteadOfHz)
-                .arg(wem)
-                .arg(issue.after->sample_rate)
-                .arg(issue.before->sample_rate);
-        case wq::IssueKind::StreamedPartMissing:
-            return tx(Text::ChangesTheBankHoldsOnlyTheStart)
-                .arg(wem);
+            return tx(Text::ChangesHzInsteadOfHz).arg(wem).arg(issue.after->sample_rate).arg(issue.before->sample_rate);
+        case wq::IssueKind::StreamedPartMissing: return tx(Text::ChangesTheBankHoldsOnlyTheStart).arg(wem);
         case wq::IssueKind::FirstStreamedInBank:
             return tx(Text::ChangesFirstStreamedInBank)
                 .arg(QStringLiteral("%1.wem").arg(change.media), qs(workspace.file_name(change.file)));
@@ -505,7 +494,7 @@ void ChangesView::fill_changes() {
             count += add_new_media(group, file);
             home_banks = add_packed_copies(group, file);
         }
-        group->setText(0, count > 0     ? tx(Text::ChangesChanges).arg(qs(workspace.file_name(file))).arg(count)
+        group->setText(0, count > 0    ? tx(Text::ChangesChanges).arg(qs(workspace.file_name(file))).arg(count)
                           : home_banks ? tx(Text::ChangesBankInPackage).arg(qs(workspace.file_name(file)))
                                        : tx(Text::ChangesBankCopy).arg(qs(workspace.file_name(file))));
         group->setForeground(0, colors::modified());

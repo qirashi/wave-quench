@@ -15,6 +15,7 @@
 #include "name_bases_dialog.h"
 #include "open_dialogs.h"
 #include "playback.h"
+#include "problems_view.h"
 #include "project_actions.h"
 #include "property_editor.h"
 #include "qt_text.h"
@@ -25,6 +26,7 @@
 #include "title_bar.h"
 #include "transport.h"
 
+#include "core/files.h"
 #include "icons/icons.h"
 
 #include <QAbstractButton>
@@ -40,6 +42,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -49,6 +52,8 @@
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSettings>
 #include <QSplitter>
@@ -61,8 +66,10 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -81,16 +88,65 @@ const QList<int> kCenterSizes = {430, 400};
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
 constexpr int kLayoutVersion = 3;
-enum ExportDockPage { ChangesPage, LogPage };
+enum ExportDockPage { ChangesPage, LogPage, ProblemsPage };
 
-// A thin line between the parts of the status bar (Texture Core).
-QFrame* separator(QWidget* parent) {
-    auto* line = new QFrame(parent);
-    line->setFrameShape(QFrame::VLine);
-    line->setFrameShadow(QFrame::Plain);
-    line->setForegroundRole(QPalette::Mid);
-    line->setFixedHeight(14);
-    return line;
+std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool replacing,
+                                                       const Session::RecoverXorpad& recover) {
+    const auto title = tx(Text::SessionChooseXorpad);
+    const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
+    for (;;) {
+        QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Cancel, parent);
+        const auto* open = box.addButton(tx(Text::SessionChooseXorpad), QMessageBox::AcceptRole);
+        const auto* recover_button = box.addButton(tx(Text::SessionRecoverXorpad), QMessageBox::ActionRole);
+        box.exec();
+        if (box.clickedButton() == recover_button) {
+            QProgressDialog progress(tx(Text::SessionRecoveringXorpad), {}, 0, 0, parent);
+            progress.setCancelButton(nullptr);
+            progress.setWindowFlag(Qt::WindowCloseButtonHint, false);
+            QFutureWatcher<std::vector<wwiser::XorpadCandidate>> watcher;
+            QObject::connect(&watcher, &QFutureWatcherBase::finished, &progress, &QDialog::accept);
+            watcher.setFuture(QtConcurrent::run(recover));
+            if (!watcher.isFinished()) {
+                progress.exec();
+            }
+            try {
+                auto candidates = watcher.result();
+                if (candidates.empty()) {
+                    QMessageBox::warning(parent, title, tx(Text::SessionXorpadRecoveryFailed));
+                    continue;
+                }
+                QStringList versions;
+                for (const auto& candidate : candidates) {
+                    versions.push_back(QString::number(candidate.version));
+                }
+                bool accepted = false;
+                const auto version = QInputDialog::getItem(parent, title, tx(Text::SessionXorpadRecoveredVersion),
+                                                           versions, 0, false, &accepted);
+                if (accepted) {
+                    return std::move(candidates[versions.indexOf(version)].key);
+                }
+            } catch (const std::exception& e) {
+                QMessageBox::warning(parent, title,
+                                     tx(Text::SessionXorpadRecoveryFailed) + QStringLiteral("\n") + qs(e.what()));
+            }
+            continue;
+        }
+        if (box.clickedButton() != open) {
+            return std::nullopt;
+        }
+        const auto file = QFileDialog::getOpenFileName(parent, title, {}, tx(Text::SessionXorpadFiles));
+        if (file.isEmpty()) {
+            return std::nullopt;
+        }
+        try {
+            if (auto key = wq::read_bytes(to_path(file)); !key.empty()) {
+                return key;
+            }
+        } catch (const std::exception&) {
+            // The picker stays available for choosing another file.
+        }
+        QMessageBox::warning(parent, title, tx(Text::SessionXorpadNotRead).arg(file));
+    }
 }
 
 QToolButton* close_button(QDockWidget* dock) {
@@ -187,7 +243,10 @@ bool takes_text(const QWidget& widget) {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QStringLiteral("mainWindow"));
-    session_ = new Session(this);
+    session_ =
+        new Session([this](bool replacing,
+                           const Session::RecoverXorpad& recover) { return choose_xorpad(this, replacing, recover); },
+                    this);
     playback_ = new Playback(*session_, this);
     setWindowTitle(QGuiApplication::applicationDisplayName());
     setAcceptDrops(true);
@@ -202,8 +261,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     center_ = new QSplitter(Qt::Vertical, this);
     center_->setHandleWidth(6);
     center_->setChildrenCollapsible(false);
-    center_->addWidget(card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this),
-                            card_body(properties_, this), center_));
+    center_->addWidget(
+        card(card_head({card_title(tx(Text::MainPropertyEditor), this)}, this), card_body(properties_, this), center_));
     center_->addWidget(contents_);
     center_->setStretchFactor(1, 1);
     center_->setSizes(kCenterSizes);
@@ -296,8 +355,10 @@ void MainWindow::create_actions() {
     extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainExtractSounds), this);
     extract_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
     extract_action_->setToolTip(tx(Text::MainAllSoundsOfTheOpenFiles));
-    connect(extract_action_, &QAction::triggered, this,
-            [this] { media_actions::extract_everything(this, *session_); });
+    connect(extract_action_, &QAction::triggered, this, [this] { media_actions::extract_everything(this, *session_); });
+
+    export_xorpad_action_ = new QAction(icons::get(QStringLiteral("save-as")), tx(Text::MainExportXorpad), this);
+    connect(export_xorpad_action_, &QAction::triggered, this, [this] { media_actions::export_xorpad(this, *session_); });
 
     dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
     dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
@@ -382,6 +443,7 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     export_menu->addAction(extract_action_);
     create_project_menu(export_menu);
     export_menu->addSeparator();
+    export_menu->addAction(export_xorpad_action_);
     export_menu->addAction(dump_action_);
     menu->addSeparator();
     menu->addAction(close_selected_action_);
@@ -633,31 +695,28 @@ void MainWindow::create_status_bar() {
             update_busy();
         }
     });
-    bar->addPermanentWidget(separator(bar));
     coverage_ = new QLabel(bar);
     coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
     bar->addPermanentWidget(coverage_);
-    auto* problems_separator = separator(bar);
-    bar->addPermanentWidget(problems_separator);
 
     problems_ = new QToolButton(bar);
     problems_->setAutoRaise(true);
     problems_->setIcon(icons::get(QStringLiteral("log")));
     problems_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    problems_->setToolTip(tx(Text::MainOpenLog));
+    problems_->setToolTip(tx(Text::MainOpenProblems));
     bar->addPermanentWidget(problems_);
-    // The log has its tab: the bar tells only of warnings.
-    const auto show_problems = [this, problems_separator](int count) {
-        problems_->setText(tx(Text::MainWarningsOpenTheLog).arg(count));
+    const auto show_problems = [this] {
+        const auto count = session_->load_problems().size();
+        problems_->setText(tx(Text::MainProblemsCount).arg(count));
         problems_->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
         problems_->setVisible(count > 0);
-        problems_separator->setVisible(count > 0);
-        export_tabs_->setTabText(LogPage, count == 0 ? tx(Text::MainLog) : tx(Text::MainLogCount).arg(count));
-        export_tabs_->setTabTextColor(LogPage, count == 0 ? QColor() : colors::modified());
+        export_tabs_->setTabText(ProblemsPage,
+                                 count == 0 ? tx(Text::MainProblems) : tx(Text::MainProblemsCount).arg(count));
+        export_tabs_->setTabTextColor(ProblemsPage, count == 0 ? QColor() : colors::modified());
     };
-    show_problems(0);
-    connect(log_, &LogView::problems_changed, this, show_problems);
-    connect(problems_, &QToolButton::clicked, this, [this] { show_export_dock(LogPage); });
+    show_problems();
+    connect(session_, &Session::load_problems_changed, this, show_problems);
+    connect(problems_, &QToolButton::clicked, this, [this] { show_export_dock(ProblemsPage); });
 }
 
 // ---------------------------------------------------------------- widgets
@@ -673,8 +732,7 @@ QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, con
     return dock;
 }
 
-// The Export panel: the changes to export and the log, switched by tabs as in
-// the explorer. Its object name "notes" is the key of the saved layout.
+// The object name "notes" is the key of the Export panel in the saved layout.
 QDockWidget* MainWindow::add_export_dock() {
     auto* content = new QWidget(this);
     export_tabs_ = new QTabBar(content);
@@ -682,9 +740,11 @@ QDockWidget* MainWindow::add_export_dock() {
     export_tabs_->setExpanding(false);
     export_tabs_->addTab(icons::get(QStringLiteral("changes")), tx(Text::MainChangesTab));
     export_tabs_->addTab(icons::get(QStringLiteral("log")), tx(Text::MainLog));
+    export_tabs_->addTab(tx(Text::MainProblems));
     export_pages_ = new QStackedWidget(content);
     export_pages_->addWidget(changes_);
     export_pages_->addWidget(log_);
+    export_pages_->addWidget(load_problems_);
 
     auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -707,6 +767,7 @@ void MainWindow::create_docks() {
     search_ = new SearchView(*session_, this);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
+    load_problems_ = new ProblemsView(*session_, this);
     player_ = new Transport(*session_, *playback_, this);
     qApp->installEventFilter(
         new KeyFilter([this](QObject* receiver, const QKeyEvent& key) { return space_plays(receiver, key); }, this));
@@ -1012,6 +1073,8 @@ void MainWindow::update_actions() {
     const bool has_files = !busy && !session_->workspace().empty();
     save_action_->setEnabled(has_files && session_->has_unsaved_edits());
     save_as_action_->setEnabled(has_files);
+    const auto& xorpad = session_->workspace().bank_options().xorpad;
+    export_xorpad_action_->setEnabled(!busy && xorpad && !xorpad->empty());
     undo_action_->setEnabled(!busy && session_->workspace().can_undo());
     redo_action_->setEnabled(!busy && session_->workspace().can_redo());
 }
@@ -1031,13 +1094,14 @@ void MainWindow::update_title() {
     setWindowTitle(session_->has_unsaved_edits() ? title + QStringLiteral("  •") : title);
 
     const auto coverage = workspace.coverage();
-    coverage_->setText(coverage.total == 0
-                           ? QString()
-                           : tx(Text::MainNamesFound)
-                                 .arg(coverage.named)
-                                 .arg(coverage.total)
-                                 .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total),
-                                      0, 'f', 1));
+    coverage_->setVisible(coverage.total != 0);
+    coverage_->setText(
+        coverage.total == 0
+            ? QString()
+            : tx(Text::MainNamesFound)
+                  .arg(coverage.named)
+                  .arg(coverage.total)
+                  .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1));
 }
 
 void MainWindow::update_status() {

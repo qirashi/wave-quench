@@ -360,17 +360,15 @@ wavequench_add_version_info(wavequench_cli "Wave Quench - sound banks from the c
 wavequench_add_codec_dlls(wavequench_cli)
 install(TARGETS wavequench_cli RUNTIME DESTINATION ".")
 
-# What comes with the program besides the executables: data/ goes to the
-# WaveQuench folder next to them, in the build folder too. Now only the name
-# bases, data/names (docs/wqn-format.md).
-set(WAVEQUENCH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
+# Ship the bundled name bases next to the executables, in the build folder too.
+set(WAVEQUENCH_NAMES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/names")
 function(wavequench_add_data target)
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_DATA_DIR}" "$<TARGET_FILE_DIR:${target}>/WaveQuench"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_NAMES_DIR}" "$<TARGET_FILE_DIR:${target}>/WaveQuench/names"
         VERBATIM)
 endfunction()
 wavequench_add_data(wavequench_cli)
-install(DIRECTORY "${WAVEQUENCH_DATA_DIR}/" DESTINATION "WaveQuench")
+install(DIRECTORY "${WAVEQUENCH_NAMES_DIR}/" DESTINATION "WaveQuench/names" FILES_MATCHING PATTERN "*.wqn")
 
 if(NOT WAVEQUENCH_BUILD_GUI)
     return()
@@ -481,6 +479,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/param_names.h
     apps/gui/playback.cpp
     apps/gui/playback.h
+    apps/gui/problems_view.cpp
+    apps/gui/problems_view.h
     apps/gui/progress_window.cpp
     apps/gui/progress_window.h
     apps/gui/project_actions.cpp

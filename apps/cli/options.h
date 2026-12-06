@@ -15,6 +15,9 @@ struct Options {
     std::vector<std::filesystem::path> inputs;
     std::filesystem::path output;
     std::filesystem::path wem;
+    std::filesystem::path xorpad;
+    bool recover_xorpad = false;
+    std::optional<std::uint32_t> bank_version;  // restrict recovery to this BKHD version
     std::filesystem::path folder;  // replace: sounds matched by their names
     bool every_wem = false;        // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;

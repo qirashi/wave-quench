@@ -11,6 +11,7 @@
 
 #include <wwiser/parser.h>
 
+#include <algorithm>
 #include <format>
 #include <iostream>
 #include <string_view>
@@ -63,9 +64,26 @@ int apply(const Options& options) {
     const auto project = wq::read_mod_project(archive, file);
 
     wq::Workspace workspace(print_log);
-    workspace.add(wq::load_inputs(wq::project_inputs(project), print_log));
+    if (!options.xorpad.empty()) {
+        workspace.set_xorpad(read_xorpad(options.xorpad));
+    } else {
+        workspace.set_xorpad(project.xorpad.empty() ? wq::find_xorpad(project.game_folder)
+                                                    : std::optional{project.xorpad});
+    }
+    const auto add = [&](wq::LoadBatch batch) {
+        if (std::ranges::any_of(batch.failures, &wq::LoadFailure::needs_xorpad)) {
+            return false;
+        }
+        workspace.add(std::move(batch));
+        return true;
+    };
+    if (!add(load_with_xorpad(workspace, options, wq::project_inputs(project)))) {
+        return 1;
+    }
     if (const auto packed = wq::missing_packed_banks(workspace, project); !packed.empty()) {
-        workspace.add(wq::load_packed_banks(packed, print_log));
+        if (!add(load_with_xorpad(workspace, options, {}, packed))) {
+            return 1;
+        }
     }
     if (workspace.empty()) {
         std::cerr << "nothing loaded from " << path_to_utf8(project.game_folder) << '\n';

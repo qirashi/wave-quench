@@ -64,7 +64,8 @@ void remember_geometry(QWidget* window, const QString& name) {
 
 void remember_splitter(QSplitter* splitter, const QString& name) {
     splitter->restoreState(settings().value(splitter_key(name)).toByteArray());
-    QObject::connect(splitter, &QSplitter::splitterMoved, splitter, [splitter, name] { keep_splitter(*splitter, name); });
+    QObject::connect(splitter, &QSplitter::splitterMoved, splitter,
+                     [splitter, name] { keep_splitter(*splitter, name); });
 }
 
 void keep_splitter(const QSplitter& splitter, const QString& name) {

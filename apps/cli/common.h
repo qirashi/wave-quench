@@ -36,6 +36,10 @@ wq::EventIndex event_index(const std::filesystem::path& folder);
 
 wq::Workspace open_workspace(const Options& options);
 
+std::vector<std::uint8_t> read_xorpad(const std::filesystem::path& file);
+wq::LoadBatch load_with_xorpad(wq::Workspace& workspace, const Options& options, std::span<const wq::InputFile> files,
+                               std::span<const wq::PackedBankInput> packed = {});
+
 // --language: one of the open languages by its name; a note lists them if
 // the name isn't one.
 void choose_language(wq::Workspace& workspace, const std::string& name);

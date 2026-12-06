@@ -360,12 +360,6 @@ std::string ProjectBuilder::hashed_name(std::int64_t id) {
         if (const wwiser::NameRow* row = names->row(id); row && row->hashname) {
             return *row->hashname;
         }
-        if (const wwiser::NameDb* database = names->database()) {
-            const wwiser::NameDb::Entry* entry = database->find(id);
-            if (entry && wwiser::fnv::hash(entry->name) == static_cast<std::uint32_t>(id)) {
-                return entry->name;
-            }
-        }
     }
     ++report_.unnamed_hashed;
     if (auto name = hash_names_.find(static_cast<std::uint32_t>(id))) {

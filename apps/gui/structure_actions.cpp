@@ -65,7 +65,7 @@ QString references_text(const std::vector<wwiser::Reference>& references) {
 // References to the child and its descendants from outside of them, but the
 // container's own lists of the child.
 std::vector<wwiser::Reference> outside_references(const Session& session, const wwiser::Object& container,
-                                                   std::span<const std::int64_t> removed) {
+                                                  std::span<const std::int64_t> removed) {
     std::vector<wwiser::Reference> found;
     const auto inside = [&removed](const wwiser::Object& object) {
         return std::ranges::find(removed, wwiser::Hierarchy::id(object).value_or(0)) != removed.end();
@@ -120,8 +120,7 @@ void add_sounds(QWidget* parent, Session& session, const wwiser::Object& contain
     const QString title = tx(Text::CommonAddSounds);
     const auto* like = wq::variant_template(container);
     if (!like) {
-        QMessageBox::information(parent, title,
-                                 tx(Text::StructureTheContainerAndTheOnesInside));
+        QMessageBox::information(parent, title, tx(Text::StructureTheContainerAndTheOnesInside));
         return;
     }
     const auto choice = choose_new_sounds(parent, session.workspace(), container, *like, files);
@@ -229,13 +228,15 @@ void replace_in_order(QWidget* parent, Session& session, const wwiser::Object& c
     }
     const QStringList chosen =
         files.isEmpty()
-            ? media_actions::choose_sounds(parent, tx(Text::StructureSoundsForInOrderUpTo).arg(object_title(container)).arg(media.size()))
+            ? media_actions::choose_sounds(
+                  parent, tx(Text::StructureSoundsForInOrderUpTo).arg(object_title(container)).arg(media.size()))
             : files;
     std::vector<media_actions::FileForWem> replacements;
     for (std::size_t i = 0; i < media.size() && i < static_cast<std::size_t>(chosen.size()); ++i) {
         replacements.push_back({media[i], chosen[static_cast<int>(i)]});
     }
-    media_actions::replace_each(parent, session, replacements, title, media_actions::shown_in(session, &container.root()));
+    media_actions::replace_each(parent, session, replacements, title,
+                                media_actions::shown_in(session, &container.root()));
 }
 
 void replace_all(QWidget* parent, Session& session, const wwiser::Object& container, const QString& file) {
@@ -294,7 +295,8 @@ void dropped(QWidget* parent, Session& session, const wwiser::Object* object, st
     const QAction* in_order = nullptr;
     const QAction* all = nullptr;
     if (ids.size() == 1 && files.size() == 1) {
-        replace_one = menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWemId).arg(ids.front()));
+        replace_one =
+            menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWemId).arg(ids.front()));
     } else if (!ids.empty()) {
         const auto count = std::min<std::size_t>(ids.size(), static_cast<std::size_t>(files.size()));
         in_order = menu.addAction(icons::get(QStringLiteral("replace")),

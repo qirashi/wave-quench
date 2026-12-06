@@ -133,10 +133,11 @@ enum class Text : std::uint16_t {
     MainLoading,
     MainMixingTheSound,
     MainLog,
-    MainLogCount,
+    MainProblems,
+    MainProblemsCount,
     MainNameBases,
     MainNamesFound,
-    MainOpenLog,
+    MainOpenProblems,
     MainOpenSoundFolder,
     MainOpenSoundFolderTip,
     MainOpenSoundFolderTitle,
@@ -168,10 +169,10 @@ enum class Text : std::uint16_t {
     MainVoiceLanguageIs,
     MainVoiceLanguageTip,
     MainVoiceToolbar,
-    MainWarningsOpenTheLog,
     MainWqnFilesNamesOfEventsSwitches,
     MainSaveProjectTip,
     MainXMLDump,
+    MainExportXorpad,
 
     // Explorer
     ExplorerACopyIsInSavedTogether,
@@ -689,6 +690,10 @@ enum class Text : std::uint16_t {
 
     // Log
     LogClear,
+    ProblemsEmpty,
+    ProblemsReason,
+    ProblemsRetry,
+    ProblemsPackedFile,
     LogWarningsAndErrorsOnly,
 
     // Transport
@@ -804,6 +809,8 @@ enum class Text : std::uint16_t {
     MediaBatchReplaceFolder,
     MediaCouldntWrite,
     MediaDumpWritten,
+    MediaReplaceXorpadFile,
+    MediaXorpadExported,
     MediaEncodedIntoWemLikeTheOriginal,
     MediaEncodingLikeTheOriginal,
     MediaEncodingOf,
@@ -1099,6 +1106,18 @@ enum class Text : std::uint16_t {
     ExportUnknownParameter,
     ExportVoicesMissingLanguages,
     ExportWemMissing,
+
+    SessionMissingXorpad,
+    SessionChooseXorpad,
+    SessionChooseXorpadQuestion,
+    SessionReplaceXorpadQuestion,
+    SessionXorpadFiles,
+    SessionXorpadNotRead,
+    SessionRecoverXorpad,
+    SessionRecoveringXorpad,
+    SessionXorpadRecoveryFailed,
+    SessionXorpadRecoveredVersion,
+    SessionModProjectXorpadCanceled,
 
     Count  // the number of texts, not a text
 };

@@ -22,6 +22,7 @@
 
 #include "title_bar.h"
 
+#include <QtGui/qpa/qplatformwindow_p.h>
 #include <QAbstractNativeEventFilter>
 #include <QApplication>
 #include <QDialog>
@@ -32,7 +33,6 @@
 #include <QMenuBar>
 #include <QToolButton>
 #include <QWindow>
-#include <QtGui/qpa/qplatformwindow_p.h>
 
 #include <windows.h>
 #include <windowsx.h>

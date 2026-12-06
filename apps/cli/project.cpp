@@ -29,17 +29,18 @@ int project(const wq::Workspace& workspace, const Options& options) {
             for (const auto supported : wq::project::project_versions()) {
                 known += std::format("{}{}", known.empty() ? "" : ", ", wq::project::version_name(supported));
             }
-            std::cerr << std::format("error: a Wwise {} project can't be written; versions: {}\n", options.wwise, known);
+            std::cerr << std::format("error: a Wwise {} project can't be written; versions: {}\n", options.wwise,
+                                     known);
             return 1;
         }
         export_options.version = *version;
     }
-    const auto report = wq::project::export_project(
-        workspace, export_options, [](std::string_view stage, std::size_t done, std::size_t total) {
-            if (total > 1 && done % 500 == 0) {
-                std::cout << std::format("{} {}/{}\n", stage, done, total);
-            }
-        });
+    const auto report = wq::project::export_project(workspace, export_options,
+                                                    [](std::string_view stage, std::size_t done, std::size_t total) {
+                                                        if (total > 1 && done % 500 == 0) {
+                                                            std::cout << std::format("{} {}/{}\n", stage, done, total);
+                                                        }
+                                                    });
     std::cout << std::format(
         "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), dialogue events {}, busses {}, "
         "attenuations {}\n"

@@ -26,8 +26,7 @@ int run(Options& options) {
     }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "variant" && options.command != "encode" &&
-        options.command != "dump" &&
-        options.command != "wav" && options.command != "project") {
+        options.command != "dump" && options.command != "wav" && options.command != "project") {
         return usage();
     }
     auto workspace = open_workspace(options);

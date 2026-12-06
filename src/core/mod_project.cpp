@@ -318,6 +318,9 @@ void save_mod_project(const Workspace& workspace, const ProjectSource& source, c
     project.verify_export = source.export_options.verify;
     project.whole_folder = source.whole_folder;
     project.voice_language = source.voice_language;
+    if (const auto& key = workspace.bank_options().xorpad) {
+        project.xorpad = *key;
+    }
     project.files = open_files(workspace, source.game_folder);
 
     std::optional<ZipReader> previous;

@@ -22,8 +22,7 @@
 namespace wq::gui {
 namespace {
 
-constexpr std::array kCategories{Category::Events, Category::Sounds, Category::Music, Category::Buses,
-                                 Category::Other};
+constexpr std::array kCategories{Category::Events, Category::Sounds, Category::Music, Category::Buses, Category::Other};
 
 constexpr std::array kTables{wwiser::PackageTable::Sounds, wwiser::PackageTable::Banks,
                              wwiser::PackageTable::Externals};
@@ -71,8 +70,8 @@ void ExplorerModel::rebuild() {
 // The opened folders as a tree: their subfolders and files.
 struct ExplorerModel::Folder {
     QString title;
-    QString path;   // the whole path, for the tooltip
-    QString place;  // "common/ru": the target's title
+    QString path;                                        // the whole path, for the tooltip
+    QString place;                                       // "common/ru": the target's title
     std::map<QString, std::unique_ptr<Folder>> folders;  // by the name in lower case
     std::vector<wq::FileRef> files;
 
@@ -194,8 +193,8 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
         Target part = target;
         part.kind = Target::Kind::Category;
         part.category = category;
-        Item& group = add(item, part, category_title(category), category_icon(category),
-                          QString::number(counts[category]));
+        Item& group =
+            add(item, part, category_title(category), category_icon(category), QString::number(counts[category]));
         group.populated = false;
     }
     const auto media = workspace.file_media({wq::FileKind::Bank, index}).size();
@@ -296,8 +295,7 @@ QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
                 return;
             }
             const auto& target = child->target;
-            if (target.kind == Target::Kind::Category && target.bank == &object.root() &&
-                target.category == category) {
+            if (target.kind == Target::Kind::Category && target.bank == &object.root() && target.category == category) {
                 group = child.get();
             } else if (target.kind == Target::Kind::Folder || target.kind == Target::Kind::Bank) {
                 find(*child);
@@ -421,7 +419,7 @@ QModelIndex ExplorerModel::index(int row, int column, const QModelIndex& parent)
     Item* up = item(parent);
     populate(*up);
     return row < static_cast<int>(up->children.size()) ? createIndex(row, column, up->children[row].get())
-                                                        : QModelIndex();
+                                                       : QModelIndex();
 }
 
 QModelIndex ExplorerModel::parent(const QModelIndex& child) const {
