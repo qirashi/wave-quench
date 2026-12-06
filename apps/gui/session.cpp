@@ -38,7 +38,6 @@ struct LoadJob {
     wq::NameCoverage coverage;
     std::unordered_set<std::uint32_t> hashed_ids;
     bool names_only = false;  // no files: the names again, with other bases
-    bool offer_xorpad = true;
 };
 
 namespace {
@@ -193,7 +192,7 @@ void Session::open_packed_banks(std::size_t package, std::span<const wwiser::Pac
     start_job({}, std::move(inputs));
 }
 
-void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more, bool offer_xorpad) {
+void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more) {
     std::vector<std::filesystem::path> files;
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));
@@ -205,7 +204,7 @@ void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> mo
         return;
     }
     log(wwiser::LogLevel::Info, tx(Text::SessionLoadingFiles).arg(inputs.size()));
-    start_job(std::move(inputs), {}, offer_xorpad);
+    start_job(std::move(inputs));
 }
 
 void Session::retry_load_problems() {
@@ -262,7 +261,7 @@ void Session::reload_names() {
 
 // New files get their names added to a copy of the names in use: only their
 // own companion files are read. A reload of the names reads everything.
-void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed, bool offer_xorpad) {
+void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed) {
     names_queued_ = false;
     const auto existing = workspace_.roots();
     const auto package_folders = workspace_.package_folders();
@@ -276,11 +275,9 @@ void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::Packe
     connect(watcher_.get(), &QFutureWatcherBase::finished, this, &Session::finish_load);
     watcher_->setFuture(
         QtConcurrent::run([inputs = std::move(inputs), packed = std::move(packed), existing, package_folders, logger,
-                           bases = enabled_base_files(), names = std::move(names), names_only, bank_options,
-                           offer_xorpad]() mutable {
+                           bases = enabled_base_files(), names = std::move(names), names_only, bank_options]() mutable {
             auto job = std::make_shared<LoadJob>();
             job->names_only = names_only;
-            job->offer_xorpad = offer_xorpad;
             job->batch = wq::load_inputs(inputs, logger, bank_options);
             auto from_packages = wq::load_packed_banks(packed, logger, bank_options);
             for (auto& bank : from_packages.banks) {
@@ -342,7 +339,7 @@ void Session::finish_load() {
     use_voice_language();
     emit files_changed();
     bool retry_xorpad = false;
-    if (job->offer_xorpad && needs_xorpad && problems_changed) {
+    if (needs_xorpad && problems_changed) {
         const auto recover = [this] {
             const auto [files, packed] = failed_inputs(true);
             return wq::recover_xorpad(files, packed);
@@ -600,7 +597,7 @@ void Session::open_project(const QString& folder) {
     project_folder_ = to_path(QDir::fromNativeSeparators(folder));
     workspace_.set_xorpad(wq::find_xorpad(project_folder_));
     emit files_changed();
-    start_load({folder}, {}, false);
+    start_load({folder});
 }
 
 void Session::close_all() {

@@ -63,9 +63,9 @@ Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. En
 ### Known limitations
 
 Banks with encrypted headers may require `xorpad.bin`. **Open sound folder** reads one key from the selected
-folder or its immediate parent. **Open mod project** uses the key embedded in the project. If a key is needed
-when opening a mod project or adding files, the GUI offers to load it and retries the affected banks. The
-current key is shared by the project and embedded when it is saved.
+folder or its immediate parent. **Open mod project** uses the key embedded in the project. If an encrypted
+bank fails to open, the GUI offers to load or recover a key and retries the affected banks. The key is reused
+throughout the session and embedded when the mod project is saved. Automatic recovery can be inaccurate.
 
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.

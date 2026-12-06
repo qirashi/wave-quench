@@ -206,9 +206,8 @@ signals:
 private:
     void clear();
     void use_voice_language();
-    void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {}, bool offer_xorpad = true);
-    void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {},
-                   bool offer_xorpad = true);
+    void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
+    void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});
     void retry_failed_files(bool xorpad_only);
     std::pair<std::vector<wq::InputFile>, std::vector<wq::PackedBankInput>> failed_inputs(bool xorpad_only) const;
     void finish_load();

@@ -96,6 +96,8 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool rep
     const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
     for (;;) {
         QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Cancel, parent);
+        box.setInformativeText(QStringLiteral("<span style=\"color: %1\">%2</span>")
+                                   .arg(colors::muted().name(), tx(Text::SessionXorpadRecoveryHint).toHtmlEscaped()));
         const auto* open = box.addButton(tx(Text::SessionChooseXorpad), QMessageBox::AcceptRole);
         const auto* recover_button = box.addButton(tx(Text::SessionRecoverXorpad), QMessageBox::ActionRole);
         box.exec();
