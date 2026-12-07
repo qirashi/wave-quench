@@ -41,7 +41,8 @@ constexpr std::size_t kWaveParts = 8;  // of a mix, made at once on several core
 using SoundMaker = std::function<std::unique_ptr<wq::audio::SoundSource>()>;
 
 // The loudest sample in each of the buckets [first, end) of the wave.
-void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end, std::vector<float>& peaks) {
+void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end, std::vector<float>& peaks,
+               std::stop_token stop) {
     const auto& format = sound.format();
     const auto total = std::max<std::int64_t>(format.samples, 1);
     const auto buckets = static_cast<std::int64_t>(peaks.size());
@@ -55,7 +56,7 @@ void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end
     }
     const auto channels = static_cast<std::size_t>(format.channels);
     std::vector<float> buffer(4096 * channels);
-    while (frame < last) {
+    while (frame < last && !stop.stop_requested()) {
         const auto want = static_cast<std::size_t>(std::min<std::int64_t>(4096, last - frame));
         const auto frames = sound.read(std::span(buffer).first(want * channels));
         if (frames == 0) {
@@ -75,18 +76,31 @@ void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end
 // The loudest sample of each part of the sound, 0..1. On a worker thread; a
 // sound that can't be made has no wave (playing it reports why). A mix is
 // made in parts at once: it seeks without decoding.
-std::vector<float> wave_peaks(const SoundMaker& make, bool in_parts) {
+std::vector<float> wave_peaks(const SoundMaker& make, bool in_parts, std::stop_token stop) {
     std::vector<float> peaks(kWaveBuckets, 0.0f);
     try {
         const std::size_t parts = in_parts ? kWaveParts : 1;
         std::vector<std::unique_ptr<wq::audio::SoundSource>> sounds;
         for (std::size_t part = 0; part < parts; ++part) {
-            sounds.push_back(make());  // the first one decodes what a mix needs
+            if (stop.stop_requested()) {
+                return {};
+            }
+            auto sound = make();  // the first one decodes what a mix needs
+            if (!sound) {
+                return {};
+            }
+            sounds.push_back(std::move(sound));
         }
-        wq::parallel_for(parts, [&](std::size_t part) {
-            add_peaks(*sounds[part], part * kWaveBuckets / parts, (part + 1) * kWaveBuckets / parts, peaks);
-        });
+        wq::parallel_for(
+            parts,
+            [&](std::size_t part) {
+                add_peaks(*sounds[part], part * kWaveBuckets / parts, (part + 1) * kWaveBuckets / parts, peaks, stop);
+            },
+            stop);
     } catch (const std::exception&) {
+        return {};
+    }
+    if (stop.stop_requested()) {
         return {};
     }
     return peaks;
@@ -215,10 +229,9 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         }
     });
     connect(wave_watcher_, &QFutureWatcher<std::vector<float>>::finished, this, [this] {
-        if (wave_again_) {
-            wave_again_ = false;
+        if (wave_pending_) {
             load_wave(true);
-        } else if (choice_ && chosen().key == wave_key_) {
+        } else if (choice_ && choice_->playable && chosen().key == wave_key_) {
             wave_->set_peaks(wave_watcher_->result());
         }
         update_working();
@@ -232,6 +245,10 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     connect(&playback_, &Playback::state_changed, this, &Transport::update_state);
     connect(&playback_, &Playback::position_changed, this, &Transport::update_position);
     update_state();
+}
+
+Transport::~Transport() {
+    wave_stop_.request_stop();
 }
 
 QWidget* Transport::make_volume() {
@@ -304,6 +321,7 @@ void Transport::rebuild() {
     show_way();
     title_->set_full_text(tx(Text::CommonNothingSelected));
     subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
+    cancel_wave();
     wave_->set_peaks({});
     update_state();
 }
@@ -393,32 +411,48 @@ void Transport::choose_original(bool original) {
 }
 
 void Transport::load_wave(bool keep) {
+    if (keep && choice_->playable && chosen().key == wave_key_) {
+        return;
+    }
+    const bool wait = keep && choice_->playable && wave_watcher_->isRunning();
+    cancel_wave();
     if (!keep || !choice_->playable) {
         wave_->set_peaks({});
     }
     if (!choice_->playable) {
         return;
     }
-    if (keep && wave_watcher_->isRunning()) {
-        wave_again_ = true;
+    if (wait) {
+        wave_pending_ = true;
         return;
     }
-    wave_again_ = false;
-    wave_key_ = chosen().key;
+    wave_stop_ = std::stop_source{};
+    const auto stop = wave_stop_.get_token();
     try {
         const auto& sound = chosen();
         if (sound.make) {
-            wave_watcher_->setFuture(QtConcurrent::run([make = sound.make] { return wave_peaks(make, true); }));
+            wave_key_ = sound.key;
+            wave_watcher_->setFuture(QtConcurrent::run(
+                [make = sound.make, stop] { return wave_peaks([&] { return make(stop); }, true, stop); }));
             return;
         }
         // The bytes of an open file are read here.
         auto bytes = std::make_shared<std::vector<std::uint8_t>>(sound.bytes());
-        wave_watcher_->setFuture(QtConcurrent::run([bytes, name = sound.name.toStdString()] {
-            return wave_peaks([&] { return std::make_unique<wq::audio::Decoder>(std::move(*bytes), name); }, false);
+        wave_key_ = sound.key;
+        wave_watcher_->setFuture(QtConcurrent::run([bytes, name = sound.name.toStdString(), stop] {
+            return wave_peaks([&] { return std::make_unique<wq::audio::Decoder>(std::move(*bytes), name); }, false,
+                              stop);
         }));
     } catch (const std::exception& e) {
+        cancel_wave();
         subtitle_->setText(qs(e.what()));
     }
+}
+
+void Transport::cancel_wave() {
+    wave_stop_.request_stop();
+    wave_key_.clear();
+    wave_pending_ = false;
 }
 
 void Transport::update_state() {
@@ -436,7 +470,7 @@ void Transport::update_state() {
 }
 
 void Transport::update_working() {
-    const bool working = playback_.loading() || wave_watcher_->isRunning();
+    const bool working = playback_.loading() || wave_pending_ || (!wave_key_.isEmpty() && wave_watcher_->isRunning());
     if (working != working_) {
         working_ = working;
         emit working_changed(working);

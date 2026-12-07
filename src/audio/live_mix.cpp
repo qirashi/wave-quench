@@ -461,16 +461,16 @@ bool MixSound::decode_failed() {
     return failed;
 }
 
-std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds) {
+std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds, std::stop_token stop) {
     std::vector<MixSound*> unique;
     std::unordered_set<const MixSound*> seen;
     for (const auto& sound : sounds) {
-        if (sound && seen.insert(sound.get()).second) {
+        if (sound && !sound->decoded_.load(std::memory_order_acquire) && seen.insert(sound.get()).second) {
             unique.push_back(sound.get());
         }
     }
     std::vector<char> failed(unique.size(), 0);
-    parallel_for(unique.size(), [&](std::size_t i) { failed[i] = unique[i]->decode_failed() ? 1 : 0; });
+    parallel_for(unique.size(), [&](std::size_t i) { failed[i] = unique[i]->decode_failed() ? 1 : 0; }, stop);
     std::vector<std::string> errors;
     for (std::size_t i = 0; i < unique.size(); ++i) {
         if (failed[i] != 0) {

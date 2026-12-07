@@ -11,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,8 @@ public:
     const Pcm* pcm() const noexcept;
 
 private:
-    friend std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds);
+    friend std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds,
+                                                  std::stop_token stop);
     // True if this call decoded it and that failed.
     bool decode_failed();
 
@@ -55,7 +57,7 @@ private:
 
 // Decodes the sounds not decoded yet, on all cores. The errors of those that
 // failed now ("123.wem: why"); a sound that failed before isn't told again.
-std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds);
+std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>> sounds, std::stop_token stop = {});
 
 struct MixVoice {
     std::uint64_t id = 0;  // the same in another mix: the same voice, it goes on where it is

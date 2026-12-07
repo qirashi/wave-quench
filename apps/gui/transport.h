@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <variant>
 #include <vector>
 
@@ -51,6 +52,7 @@ class Transport final : public QWidget {
 
 public:
     Transport(Session& session, Playback& playback, QWidget* parent = nullptr);
+    ~Transport() override;
 
     // The sound of a .wem, a sound object, a package entry, an event or a
     // container becomes the one to play; with "play on select" it starts at
@@ -156,9 +158,9 @@ private:
     void update_position(double seconds);
     void update_levels();
     void update_working();
-    // `keep`: the wave shown stays until the new one is ready (the same event
-    // picked again); one wave is made at a time then.
+    // `keep`: the wave shown stays until the new one is ready (the same event picked again).
     void load_wave(bool keep = false);
+    void cancel_wave();
     QWidget* make_volume();
 
     Session& session_;
@@ -184,7 +186,8 @@ private:
     QTimer* meter_timer_ = nullptr;
     QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
     QString wave_key_;
-    bool wave_again_ = false;  // the wave being made is behind: another one after it
+    std::stop_source wave_stop_;
+    bool wave_pending_ = false;  // repicks of the same event wait for the canceled wave
     MixSounds sounds_;         // of the mixes of the chosen sound
     bool working_ = false;
     wq::PickMemory memory_;

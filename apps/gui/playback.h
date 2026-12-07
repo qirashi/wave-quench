@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <vector>
 
 // The sound playing in the window: one at a time. A view describes what can
@@ -29,8 +30,8 @@ public:
         QString key;   // the same key pauses and resumes instead of restarting
         QString name;  // "123.wem": vgmstream knows the format by it
         std::function<std::vector<std::uint8_t>()> bytes;
-        // A sound made of others (the mix of an event), in place of the bytes.
-        std::function<std::unique_ptr<wq::audio::SoundSource>()> make;
+        // A mix in place of bytes. A stop token requests a complete mix for the waveform.
+        std::function<std::unique_ptr<wq::audio::SoundSource>(std::optional<std::stop_token>)> make;
         bool any_thread = false;  // bytes() or make() reads no open file: a worker thread may call it
     };
 

@@ -236,15 +236,18 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool 
     Playback::Sound sound{key, QStringLiteral("mix"), {}};
     // In place of a mix playing, this one goes on from where that one gets to.
     const double from = playback_.active() ? playback_.position() + playback_.load_seconds() : 0.0;
-    sound.make = [voices = std::move(voices), seconds, loop, from,
-                  session = QPointer<Session>(&session_)]() -> std::unique_ptr<wq::audio::SoundSource> {
+    sound.make = [voices = std::move(voices), seconds, loop, from, session = QPointer<Session>(&session_)](
+                     std::optional<std::stop_token> waveform) -> std::unique_ptr<wq::audio::SoundSource> {
         // What plays at once is decoded now, the rest while the mix plays.
         std::vector<std::shared_ptr<wq::audio::MixSound>> first;
         std::vector<std::shared_ptr<wq::audio::MixSound>> later;
         for (const auto& voice : voices) {
-            (voice.start < from + kFirstSeconds ? first : later).push_back(voice.sound);
+            (waveform || voice.start < from + kFirstSeconds ? first : later).push_back(voice.sound);
         }
-        log_decode_errors(session, wq::audio::decode_sounds(first));
+        log_decode_errors(session, wq::audio::decode_sounds(first, waveform.value_or(std::stop_token{})));
+        if (waveform && waveform->stop_requested()) {
+            return nullptr;
+        }
         if (later.empty() && std::ranges::none_of(first, [](const auto& sound) { return sound->pcm() != nullptr; })) {
             throw std::runtime_error("no sound of the event could be decoded");
         }

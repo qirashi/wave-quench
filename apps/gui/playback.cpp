@@ -128,7 +128,7 @@ void Playback::set_paused(bool paused) {
 Playback::Opened Playback::open(const Sound& sound) {
     try {
         if (sound.make) {
-            return {sound.make(), sound.name, {}};
+            return {sound.make(std::nullopt), sound.name, {}};
         }
         return {std::make_unique<wq::audio::Decoder>(sound.bytes(), sound.name.toStdString()), sound.name, {}};
     } catch (const std::exception& e) {
