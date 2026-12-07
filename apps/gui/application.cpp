@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QIcon>
 #include <QMessageBox>
 #include <QSettings>
@@ -134,6 +135,9 @@ void show_about(QWidget* parent) {
     box.setText(QStringLiteral("<h3>%1 %2</h3>").arg(kAppName, QStringLiteral(WAVEQUENCH_VERSION)));
     box.setInformativeText(tx(Text::AppModdingSoundBanksBnkPck)
                                .arg(QStringLiteral(WAVEQUENCH_WWISERLIB_VERSION), QString::fromLatin1(qVersion())));
+    if (auto* layout = qobject_cast<QGridLayout*>(box.layout())) {
+        layout->addItem(new QSpacerItem(490, 0), layout->rowCount(), 0, 1, layout->columnCount());
+    }
     box.exec();
 }
 
