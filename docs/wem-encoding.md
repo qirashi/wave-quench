@@ -1,5 +1,7 @@
 # Кодирование .wem: заметки
 
+[English](wem-encoding.en.md) | **Русский**
+
 Как устроен свой кодировщик `.wem` (`src/audio/wem_encoder.cpp`, `wem_vorbis.cpp`, `wem_setup.cpp`, `wem_decoder_memory.cpp`; другие кодеки — `wem_opus.cpp`, `wem_pcm.cpp`, `adpcm_encoder.cpp`) и что о формате выяснено. Установлено разбором `.wem` игр (Tanks Blitz, Мир танков, Atomic Heart — 233 тыс. RIFF) и сеткой конвертаций Wwise 2019.2.9.
 
 ## Замена «как оригинал»

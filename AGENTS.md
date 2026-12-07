@@ -33,4 +33,4 @@ Keep the README focused on capabilities. Track open work in `IDEAS.md` and summa
 
 ## Commits and Pull Requests
 
-Use short, descriptive commit subjects, usually in Russian. In pull requests, describe the change and verification, link related issues, and include screenshots for visible UI changes.
+Use short, descriptive commit subjects, usually in Russian, starting with a first-person past-tense verb such as «Добавил», «Исправил» or «Обновил». In pull requests, describe the change and verification, link related issues, and include screenshots for visible UI changes.

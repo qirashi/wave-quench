@@ -1,5 +1,7 @@
 # Формат проектов Wwise
 
+[English](project-format.en.md) | **Русский**
+
 ## Wwise 2023.1 (Beta)
 
 Wave Quench записывает `.wproj`, `.wwu` и WAV самостоятельно. Писатель формата 2023.1

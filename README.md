@@ -58,18 +58,15 @@ with an older cache, add `--fresh` to configure and `--clean-first` to build onc
 3. In **Export → Changes**, review the edits and validation messages. Choose **To a mod folder**, select an output folder, and export. The game files keep their relative folder structure.
 4. Use **File → Save project** (`Ctrl+S`) to keep your edits and replacement audio in a `.wqmod` file. Reopen it with **File → Open mod project…** to continue editing.
 
-Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. Enable the ones you need under **Tools → Name bases…**. See [Name bases and the bundled wwiser dictionary](docs/wqn-format.md) for all lookup locations.
+Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. Enable the ones you need under **Tools → Name bases…**. See [Name bases and the bundled wwiser dictionary](docs/wqn-format.en.md) for all lookup locations.
 
 ### Known limitations
 
-Banks with encrypted headers may require `xorpad.bin`. **Open sound folder** reads one key from the selected
-folder or its immediate parent. **Open mod project** uses the key embedded in the project. If an encrypted
-bank fails to open, the GUI offers to load or recover a key and retries the affected banks. The key is reused
-throughout the session and embedded when the mod project is saved. Automatic recovery can be inaccurate.
+Banks with encrypted headers may require `xorpad.bin`. The GUI can load or recover a key and reuse it for the session. Automatic recovery can be inaccurate. [Key lookup, recovery, and verification](docs/xorpad.en.md)
 
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
-- The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.md) for version-specific details.
+- The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.en.md) for version-specific details.
 
 ## Command-line examples
 
@@ -89,11 +86,16 @@ Use a WEM ID from your bank in place of `123456`.
 
 ## Documentation
 
-- [Mod projects and the `.wqmod` format](docs/wqmod-format.md)
-- [Name databases and the `.wqn` format](docs/wqn-format.md)
-- [Wwise project export](docs/project-format.md)
-- [Wwise files](docs/wwise-files.md), [WEM encoding](docs/wem-encoding.md), and [music playback](docs/music-playback.md)
-- [Contributor guide](AGENTS.md) and [open work](IDEAS.md)
+- [Mod projects and the `.wqmod` format](docs/wqmod-format.en.md)
+- [Name databases and the `.wqn` format](docs/wqn-format.en.md)
+- [Recovering `xorpad.bin`](docs/xorpad.en.md)
+- [Wwise project export](docs/project-format.en.md)
+- [Wwise files](docs/wwise-files.en.md)
+- [WEM encoding](docs/wem-encoding.en.md)
+- [Interactive music preview](docs/music-playback.en.md)
+- [Interface localization](docs/localization.en.md)
+- [Contributor guide](AGENTS.md) and [code guidelines](CLAUDE.en.md)
+- [Icon sources](resources/icons/SOURCE.md) and [LAME source details](external/lame/SOURCE.md)
 
 ## Origin and license
 

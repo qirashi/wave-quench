@@ -1,5 +1,7 @@
 # Прослушивание интерактивной музыки
 
+[English](music-playback.en.md) | **Русский**
+
 Как предпрослушивание раскладывает музыку события (`core/event_pick_music.cpp`, `event_pick_playlist.cpp`, `event_pick_transition.cpp`, `core/music_sync.h`), как звук события отвечает на смену switch и state во время игры (`event_pick.cpp`, `event_pick_containers.cpp`) и что принято без сверки с Wwise.
 
 ## Раскладка
