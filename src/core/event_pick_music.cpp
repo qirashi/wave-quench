@@ -333,7 +333,7 @@ std::optional<double> Picker::switch_track(const wwiser::Object& track, const Mu
 
 // A clip: its source from the begin trim, at fPlayAt of the segment, to
 // the end trim; an end trim past the source repeats it. With its fades and
-// volume curve; the filter curves aren't applied.
+// its volume and filter automation.
 std::optional<double> Picker::music_clip(const wwiser::Object& track, const MusicTrackInfo& info, std::size_t index,
                                          double at) {
     const MusicClip& clip = info.clips[index];
@@ -377,11 +377,19 @@ std::optional<double> Picker::music_clip(const wwiser::Object& track, const Musi
     voice.start += clip.play_at / 1000.0 + begin / rate;
     voice.offset = std::fmod(begin / rate, voice.length);
     for (const ClipAutomation& automation : info.automation) {
-        if (automation.clip == index && automation.type == ClipAutomationType::Volume) {
-            voice.volume = automation.curve;
-            for (CurvePoint& point : voice.volume.points) {
-                point.x = voice.start + point.x / rate;  // from the clip start, at its pitch
-            }
+        if (automation.clip != index) {
+            continue;
+        }
+        Curve* curve = nullptr;
+        switch (automation.type) {
+            case ClipAutomationType::Volume: curve = &voice.volume; break;
+            case ClipAutomationType::Lowpass: curve = &voice.filters.lowpass.clip; break;
+            case ClipAutomationType::Highpass: curve = &voice.filters.highpass.clip; break;
+            default: continue;
+        }
+        *curve = automation.curve;
+        for (CurvePoint& point : curve->points) {
+            point.x = voice.start + point.x / rate;  // from the clip start, at its pitch
         }
     }
     if (voice.start < at) {  // starts before the segment: heard from its start

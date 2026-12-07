@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/playback_filters.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -27,11 +28,12 @@
 // pitch add up from the sound through its parents, with the Randomizer, the
 // states (StateChunk) and the curves of game parameters, and the Blend
 // crossfades. Gain also includes the output bus and its parents, with their
-// game-parameter curves and states. A switch group
+// game-parameter curves and states. The output path also supplies its filters
+// and Parametric EQ. A switch group
 // on a game parameter takes its value from the parameter. SetSwitch,
 // SetState and SetGameParameter of the event apply before what plays after
 // them. Music: the tracks of a segment together, each clip at its place
-// (fPlayAt) with its trims, fades and volume curve; a random, sequence or
+// (fPlayAt) with its trims, fades and volume and filter curves; a random, sequence or
 // switch track plays one sub-track. A playlist plays its groups and segments
 // with their loops and the transition rules between the segments; a music
 // switch the object of its decision tree. A trigger plays the stinger of the
@@ -46,7 +48,7 @@
 // fades; a Switch container with continuous validation stops or plays its
 // children to the end with their fades, as their settings say; a state
 // changes the volume and the pitch over its transition time, on music at the
-// sync point of the group. Left out: auxiliary sends, other actions, effects,
+// sync point of the group. Left out: auxiliary sends, other actions, other effects,
 // positioning.
 
 namespace wq {
@@ -152,6 +154,7 @@ struct Voice {
     std::optional<double> end;  // cut here (a crossfade to the next one)
     Curve volume;               // dB by seconds of the mix (a music clip's automation); none: 0 dB
     Curve pitch;                // cents by seconds of the mix, added (a state changing); none: 0
+    PlaybackFilters filters;
     // A sound repeats the loop of its .wem ("smpl") if it has one: the first
     // play goes up to its end, the later ones repeat it, the rest of the .wem
     // follows the last. A music clip repeats all of the .wem.

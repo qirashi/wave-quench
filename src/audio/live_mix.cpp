@@ -5,13 +5,150 @@
 #include "core/parallel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <numbers>
 #include <unordered_set>
 #include <utility>
 
 namespace wq::audio {
+namespace {
+
+struct Frame {
+    float left = 0;
+    float right = 0;
+};
+
+struct Biquad {
+    double b0 = 1;
+    double b1 = 0;
+    double b2 = 0;
+    double a1 = 0;
+    double a2 = 0;
+};
+
+struct StereoFilter {
+    Biquad coefficients;
+    std::array<double, 2> z1{};
+    std::array<double, 2> z2{};
+
+    void reset() {
+        z1 = {};
+        z2 = {};
+    }
+
+    float process(float input, std::size_t channel) {
+        const auto& c = coefficients;
+        const double output = c.b0 * input + z1[channel];
+        z1[channel] = c.b1 * input - c.a1 * output + z2[channel];
+        z2[channel] = c.b2 * input - c.a2 * output;
+        return static_cast<float>(output);
+    }
+
+    Frame process(Frame input) { return {process(input.left, 0), process(input.right, 1)}; }
+};
+
+// RBJ Audio EQ Cookbook. Use unity slope for the shelving bands.
+Biquad biquad(EqBand band) {
+    const double omega = 2 * std::numbers::pi * std::clamp(band.frequency, 10.0, 20000.0) / kMixRate;
+    const double cosine = std::cos(omega);
+    const double sine = std::sin(omega);
+    const double alpha = sine / (2 * std::clamp(band.q, 0.1, 100.0));
+    double a0 = 1 + alpha;
+    Biquad c{1, -2 * cosine, 1, -2 * cosine, 1 - alpha};
+    switch (band.type) {
+        case EqFilterType::Lowpass:
+        case EqFilterType::Highpass: {
+            const double sign = band.type == EqFilterType::Lowpass ? 1 : -1;
+            c.b0 = c.b2 = (1 - sign * cosine) / 2;
+            c.b1 = 2 * sign * c.b0;
+            break;
+        }
+        case EqFilterType::Bandpass:
+            c.b0 = alpha;
+            c.b1 = 0;
+            c.b2 = -alpha;
+            break;
+        case EqFilterType::Notch: break;
+        case EqFilterType::Peaking: {
+            const double a = std::pow(10.0, std::clamp(band.gain_db, -24.0, 24.0) / 40);
+            c.b0 = 1 + alpha * a;
+            c.b2 = 1 - alpha * a;
+            a0 = 1 + alpha / a;
+            c.a2 = 1 - alpha / a;
+            break;
+        }
+        case EqFilterType::LowShelf:
+        case EqFilterType::HighShelf: {
+            const double a = std::pow(10.0, std::clamp(band.gain_db, -24.0, 24.0) / 40);
+            const double sign = band.type == EqFilterType::LowShelf ? 1 : -1;
+            const double sum = a + 1;
+            const double difference = a - 1;
+            const double beta = std::sqrt(2 * a) * sine;
+            c.b0 = a * (sum - sign * difference * cosine + beta);
+            c.b1 = 2 * sign * a * (difference - sign * sum * cosine);
+            c.b2 = a * (sum - sign * difference * cosine - beta);
+            a0 = sum + sign * difference * cosine + beta;
+            c.a1 = -2 * sign * (difference + sign * sum * cosine);
+            c.a2 = sum + sign * difference * cosine - beta;
+            break;
+        }
+    }
+    return {c.b0 / a0, c.b1 / a0, c.b2 / a0, c.a1 / a0, c.a2 / a0};
+}
+
+double cutoff(EqFilterType type, double amount) {
+    if (type == EqFilterType::Highpass) {
+        return 20 * std::pow(1000.0, amount / 100);
+    }
+    // Wwise's LPF reference table is linear to 30%, then logarithmic.
+    if (amount <= 30) {
+        return std::lerp(20000.0, 7000.0, amount / 30);
+    }
+    return 7000 * std::pow(17.0 / 7000, (amount - 30) / 70);
+}
+
+struct PassFilter {
+    StereoFilter filter;
+    std::optional<double> amount;
+
+    void update(EqFilterType type, const PlaybackPassFilter& source, double time, double seconds) {
+        if (!amount && source.amount == 0 && source.states.points.empty() && source.clip.points.empty()) {
+            return;
+        }
+        const double target = source.amount + curve_value(source.states, time) + curve_value(source.clip, time);
+        const double value = std::isfinite(target) ? std::clamp(target, 0.0, 100.0) : 0;
+        double next = amount ? std::lerp(*amount, value, std::min(seconds / 0.005, 1.0)) : value;
+        if (std::abs(next - value) < 0.01) {
+            next = value;
+        }
+        if (amount && next == *amount) {
+            return;
+        }
+        amount = next;
+        if (next > 0) {
+            filter.coefficients = biquad({type, cutoff(type, next), std::numbers::sqrt2 / 2, 0});
+        } else {
+            filter.reset();
+        }
+    }
+
+    Frame process(Frame input) {
+        if (!amount || *amount == 0) {
+            return input;
+        }
+        const Frame wet = filter.process(input);
+        if (*amount >= 1) {
+            return wet;
+        }
+        const auto blend = static_cast<float>(*amount);
+        return {std::lerp(input.left, wet.left, blend), std::lerp(input.right, wet.right, blend)};
+    }
+};
+
+}  // namespace
 
 // A voice of the mix and where it has got to.
 struct LiveMix::Voice {
@@ -24,6 +161,9 @@ struct LiveMix::Voice {
     std::int64_t elapsed = 0;  // frames of the mix it has played
     float gain = 0;            // at the end of the last block
     int release = 0;           // blocks left of fading out; 0: in the mix
+    PassFilter lowpass;
+    PassFilter highpass;
+    std::vector<StereoFilter> eq;
 };
 
 namespace {
@@ -134,6 +274,11 @@ void place(Voice& voice, std::int64_t frame) {
     const std::int64_t start = frames_of(voice.mix.start);
     voice.release = 0;
     voice.gain = 0;
+    voice.lowpass = {};
+    voice.highpass = {};
+    for (StereoFilter& filter : voice.eq) {
+        filter.reset();
+    }
     if (frame <= start) {
         voice.state = State::Waiting;
         voice.elapsed = 0;
@@ -192,11 +337,6 @@ float sample(const Voice& voice, std::int64_t frame, int channel) {
     return voice.pcm->samples[static_cast<std::size_t>(at * channels + std::min(channel, channels - 1))];
 }
 
-struct Frame {
-    float left = 0;
-    float right = 0;
-};
-
 // The source between its frames, at `cursor` of its plays.
 Frame sample_at(const Voice& voice, double cursor) {
     const double whole = std::floor(cursor);
@@ -248,6 +388,10 @@ void render(Voice& voice, std::span<float> out, std::int64_t frame, std::size_t 
     const std::int64_t from_frame = frame + static_cast<std::int64_t>(first);
     const double step = step_at(voice, from_frame);
     const auto frames = count - first;
+    const double filter_time = seconds_of(from_frame);
+    const double filter_seconds = seconds_of(static_cast<std::int64_t>(frames));
+    voice.lowpass.update(EqFilterType::Lowpass, voice.mix.filters.lowpass, filter_time, filter_seconds);
+    voice.highpass.update(EqFilterType::Highpass, voice.mix.filters.highpass, filter_time, filter_seconds);
     const float from = starting ? level(voice, from_frame, 0, voice.cursor, step) : voice.gain;
     const float to =
         level(voice, frame + static_cast<std::int64_t>(count), voice.elapsed + static_cast<std::int64_t>(frames),
@@ -260,7 +404,10 @@ void render(Voice& voice, std::span<float> out, std::int64_t frame, std::size_t 
             return;
         }
         const float gain = from + (to - from) * static_cast<float>(i - first + 1) / static_cast<float>(frames);
-        const Frame value = sample_at(voice, voice.cursor);
+        Frame value = voice.highpass.process(voice.lowpass.process(sample_at(voice, voice.cursor)));
+        for (StereoFilter& filter : voice.eq) {
+            value = filter.process(value);
+        }
         out[i * kChannels] += value.left * gain;
         out[i * kChannels + 1] += value.right * gain;
         voice.cursor += step;
@@ -349,7 +496,11 @@ LiveMix::LiveMix(std::vector<MixVoice> voices, double seconds, std::optional<Mix
     for (MixVoice& mix : voices) {
         if (mix.sound) {
             const Pcm* pcm = mix.sound->pcm();
-            voices_.push_back({std::move(mix), pcm});
+            Voice& voice = voices_.emplace_back(std::move(mix), pcm);
+            voice.eq.reserve(voice.mix.filters.eq.size());
+            for (const EqBand& band : voice.mix.filters.eq) {
+                voice.eq.push_back({biquad(band)});
+            }
         }
     }
 }
@@ -433,6 +584,11 @@ void LiveMix::continue_from(const SoundSource& playing) {
                 voice.cursor = before.cursor;
                 voice.elapsed = before.elapsed;
                 voice.gain = before.gain;
+                voice.lowpass = before.lowpass;
+                voice.highpass = before.highpass;
+                if (voice.mix.filters.eq == before.mix.filters.eq) {
+                    std::ranges::copy(before.eq, voice.eq.begin());
+                }
                 if (finished(voice, position_)) {
                     released_.push_back(voice);
                     released_.back().release = kReleaseBlocks;

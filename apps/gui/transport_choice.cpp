@@ -76,7 +76,8 @@ wq::audio::MixVoice mix_voice(const wq::Voice& voice, const std::optional<wq::Lo
             voice.wem_loop,       voice.fade_in,
             voice.fade_out,       voice.fade_in_shape,
             voice.fade_out_shape, voice.infinite && !cut ? std::nullopt : voice.end,
-            voice.volume,         voice.pitch};
+            voice.volume,         voice.pitch,
+            voice.filters};
 }
 
 // The length of a .wem and its loop by its header (a prefetched start has them too).

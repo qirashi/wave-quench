@@ -4,6 +4,7 @@
 
 #include "core/bank_view.h"
 #include "core/decision_tree.h"
+#include "core/effects.h"
 #include "core/music.h"
 #include "core/music_sync.h"
 #include "core/rtpc.h"
@@ -58,7 +59,15 @@ bool pitch_param(std::string_view name) {
     return name == "Pitch";
 }
 
-constexpr double kMinRamp = 0.005;  // seconds: a step of volume without a click
+bool lowpass_param(std::string_view name) {
+    return name == "LPF" || name == "OutputBusLPF";
+}
+
+bool highpass_param(std::string_view name) {
+    return name == "HPF" || name == "OutputBusHPF";
+}
+
+constexpr double kMinRamp = 0.005;  // seconds: a parameter step without a click
 
 // The curve goes to `db` at `at` over `ramp` seconds; a step before the
 // last one has ended starts from where that one has got to.
@@ -444,13 +453,62 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
         const NodeView initial = initial_values(*bus);
         const NodeView params = initial.object("BusInitialParams");
         voice.volume_db += params.number_or("VolumeMain", 0);
+        voice.filters.lowpass.amount += params.number_or("LPFMain", 0);
         for (const BankProp& prop : bank_props(params)) {
             if (bus_volume_param(prop.name)) {
                 voice.volume_db += prop.value;
+            } else if (lowpass_param(prop.name)) {
+                voice.filters.lowpass.amount += prop.value;
+            } else if (highpass_param(prop.name)) {
+                voice.filters.highpass.amount += prop.value;
             }
         }
         apply_rtpcs(initial.object("InitialRTPC"), voice, true);
         apply_states(initial.object("StateChunk"), voice, true);
+        apply_bus_eq(*bus, voice);
+    }
+}
+
+void Picker::apply_bus_eq(const wwiser::Object& bus, Voice& voice) {
+    constexpr std::int64_t kParametricEq = 105;
+    EffectChain chain = read_effect_chain(initial_values(bus).object("BusInitialFxParams"));
+    if (chain.bypass_all) {
+        return;
+    }
+    std::ranges::sort(chain.effects, {}, &EffectSlot::index);
+    for (const EffectSlot& slot : chain.effects) {
+        if (slot.bypassed || (slot.index >= 0 && slot.index < 4 && chain.bypassed(slot.index))) {
+            continue;
+        }
+        const auto* object = hierarchy_.object(slot.fx_id, bus);
+        const PluginLayout* plugin = object ? effect_layout(*object) : nullptr;
+        if (!plugin || plugin->id.company != 0 || plugin->id.type != kPluginEffect ||
+            plugin->id.number != kParametricEq) {
+            continue;
+        }
+        const auto values = decode_params(*plugin, read_effect(*object).params);
+        if (!values) {
+            continue;
+        }
+        // The layout lists five fields per band, then OutputLevel and ProcessLFE.
+        for (std::size_t band = 0; band < 3; ++band) {
+            const auto fields = std::span(*values).subspan(band * 5, 5);
+            const double type = fields[0].value;
+            const double gain = fields[1].value;
+            const double frequency = fields[2].value;
+            const double q = fields[3].value;
+            if (fields[4].value != 0 && type >= 0 && type <= static_cast<int>(EqFilterType::Peaking) &&
+                std::isfinite(gain) && std::isfinite(frequency) && std::isfinite(q)) {
+                const auto filter = static_cast<EqFilterType>(static_cast<int>(type));
+                if (gain != 0 || (filter != EqFilterType::LowShelf && filter != EqFilterType::HighShelf &&
+                                  filter != EqFilterType::Peaking)) {
+                    voice.filters.eq.push_back({filter, frequency, q, gain});
+                }
+            }
+        }
+        if (const double output = (*values)[15].value; std::isfinite(output)) {
+            voice.volume_db += std::clamp(output, -24.0, 24.0);
+        }
     }
 }
 
@@ -477,12 +535,18 @@ std::vector<const wwiser::Object*> Picker::output_buses(const wwiser::Object& so
 void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
     const ParamTest gain = bus ? bus_volume_param : volume_param;
     for (const Rtpc& rtpc : read_rtpcs(initial_rtpc)) {
-        if (rtpc.source != RtpcSource::GameParameter || (bus && !gain(rtpc.param))) {
+        const bool lowpass = bus && lowpass_param(rtpc.param);
+        const bool highpass = bus && highpass_param(rtpc.param);
+        if (rtpc.source != RtpcSource::GameParameter || (bus && !gain(rtpc.param) && !lowpass && !highpass)) {
             continue;
         }
         const double x = use_parameter(rtpc.control_id, rtpc.curve);
         if (gain(rtpc.param)) {
             voice.volume_db += curve_value(rtpc.curve, x);
+        } else if (lowpass) {
+            voice.filters.lowpass.amount += curve_value(rtpc.curve, x);
+        } else if (highpass) {
+            voice.filters.highpass.amount += curve_value(rtpc.curve, x);
         } else if (rtpc.param == "Pitch") {
             voice.pitch_cents += curve_value(rtpc.curve, x);
         }
@@ -509,7 +573,10 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice, bool bus) {
             continue;
         }
         voice.volume_db += state_value(group, bus ? bus_volume_param : volume_param, value);
-        if (!bus) {
+        if (bus) {
+            voice.filters.lowpass.amount += state_value(group, lowpass_param, value);
+            voice.filters.highpass.amount += state_value(group, highpass_param, value);
+        } else {
             voice.pitch_cents += state_value(group, pitch_param, value);
         }
     }
@@ -536,36 +603,38 @@ void Picker::apply_state_changes(Voice& voice) {
             continue;
         }
         for (const StateGroupUse& group : read_state_chunk(chunk).groups) {
-            add_state_curve(*object, group, volume_param, voice);
-            add_state_curve(*object, group, pitch_param, voice);
+            add_state_curve(*object, group, volume_param, voice.start, voice.volume_db, voice.volume);
+            add_state_curve(*object, group, pitch_param, voice.start, voice.pitch_cents, voice.pitch, true);
         }
     }
     if (voice.sound) {
         for (const wwiser::Object* bus : output_buses(*voice.sound)) {
             for (const StateGroupUse& group : read_state_chunk(initial_values(*bus).object("StateChunk")).groups) {
-                add_state_curve(*bus, group, bus_volume_param, voice);
+                add_state_curve(*bus, group, bus_volume_param, voice.start, voice.volume_db, voice.volume);
+                auto& lowpass = voice.filters.lowpass;
+                auto& highpass = voice.filters.highpass;
+                add_state_curve(*bus, group, lowpass_param, voice.start, lowpass.amount, lowpass.states);
+                add_state_curve(*bus, group, highpass_param, voice.start, highpass.amount, highpass.states);
             }
         }
     }
 }
 
-// The volume the group gives the voice, or the change of its pitch from
-// the one it starts with (apply_states has added that).
-void Picker::add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, Voice& voice) {
-    const bool volume = param != pitch_param;
-    const auto steps = state_steps(object, group, param, voice.start);
+// Pitch is relative to the starting pitch already set by apply_states.
+void Picker::add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, double start,
+                             double& value, Curve& sum, bool relative) {
+    const auto steps = state_steps(object, group, param, start);
     if (steps.size() == 1) {
-        if (volume) {
-            voice.volume_db += steps.front().value;
+        if (!relative) {
+            value += steps.front().value;
         }
         return;
     }
-    const double base = volume ? 0.0 : steps.front().value;
+    const double base = relative ? steps.front().value : 0.0;
     Curve curve;
     for (const StateStep& step : steps) {
         add_ramp(curve, step.at, step.value - base, step.ramp);
     }
-    Curve& sum = volume ? voice.volume : voice.pitch;
     sum = sum_curves(sum, curve);
 }
 

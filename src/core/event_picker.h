@@ -164,7 +164,8 @@ private:
     std::vector<GroupChange> group_changes(bool state, std::int64_t id, double after) const;
     void apply_state_changes();
     void apply_state_changes(Voice& voice);
-    void add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, Voice& voice);
+    void add_state_curve(const wwiser::Object& object, const StateGroupUse& group, ParamTest param, double start,
+                         double& value, Curve& curve, bool relative = false);
     std::vector<StateStep> state_steps(const wwiser::Object& object, const StateGroupUse& group, ParamTest param,
                                        double from);
     double state_value(const StateGroupUse& group, ParamTest param, std::optional<std::int64_t> state) const;
@@ -174,6 +175,7 @@ private:
     void apply_props(const wwiser::Object& sound, Voice& voice);
     std::vector<const wwiser::Object*> output_buses(const wwiser::Object& sound) const;
     void apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus = false);
+    void apply_bus_eq(const wwiser::Object& bus, Voice& voice);
     void apply_states(const NodeView& chunk, Voice& voice, bool bus = false);
     std::size_t mine(int depth) const { return step_at_.at(depth); }
     void push(const wwiser::Object& container, PickStep::Way way, std::size_t count, int depth);

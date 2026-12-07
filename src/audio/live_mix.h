@@ -2,6 +2,7 @@
 
 #include "audio/pcm.h"
 #include "audio/sound_source.h"
+#include "core/playback_filters.h"
 #include "core/rtpc.h"
 
 #include <atomic>
@@ -75,6 +76,7 @@ struct MixVoice {
     std::optional<double> end;  // cut here, seconds from the start of the mix
     Curve volume;               // dB by seconds of the mix; none: 0 dB
     Curve pitch;                // cents by seconds of the mix, added; none: 0
+    PlaybackFilters filters;
 };
 
 // Seconds of the mix that repeat until it is stopped.
