@@ -834,6 +834,7 @@ constexpr Entry kRussian[] = {
     {Text::SessionXorpadNotRead, "Не удалось прочитать ключ из %1."},
     {Text::SessionRecoverXorpad, "Подобрать xorpad.bin"},
     {Text::SessionXorpadRecoveryHint, "Подобранный ключ может быть неточным."},
+    {Text::SessionXorpadHelp, "Подробнее про xorpad.bin…"},
     {Text::SessionRecoveringXorpad, "Перебор версий банков Wwise…"},
     {Text::SessionXorpadRecoveryFailed, "Не удалось подобрать ключ по заголовкам этих банков."},
     {Text::SessionXorpadRecoveredVersion,

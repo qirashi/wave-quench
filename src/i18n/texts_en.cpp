@@ -834,6 +834,7 @@ constexpr Entry kEnglish[] = {
     {Text::SessionXorpadNotRead, "Could not read a key from %1."},
     {Text::SessionRecoverXorpad, "Recover xorpad.bin"},
     {Text::SessionXorpadRecoveryHint, "The recovered key may be inaccurate."},
+    {Text::SessionXorpadHelp, "More about xorpad.bin…"},
     {Text::SessionRecoveringXorpad, "Trying Wwise bank versions…"},
     {Text::SessionXorpadRecoveryFailed, "Could not recover a key from these bank headers."},
     {Text::SessionXorpadRecoveredVersion,

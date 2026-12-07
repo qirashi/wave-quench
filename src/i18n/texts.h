@@ -1122,6 +1122,7 @@ enum class Text : std::uint16_t {
     SessionXorpadNotRead,
     SessionRecoverXorpad,
     SessionXorpadRecoveryHint,
+    SessionXorpadHelp,
     SessionRecoveringXorpad,
     SessionXorpadRecoveryFailed,
     SessionXorpadRecoveredVersion,

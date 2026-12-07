@@ -89,10 +89,13 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool rep
                                                        const Session::RecoverXorpad& recover) {
     const auto title = tx(Text::SessionChooseXorpad);
     const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
+    const auto help_url = QStringLiteral("https://github.com/qirashi/wave-quench/blob/main/docs/xorpad%1.md")
+                              .arg(ui_language() == Language::Russian ? QString() : QStringLiteral(".en"));
     for (;;) {
         QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Cancel, parent);
-        box.setInformativeText(QStringLiteral("<span style=\"color: %1\">%2</span>")
-                                   .arg(colors::muted().name(), tx(Text::SessionXorpadRecoveryHint).toHtmlEscaped()));
+        box.setInformativeText(QStringLiteral("<nobr><span style=\"color: %1\">%2</span> <a href=\"%3\">%4</a></nobr>")
+                                   .arg(colors::muted().name(), tx(Text::SessionXorpadRecoveryHint).toHtmlEscaped(),
+                                        help_url, tx(Text::SessionXorpadHelp).toHtmlEscaped()));
         const auto* open = box.addButton(tx(Text::SessionChooseXorpad), QMessageBox::AcceptRole);
         const auto* recover_button = box.addButton(tx(Text::SessionRecoverXorpad), QMessageBox::ActionRole);
         box.exec();
