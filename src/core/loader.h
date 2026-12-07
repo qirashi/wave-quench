@@ -107,7 +107,7 @@ struct PackedBankInput {
 LoadBatch load_packed_banks(std::span<const PackedBankInput> inputs, const wwiser::Logger& logger,
                             const wwiser::ParseOptions& options);
 
-// Prefer Init.bnk and banks with ID and language metadata for recovery.
+// Prefer Init.bnk and banks with ID and language metadata, then corroborated folder guesses.
 std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> files,
                                                     std::span<const PackedBankInput> packed,
                                                     std::optional<std::uint32_t> version = std::nullopt);

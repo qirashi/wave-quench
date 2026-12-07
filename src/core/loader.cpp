@@ -1,6 +1,7 @@
 #include "core/loader.h"
 
 #include "core/files.h"
+#include "core/language_paths.h"
 #include "core/name_bases.h"
 #include "core/parallel.h"
 #include "core/strings.h"
@@ -8,13 +9,16 @@
 #include <wwiser/errors.h>
 #include <wwiser/fnv.h>
 #include <wwiser/parser.h>
+#include <wwiser/reader.h>
 #include <wwiser/soundbanks_info.h>
 
 #include <algorithm>
 #include <charconv>
 #include <exception>
 #include <format>
+#include <fstream>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -433,6 +437,175 @@ wwiser::XorpadHints recovery_hints(const InputFile& file, const BankIdentity& id
     };
 }
 
+struct RecoveryBank {
+    const InputFile* input;
+    wwiser::XorpadHints hints;
+    std::string folder;
+    bool has_language;
+};
+
+struct LockedBankHeader {
+    bool big_endian;
+    std::uint32_t version;
+    std::uint32_t bank;
+    std::uint32_t language;
+    std::uint32_t flags;
+};
+
+std::optional<LockedBankHeader> locked_bank_header(const std::filesystem::path& file) {
+    // Read only the BKHD tag, size and the four encrypted words.
+    constexpr auto tag = wwiser::FourCC::from("BKHD");
+    constexpr std::uint32_t header_words_size = 4 * sizeof(std::uint32_t);
+    std::vector<std::uint8_t> data(8 + header_words_size);
+    std::ifstream in(file, std::ios::binary);
+    if (!in.read(reinterpret_cast<char*>(data.data()), data.size())) {
+        return std::nullopt;
+    }
+    wwiser::Reader reader(std::move(data));
+    if (reader.fourcc() != tag) {
+        return std::nullopt;
+    }
+    reader.guess_endian32(reader.position());
+    const auto size = reader.u32();
+    const auto version = reader.u32();
+    if (size < header_words_size || (version & 0x0FFFF000u) == 0) {
+        return std::nullopt;
+    }
+    return LockedBankHeader{reader.big_endian(), version, reader.u32(), reader.u32(), reader.u32()};
+}
+
+constexpr std::uint32_t first_hashed_language_version = 123;
+
+struct FolderXorpadSource {
+    const RecoveryBank* bank;
+    std::uint32_t language;
+};
+
+struct FolderXorpadKey {
+    bool big_endian;
+    std::uint32_t encrypted_version;
+    std::uint32_t bank_key;
+    std::uint32_t language_key;
+    std::uint32_t encrypted_flags;
+
+    auto operator<=>(const FolderXorpadKey&) const = default;
+};
+
+bool parses_with_xorpad(const FolderXorpadSource& source, const wwiser::XorpadCandidate& candidate) {
+    try {
+        const wwiser::ParseOptions options{.xorpad = candidate.key, .search_xorpad = false};
+        const auto root = wwiser::parse_bank_file(source.bank->input->file, options);
+        return root->version() == candidate.version && root->id() == source.bank->hints.bank_id &&
+               root->lang() == source.language && root->error_count() == 0 && root->children().size() > 1;
+    } catch (const wwiser::Error&) {
+        return false;
+    }
+}
+
+std::vector<wwiser::XorpadCandidate> confirm_folder_xorpad(std::span<const FolderXorpadSource> sources) {
+    std::vector<wwiser::XorpadCandidate> confirmed;
+    std::unordered_set<std::uint32_t> checked_versions;
+    for (std::size_t index = 0; index + 1 < sources.size(); ++index) {
+        const auto& source = sources[index];
+        auto hints = source.bank->hints;
+        hints.language_hash = source.language;
+        for (auto& candidate : wwiser::recover_xorpad(source.bank->input->file, hints)) {
+            if (candidate.version < first_hashed_language_version ||
+                !checked_versions.insert(candidate.version).second) {
+                continue;
+            }
+            // This group's sources imply the same key for the same Wwise version.
+            bool another_folder = false;
+            bool another_language = false;
+            for (const auto& other : sources.subspan(index + 1)) {
+                const bool different_folder = other.bank->folder != source.bank->folder;
+                const bool different_language = other.language != source.language;
+                if (((different_folder && !another_folder) || (different_language && !another_language)) &&
+                    parses_with_xorpad(other, candidate)) {
+                    another_folder |= different_folder;
+                    another_language |= different_language;
+                    if (another_folder && another_language) {
+                        confirmed.push_back(std::move(candidate));
+                        break;
+                    }
+                }
+            }
+        }
+        if (!confirmed.empty()) {
+            return confirmed;
+        }
+    }
+    return confirmed;
+}
+
+std::vector<wwiser::XorpadCandidate> recover_folder_xorpad(std::span<const RecoveryBank> banks,
+                                                           std::optional<std::uint32_t> version) {
+    if (banks.size() < 2 || (version && *version < first_hashed_language_version)) {
+        return {};
+    }
+    using Sources = std::vector<FolderXorpadSource>;
+    std::map<FolderXorpadKey, Sources> groups;
+    std::map<std::pair<std::string, std::filesystem::path>, std::vector<std::uint32_t>> folder_languages;
+    for (const auto& bank : banks) {
+        if (bank.has_language) {
+            continue;
+        }
+        const auto header = locked_bank_header(bank.input->file);
+        if (!header) {
+            continue;
+        }
+        const auto& file = bank.input->file;
+        const auto& base = bank.input->base;
+        auto [entry, inserted] = folder_languages.try_emplace(std::pair{bank.folder, base});
+        auto& languages = entry->second;
+        if (inserted) {
+            const auto add = [&](std::string_view name) {
+                languages.push_back(wwiser::fnv::hash(name));
+                return false;
+            };
+            language_folder(file, base, add);
+            language_folder_suffix(file, base, add);
+            std::ranges::sort(languages);
+            languages.erase(std::ranges::unique(languages).begin(), languages.end());
+        }
+        for (const auto language : languages) {
+            const FolderXorpadKey key{header->big_endian, header->version, header->bank ^ bank.hints.bank_id,
+                                      header->language ^ language, header->flags};
+            groups[key].push_back({&bank, language});
+        }
+    }
+    std::multimap<std::size_t, const Sources*, std::greater<>> ranked;
+    for (const auto& [key, sources] : groups) {
+        if (sources.size() < 2 || std::ranges::none_of(sources, [&](const auto& source) {
+                return source.bank->folder != sources.front().bank->folder;
+            })) {
+            continue;
+        }
+        std::unordered_set<std::uint32_t> languages;
+        for (const auto& source : sources) {
+            languages.insert(source.language);
+        }
+        if (languages.size() >= 2) {
+            ranked.emplace(languages.size(), &sources);
+        }
+    }
+    std::vector<wwiser::XorpadCandidate> best;
+    std::size_t best_support = 0;
+    for (const auto& [support, sources] : ranked) {
+        if (support < best_support) {
+            break;
+        }
+        if (auto candidates = confirm_folder_xorpad(*sources); !candidates.empty()) {
+            if (!best.empty()) {
+                return {};  // two equally supported keys passed validation
+            }
+            best = std::move(candidates);
+            best_support = support;
+        }
+    }
+    return best;
+}
+
 std::vector<wwiser::XorpadCandidate> recover_packed_xorpad(const PackedBankInput& bank,
                                                            std::optional<std::uint32_t> version) {
     if (bank.entry.id > UINT32_MAX) {
@@ -470,7 +643,7 @@ std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> f
         }
     }
 
-    std::vector<std::pair<const InputFile*, wwiser::XorpadHints>> fallback;
+    std::vector<RecoveryBank> fallback;
     for (const auto& file : files) {
         if (file.kind != FileKind::Bank) {
             continue;
@@ -486,7 +659,7 @@ std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> f
                 return candidates;
             }
         } else {
-            fallback.emplace_back(&file, hints);
+            fallback.push_back({&file, hints, file_key(file.file.parent_path()), !identity.language.empty()});
         }
     }
 
@@ -498,8 +671,11 @@ std::vector<wwiser::XorpadCandidate> recover_xorpad(std::span<const InputFile> f
             }
         }
     }
-    for (const auto& [file, hints] : fallback) {
-        if (auto candidates = wwiser::recover_xorpad(file->file, hints); !candidates.empty()) {
+    if (auto candidates = recover_folder_xorpad(fallback, version); !candidates.empty()) {
+        return candidates;
+    }
+    for (const auto& bank : fallback) {
+        if (auto candidates = wwiser::recover_xorpad(bank.input->file, bank.hints); !candidates.empty()) {
             return candidates;
         }
     }
