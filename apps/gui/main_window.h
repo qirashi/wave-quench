@@ -72,7 +72,6 @@ private:
     void create_actions();
     void create_menus(QMenuBar* menu_bar);
     void create_file_menu(QMenuBar* menu_bar);
-    void create_project_menu(QMenu* export_menu);
     void create_edit_menu(QMenuBar* menu_bar);
     void create_view_menu(QMenuBar* menu_bar);
     void populate_view_menu(QMenu& menu) const;

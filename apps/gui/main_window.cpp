@@ -412,7 +412,9 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(save_as_action_);
     QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
     export_menu->addAction(extract_action_);
-    create_project_menu(export_menu);
+    auto* project = export_menu->addAction(icons::get(QStringLiteral("package")), tx(Text::MainExportProject), this,
+                                           [this] { project_actions::export_project(this, *session_); });
+    project->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
     export_menu->addSeparator();
     export_menu->addAction(export_xorpad_action_);
     export_menu->addAction(dump_action_);
@@ -421,16 +423,6 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(close_all_action_);
     menu->addSeparator();
     menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
-}
-
-// A project for each version of Wwise it can be written for.
-void MainWindow::create_project_menu(QMenu* export_menu) {
-    QMenu* menu = export_menu->addMenu(icons::get(QStringLiteral("package")), tx(Text::MainExportProject));
-    menu->menuAction()->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
-    for (const auto version : wq::project::project_versions()) {
-        const QString name = QStringLiteral("Wwise %1…").arg(qs(wq::project::version_name(version)));
-        menu->addAction(name, this, [this, version] { project_actions::export_project(this, *session_, version); });
-    }
 }
 
 // Changes to the open files.

@@ -193,6 +193,10 @@ void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
     }
     for (SwitchOnParameter& on_parameter : read_switch_parameters(settings)) {
         SyncGroup& group = switch_group(on_parameter.group_id);
+        // Wwise refuses to load a SwitchOnRTPC curve with an empty PointList.
+        if (on_parameter.points.empty()) {
+            continue;
+        }
         GameParam& param = game_param(on_parameter.control_id);
         for (const SwitchPoint& point : on_parameter.points) {
             group.add_value(point.switch_id);

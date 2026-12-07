@@ -104,7 +104,7 @@ constexpr Entry kRussian[] = {
     {Text::MainExitTitle, "Выход"},
     {Text::MainExplorer, "Проводник"},
     {Text::MainExport, "&Экспорт"},
-    {Text::MainExportProject, "&Проект Wwise"},
+    {Text::MainExportProject, "&Проект Wwise…"},
     {Text::MainExtractSounds, "&Извлечь звуки…"},
     {Text::MainFile, "&Файл"},
     {Text::MainFindInExplorer, "&Найти в проводнике"},
@@ -1151,6 +1151,9 @@ constexpr Entry kRussian[] = {
      "%6, со свойствами по состояниям %7, эффектов %8, приглушений %9, модуляторов %10, с путями 3D "
      "%11, музыкальных объектов %12, триггеров %13, банков %14, WAV %15."},
     {Text::ProjectStageProgress, "%1: %2 из %3"},
+    {Text::ProjectVersion, "Версия Wwise"},
+    {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
+    {Text::ProjectExportWithoutAudio, "Экспорт без звуков"},
     {Text::ProjectTheProjectIsWrittenWhatWasnt, "Проект экспортирован.\n%1\nВ логе указано, что не удалось перенести."},
     {Text::ProjectWithoutAKnownNameEventsBusses,
      "Без известного имени: %1 (события, шины, группы State/Switch, параметры). Им даны имена вида "

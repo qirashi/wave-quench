@@ -7,6 +7,8 @@
 #include "project/project_builder.h"
 #include "project/project_files.h"
 
+#include <wwiser/parser.h>
+
 #include <array>
 #include <cstring>
 #include <format>
@@ -74,7 +76,7 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
     }
 }
 
-constexpr std::array kVersions{ProjectVersion::Wwise2019_2};
+constexpr std::array kVersions{ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1};
 
 }  // namespace
 
@@ -85,6 +87,7 @@ std::span<const ProjectVersion> project_versions() {
 std::string_view version_name(ProjectVersion version) {
     switch (version) {
         case ProjectVersion::Wwise2019_2: return "2019.2";
+        case ProjectVersion::Wwise2023_1: return "2023.1";
     }
     return {};
 }
@@ -110,13 +113,13 @@ ProjectExportReport export_project(const Workspace& workspace, const ProjectExpo
         progress(i18n::text(options.language, Text::ExportStageObjects), 0, 1);
     }
     ProjectModel model = ProjectBuilder(workspace, options, report).build();
-    model.name = options.name.empty() ? options.folder.filename().string() : options.name;
+    model.name = options.name.empty() ? wwiser::path_to_utf8(options.folder.filename()) : options.name;
     if (model.name.empty()) {
         model.name = "Project";
     }
 
-    write_project_files(model, options.folder, options.language);
-    report.project_file = options.folder / (model.name + ".wproj");
+    write_project_files(model, options.folder, options.version, options.language);
+    report.project_file = options.folder / wwiser::utf8_to_path(model.name + ".wproj");
     report.work_units = model.work_units.size();
     if (options.write_audio) {
         write_audio(workspace, model, options.folder / "Originals", options.language, report, progress);

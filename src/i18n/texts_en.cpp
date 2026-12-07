@@ -105,7 +105,7 @@ constexpr Entry kEnglish[] = {
     {Text::MainExitTitle, "Exit"},
     {Text::MainExplorer, "Explorer"},
     {Text::MainExport, "&Export"},
-    {Text::MainExportProject, "Wwise &project"},
+    {Text::MainExportProject, "Wwise &project…"},
     {Text::MainExtractSounds, "&Extract sounds…"},
     {Text::MainFile, "&File"},
     {Text::MainFindInExplorer, "&Find in the Explorer"},
@@ -1157,6 +1157,9 @@ constexpr Entry kEnglish[] = {
      "with state properties %7, effects %8, duckings %9, modulators %10, with 3D paths %11, music "
      "objects %12, triggers %13, banks %14, WAV %15."},
     {Text::ProjectStageProgress, "%1: %2 of %3"},
+    {Text::ProjectVersion, "Wwise version"},
+    {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
+    {Text::ProjectExportWithoutAudio, "Export without audio"},
     {Text::ProjectTheProjectIsWrittenWhatWasnt,
      "Project exported.\n%1\nSee the log for items the export couldn’t transfer."},
     {Text::ProjectWithoutAKnownNameEventsBusses,

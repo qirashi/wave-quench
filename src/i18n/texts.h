@@ -1032,6 +1032,9 @@ enum class Text : std::uint16_t {
     ProjectSoundsContainersEventsDialogue6Busses,
     ProjectStageProgress,
     ProjectTheProjectIsWrittenWhatWasnt,
+    ProjectVersion,
+    ProjectVersionBeta,
+    ProjectExportWithoutAudio,
     ProjectWithoutAKnownNameEventsBusses,
 
     // Open dialogs

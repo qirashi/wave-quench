@@ -1,5 +1,7 @@
 #include "project/xml.h"
 
+#include <algorithm>
+
 namespace wq::project {
 
 XmlElement& XmlElement::attr(std::string key, std::string value) {
@@ -10,6 +12,18 @@ XmlElement& XmlElement::attr(std::string key, std::string value) {
 XmlElement& XmlElement::text(std::string value) {
     text_ = std::move(value);
     return *this;
+}
+
+std::string_view XmlElement::attribute(std::string_view key) const noexcept {
+    const auto found = std::ranges::find(attributes_, key, &std::pair<std::string, std::string>::first);
+    return found == attributes_.end() ? std::string_view{} : found->second;
+}
+
+void XmlElement::replace_attribute(std::string_view key, std::string value) {
+    const auto found = std::ranges::find(attributes_, key, &std::pair<std::string, std::string>::first);
+    if (found != attributes_.end()) {
+        found->second = std::move(value);
+    }
 }
 
 XmlElement& XmlElement::add(std::string name) {

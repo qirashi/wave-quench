@@ -614,7 +614,7 @@ void ProjectBuilder::build_audio_devices() {
     if (!has_system) {
         add(*system_device_, 174);
     }
-    if (!has_none && devices_.empty()) {
+    if (!has_none && (devices_.empty() || options_.version == ProjectVersion::Wwise2023_1)) {
         add({"No_Output", Guid::from_key("device:no_output"), unit.id}, 181);
     }
 }

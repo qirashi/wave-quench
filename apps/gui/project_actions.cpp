@@ -7,17 +7,24 @@
 
 #include "project/project_export.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QUrl>
+#include <QVBoxLayout>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <exception>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -27,6 +34,45 @@ namespace {
 const QString kProjectFolder = QStringLiteral("project");
 
 using ExportResult = std::variant<wq::project::ProjectExportReport, std::string>;
+using wq::project::ProjectExportOptions;
+using wq::project::ProjectVersion;
+
+std::optional<ProjectExportOptions> choose_export_options(QWidget* parent) {
+    QDialog dialog(parent);
+    dialog.setWindowTitle(tx(Text::ProjectExport));
+
+    auto* version = new QComboBox(&dialog);
+    for (const auto target : wq::project::project_versions()) {
+        const auto label =
+            target == ProjectVersion::Wwise2023_1 ? tx(Text::ProjectVersionBeta) : QStringLiteral("Wwise %1");
+        version->addItem(label.arg(qs(wq::project::version_name(target))), static_cast<int>(target));
+    }
+
+    auto* form = new QFormLayout();
+    form->addRow(tx(Text::ProjectVersion), version);
+    auto* without_audio = new QCheckBox(tx(Text::ProjectExportWithoutAudio), &dialog);
+    form->addRow(without_audio);
+
+    auto* buttons = new QDialogButtonBox(&dialog);
+    auto* export_button = buttons->addButton(tx(Text::ChangesExport), QDialogButtonBox::AcceptRole);
+    export_button->setObjectName(QStringLiteral("primaryButton"));
+    export_button->setDefault(true);
+    buttons->addButton(tx(Text::CommonCancel), QDialogButtonBox::RejectRole);
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->addLayout(form);
+    layout->addWidget(buttons);
+
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+
+    ProjectExportOptions options;
+    options.version = static_cast<ProjectVersion>(version->currentData().toInt());
+    options.write_audio = !without_audio->isChecked();
+    return options;
+}
 
 // An empty folder for the project: the chosen one, or a new folder in it.
 QString project_folder(QWidget* parent) {
@@ -81,13 +127,17 @@ void report_to_log(Session& session, const wq::project::ProjectExportReport& rep
 
 }  // namespace
 
-void export_project(QWidget* parent, Session& session, wq::project::ProjectVersion version) {
+void export_project(QWidget* parent, Session& session) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
     }
     if (session.workspace().banks().empty()) {
         QMessageBox::information(parent, tx(Text::ProjectExport), tx(Text::ProjectOpenBanksAndTheirPckPackages));
+        return;
+    }
+    auto options = choose_export_options(parent);
+    if (!options) {
         return;
     }
     const QString folder = project_folder(parent);
@@ -98,17 +148,15 @@ void export_project(QWidget* parent, Session& session, wq::project::ProjectVersi
     ProgressWindow progress(tx(Text::ProjectExport), tx(Text::ProjectExporting), parent);
     progress.show();
 
-    wq::project::ProjectExportOptions options;
-    options.folder = to_path(folder);
-    options.version = version;
-    options.language = ui_language();
+    options->language = ui_language();
+    options->folder = to_path(folder);
     const wq::Workspace& workspace = session.workspace();
     // The modal window keeps the workspace unchanged while the worker reads it.
     QFutureWatcher<ExportResult> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
     ProgressWindow* dialog = &progress;
-    watcher.setFuture(QtConcurrent::run([&workspace, options, dialog]() -> ExportResult {
+    watcher.setFuture(QtConcurrent::run([&workspace, options = *options, dialog]() -> ExportResult {
         try {
             return wq::project::export_project(
                 workspace, options, [dialog](std::string_view stage, std::size_t done, std::size_t total) {

@@ -17,8 +17,11 @@ public:
     explicit XmlElement(std::string name) : name_(std::move(name)) {}
 
     const std::string& name() const noexcept { return name_; }
+    void rename(std::string name) { name_ = std::move(name); }
 
     XmlElement& attr(std::string key, std::string value);
+    std::string_view attribute(std::string_view key) const noexcept;
+    void replace_attribute(std::string_view key, std::string value);
     // Text content; an element with empty text is written as <a></a>.
     XmlElement& text(std::string value);
 
@@ -27,6 +30,7 @@ public:
     XmlElement& add(XmlElement child);
     bool has_children() const noexcept { return !children_.empty(); }
     const std::list<XmlElement>& children() const noexcept { return children_; }
+    std::list<XmlElement>& children() noexcept { return children_; }
 
     // The whole element, indented `depth` tabs, ending with a line break.
     void write(std::string& out, int depth) const;

@@ -15,13 +15,14 @@ namespace wq::cli {
 
 using wwiser::path_to_utf8;
 
-// A project with the objects of the banks and their audio as WAV.
+// A project with the objects of the banks and optional WAV files.
 int project(const wq::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
     }
     wq::project::ProjectExportOptions export_options;
     export_options.folder = options.output;
+    export_options.write_audio = !options.no_audio;
     if (!options.wwise.empty()) {
         const auto version = wq::project::project_version(options.wwise);
         if (!version) {

@@ -67,11 +67,21 @@ EffectChain read_effect_chain(const NodeView& fx_params) {
     EffectChain chain;
     chain.override_parent = fx_params.integer_or("bIsOverrideParentFX", 0) != 0;
     chain.bypass = fx_params.integer_or("bitsFXBypass", 0);
+    chain.bypass_all = fx_params.integer_or("bBypassAll", (chain.bypass >> 4) & 1) != 0;
     for (const NodeView& item : fx_params.list("pFXChunk").items()) {
-        // Busses name the flag "_bIsRendered" (unused there), audio objects "bIsRendered".
-        const bool rendered = item.integer_or("bIsRendered", item.integer_or("_bIsRendered", 0)) != 0;
-        chain.effects.push_back({item.integer_or("uFXIndex", 0), item.integer_or("fxID", 0),
-                                 item.integer_or("bIsShareSet", 0) != 0, rendered});
+        EffectSlot slot;
+        slot.index = item.integer_or("uFXIndex", 0);
+        slot.fx_id = item.integer_or("fxID", 0);
+        if (const auto bits = item.integer("bitVector")) {
+            slot.bypassed = (*bits & 1) != 0;
+            slot.shareset = (*bits & 2) != 0;
+            slot.rendered = (*bits & 4) != 0;
+        } else {
+            slot.shareset = item.integer_or("bIsShareSet", 0) != 0;
+            // Busses name the flag "_bIsRendered" (unused there), audio objects "bIsRendered".
+            slot.rendered = item.integer_or("bIsRendered", item.integer_or("_bIsRendered", 0)) != 0;
+        }
+        chain.effects.push_back(slot);
     }
     return chain;
 }

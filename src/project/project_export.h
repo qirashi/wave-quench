@@ -12,8 +12,8 @@
 #include <string_view>
 #include <vector>
 
-// Turns the open banks and packages into a 2019.2 project, without the
-// authoring tool: work units with the objects of the banks, the game syncs and
+// Turns the open banks and packages into a Wwise project: work units with the
+// objects of the banks, the game syncs and
 // busses of Init.bnk, one SoundBank per bank, and the audio as WAV in
 // Originals. Objects keep their IDs where the project allows it (ShortID of
 // sounds, containers, actions, attenuations; media IDs). Events, busses,
@@ -26,10 +26,9 @@ class Workspace;
 
 namespace wq::project {
 
-// The versions of the authoring tool a project can be written for. Only
-// 2019.2 for now: the format of the others isn't known yet.
 enum class ProjectVersion : std::uint8_t {
     Wwise2019_2,
+    Wwise2023_1,
 };
 
 std::span<const ProjectVersion> project_versions();

@@ -219,7 +219,11 @@ void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayou
 
 void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio) {
     const EffectChain chain = read_effect_chain(fx_params);
+    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
     for (const EffectSlot& slot : chain.effects) {
+        if (!modern && slot.index >= 4) {
+            continue;
+        }
         const std::string reference = std::format("Effect{}", slot.index);
         if (slot.shareset) {
             if (const std::optional<ObjectRef> ref = effect_ref(slot.fx_id)) {
@@ -233,13 +237,16 @@ void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out
         if (audio && slot.rendered) {
             out.set(std::format("RenderEffect{}", slot.index), PropType::Bool, true, true);
         }
+        if (slot.bypassed) {
+            out.set(std::format("BypassEffect{}", slot.index), PropType::Bool, true, true);
+        }
     }
     for (std::int64_t index = 0; index < 4; ++index) {
         if (chain.bypassed(index)) {
             out.set(std::format("BypassEffect{}", index), PropType::Bool, true, true);
         }
     }
-    if (chain.bypass_all()) {
+    if (chain.bypass_all) {
         out.set("BypassEffect", PropType::Bool, true, true);
     }
 }

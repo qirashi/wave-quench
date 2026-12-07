@@ -187,7 +187,8 @@ private:
     void assign_audio_identities();
     void rank_blend_children();
     void build_actor_mixer();
-    ProjectObject audio_object(const wwiser::Object& obj, int depth);
+    ProjectObject audio_object(const wwiser::Object& obj, int depth,
+                               const std::optional<ObjectRef>& inherited_bus = std::nullopt);
     // `rtpcs`: of the object; the ones on the 2D panner go to its Panner.
     void apply_node_base(const NodeView& base, const std::vector<Rtpc>& rtpcs, ProjectObject& out, std::int64_t id);
     // `params`: the NodeInitialParams with the 2D panner position (PAN_LR, PAN_FR).

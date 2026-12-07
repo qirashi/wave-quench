@@ -10,6 +10,13 @@
 // change, the state groups and, per state, a CustomState with the values.
 
 namespace wq::project {
+namespace {
+
+bool legacy_effect_slot(ProjectVersion version, std::string_view name) {
+    return version == ProjectVersion::Wwise2023_1 && name != "BypassEffect" && name.starts_with("BypassEffect");
+}
+
+}  // namespace
 
 void ProjectBuilder::apply_states(const NodeView& chunk, ProjectObject& out) {
     apply_states(read_state_chunk(chunk), out, object_parameter);
@@ -81,11 +88,17 @@ ProjectObject ProjectBuilder::custom_state(const StateAssignment& state, std::st
             note(Text::ExportStateValueNotCarried, value.param);
             continue;
         }
+        if (legacy_effect_slot(options_.version, target->name)) {
+            if (value.value != 0) {
+                note(Text::ExportStateValueNotCarried, value.param);
+            }
+            continue;
+        }
         out.set(target->name, target->type, typed_value(target->type, value.value));
     }
     for (const StateProperty& property : listed) {
         const std::optional<ParameterProperty> target = resolve(property.param_id, property.param);
-        if (target && !out.has(target->name)) {
+        if (target && !out.has(target->name) && !legacy_effect_slot(options_.version, target->name)) {
             out.set(target->name, target->type, typed_value(target->type, 0));
         }
     }

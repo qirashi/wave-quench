@@ -320,6 +320,8 @@ add_library(wavequench_project STATIC
     src/project/guid.h
     src/project/project_builder.h
     src/project/project_export.cpp
+    src/project/project_2023.cpp
+    src/project/project_2023.h
     src/project/project_export.h
     src/project/project_files.cpp
     src/project/project_files.h

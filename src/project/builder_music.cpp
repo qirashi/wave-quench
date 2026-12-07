@@ -239,6 +239,8 @@ void ProjectBuilder::apply_music(const wwiser::Object& obj, const NodeView& init
 // PlaySegmentAt keeps the bank's AkSyncType values.
 void ProjectBuilder::apply_stingers(const NodeView& initial, ProjectObject& out) {
     const std::vector<MusicStinger> stingers = read_music_stingers(music_node_params(initial));
+    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    XmlElement* modern_stingers = nullptr;
     for (std::size_t i = 0; i < stingers.size(); ++i) {
         const MusicStinger& stinger = stingers[i];
         const std::optional<ObjectRef> trigger = trigger_ref(stinger.trigger_id);
@@ -259,15 +261,30 @@ void ProjectBuilder::apply_stingers(const NodeView& initial, ProjectObject& out)
         if (stinger.segment_look_ahead != 1) {
             set_int16(item, "NumSegmentAdvance", stinger.segment_look_ahead);
         }
-        item.section("TriggerRef") = object_ref(*trigger, "TriggerRef");
+        if (modern) {
+            item.reference("Trigger", *trigger);
+        } else {
+            item.section("TriggerRef") = object_ref(*trigger, "TriggerRef");
+        }
         if (stinger.segment_id != 0) {
             if (const auto segment = audio_ref(stinger.segment_id)) {
-                item.section("SegmentRef") = object_ref({segment->name, segment->id, std::nullopt}, "SegmentRef");
+                if (modern) {
+                    item.reference("Segment", *segment);
+                } else {
+                    item.section("SegmentRef") = object_ref({segment->name, segment->id, std::nullopt}, "SegmentRef");
+                }
             } else {
                 note(Text::ExportStingerSegmentNotFound);
             }
         }
-        out.section("StingerList").add(item.to_xml());
+        if (modern) {
+            if (modern_stingers == nullptr) {
+                modern_stingers = &out.section("ObjectLists").add("ObjectList").attr("Name", "Stingers");
+            }
+            modern_stingers->add("Reference").add("Local").add(item.to_xml());
+        } else {
+            out.section("StingerList").add(item.to_xml());
+        }
     }
 }
 
@@ -488,7 +505,11 @@ std::optional<ProjectObject> ProjectBuilder::playlist_object(std::int64_t contai
         }
     }
     if (segment_ref) {
-        out.section("SegmentRef") = object_ref({segment_ref->name, segment_ref->id, std::nullopt}, "SegmentRef");
+        if (options_.version == ProjectVersion::Wwise2023_1) {
+            out.reference("Segment", *segment_ref);
+        } else {
+            out.section("SegmentRef") = object_ref({segment_ref->name, segment_ref->id, std::nullopt}, "SegmentRef");
+        }
     }
     return out;
 }
@@ -521,11 +542,19 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
         }
         groups.push_back(*group);
     }
-    XmlElement& arguments = out.section("ArgumentList");
+    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    XmlElement& arguments =
+        modern ? out.section("ObjectLists").add("ObjectList").attr("Name", "Arguments") : out.section("ArgumentList");
     for (const ObjectRef& group : groups) {
-        arguments.add(object_ref(group, "ArgumentRef"));
+        if (modern) {
+            arguments.add("Reference").add(object_ref(group));
+        } else {
+            arguments.add(object_ref(group, "ArgumentRef"));
+        }
     }
-    XmlElement& entries = out.section("EntryList");
+    XmlElement& entries =
+        modern ? out.section("ObjectLists").add("ObjectList").attr("Name", "Entries") : out.section("EntryList");
+    std::size_t index = 0;
     for (const DecisionPath& path : decision_paths(tree)) {
         // A path to nothing (id 0) is an entry without an object.
         const std::optional<ObjectRef> target =
@@ -534,8 +563,11 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
             note(Text::ExportDecisionObjectNotFound, localized(owner));
             continue;
         }
-        XmlElement& entry = entries.add("Entry");
-        XmlElement& elements = entry.add("Path");
+        ProjectObject values("MultiSwitchEntry", "",
+                             Guid::from_key(std::format("entry:{}:{}", out.id().text(), index++)));
+        XmlElement legacy_entry("Entry");
+        XmlElement& elements = modern ? values.section("ObjectLists").add("ObjectList").attr("Name", "EntryPath")
+                                      : legacy_entry.add("Path");
         for (std::size_t level = 0; level < path.keys.size(); ++level) {
             const DecisionArgument& argument = tree.arguments[level];
             std::optional<ObjectRef> value;
@@ -543,27 +575,38 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
                 value = sync_ref(argument.group_id, path.keys[level], argument.state);
             }
             const ObjectRef& element = value ? *value : groups[level];
-            elements.add(object_ref({element.name, element.id, std::nullopt}, "PathElementRef"));
+            if (modern) {
+                elements.add("Reference").add(object_ref(element));
+            } else {
+                elements.add(object_ref({element.name, element.id, std::nullopt}, "PathElementRef"));
+            }
         }
         // Weight and probability: properties of the entry (MultiSwitchEntry).
-        ProjectObject values("MultiSwitchEntry", "", Guid::from_key(std::format("entry:{}", out.id().text())));
         if (path.weight != 50) {
             values.set("Weight", PropType::Int32, path.weight);
         }
         if (path.probability != 100) {
             values.set("Probability", PropType::Int32, path.probability);
         }
+        if (modern) {
+            if (target) {
+                values.reference("AudioNode", *target);
+            }
+            entries.add("Reference").add("Local").add(values.to_xml());
+            continue;
+        }
         const XmlElement properties = values.to_xml();
         for (const XmlElement& child : properties.children()) {
             if (child.name() == "PropertyList") {
-                entry.add(child);
+                legacy_entry.add(child);
             }
         }
         if (target) {
-            entry.add("AudioNodeInfo")
+            legacy_entry.add("AudioNodeInfo")
                 .add(object_ref({target->name, target->id, std::nullopt}, "AudioNodeRef"))
                 .attr("Platform", "Linked");
         }
+        entries.add(std::move(legacy_entry));
     }
 }
 

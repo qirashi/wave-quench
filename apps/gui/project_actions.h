@@ -1,7 +1,5 @@
 #pragma once
 
-#include "project/project_export.h"
-
 class QWidget;
 
 // Export of the open banks and packages to a project for the chosen version
@@ -14,7 +12,7 @@ class Session;
 
 namespace project_actions {
 
-void export_project(QWidget* parent, Session& session, wq::project::ProjectVersion version);
+void export_project(QWidget* parent, Session& session);
 
 }  // namespace project_actions
 }  // namespace wq::gui

@@ -245,7 +245,8 @@ void ProjectBuilder::build_actor_mixer() {
     }
 }
 
-ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth) {
+ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth,
+                                           const std::optional<ObjectRef>& inherited_bus) {
     const std::int64_t id = id_of(obj);
     const Identity& identity = audio_.at(id);
     const std::string_view type = obj.name();
@@ -276,6 +277,21 @@ ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth)
         }
     }
 
+    std::optional<ObjectRef> output_bus;
+    if (options_.version == ProjectVersion::Wwise2023_1) {
+        output_bus = bus_ref(base.integer_or("OverrideBusId", 0));
+        if (!output_bus) {
+            output_bus = inherited_bus;
+        }
+        if (!output_bus && master_bus_) {
+            output_bus = master_bus_->ref();
+        }
+        if (output_bus && !out.has_reference("OutputBus")) {
+            // Write the effective routing without changing OverrideOutput.
+            out.reference("OutputBus", *output_bus);
+        }
+    }
+
     if (type == "CAkSound") {
         apply_sound(obj, initial, out);
         ++report_.sounds;
@@ -298,7 +314,7 @@ ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth)
 
     for (const std::int64_t child : children_[id]) {
         if (const wwiser::Object* child_obj = workspace_.hierarchy().object(child); child_obj && depth < 64) {
-            out.add_child(audio_object(*child_obj, depth + 1));
+            out.add_child(audio_object(*child_obj, depth + 1, output_bus));
         }
     }
     return out;

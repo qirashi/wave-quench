@@ -1,6 +1,7 @@
 #pragma once
 
 #include "i18n/language.h"
+#include "project/project_export.h"
 #include "project/project_model.h"
 
 #include <cstdint>
@@ -18,12 +19,12 @@ void write_project_file(const std::filesystem::path& file, std::span<const std::
                         i18n::Language language);
 
 // Throws std::runtime_error, in that language, if a file can't be written.
-void write_project_files(ProjectModel& model, const std::filesystem::path& folder, i18n::Language language);
+void write_project_files(ProjectModel& model, const std::filesystem::path& folder, ProjectVersion version,
+                         i18n::Language language);
 
-// The text of a .wproj of version 2019.2.
-std::string project_document(const ProjectModel& model);
+std::string project_document(const ProjectModel& model, ProjectVersion version);
 
 // The text of a work unit file.
-std::string work_unit_document(const WorkUnit& unit);
+std::string work_unit_document(const WorkUnit& unit, ProjectVersion version);
 
 }  // namespace wq::project

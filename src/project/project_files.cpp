@@ -3,6 +3,9 @@
 #include "core/files.h"
 #include "i18n/texts.h"
 #include "project/curves.h"
+#include "project/project_2023.h"
+
+#include <wwiser/parser.h>
 
 #include <algorithm>
 #include <array>
@@ -15,7 +18,11 @@
 namespace wq::project {
 namespace {
 
-constexpr std::string_view kSchemaVersion = "97";
+constexpr Category kMetadata{"Metadata", "Metadatas"};
+
+const char* schema_version(ProjectVersion version) {
+    return version == ProjectVersion::Wwise2023_1 ? "119" : "97";
+}
 
 void write_text(const std::filesystem::path& file, const std::string& text, i18n::Language language) {
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.data());
@@ -83,12 +90,13 @@ XmlElement environmental_settings(std::span<const ObsOccCurve> curves) {
 
 }  // namespace
 
-std::string project_document(const ProjectModel& model) {
+std::string project_document(const ProjectModel& model, ProjectVersion version) {
+    const bool modern = version == ProjectVersion::Wwise2023_1;
     XmlElement document("WwiseDocument");
     document.attr("Type", "Project")
-        .attr("SchemaVersion", std::string(kSchemaVersion))
-        .attr("WwiseVersion", "v2019.2.9")
-        .attr("WwiseBuild", "7459");
+        .attr("SchemaVersion", schema_version(version))
+        .attr("WwiseVersion", modern ? "v2023.1.4" : "v2019.2.9")
+        .attr("WwiseBuild", modern ? "8496" : "7459");
     XmlElement& project = document.add("ProjectInfo").add("Project");
     project.attr("Name", model.name).attr("ID", Guid::from_key("project:" + model.name).text());
 
@@ -118,15 +126,17 @@ std::string project_document(const ProjectModel& model) {
     properties.add(platform_string("ExternalSourcesOutputPath", "GeneratedSoundBanks\\Windows\\"));
     properties.add(string_property("SoundBankHeaderFilePath", "GeneratedSoundBanks\\"));
     properties.add(platform_string("SoundBankPaths", "GeneratedSoundBanks\\Windows\\"));
-    properties.add(platform_string("SoundBankPostGenerateCustomCmdDescription", "Copy Streamed Files"));
+    properties.add(platform_string("SoundBankPostGenerateCustomCmdDescription", modern ? "" : "Copy Streamed Files"));
     properties.add(platform_string(
         "SoundBankPostGenerateCustomCmdLines",
-        "\"$(CopyStreamedFilesExePath)\" -info \"$(InfoFilePath)\" -outputpath \"$(SoundBankPath)\" -banks "
-        "\"$(SoundBankListAsTextFile)\" -languages \"$(LanguageList)\""));
+        modern ? ""
+               : "\"$(CopyStreamedFilesExePath)\" -info \"$(InfoFilePath)\" -outputpath \"$(SoundBankPath)\" -banks "
+                 "\"$(SoundBankListAsTextFile)\" -languages \"$(LanguageList)\""));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdDescription", ""));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdLines", ""));
     properties.add(string_property("WwiseVersionWhenCreated",
-                                   "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"));
+                                   modern ? "Branch=wwise_v2023.1|Build=8496|VersionName=v2023.1.4|Config=Release"
+                                          : "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"));
 
     project.add(environmental_settings(model.obs_occ_curves));
     project.add("DefaultConversion")
@@ -134,26 +144,36 @@ std::string project_document(const ProjectModel& model) {
         .attr("ID", model.default_conversion.text());
 
     XmlElement& folders = project.add("PhysicalFolderList");
-    for (const Category& category : kAllCategories) {
+    const auto add_folder = [&folders](const Category& category) {
         XmlElement& folder = folders.add("PhysicalFolder");
         folder.attr("Path", std::string(category.folder));
         folder.add("WorkUnit")
             .attr("Name", std::string(category.folder))
             .attr("ID", Guid::from_key(std::format("folder:{}", category.folder)).text())
             .attr("PersistMode", "Standalone");
+    };
+    for (const Category& category : kAllCategories) {
+        add_folder(category);
+        if (modern && category.folder == kMasterMixer.folder) {
+            add_folder(kMetadata);
+        }
     }
     return xml_document(document);
 }
 
-std::string work_unit_document(const WorkUnit& unit) {
+std::string work_unit_document(const WorkUnit& unit, ProjectVersion version) {
     XmlElement document("WwiseDocument");
-    document.attr("Type", "WorkUnit").attr("ID", unit.id.text()).attr("SchemaVersion", std::string(kSchemaVersion));
+    document.attr("Type", "WorkUnit").attr("ID", unit.id.text()).attr("SchemaVersion", schema_version(version));
     XmlElement& element = document.add(std::string(unit.category.section)).add("WorkUnit");
     element.attr("Name", unit.name).attr("ID", unit.id.text()).attr("PersistMode", "Standalone");
     if (!unit.objects.empty()) {
         XmlElement& children = element.add("ChildrenList");
         for (const ProjectObject& object : unit.objects) {
-            children.add(object.to_xml());
+            auto xml = object.to_xml();
+            if (version == ProjectVersion::Wwise2023_1) {
+                write_2023_object(xml, unit.id.text());
+            }
+            children.add(std::move(xml));
         }
     }
     return xml_document(document);
@@ -168,8 +188,9 @@ void write_project_file(const std::filesystem::path& file, std::span<const std::
     }
 }
 
-void write_project_files(ProjectModel& model, const std::filesystem::path& folder, i18n::Language language) {
-    for (const Category& category : kAllCategories) {
+void write_project_files(ProjectModel& model, const std::filesystem::path& folder, ProjectVersion version,
+                         i18n::Language language) {
+    const auto add_default = [&model](const Category& category) {
         const bool has_default = std::ranges::any_of(model.work_units, [&](const WorkUnit& unit) {
             return unit.category.folder == category.folder && unit.name == kDefaultWorkUnit;
         });
@@ -177,10 +198,16 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
             const std::string name(kDefaultWorkUnit);
             model.work_units.push_back({category, name, work_unit_id(category, name), {}});
         }
+    };
+    for (const Category& category : kAllCategories) {
+        add_default(category);
     }
-    write_text(folder / (model.name + ".wproj"), project_document(model), language);
+    if (version == ProjectVersion::Wwise2023_1) {
+        add_default(kMetadata);
+    }
+    write_text(folder / wwiser::utf8_to_path(model.name + ".wproj"), project_document(model, version), language);
     for (const WorkUnit& unit : model.work_units) {
-        write_text(folder / std::string(unit.category.folder) / (unit.name + ".wwu"), work_unit_document(unit),
+        write_text(folder / std::string(unit.category.folder) / (unit.name + ".wwu"), work_unit_document(unit, version),
                    language);
     }
 }

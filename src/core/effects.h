@@ -20,20 +20,21 @@
 namespace wq {
 
 struct EffectSlot {
-    std::int64_t index = 0;  // 0..3
+    std::int64_t index = 0;
     std::int64_t fx_id = 0;  // the CAkFxShareSet or CAkFxCustom
     bool shareset = false;
     bool rendered = false;
+    bool bypassed = false;
 };
 
 // "NodeInitialFxParams" of an audio object or "BusInitialFxParams" of a bus.
 struct EffectChain {
     bool override_parent = false;  // audio objects only
     std::int64_t bypass = 0;       // bitsFXBypass: bits 0..3 per slot, bit 4 all
+    bool bypass_all = false;
     std::vector<EffectSlot> effects;  // not "slots": a word of Qt
 
     bool bypassed(std::int64_t index) const noexcept { return ((bypass >> index) & 1) != 0; }
-    bool bypass_all() const noexcept { return ((bypass >> 4) & 1) != 0; }
 };
 
 EffectChain read_effect_chain(const NodeView& fx_params);

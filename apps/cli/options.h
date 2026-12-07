@@ -37,6 +37,7 @@ struct Options {
     std::optional<std::string> event;               // only the banks with such an event
     std::optional<std::string> language;            // the voice language (Workspace::voice_language)
     std::string wwise;                              // project: the version of Wwise
+    bool no_audio = false;                          // project: skip writing WAV files
     std::filesystem::path save_project;             // --save-project: the changes as a mod project too
     // extract and convert
     std::string format;  // "wem" or a sound format
