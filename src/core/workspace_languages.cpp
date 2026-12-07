@@ -2,13 +2,15 @@
 
 #include "core/workspace.h"
 
+#include "core/language_paths.h"
 #include "core/strings.h"
 
 #include <wwiser/fnv.h>
 #include <wwiser/parser.h>
 
 #include <algorithm>
-#include <map>
+#include <charconv>
+#include <format>
 #include <string_view>
 
 namespace wq {
@@ -18,12 +20,31 @@ constexpr std::string_view kSfx = "sfx";
 
 // The id of a language name, 0 for SFX.
 std::uint32_t language_id(std::string_view name) {
-    return lowercase(name) == kSfx ? 0 : wwiser::fnv::hash(name);
+    return name.empty() || lowercase(name) == kSfx ? 0 : wwiser::fnv::hash(name);
 }
 
-// The banks and loose .wem of a language lie in a folder named after it.
-std::string folder_name(const std::filesystem::path& file) {
-    return wwiser::path_to_utf8(file.parent_path().filename());
+std::string bank_path_language(const InputFile& input, std::uint32_t id) {
+    const auto matches = [id](std::string_view name) { return !name.empty() && wwiser::fnv::hash(name) == id; };
+    if (auto folder = language_folder(input, matches); !folder.empty()) {
+        return folder;
+    }
+    auto stem = wwiser::path_to_utf8(input.file.stem());
+    if (matches(stem)) {
+        return stem;
+    }
+    // Try path suffixes such as VoicePack_Variant after the individual names.
+    return language_folder_suffix(input.file, input.in_folder ? input.base : std::filesystem::path{}, matches);
+}
+
+std::string language_label(const InputFile& input, std::uint32_t id) {
+    const auto folder = input.file.parent_path();
+    auto relative = folder.lexically_relative(input.base);
+    if (relative.empty() || relative == "." || *relative.begin() == "..") {
+        relative = folder.filename();
+    }
+    auto label = wwiser::path_to_utf8(relative);
+    std::ranges::replace(label, '\\', '/');
+    return label.empty() ? std::to_string(id) : std::format("{} [{}]", label, id);
 }
 
 }  // namespace
@@ -34,34 +55,65 @@ std::uint32_t Workspace::bank_language(std::size_t bank) const {
 }
 
 std::vector<VoiceLanguage> Workspace::voice_languages() const {
-    std::map<std::uint32_t, std::string> names;
-    for (const auto& package : packages_) {
-        for (const auto& [index, name] : package.package->languages()) {
-            if (const auto id = language_id(name); id != 0) {
-                names.try_emplace(id, name);
-            }
-        }
-    }
-    for (std::size_t i = 0; i < banks_.size(); ++i) {
-        const auto id = bank_language(i);
-        if (id == 0 || names.contains(id)) {
-            continue;
-        }
-        std::string name = folder_name(banks_[i].input.file);
-        if (language_id(name) != id) {
-            const wwiser::NameRow* row = names_ ? names_->row(id) : nullptr;
-            name = row && row->hashname ? *row->hashname : std::to_string(id);
-        }
-        names.emplace(id, std::move(name));
-    }
     std::vector<VoiceLanguage> languages;
-    for (auto& [id, name] : names) {
-        languages.push_back({id, std::move(name)});
+    languages.reserve(language_names_.size());
+    for (const auto& [id, language] : language_names_) {
+        languages.push_back(language);
     }
     std::ranges::sort(languages, [](const VoiceLanguage& a, const VoiceLanguage& b) {
         return lowercase(a.name) < lowercase(b.name);
     });
     return languages;
+}
+
+std::optional<std::uint32_t> Workspace::find_voice_language(std::string_view name_or_id) const {
+    if (name_or_id.empty()) {
+        return std::nullopt;
+    }
+    const auto end = name_or_id.data() + name_or_id.size();
+    std::uint32_t id = 0;
+    if (const auto parsed = std::from_chars(name_or_id.data(), end, id);
+        parsed.ec == std::errc{} && parsed.ptr == end && language_names_.contains(id)) {
+        return id;
+    }
+    const auto name = lowercase(name_or_id);
+    for (const auto& [key, language] : language_names_) {
+        if (lowercase(language.name) == name) {
+            return key;
+        }
+    }
+    id = wwiser::fnv::hash(name);
+    return language_names_.contains(id) ? std::optional{id} : std::nullopt;
+}
+
+void Workspace::index_languages() {
+    language_names_.clear();
+    for (const auto& package : packages_) {
+        for (const auto& [index, name] : package.package->languages()) {
+            if (const auto id = language_id(name); id != 0) {
+                language_names_.try_emplace(id, VoiceLanguage{id, name, true});
+            }
+        }
+    }
+    for (std::size_t i = 0; i < banks_.size(); ++i) {
+        const auto id = bank_language(i);
+        if (id == 0 || !known_voice_language_name(id).empty()) {
+            continue;
+        }
+        const auto& input = banks_[i].input;
+        auto name = bank_path_language(input, id);
+        if (name.empty()) {
+            if (const auto* row = names_ ? names_->row(id) : nullptr;
+                row && row->hashname && wwiser::fnv::hash(*row->hashname) == id) {
+                name = *row->hashname;
+            }
+        }
+        if (!name.empty()) {
+            language_names_.insert_or_assign(id, VoiceLanguage{id, std::move(name), true});
+        } else if (!language_names_.contains(id)) {
+            language_names_.emplace(id, VoiceLanguage{id, language_label(input, id), false});
+        }
+    }
 }
 
 void Workspace::set_voice_language(std::optional<std::uint32_t> language) {
@@ -85,15 +137,11 @@ std::uint32_t Workspace::copy_language(const MediaLocation& location) const {
         case FileKind::Package: return language_id(language_name(location.file, location.language));
         case FileKind::Media: break;
     }
-    const auto id = language_id(folder_name(media_.at(location.file.index).input.file));
-    return language_names_.contains(id) ? id : 0;
-}
-
-void Workspace::index_languages() {
-    language_names_.clear();
-    for (auto& language : voice_languages()) {
-        language_names_.emplace(language.id, std::move(language.name));
-    }
+    const auto name = language_folder(media_.at(location.file.index).input, [&](std::string_view folder) {
+        const auto id = language_id(folder);
+        return id == 0 || language_names_.contains(id);
+    });
+    return name.empty() ? 0 : language_id(name);
 }
 
 std::uint32_t Workspace::bank_language(const wwiser::Root& bank) const {
@@ -106,7 +154,12 @@ std::string Workspace::voice_language_name(std::uint32_t language) const {
         return {};
     }
     const auto it = language_names_.find(language);
-    return it != language_names_.end() ? it->second : std::to_string(language);
+    return it != language_names_.end() ? it->second.name : std::to_string(language);
+}
+
+std::string_view Workspace::known_voice_language_name(std::uint32_t language) const {
+    const auto it = language_names_.find(language);
+    return it != language_names_.end() && it->second.verified ? std::string_view(it->second.name) : std::string_view{};
 }
 
 bool Workspace::in_voice_language(const MediaLocation& location) const {

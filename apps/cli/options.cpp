@@ -66,7 +66,7 @@ int usage() {
                  "project --no-audio: keep the Wwise project and source references, skip writing WAV files\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
                  "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"
-                 "--language <name>: of a voice in several languages, the copy of that one (\"ru\")\n"
+                 "--language <name-or-id>: of a voice in several languages, the copy of that one (\"ru\")\n"
                  "          is read and replaced, as the game has the banks of one language;\n"
                  "          without it every language is replaced\n";
     return 2;

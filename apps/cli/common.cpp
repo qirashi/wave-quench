@@ -4,7 +4,6 @@
 #include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/mod_project.h"
-#include "core/strings.h"
 
 #include <wwiser/parser.h>
 #include <wwiser/wem.h>
@@ -95,14 +94,11 @@ void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, b
 }
 
 void choose_language(wq::Workspace& workspace, const std::string& name) {
-    const auto languages = workspace.voice_languages();
-    const auto it = std::ranges::find_if(languages, [&name](const wq::VoiceLanguage& language) {
-        return wq::lowercase(language.name) == wq::lowercase(name);
-    });
-    if (it != languages.end()) {
-        workspace.set_voice_language(it->id);
+    if (const auto id = workspace.find_voice_language(name)) {
+        workspace.set_voice_language(id);
         return;
     }
+    const auto languages = workspace.voice_languages();
     std::string names;
     for (const auto& language : languages) {
         names += std::format("{}{}", names.empty() ? "" : ", ", language.name);

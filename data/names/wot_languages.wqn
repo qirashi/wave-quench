@@ -1,0 +1,61 @@
+# Имена специальных озвучек WoT из банков 2.4.2.1 (v150).
+# Хеш каждого имени совпадает с dwLanguageID. Общие имена лежат в languages.wqn.
+@name     World of Tanks — озвучки
+@name:en  World of Tanks — voice packs
+@title    Имена озвучек блогеров и специальных наборов
+@title:en Blogger and special voice pack names
+
+[Voice packs]
+BB21_en_US_CabbageMechanic
+BB21_en_US_Circon
+BB21_en_US_Cmdr_AF
+BB21_en_US_Conan
+BB21_en_US_Dakillzor
+BB21_en_US_Orzanel
+BB21_en_US_TragicLoss
+BB21_ja_JP_LF_kame
+BB21_ko_KR_Summer_Cola
+BB21_pl_PL_NewMulti2k
+BB21_ru_RU_Amway
+BB21_ru_RU_EviL_GrannY
+BB21_ru_RU_Inspirer
+BB21_ru_RU_KorbenDallas
+BB21_ru_RU_LeBwa
+BB21_ru_RU_Near_You
+BB21_ru_RU_Vspishka
+BB21_ru_RU_Yusha
+Blogger_de_DE_HandOfBlood
+Blogger_de_DE_Mailand
+Blogger_en_GB_QuickyBaby
+Blogger_en_US_AwesomeEpicGuys
+Blogger_en_US_DezGamez
+Blogger_en_US_Skill4ltu
+Blogger_en_US_Skill4ltu_23
+Blogger_en_US_TalktomeGoose
+Blogger_pl_PL_Cygan
+Blogger_ru_RU_amway
+Blogger_ru_RU_Korben
+Blogger_ru_RU_Levsha
+Blogger_ru_RU_Yusha
+Custom_en_US_Baroness
+Custom_en_US_Cobra
+Custom_en_US_Cover_Girl
+Custom_en_US_Duke
+Custom_en_US_sabaton
+Custom_en_US_sabaton_v2
+Custom_it_IT_buffon
+Custom_ja_JP_gup_alice
+Custom_ja_JP_gup_crew
+Custom_ja_JP_gup_crew_24
+Custom_ja_JP_gup_crew_25
+Custom_ja_JP_gup_crew_25_hippo
+Custom_ja_JP_gup_crew_25_hippo_cn
+Custom_ja_JP_gup_darjeeling
+Custom_ja_JP_gup_erika
+Custom_ja_JP_gup_erwin
+Custom_ja_JP_gup_erwin_cn
+Custom_ja_JP_gup_kei
+Custom_ja_JP_gup_miho
+Custom_ja_JP_gup_mika
+Custom_ja_JP_gup_nakajima
+YHA_zh_CN

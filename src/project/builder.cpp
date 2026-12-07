@@ -387,21 +387,12 @@ std::string ProjectBuilder::object_name(std::int64_t id) const {
 }
 
 std::string ProjectBuilder::language_name(const wwiser::Root& bank) const {
-    const auto lang = static_cast<std::uint32_t>(bank.lang());
-    if (lang == 0 || lang == wwiser::fnv::hash("sfx")) {
+    const auto lang = workspace_.bank_language(bank);
+    if (lang == 0) {
         return "SFX";
     }
-    // Language banks usually lie in a folder named after the language ("ru").
-    if (const auto index = workspace_.bank_index(bank)) {
-        const std::string folder = workspace_.banks()[*index].input.file.parent_path().filename().string();
-        if (wwiser::fnv::hash(folder) == lang) {
-            return folder;
-        }
-    }
-    if (const wwiser::Names* names = workspace_.names()) {
-        if (const wwiser::NameRow* row = names->row(lang); row && row->hashname) {
-            return *row->hashname;
-        }
+    if (const auto name = workspace_.known_voice_language_name(lang); !name.empty()) {
+        return std::string(name);
     }
     return std::format("Language_{}", lang);
 }

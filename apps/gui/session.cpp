@@ -12,7 +12,6 @@
 #include "core/zip_archive.h"
 #include "i18n/language.h"
 
-#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
 
 #include <QCoreApplication>
@@ -48,33 +47,9 @@ std::filesystem::path program_folder() {
     return to_path(QCoreApplication::applicationDirPath());
 }
 
-// The id banks keep for a language name; none without a name.
-std::optional<std::uint32_t> language_id(const QString& name) {
-    if (name.isEmpty()) {
-        return std::nullopt;
-    }
-    return wwiser::fnv::hash(name.toStdString());
-}
-
-// Of the open languages, the one chosen last, else the one of the
-// interface ("ru", "English(US)" for "en"), else the first.
-QString pick_language(const std::vector<wq::VoiceLanguage>& languages, const QString& chosen) {
-    QStringList names;
-    for (const auto& language : languages) {
-        names << qs(language.name);
-    }
-    for (const QString& name : names) {
-        if (name.compare(chosen, Qt::CaseInsensitive) == 0) {
-            return name;
-        }
-    }
-    const QString interface = qs(wq::i18n::code(ui_language()));
-    for (const QString& name : names) {
-        if (name.startsWith(interface, Qt::CaseInsensitive)) {
-            return name;
-        }
-    }
-    return names.isEmpty() ? QString() : names.front();
+std::string voice_language_key(const wq::Workspace& workspace, std::uint32_t id) {
+    const auto name = workspace.known_voice_language_name(id);
+    return name.empty() ? std::to_string(id) : std::string(name);
 }
 
 // Where the names of the banks are looked up; the folders of the packages
@@ -567,7 +542,9 @@ std::optional<QString> Session::save_mod_project(const QString& file, const wq::
     source.whole_folder = !project_folder_.empty();
     source.game_folder = source.whole_folder ? project_folder_ : wq::common_folder(workspace_);
     source.export_options = export_options;
-    source.voice_language = voice_language_.toStdString();
+    if (const auto id = workspace_.voice_language()) {
+        source.voice_language = voice_language_key(workspace_, *id);
+    }
     source.previous = mod_project_file_;
     std::vector<std::filesystem::path> missing;
     try {
@@ -612,17 +589,38 @@ void Session::set_voice_language(const QString& name) {
     if (name == voice_language_ || refuse_while_busy()) {
         return;
     }
-    chosen_voice_language_ = name;
-    settings().setValue(kVoiceLanguageKey, name);
-    use_voice_language();
+    const auto id = workspace_.find_voice_language(name.toStdString());
+    if (!id) {
+        return;
+    }
+    chosen_voice_language_ = qs(voice_language_key(workspace_, *id));
+    settings().setValue(kVoiceLanguageKey, chosen_voice_language_);
+    voice_language_ = qs(workspace_.voice_language_name(*id));
+    workspace_.set_voice_language(id);
     log(wwiser::LogLevel::Info, tx(Text::MainVoiceLanguageIs).arg(voice_language_));
     emit files_changed();
 }
 
 // After the open files change: one of their languages, as the game has one.
 void Session::use_voice_language() {
-    voice_language_ = pick_language(workspace_.voice_languages(), chosen_voice_language_);
-    workspace_.set_voice_language(language_id(voice_language_));
+    auto id = workspace_.find_voice_language(chosen_voice_language_.toStdString());
+    if (!id) {
+        const auto interface = wq::i18n::code(ui_language());
+        id = workspace_.find_voice_language(interface);
+        if (!id) {
+            const auto languages = workspace_.voice_languages();
+            const auto found = std::ranges::find_if(languages, [interface](const wq::VoiceLanguage& language) {
+                return language.verified && qs(language.name).startsWith(qs(interface), Qt::CaseInsensitive);
+            });
+            if (found != languages.end()) {
+                id = found->id;
+            } else if (!languages.empty()) {
+                id = languages.front().id;
+            }
+        }
+    }
+    voice_language_ = id ? qs(workspace_.voice_language_name(*id)) : QString();
+    workspace_.set_voice_language(id);
 }
 
 void Session::clear() {

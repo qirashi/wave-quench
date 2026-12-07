@@ -1,7 +1,6 @@
-# Имена языков озвучки. ID языка в банке (с v123) и в пакете — хеш его
-# имени, поэтому имя найдётся, если оно есть в списке. Список собран
-# догадкой: стандартные языки Wwise, коды игр из пакетов, коды ISO 639
-# (две и три буквы) и коды с регионом через «_» и «-». С играми не сверен.
+# Имена языков озвучки. В банках с v123 язык хранится как хеш имени.
+# База содержит стандартные имена Wwise, коды языков из пакетов игр и ISO,
+# а также варианты с локалью. Сверенные имена и варианты для поиска отмечены отдельно.
 @name     Языки
 @name:en  Languages
 @title    Языки озвучки: Wwise, коды ISO и игр
@@ -334,3 +333,95 @@ he-il
 be-by
 kk-kz
 ms-my
+
+[Language_locale, verified]
+# Общие имена с локалью, сверенные с dwLanguageID банков WoT 2.4.2.1 (v150).
+Chinese_zh_CN
+Czech_cs_CZ
+English_en_GB
+English_en_US
+French_fr_FR
+German_de_DE
+Italian_it_IT
+Japanese_ja_JP
+Korean_ko_KR
+Polish_pl_PL
+Russian_ru_RU
+Swedish_sv_SE
+
+[Language_locale, candidates]
+# Имя языка по-английски и распространённый код локали. Кандидаты, без сверки с банками.
+Arabic_ar_AE
+Arabic_ar_EG
+Arabic_ar_SA
+Armenian_hy_AM
+Azerbaijani_az_AZ
+Belarusian_be_BY
+Bulgarian_bg_BG
+Cantonese_zh_HK
+Catalan_ca_ES
+Chinese_zh_Hans
+Chinese_zh_Hant
+Chinese_zh_HK
+Chinese_zh_MO
+Chinese_zh_SG
+Chinese_zh_TW
+Croatian_hr_HR
+Danish_da_DK
+Dutch_nl_BE
+Dutch_nl_NL
+English_en_AU
+English_en_CA
+English_en_IE
+English_en_IN
+English_en_NZ
+English_en_SG
+English_en_UK
+English_en_ZA
+Estonian_et_EE
+Filipino_fil_PH
+Filipino_tl_PH
+Finnish_fi_FI
+French_fr_BE
+French_fr_CA
+French_fr_CH
+Georgian_ka_GE
+German_de_AT
+German_de_CH
+Greek_el_GR
+Hebrew_he_IL
+Hindi_hi_IN
+Hungarian_hu_HU
+Icelandic_is_IS
+Indonesian_id_ID
+Italian_it_CH
+Kazakh_kk_KZ
+Latvian_lv_LV
+Lithuanian_lt_LT
+Malay_ms_MY
+Mandarin_zh_CN
+Norwegian_nb_NO
+Norwegian_nn_NO
+Norwegian_no_NO
+Persian_fa_IR
+Portuguese_pt_BR
+Portuguese_pt_PT
+Romanian_ro_MD
+Romanian_ro_RO
+Serbian_sr_RS
+Slovak_sk_SK
+Slovenian_sl_SI
+Spanish_es_419
+Spanish_es_AR
+Spanish_es_CL
+Spanish_es_CO
+Spanish_es_ES
+Spanish_es_LA
+Spanish_es_MX
+Spanish_es_US
+Swedish_sv_FI
+Thai_th_TH
+Turkish_tr_TR
+Ukrainian_uk_UA
+Uzbek_uz_UZ
+Vietnamese_vi_VN

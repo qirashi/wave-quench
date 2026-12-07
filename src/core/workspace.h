@@ -70,11 +70,11 @@ struct MediaFile {
 };
 
 // A language of voices: the banks of a language, the copies of a .wem in a
-// package's language, loose .wem in the folder of a language. Its id is the
-// FNV hash of its name, as banks keep it; SFX isn't a language (id 0).
+// package's language, loose .wem in the folder of a language. SFX has id 0.
 struct VoiceLanguage {
     std::uint32_t id = 0;
-    std::string name;  // as a package or a folder names it, else the id
+    std::string name;
+    bool verified = false;  // name confirmed by the ID, rather than a path label
 };
 
 // How many HIRC objects have a name.
@@ -158,6 +158,7 @@ public:
 
     // The languages of the open files, by name.
     std::vector<VoiceLanguage> voice_languages() const;
+    std::optional<std::uint32_t> find_voice_language(std::string_view name_or_id) const;
     // The language whose voices play and are replaced, as the game loads
     // the banks of one language only; none: every language is replaced and
     // the first loaded copy plays. It stays when the files are closed.
@@ -169,6 +170,7 @@ public:
     std::uint32_t bank_language(const wwiser::Root& bank) const;
     // "ru" for its id; empty for 0 (SFX).
     std::string voice_language_name(std::uint32_t language) const;
+    std::string_view known_voice_language_name(std::uint32_t language) const;
     // SFX, or the voice language if one is chosen.
     bool in_voice_language(const MediaLocation& location) const;
     // The copies replace_media replaces: with a package language only that
@@ -425,7 +427,7 @@ private:
     std::vector<const wwiser::Root*> hierarchy_banks_;  // in the order hierarchy_ has them
     std::unordered_multimap<std::int64_t, MediaLocation> media_index_;
     std::unordered_multimap<std::int64_t, const wwiser::Object*> media_owners_;
-    std::map<std::uint32_t, std::string> language_names_;  // voice_languages() by id
+    std::map<std::uint32_t, VoiceLanguage> language_names_;
     std::optional<std::uint32_t> voice_language_;
     std::vector<Change> changes_;
     History history_;
