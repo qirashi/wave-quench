@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(wavequench
-    VERSION 1.0.0
+    VERSION 1.2.0
     DESCRIPTION "Editing game sound banks"
     LANGUAGES C CXX)
 # Shown after the number; empty for a release.
