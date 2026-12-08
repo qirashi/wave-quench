@@ -19,6 +19,7 @@
 class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
+class QMenu;
 class QPoint;
 class QPushButton;
 class QTreeWidget;
@@ -102,8 +103,9 @@ private:
     // property_editor_switches.cpp
     QWidget* switch_children_page(const wwiser::Object& container);
     QWidget* report_switches_page(const wwiser::Object& event);
-    void add_structure_buttons(const wwiser::Object& object);
-    void add_replace_buttons(std::int64_t media, const wwiser::Root& bank);
+    void add_object_actions(const wwiser::Object& object, const std::vector<std::int64_t>& media);
+    void add_structure_actions(QMenu& menu, const wwiser::Object& object);
+    void add_replace_actions(QMenu& menu, std::int64_t media, const wwiser::Root& bank);
     QString child_label(const wwiser::Object& child) const;
     void add_switch_rows(Inspector& page, const wwiser::Object& container);
     void add_variant_rows(Inspector& page, const wwiser::Object& container);

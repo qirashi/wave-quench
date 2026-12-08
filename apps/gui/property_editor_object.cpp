@@ -32,11 +32,13 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
 #include <QPushButton>
 #include <QTreeWidget>
 
 #include <algorithm>
 #include <exception>
+#include <memory>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -132,16 +134,7 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
                         language_suffix(object.root())));
 
     const auto media = media_ids(session_.workspace().hierarchy(), object);
-    if (media.size() == 1 && !wwiser::Hierarchy::sources(object).empty()) {
-        add_replace_buttons(media.front(), object.root());
-    }
-    if (!media.empty()) {
-        const QString name = object_title(object);
-        connect(add_button(QStringLiteral("extract"), tx(Text::CommonExtractSounds).arg(media.size())),
-                &QPushButton::clicked, this,
-                [this, media, name] { media_actions::extract_all(this, session_, media, name); });
-    }
-    add_structure_buttons(object);
+    add_object_actions(object, media);
 
     if (wq::plugin_fields(object).plugin) {
         pages_->add(tx(Text::PropsTabPlugin), [this, &object] { return plugin_page(object); });
@@ -184,35 +177,66 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
     pages_->add(tx(Text::CommonUsedIn), [this, &object] { return used_in_page({&object}); });
 }
 
+void PropertyEditor::add_object_actions(const wwiser::Object& object, const std::vector<std::int64_t>& media) {
+    auto menu = std::make_unique<QMenu>();
+    menu->setToolTipsVisible(true);
+    if (media.size() == 1 && !wwiser::Hierarchy::sources(object).empty()) {
+        add_replace_actions(*menu, media.front(), object.root());
+    }
+    if (!media.empty()) {
+        const QString icon = QStringLiteral("extract");
+        const QString text = tx(Text::CommonExtractSounds).arg(media.size());
+        auto* extract = menu->addAction(icons::get(icon), text, this, [this, media, name = object_title(object)] {
+            media_actions::extract_all(this, session_, media, name);
+        });
+        auto* button = add_button(icon, {});
+        button->setFixedWidth(button->sizeHint().height());
+        button->setToolTip(text);
+        button->setAccessibleName(text);
+        connect(button, &QPushButton::clicked, extract, &QAction::trigger);
+    }
+    add_structure_actions(*menu, object);
+    if (!menu->isEmpty()) {
+        auto* button = add_button({}, tx(Text::CommonActions));
+        menu->setParent(button, menu->windowFlags());
+        button->setMenu(menu.release());
+    }
+}
+
 // A sound with its own .wem: replaced from here as from the .wem page.
-void PropertyEditor::add_replace_buttons(std::int64_t media, const wwiser::Root& bank) {
-    auto* replace = add_button(QStringLiteral("replace"), tx(Text::CommonReplaceWem));
+void PropertyEditor::add_replace_actions(QMenu& menu, std::int64_t media, const wwiser::Root& bank) {
+    auto* replace = menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::CommonReplaceWem));
     replace->setToolTip(tx(Text::PropsWemAllItsCopiesInThe).arg(media));
-    connect(replace, &QPushButton::clicked, this, [this, media, scope = media_actions::shown_in(session_, &bank)] {
+    connect(replace, &QAction::triggered, this, [this, media, scope = media_actions::shown_in(session_, &bank)] {
         media_actions::replace(this, session_, media, scope);
     });
     if (session_.workspace().media_changed(media)) {
-        connect(add_button(QStringLiteral("undo"), tx(Text::CommonRestoreOriginal)), &QPushButton::clicked, this,
-                [this, media] { media_actions::revert(session_, media); });
+        menu.addAction(icons::get(QStringLiteral("undo")), tx(Text::CommonRestoreOriginal), this,
+                       [this, media] { media_actions::revert(session_, media); });
     }
 }
 
 // Queued: the edit parses the bank again and rebuilds this editor.
-void PropertyEditor::add_structure_buttons(const wwiser::Object& object) {
+void PropertyEditor::add_structure_actions(QMenu& menu, const wwiser::Object& object) {
     if (wq::takes_sounds(object)) {
+        auto* add = menu.addAction(icons::get(QStringLiteral("add")), structure_actions::add_text(object));
         connect(
-            add_button(QStringLiteral("add"), structure_actions::add_text(object)), &QPushButton::clicked, this,
-            [this, &object] { structure_actions::add_sounds(this, session_, object); }, Qt::QueuedConnection);
+            add, &QAction::triggered, this, [this, &object] { structure_actions::add_sounds(this, session_, object); },
+            Qt::QueuedConnection);
         if (!structure_actions::container_media(object).empty()) {
-            auto* in_order = add_button(QStringLiteral("replace"), tx(Text::PropsReplaceInOrder));
+            auto* in_order = menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::PropsReplaceInOrder));
             in_order->setToolTip(tx(Text::PropsSeveralFilesInPlaceOfThe));
-            connect(in_order, &QPushButton::clicked, this,
+            connect(in_order, &QAction::triggered, this,
                     [this, &object] { structure_actions::replace_in_order(this, session_, object); });
         }
     }
     if (structure_actions::sound_container(session_, object)) {
+        if (!menu.isEmpty()) {
+            menu.addSeparator();
+        }
+        auto* remove = menu.addAction(icons::get(QStringLiteral("delete")), tx(Text::CommonRemoveFromContainer));
         connect(
-            add_button(QStringLiteral("delete"), tx(Text::CommonRemoveFromContainer)), &QPushButton::clicked, this,
+            remove, &QAction::triggered, this,
             [this, &object] { structure_actions::remove_sound(this, session_, object); }, Qt::QueuedConnection);
     }
 }

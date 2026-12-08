@@ -72,24 +72,30 @@ QWidget* PropertyEditor::make_header() {
     title_ = new QLabel(bar);
     title_->setObjectName(QStringLiteral("title"));
     title_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     subtitle_ = new QLabel(bar);
     subtitle_->setObjectName(QStringLiteral("muted"));
     subtitle_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-
-    auto* names = new QVBoxLayout;
-    names->setSpacing(0);
-    names->addWidget(title_);
-    names->addWidget(subtitle_);
+    subtitle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     buttons_ = new QHBoxLayout;
     buttons_->setSpacing(6);
+
+    auto* heading = new QHBoxLayout;
+    heading->setSpacing(8);
+    heading->addWidget(title_, 1);
+    heading->addLayout(buttons_);
+
+    auto* names = new QVBoxLayout;
+    names->setSpacing(0);
+    names->addLayout(heading);
+    names->addWidget(subtitle_);
 
     auto* layout = new QHBoxLayout(bar);
     layout->setContentsMargins(4, 2, 0, 0);
     layout->setSpacing(10);
     layout->addWidget(icon_);
     layout->addLayout(names, 1);
-    layout->addLayout(buttons_);
     return bar;
 }
 
@@ -110,7 +116,9 @@ void PropertyEditor::reset() {
 void PropertyEditor::set_header(const QIcon& icon, const QString& title, const QString& subtitle) {
     icon_->setPixmap(icon.isNull() ? QPixmap() : icon.pixmap(32, 32));
     title_->setText(title);
+    title_->setToolTip(title);
     subtitle_->setText(subtitle);
+    subtitle_->setToolTip(subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());
 }
 
@@ -121,7 +129,10 @@ QString PropertyEditor::language_suffix(const wwiser::Root& bank) const {
 }
 
 QPushButton* PropertyEditor::add_button(const QString& icon, const QString& text) {
-    auto* button = new QPushButton(icons::get(icon), text, this);
+    auto* button = new QPushButton(text, this);
+    if (!icon.isEmpty()) {
+        button->setIcon(icons::get(icon));
+    }
     buttons_->addWidget(button);
     return button;
 }
@@ -173,7 +184,6 @@ void PropertyEditor::show_target(const Target& target) {
         case Target::Kind::PackageTable: show_package(target.package); break;
         case Target::Kind::PackageEntry: show_entry(target); break;
     }
-    buttons_->addStretch(0);
     // The tab the user chose stays chosen when the next thing has it too.
     int current = 0;
     for (int i = 0; i < pages_->count(); ++i) {
