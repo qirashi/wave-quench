@@ -26,6 +26,7 @@ class QTreeWidgetItem;
 
 namespace wq::gui {
 
+class BusPicker;
 class Session;
 
 class SearchView final : public QWidget {
@@ -61,7 +62,7 @@ private:
     Session& session_;
     QComboBox* kind_ = nullptr;
     QStackedWidget* pages_ = nullptr;
-    QComboBox* bus_ = nullptr;
+    BusPicker* bus_ = nullptr;
     QCheckBox* inherited_ = nullptr;
     QComboBox* storage_ = nullptr;
     QComboBox* property_ = nullptr;
@@ -70,6 +71,7 @@ private:
     QLabel* count_ = nullptr;
     QTreeWidget* results_ = nullptr;
     std::optional<wq::SearchQuery> last_;  // run again after files change
+    bool buses_stale_ = false;
     bool stale_ = false;                   // files changed while hidden: run again when shown
     bool values_stale_ = false;            // fields edited while hidden: values again when shown
 };

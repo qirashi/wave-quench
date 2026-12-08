@@ -130,6 +130,8 @@ constexpr Entry kEnglish[] = {
     {Text::SearchOwnBus, "its own"},
     {Text::SearchBusFrom, "from %1"},
     {Text::SearchDefault, "%1 (default)"},
+    {Text::BusPickerSearch, "Search buses by name, path, or ID"},
+    {Text::BusPickerNoMatches, "No matching buses"},
     {Text::MainHelp, "&Help"},
     {Text::MainHowManyObjectsHaveNamesFiles,
      "Objects with names from files near the banks, wwnames.txt or enabled name bases"},

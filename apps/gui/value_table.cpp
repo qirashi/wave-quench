@@ -1,5 +1,6 @@
 #include "value_table.h"
 
+#include "bus_picker.h"
 #include "field_edit.h"
 #include "gui_text.h"
 #include "layout_memory.h"
@@ -18,14 +19,13 @@
 #include <QComboBox>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QPointer>
 #include <QStyledItemDelegate>
 #include <QTimer>
 
-#include <algorithm>
 #include <limits>
 #include <optional>
 #include <variant>
-#include <vector>
 
 namespace wq::gui {
 namespace {
@@ -207,11 +207,20 @@ public:
     void setModelData(QWidget* editor, QAbstractItemModel*, const QModelIndex& index) const override {
         if (const MissingProperty* missing = missing_at(index)) {
             set_missing(editor, *missing);
+        } else if (auto* picker = qobject_cast<BusPicker*>(editor)) {
+            if (const auto bus = picker->bus()) {
+                apply_text(session_, target_at(index), QString::number(*bus));
+            }
         } else if (auto* combo = qobject_cast<QComboBox*>(editor)) {
             apply_text(session_, target_at(index), QString::number(combo->currentData().toLongLong()));
         } else if (auto* line = qobject_cast<QLineEdit*>(editor)) {
             apply_text(session_, target_at(index), line->text(), spec_at(index).range);
         }
+    }
+
+    bool eventFilter(QObject* editor, QEvent* event) override {
+        // The popup takes focus and reports when the edit is finished.
+        return qobject_cast<BusPicker*>(editor) ? false : QStyledItemDelegate::eventFilter(editor, event);
     }
 
 private:
@@ -250,19 +259,26 @@ private:
         add_missing(session_, missing, value);
     }
 
-    // The loaded buses, the current one chosen.
     QWidget* bus_editor(QWidget* parent, const EditTarget& target, wq::Editor editor) const {
-        const qlonglong current = int_value(target);
-        auto* combo = new QComboBox(parent);
-        combo->addItem(QStringLiteral("— (0)"), qlonglong{0});
+        const auto current = int_value(target);
         const auto& workspace = session_.workspace();
-        for (const auto& bus : bus_choices(workspace.hierarchy(), editor, owner_object(target.field.field()))) {
-            combo->addItem(bus.icon, bus.title, qlonglong{bus.id});
-        }
-        if (combo->findData(current) < 0) {
-            combo->addItem(named_id(workspace.names(), current), current);  // not loaded
-        }
-        return open_list(combo, current);
+        auto* picker = new BusPicker(parent);
+        picker->set_buses(workspace.hierarchy(), editor, owner_object(target.field.field()), current,
+                          named_id(workspace.names(), current));
+        auto* self = const_cast<FieldDelegate*>(this);
+        connect(
+            picker, &BusPicker::popup_closed, self,
+            [delegate = QPointer(self), picker = QPointer(picker)](bool picked) {
+                if (delegate && picker && picked) {
+                    emit delegate->commitData(picker);
+                }
+                if (delegate && picker) {
+                    emit delegate->closeEditor(picker);
+                }
+            },
+            Qt::QueuedConnection);
+        QTimer::singleShot(0, picker, &BusPicker::showPopup);
+        return picker;
     }
 
     // The named values, the current one chosen; a value without a name stays
@@ -299,31 +315,6 @@ private:
 };
 
 }  // namespace
-
-std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Editor editor, const wwiser::Object* owner) {
-    std::vector<BusChoice> choices;
-    for (const wwiser::Object* object : hierarchy.objects()) {
-        if (object == owner || !wwiser::Hierarchy::is_bus(*object) ||
-            (editor == wq::Editor::AuxBus && object->name() != "CAkAuxBus")) {
-            continue;
-        }
-        const auto id = wwiser::Hierarchy::id(*object);
-        if (!id || std::ranges::find(choices, *id, &BusChoice::id) != choices.end()) {
-            continue;
-        }
-        choices.push_back({*id, object_title(*object), object_icon(*object)});
-    }
-    // named first: "#123" says nothing
-    std::ranges::sort(choices, [](const BusChoice& a, const BusChoice& b) {
-        const bool a_named = !a.title.startsWith(QLatin1Char('#'));
-        const bool b_named = !b.title.startsWith(QLatin1Char('#'));
-        if (a_named != b_named) {
-            return a_named;
-        }
-        return QString::compare(a.title, b.title, Qt::CaseInsensitive) < 0;
-    });
-    return choices;
-}
 
 QString field_meaning(const wwiser::FieldRef& field) {
     if (const auto name = wq::id_name(field); !name.empty()) {

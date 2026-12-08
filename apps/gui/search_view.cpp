@@ -1,6 +1,7 @@
 #include "search_view.h"
 
 #include "blocks.h"
+#include "bus_picker.h"
 #include "gui_text.h"
 #include "layout_memory.h"
 #include "object_kinds.h"
@@ -134,8 +135,12 @@ QWidget* SearchView::make_loop_page() {
 }
 
 QWidget* SearchView::make_bus_page() {
-    bus_ = new QComboBox;
-    bus_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    bus_ = new BusPicker;
+    connect(bus_, &BusPicker::popup_opening, this, [this] {
+        if (buses_stale_) {
+            fill_buses();
+        }
+    });
     inherited_ = new QCheckBox(tx(Text::SearchInherited));
     auto* layout = new QVBoxLayout;
     layout->setSpacing(4);
@@ -200,14 +205,8 @@ QWidget* SearchView::make_property_page() {
 }
 
 void SearchView::fill_buses() {
-    const auto chosen = bus_->currentData();
-    bus_->clear();
-    for (const auto& bus : bus_choices(session_.workspace().hierarchy(), wq::Editor::Bus)) {
-        bus_->addItem(bus.icon, bus.title, QVariant::fromValue<qint64>(bus.id));
-    }
-    if (const int index = bus_->findData(chosen); index >= 0) {
-        bus_->setCurrentIndex(index);
-    }
+    bus_->set_buses(session_.workspace().hierarchy(), wq::Editor::Bus);
+    buses_stale_ = false;
 }
 
 void SearchView::focus_search() {
@@ -229,6 +228,7 @@ void SearchView::rebuild() {
 // A search of a big game takes a good part of a second: after a field edit
 // only the found rows are looked at again.
 void SearchView::refresh() {
+    buses_stale_ = true;
     if (!last_) {
         return;
     }
@@ -256,13 +256,15 @@ std::optional<wq::SearchQuery> SearchView::query() const {
     query.kind = static_cast<wq::SearchKind>(kind_->currentIndex());
     switch (query.kind) {
         case wq::SearchKind::Loop: break;
-        case wq::SearchKind::Bus:
-            if (bus_->currentIndex() < 0) {
+        case wq::SearchKind::Bus: {
+            const auto selected = bus_->bus();
+            if (!selected) {
                 return std::nullopt;
             }
-            query.bus = bus_->currentData().toLongLong();
+            query.bus = *selected;
             query.inherited = inherited_->isChecked();
             break;
+        }
         case wq::SearchKind::Storage:
             query.storage = static_cast<wwiser::MediaStorage>(storage_->currentData().toInt());
             break;

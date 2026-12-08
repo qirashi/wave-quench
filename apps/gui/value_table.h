@@ -5,16 +5,13 @@
 #include "core/rtpc.h"
 #include "core/value_spec.h"
 
-#include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
-#include <QIcon>
 #include <QStringList>
 #include <QTreeWidget>
 
 #include <cstdint>
 #include <deque>
-#include <vector>
 
 // A table of values under group titles, as FMOD shows the properties of a
 // sound: the name, then values in columns. A cell with a field of the bank
@@ -93,16 +90,5 @@ QString value_text(const wwiser::FieldRef& field, const wq::ValueSpec* spec = nu
 
 // A number as the tables show it, by its spec as value_text().
 QString number_text(double value, const wq::ValueSpec* spec = nullptr);
-
-struct BusChoice {
-    std::int64_t id = 0;
-    QString title;
-    QIcon icon;
-};
-
-// The loaded buses a field may refer to (`editor`: Bus or AuxBus), named
-// ones first; not `owner` (a bus isn't its own parent).
-std::vector<BusChoice> bus_choices(const wwiser::Hierarchy& hierarchy, wq::Editor editor,
-                                   const wwiser::Object* owner = nullptr);
 
 }  // namespace wq::gui

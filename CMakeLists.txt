@@ -413,6 +413,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/application_style.h
     apps/gui/application_style_draw.cpp
     apps/gui/blocks.h
+    apps/gui/bus_picker.cpp
+    apps/gui/bus_picker.h
     apps/gui/busy_bar.h
     apps/gui/buttons.cpp
     apps/gui/buttons.h

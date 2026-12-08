@@ -126,6 +126,8 @@ enum class Text : std::uint16_t {
     SearchOwnBus,
     SearchBusFrom,
     SearchDefault,
+    BusPickerSearch,
+    BusPickerNoMatches,
     MainHelp,
     MainHowManyObjectsHaveNamesFiles,
     MainLanguage,

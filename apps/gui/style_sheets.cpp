@@ -92,7 +92,8 @@ QString menu_style(const QColor& background, const QColor& selected, const QColo
                // of the list first, so the list is given the color of its panel, and
                // its margin leaves the outline in sight.
                "QComboBox QAbstractItemView { background: %6; selection-background-color: %2;"
-               " border: none; outline: 0px; margin: 0px 1px; }\n")
+               " border: none; outline: 0px; margin: 0px 1px; }\n"
+               "#busPickerPopup QTreeWidget { background: transparent; }\n")
         .arg(color_name(background), color_name(selected), color_name(separator), color_name(border))
         .arg(kMenuRadius)
         .arg(color_name(theme().combo_list));

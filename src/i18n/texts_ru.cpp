@@ -129,6 +129,8 @@ constexpr Entry kRussian[] = {
     {Text::SearchOwnBus, "своя"},
     {Text::SearchBusFrom, "от %1"},
     {Text::SearchDefault, "%1 (по умолчанию)"},
+    {Text::BusPickerSearch, "Поиск шин по имени, пути или ID"},
+    {Text::BusPickerNoMatches, "Шины не найдены"},
     {Text::MainHelp, "&Справка"},
     {Text::MainHowManyObjectsHaveNamesFiles,
      "Объекты с именами из файлов рядом с банками, wwnames.txt и включённых баз"},
