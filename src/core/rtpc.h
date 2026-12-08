@@ -129,6 +129,7 @@ double curve_ratio(CurveShape shape, double t);
 // Y of the curve at `x`, each segment by the shape of its first point; the
 // ends hold outside. 0 without points.
 double curve_value(const Curve& curve, double x);
+double rtpc_curve_value(const Curve& curve, double x);
 
 // The curve whose Y is the sum of both at every X (both in the same units):
 // a point at each point of either; a segment keeps the shape of the curve

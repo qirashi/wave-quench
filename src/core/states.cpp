@@ -4,8 +4,20 @@
 
 #include <wwiser/hierarchy.h>
 
+#include <iterator>
+
 namespace wq {
 namespace {
+
+std::string state_parameter_name(const NodeView& node, std::int64_t id) {
+    // v146+ encodes the effect slot in the high byte of the BypassFX property.
+    constexpr std::string_view bypass[] = {"BypassFX0", "BypassFX1", "BypassFX2", "BypassFX3"};
+    const auto slot = id >> 8;
+    if (node.node()->root().version() >= 146 && (id & 0xFF) == 0x30 && slot >= 0 && slot < std::ssize(bypass)) {
+        return std::string(bypass[slot]);
+    }
+    return parameter_name(node, id);
+}
 
 // The pProps of every prop bundle directly below `owner`:
 // "AkPropBundle<float,unsigned short>" of an AkState (v146+) or of
@@ -15,7 +27,7 @@ std::vector<StateValue> bundle_values(const NodeView& owner) {
     for (const NodeView& bundle : owner.items()) {
         for (const NodeView& prop : bundle.list("pProps").items()) {
             const std::int64_t id = prop.integer_or("pID", 0);
-            values.push_back({id, parameter_name(prop, id), prop.number_or("pValue", 0), prop.field("pValue")});
+            values.push_back({id, state_parameter_name(prop, id), prop.number_or("pValue", 0), prop.field("pValue")});
         }
     }
     return values;
@@ -70,8 +82,8 @@ StateChunk read_state_chunk(const NodeView& chunk) {
     StateChunk out;
     for (const NodeView& item : chunk.list("stateProps").items()) {
         const std::int64_t id = item.integer_or("PropertyId", 0);
-        out.properties.push_back({id, parameter_name(item, id), item.integer_or("accumType", 0),
-                                  item.integer_or("inDb", 0) != 0});
+        out.properties.push_back(
+            {id, state_parameter_name(item, id), item.integer_or("accumType", 0), item.integer_or("inDb", 0) != 0});
     }
     for (const NodeView& item : chunk.list("pStateChunks").items()) {
         StateGroupUse group{item.integer_or("ulStateGroupID", 0),

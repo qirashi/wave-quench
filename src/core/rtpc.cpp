@@ -93,16 +93,15 @@ std::optional<double> curve_stored(double y, CurveScaling scaling) {
 }
 
 double curve_ratio(CurveShape shape, double t) {
-    constexpr double kBase1 = 1.41;
     constexpr double kPi = std::numbers::pi;
     t = std::clamp(t, 0.0, 1.0);
     switch (shape) {
         case CurveShape::Log3: return 1 - std::pow(1 - t, 3);
         case CurveShape::Sine: return std::sin(t * kPi / 2);
-        case CurveShape::Log1: return 1 - std::pow(1 - t, kBase1);
+        case CurveShape::Log1: return 0.5 * t * (3 - t);
         case CurveShape::InvSCurve: return t < 0.5 ? std::sin(t * kPi) / 2 : 1 - std::sin(t * kPi) / 2;
         case CurveShape::SCurve: return (1 - std::cos(t * kPi)) / 2;
-        case CurveShape::Exp1: return std::pow(t, kBase1);
+        case CurveShape::Exp1: return 0.5 * t * (t + 1);
         case CurveShape::SineRecip: return 1 - std::cos(t * kPi / 2);
         case CurveShape::Exp3: return std::pow(t, 3);
         case CurveShape::Constant: return 0;
@@ -111,7 +110,9 @@ double curve_ratio(CurveShape shape, double t) {
     return t;
 }
 
-double curve_value(const Curve& curve, double x) {
+namespace {
+
+double interpolate_curve(const Curve& curve, double x, CurveScaling scale) {
     const auto& points = curve.points;
     if (points.empty()) {
         return 0;
@@ -122,15 +123,34 @@ double curve_value(const Curve& curve, double x) {
     for (std::size_t i = 1; i < points.size(); ++i) {
         const CurvePoint& from = points[i - 1];
         const CurvePoint& to = points[i];
-        if (x > to.x) {
+        if (x >= to.x) {
             continue;
         }
         if (to.x <= from.x) {
             return from.y;
         }
-        return from.y + (to.y - from.y) * curve_ratio(from.shape, (x - from.x) / (to.x - from.x));
+        const double ratio = curve_ratio(from.shape, (x - from.x) / (to.x - from.x));
+        if (scale == CurveScaling::DB || scale == CurveScaling::Log) {
+            const auto from_stored = curve_stored(from.y, scale);
+            const auto to_stored = curve_stored(to.y, scale);
+            if (from_stored && to_stored) {
+                return curve_y(std::lerp(*from_stored, *to_stored, ratio), scale);
+            }
+        }
+        return std::lerp(from.y, to.y, ratio);
     }
     return points.back().y;
+}
+
+}  // namespace
+
+double curve_value(const Curve& curve, double x) {
+    return interpolate_curve(curve, x, CurveScaling::None);
+}
+
+double rtpc_curve_value(const Curve& curve, double x) {
+    // The Wwise evaluator interpolates the stored values before applying the scale.
+    return interpolate_curve(curve, x, curve.scaling);
 }
 
 namespace {

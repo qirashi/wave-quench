@@ -541,14 +541,15 @@ void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
             continue;
         }
         const double x = use_parameter(rtpc.control_id, rtpc.curve);
+        const double value = rtpc_curve_value(rtpc.curve, x);
         if (gain(rtpc.param)) {
-            voice.volume_db += curve_value(rtpc.curve, x);
+            voice.volume_db += value;
         } else if (lowpass) {
-            voice.filters.lowpass.amount += curve_value(rtpc.curve, x);
+            voice.filters.lowpass.amount += value;
         } else if (highpass) {
-            voice.filters.highpass.amount += curve_value(rtpc.curve, x);
+            voice.filters.highpass.amount += value;
         } else if (rtpc.param == "Pitch") {
-            voice.pitch_cents += curve_value(rtpc.curve, x);
+            voice.pitch_cents += value;
         }
     }
 }

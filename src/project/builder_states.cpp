@@ -88,12 +88,6 @@ ProjectObject ProjectBuilder::custom_state(const StateAssignment& state, std::st
             note(Text::ExportStateValueNotCarried, value.param);
             continue;
         }
-        if (legacy_effect_slot(options_.version, target->name)) {
-            if (value.value != 0) {
-                note(Text::ExportStateValueNotCarried, value.param);
-            }
-            continue;
-        }
         out.set(target->name, target->type, typed_value(target->type, value.value));
     }
     for (const StateProperty& property : listed) {

@@ -93,8 +93,8 @@ void keep_points_apart(std::vector<CurvePoint>& points) {
     }
 }
 
-// Points of a clip on its edges, which moved to the length of the WAV: the
-// ones outside go to the edges, ends within 1 ms of the edges onto them.
+// Extend the boundary values to the clip edges so Authoring does not add
+// points on load. A point within 1 ms of an edge can be moved there directly.
 void fit_points(std::vector<CurvePoint>& points, double begin, double end) {
     if (points.empty()) {
         return;
@@ -104,9 +104,14 @@ void fit_points(std::vector<CurvePoint>& points, double begin, double end) {
     }
     if (points.front().x - begin < kPointGapSeconds) {
         points.front().x = begin;
+    } else {
+        points.insert(points.begin(), {begin, points.front().y, CurveShape::Constant});
     }
     if (end - points.back().x < kPointGapSeconds) {
         points.back().x = end;
+    } else {
+        points.back().shape = CurveShape::Constant;
+        points.push_back({end, points.back().y, CurveShape::Linear});
     }
     keep_points_apart(points);
 }

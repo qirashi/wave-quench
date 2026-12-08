@@ -100,6 +100,7 @@ void write_rtpcs(XmlElement& object) {
 
 struct Slot {
     std::optional<XmlElement> effect;
+    std::optional<XmlElement> states;
     bool bypass = false;
     bool render = false;
 };
@@ -143,6 +144,54 @@ Slot* effect_slot(std::vector<Slot>& slots, std::string_view name, std::string_v
     return &slots[index];
 }
 
+void move_slot_states(XmlElement& object, std::vector<Slot>& slots) {
+    const auto info = find_child(object, "StateInfo");
+    if (info == object.children().end()) {
+        return;
+    }
+    const auto states = find_child(*info, "CustomStateList");
+    if (states == info->children().end()) {
+        return;
+    }
+    for (auto& assignment : states->children()) {
+        const auto ref = find_child(assignment, "StateRef");
+        const auto state = find_child(assignment, "CustomState");
+        if (ref == assignment.children().end() || state == assignment.children().end()) {
+            continue;
+        }
+        const auto props = find_child(*state, "PropertyList");
+        if (props == state->children().end()) {
+            continue;
+        }
+        auto& properties = props->children();
+        for (auto property = properties.begin(); property != properties.end();) {
+            auto* slot = effect_slot(slots, property->attribute("Name"), "BypassEffect");
+            if (!slot) {
+                ++property;
+                continue;
+            }
+            if (!slot->states) {
+                slot->states.emplace("StateInfo");
+                slot->states->add("StatePropertyList").add("Property").attr("Name", "Bypass");
+                slot->states->add("CustomStateList");
+            }
+            const auto key = std::format("slot-state:{}:{}", state->attribute("ID"), property->attribute("Name"));
+            property->replace_attribute("Name", "Bypass");
+            auto& target = slot->states->children().back().add("CustomState");
+            target.add(*ref);
+            target.add("CustomState")
+                .attr("Name", "")
+                .attr("ID", Guid::from_key(key).text())
+                .add("PropertyList")
+                .add(std::move(*property));
+            property = properties.erase(property);
+        }
+        if (!props->has_children()) {
+            state->children().erase(props);
+        }
+    }
+}
+
 void write_effects(XmlElement& object) {
     // Bypass actions have their own slot properties and no effect chain.
     if (object.name() == "Action" || object.name() == "CustomState") {
@@ -183,6 +232,7 @@ void write_effects(XmlElement& object) {
             object.children().erase(props);
         }
     }
+    move_slot_states(object, slots);
     if (slots.empty()) {
         return;
     }
@@ -208,6 +258,9 @@ void write_effects(XmlElement& object) {
                 replace_local_ids(*slot.effect, ids);
             }
             references(item).add("Reference").attr("Name", "Effect").add(std::move(*slot.effect));
+        }
+        if (slot.states) {
+            item.add(std::move(*slot.states));
         }
         add_local(list, std::move(item));
     }
@@ -277,9 +330,7 @@ void write_attenuation(XmlElement& usages) {
 }  // namespace
 
 void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
-    if (object.name() == "StateInfo") {
-        object.children().remove_if([](const XmlElement& child) { return child.name() == "StatePropertyList"; });
-    } else if (object.name() == "CurveUsageInfoList") {
+    if (object.name() == "CurveUsageInfoList") {
         write_attenuation(object);
     }
     if (!object.attribute("ID").empty()) {
@@ -289,6 +340,9 @@ void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
         write_music(object);
     }
     for (auto& child : object.children()) {
+        if (child.name() == "StateInfo" && object.name() != "EffectSlot") {
+            child.children().remove_if([](const XmlElement& entry) { return entry.name() == "StatePropertyList"; });
+        }
         write_2023_object(child, work_unit_id);
     }
 }
