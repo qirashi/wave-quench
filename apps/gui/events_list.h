@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class QAction;
@@ -64,6 +65,7 @@ private:
     QAction* count_ = nullptr;
     std::size_t total_ = 0;  // events in the list, a copy in several banks once
     std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>> media_;
+    std::unordered_set<std::int64_t> changed_media_;
 };
 
 }  // namespace wq::gui

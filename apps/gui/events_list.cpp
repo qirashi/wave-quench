@@ -407,6 +407,7 @@ void EventsList::rebuild() {
     filter_->setSourceModel(nullptr);
     model_->clear();
     media_.clear();
+    changed_media_.clear();
     const auto rows = merged_events(session_.workspace());
     total_ = rows.size();
     const Grouping used = grouping(rows);
@@ -485,9 +486,19 @@ void EventsList::add_in_folders(const std::vector<EventRow>& rows, Grouping grou
 void EventsList::refresh() {
     // Marks of events whose .wem were replaced.
     const auto& workspace = session_.workspace();
+    std::unordered_set<std::int64_t> changed_media;
+    for (const auto& change : workspace.changes()) {
+        if (change.kind == wq::ChangeKind::Media) {
+            changed_media.insert(change.location.id);
+        }
+    }
+    if (changed_media == changed_media_) {
+        return;
+    }
+    changed_media_ = std::move(changed_media);
     for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
         const auto& ids = media_[event_of(item.index())];
-        const bool changed = std::ranges::any_of(ids, [&](std::int64_t id) { return workspace.media_changed(id); });
+        const bool changed = std::ranges::any_of(ids, [&](std::int64_t id) { return changed_media_.contains(id); });
         // QBrush() would be black: without a mark the view's own color is used.
         item.setData(changed ? QVariant(QBrush(colors::modified())) : QVariant(), Qt::ForegroundRole);
     });

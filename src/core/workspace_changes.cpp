@@ -79,6 +79,15 @@ bool same_block(const Change& change, std::optional<std::size_t> offset) {
     return change.block.has_value() == offset.has_value() && (!offset || change.block->offset == *offset);
 }
 
+// Audio routing is read from the fields. Only a bus's own OverrideBusId
+// determines its place in the indexed bus tree.
+bool is_routing_reference(const wwiser::FieldRef& field) {
+    const auto* parent = field.field().parent();
+    return parent &&
+           ((parent->name() == "NodeBaseParams" && field.name() == "OverrideBusId") ||
+            (parent->name() == "AuxParams" && (field.name() == "auxID" || field.name() == "reflectionsAuxBus")));
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- the list of changes
@@ -171,7 +180,9 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
 void Workspace::set_field(const wwiser::FieldRef& field, wwiser::FieldValue value) {
     const EditStep step(history_);
     record_field(field, std::move(value), 0);
-    reindex();
+    if (!is_routing_reference(field)) {
+        reindex();
+    }
 }
 
 void Workspace::set_fields(std::span<const FieldSetting> settings) {
