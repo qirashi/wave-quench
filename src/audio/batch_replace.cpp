@@ -60,7 +60,7 @@ PreparedReplacements prepare_replacements(const Workspace& workspace, std::span<
                 std::vector<std::uint8_t> original;
                 if (!is_wem_file(job.file)) {
                     const std::lock_guard lock(workspace_mutex);
-                    original = original_wem(workspace, job.id);
+                    original = original_wem(workspace, job.id, job.scope);
                 }
                 auto wem = encode_replacement(original, std::move(file), job.file);
                 results[i] = MediaReplacement{job.id, std::move(wem), job.file, job.scope};

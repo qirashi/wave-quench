@@ -431,8 +431,15 @@ void ContentsView::context_menu(const QPoint& position) {
                        [this, id, scope = media_actions::shown_in(session_, target->bank)] {
                            media_actions::replace(this, session_, id, scope);
                        });
-        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractWem), this,
-                       [this, id] { media_actions::extract(this, session_, id); });
+        const auto* row_copy = index.model() == media_model_ ? media_model_->location(index) : nullptr;
+        const auto copy = row_copy && !row_copy->prefetch ? std::optional(*row_copy) : std::nullopt;
+        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSound), this, [this, id, copy] {
+            if (copy) {
+                media_actions::extract(this, session_, *copy);
+            } else {
+                media_actions::extract(this, session_, id);
+            }
+        });
         if (session_.workspace().media_changed(id)) {
             menu.addAction(icons::get(QStringLiteral("undo")), tx(Text::CommonRestoreOriginal), this,
                            [this, id] { media_actions::revert(session_, id); });
@@ -449,10 +456,15 @@ void ContentsView::context_menu(const QPoint& position) {
     }
     if (target->kind == Target::Kind::PackageEntry) {
         std::vector<wwiser::PackageEntry> entries;
-        for (const QModelIndex& row : package_table_->selectionModel()->selectedRows()) {
-            if (const auto* entry = package_model_->entry(package_proxy_->mapToSource(row))) {
-                entries.push_back(*entry);
+        auto* selection = package_table_->selectionModel();
+        if (selection->isSelected(index)) {
+            for (const QModelIndex& row : selection->selectedRows()) {
+                if (const auto* entry = package_model_->entry(package_proxy_->mapToSource(row))) {
+                    entries.push_back(*entry);
+                }
             }
+        } else {
+            entries.push_back(*target->entry);
         }
         const auto package = target->package;
         if (target->table == wwiser::PackageTable::Banks) {
@@ -469,8 +481,10 @@ void ContentsView::context_menu(const QPoint& position) {
                     this, [this, package, closed] { session_.open_packed_banks(package, closed); });
             }
         }
-        menu.addAction(icons::get(QStringLiteral("extract")), tx(Text::ContentsExtractSelected).arg(entries.size()),
-                       this,
+        const QString label = target->table == wwiser::PackageTable::Sounds && entries.size() == 1
+                                  ? tx(Text::ContentsExtractSound)
+                                  : tx(Text::ContentsExtractSelected).arg(entries.size());
+        menu.addAction(icons::get(QStringLiteral("extract")), label, this,
                        [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
     }
     if (!menu.isEmpty()) {

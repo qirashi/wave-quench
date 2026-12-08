@@ -3,6 +3,7 @@
 #include "audio/mp3_encoder.h"
 #include "audio/pcm.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -16,6 +17,16 @@ namespace wq::audio {
 
 // The numbers are kept in the settings of the GUI: new formats go last.
 enum class SoundFormat : std::uint8_t { Wav, Flac, Ogg, Wem, Mp3 };
+
+struct SoundFormatInfo {
+    SoundFormat format;
+    std::string_view extension;
+};
+
+inline constexpr std::array kSoundFormats{
+    SoundFormatInfo{SoundFormat::Wav, "wav"}, SoundFormatInfo{SoundFormat::Flac, "flac"},
+    SoundFormatInfo{SoundFormat::Ogg, "ogg"}, SoundFormatInfo{SoundFormat::Mp3, "mp3"},
+    SoundFormatInfo{SoundFormat::Wem, "wem"}};
 
 struct EncodeSettings {
     SoundFormat format = SoundFormat::Wav;

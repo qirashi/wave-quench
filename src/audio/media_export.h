@@ -38,6 +38,10 @@ std::vector<MediaJob> id_media_jobs(std::span<const std::int64_t> ids);
 
 enum class MediaNaming : std::uint8_t { Id, Readable };
 
+// Convert a WEM, using stereo for multichannel sources when exporting MP3
+// without a channel override.
+std::vector<std::uint8_t> transcode_media(std::vector<std::uint8_t> bytes, std::int64_t id, EncodeSettings settings);
+
 struct MediaExportOptions {
     std::filesystem::path folder;
     std::optional<EncodeSettings> encode;  // none: the .wem as it is

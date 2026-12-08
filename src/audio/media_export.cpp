@@ -1,5 +1,6 @@
 #include "audio/media_export.h"
 
+#include "audio/decoder.h"
 #include "core/files.h"
 #include "core/media.h"
 #include "core/media_names.h"
@@ -103,6 +104,14 @@ std::vector<MediaJob> id_media_jobs(std::span<const std::int64_t> ids) {
     return jobs;
 }
 
+std::vector<std::uint8_t> transcode_media(std::vector<std::uint8_t> bytes, std::int64_t id, EncodeSettings settings) {
+    const auto pcm = decode_sound(std::move(bytes), std::format("{}.wem", id));
+    if (settings.format == SoundFormat::Mp3 && settings.channels == 0 && pcm.channels > 2) {
+        settings.channels = 2;
+    }
+    return encode_sound(pcm, settings);
+}
+
 MediaExportReport export_media(const Workspace& workspace, std::span<const MediaJob> jobs,
                                const MediaExportOptions& options, const ConvertProgress& progress,
                                std::stop_token stop) {
@@ -143,8 +152,7 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
                     return;
                 }
                 const auto data =
-                    options.encode ? transcode(std::move(bytes), std::format("{}.wem", job.id), *options.encode)
-                                   : std::move(bytes);
+                    options.encode ? transcode_media(std::move(bytes), job.id, *options.encode) : std::move(bytes);
                 write_bytes(target_path(options, job, names), data);
                 finish([&] {
                     ++report.written;

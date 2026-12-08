@@ -35,6 +35,17 @@ int format_code(SoundFormat format) {
     return static_cast<int>(format);
 }
 
+QString format_label(SoundFormat format) {
+    switch (format) {
+        case SoundFormat::Wav: return tx(Text::EncodeWAV);
+        case SoundFormat::Flac: return tx(Text::EncodeFLACLosslessHalfTheSizeOf);
+        case SoundFormat::Ogg: return tx(Text::EncodeOggVorbisLossy);
+        case SoundFormat::Mp3: return tx(Text::EncodeMp3Lossy);
+        case SoundFormat::Wem: return tx(Text::EncodeWemWwiseVorbis);
+    }
+    return {};
+}
+
 void select_data(QComboBox* combo, int value) {
     const int index = combo->findData(value);
     if (index >= 0) {
@@ -70,12 +81,11 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     if (allow_wem) {
         format_->addItem(tx(Text::EncodeWEMAsItIsNotRe), kWem);
     }
-    format_->addItem(tx(Text::EncodeWAV), format_code(SoundFormat::Wav));
-    format_->addItem(tx(Text::EncodeFLACLosslessHalfTheSizeOf), format_code(SoundFormat::Flac));
-    format_->addItem(tx(Text::EncodeOggVorbisLossy), format_code(SoundFormat::Ogg));
-    format_->addItem(tx(Text::EncodeMp3Lossy), format_code(SoundFormat::Mp3));
-    if (!allow_wem) {
-        format_->addItem(tx(Text::EncodeWemWwiseVorbis), format_code(SoundFormat::Wem));
+    for (const auto& info : wq::audio::kSoundFormats) {
+        const auto format = info.format;
+        if (format != SoundFormat::Wem || !allow_wem) {
+            format_->addItem(format_label(format), format_code(format));
+        }
     }
 
     bits_ = new QComboBox(this);

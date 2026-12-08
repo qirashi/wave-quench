@@ -133,7 +133,8 @@ void add_sounds(QWidget* parent, Session& session, const wwiser::Object& contain
     const auto media = wwiser::Hierarchy::sources(*like).front().source_id;
     QElapsedTimer timer;
     timer.start();
-    auto encoded = media_actions::encode_like(parent, session, media, choice->files, title);
+    auto encoded = media_actions::encode_like(parent, session, media, choice->files, title,
+                                              media_actions::shown_in(session, &like->root()));
     std::size_t added = 0;
     for (auto& wem : encoded) {
         // Each edit parses the bank again: the objects are looked up anew.

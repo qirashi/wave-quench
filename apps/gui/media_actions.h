@@ -56,10 +56,12 @@ QStringList choose_sounds(QWidget* parent, const QString& title);
 // the id of `like`. Nothing if stopped or none could be encoded; failures
 // are logged and the first one shown.
 std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
-                                              const QStringList& files, const QString& title);
+                                              const QStringList& files, const QString& title,
+                                              const wq::ReplaceScope& scope);
 
 // The whole copy if one is loaded, else the start a bank keeps.
 void extract(QWidget* parent, Session& session, std::int64_t id);
+void extract(QWidget* parent, Session& session, const wq::MediaLocation& copy);
 
 // Sounds into a folder, as .wem or in a usual format (the extraction
 // dialog), with the progress and a report in the log.

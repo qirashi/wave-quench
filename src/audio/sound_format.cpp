@@ -82,14 +82,8 @@ void validate_mp3(const EncodeSettings& settings) {
 }  // namespace
 
 std::string_view extension(SoundFormat format) noexcept {
-    switch (format) {
-        case SoundFormat::Wav: return "wav";
-        case SoundFormat::Flac: return "flac";
-        case SoundFormat::Ogg: return "ogg";
-        case SoundFormat::Wem: return "wem";
-        case SoundFormat::Mp3: return "mp3";
-    }
-    return {};
+    const auto info = std::ranges::find(kSoundFormats, format, &SoundFormatInfo::format);
+    return info != kSoundFormats.end() ? info->extension : std::string_view{};
 }
 
 float default_quality(SoundFormat format) noexcept {
@@ -102,13 +96,8 @@ std::optional<SoundFormat> parse_sound_format(std::string_view text) {
     if (text.starts_with('.')) {
         text.remove_prefix(1);
     }
-    const std::string lower = lowercase(text);
-    for (const auto format : {SoundFormat::Wav, SoundFormat::Flac, SoundFormat::Ogg, SoundFormat::Wem, SoundFormat::Mp3}) {
-        if (lower == extension(format)) {
-            return format;
-        }
-    }
-    return std::nullopt;
+    const auto info = std::ranges::find(kSoundFormats, lowercase(text), &SoundFormatInfo::extension);
+    return info != kSoundFormats.end() ? std::optional(info->format) : std::nullopt;
 }
 
 void validate(const EncodeSettings& settings) {

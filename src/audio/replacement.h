@@ -21,9 +21,9 @@ bool is_replacement_file(const std::filesystem::path& path);
 // A .wem: replaces as it is, without encoding.
 bool is_wem_file(const std::filesystem::path& path);
 
-// The original .wem before any replacement: its whole copy or its start.
+// The original .wem of the replacement scope: its whole copy or its start.
 // Throws std::runtime_error if it isn't loaded.
-std::vector<std::uint8_t> original_wem(const Workspace& workspace, std::int64_t id);
+std::vector<std::uint8_t> original_wem(const Workspace& workspace, std::int64_t id, const ReplaceScope& scope = {});
 
 // The .wem of `file` (named `path`): a .wem as it is, another sound encoded
 // like `original`. Throws std::runtime_error if it can't be read or encoded.

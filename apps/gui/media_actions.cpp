@@ -30,8 +30,10 @@
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <chrono>
 #include <exception>
+#include <map>
 #include <memory>
 #include <span>
 #include <stop_token>
@@ -46,14 +48,34 @@ namespace {
 const QString kWemFolder = QStringLiteral("wem");
 const QString kExtractFolder = QStringLiteral("extract");
 
-// "Звуки (*.wem *.wav ...)".
-QString replacement_filter() {
-    QStringList patterns{QStringLiteral("*.wem")};
-    for (const auto extension : wq::audio::sound_extensions()) {
-        patterns << QStringLiteral("*.") +
-                        QString::fromLatin1(extension.data(), static_cast<qsizetype>(extension.size()));
+QString audio_file_filter(std::string_view extension) {
+    if (extension == wq::audio::extension(wq::audio::SoundFormat::Wem)) {
+        return tx(Text::MediaWemSound);
     }
-    return tx(Text::MediaSoundsWemAllFiles).arg(patterns.join(QLatin1Char(' ')));
+    const QString suffix = qs(extension);
+    return QStringLiteral("%1 (*.%2)").arg(suffix.toUpper(), suffix);
+}
+
+QString replacement_filter() {
+    const auto wem = wq::audio::extension(wq::audio::SoundFormat::Wem);
+    QStringList patterns{QStringLiteral("*.") + qs(wem)};
+    QStringList filters{audio_file_filter(wem)};
+    for (const auto suffix : wq::audio::sound_extensions()) {
+        patterns << QStringLiteral("*.") + qs(suffix);
+        filters << audio_file_filter(suffix);
+    }
+    filters.prepend(tx(Text::MediaSoundFiles).arg(patterns.join(QLatin1Char(' '))));
+    filters.append(tx(Text::ExplorerAllFiles) + QStringLiteral(" (*)"));
+    return filters.join(QStringLiteral(";;"));
+}
+
+enum class SingleExport { Saved, WriteFailed, Cancelled };
+
+bool save_sound(const QString& path, std::span<const std::uint8_t> data) {
+    QSaveFile file(path);
+    const auto size = static_cast<qint64>(data.size());
+    return file.open(QIODevice::WriteOnly) && file.write(reinterpret_cast<const char*>(data.data()), size) == size &&
+           file.commit();
 }
 
 // Work on a worker under the modal progress window: the open files stay as
@@ -421,14 +443,15 @@ QStringList choose_sounds(QWidget* parent, const QString& title) {
 }
 
 std::vector<wq::MediaReplacement> encode_like(QWidget* parent, Session& session, std::int64_t like,
-                                              const QStringList& files, const QString& title) {
+                                              const QStringList& files, const QString& title,
+                                              const wq::ReplaceScope& scope) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return {};
     }
     ReplaceJobs jobs;
     for (const QString& file : files) {
-        jobs.push_back({to_path(file), like, {}});
+        jobs.push_back({to_path(file), like, scope});
     }
     PrepareResult result = prepare(parent, session.workspace(), jobs, title);
     if (const auto* error = std::get_if<std::string>(&result)) {
@@ -506,28 +529,74 @@ void revert(Session& session, std::int64_t id) {
 }
 
 void extract(QWidget* parent, Session& session, std::int64_t id) {
-    const auto& workspace = session.workspace();
-    const auto copy = workspace.preferred_copy(id);
-    if (!copy) {
+    if (const auto copy = session.workspace().preferred_copy(id)) {
+        extract(parent, session, *copy);
+    }
+}
+
+void extract(QWidget* parent, Session& session, const wq::MediaLocation& copy) {
+    if (session.busy()) {
+        session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
         return;
     }
-    const QString start = last_folder(kWemFolder) + QStringLiteral("/%1.wem").arg(id);
-    const QString file =
-        QFileDialog::getSaveFileName(parent, tx(Text::MediaExtractWem), start, tx(Text::MediaWemSound));
+    const auto& workspace = session.workspace();
+    const auto id = copy.id;
+    using wq::audio::SoundFormat;
+    const QString title = tx(Text::MediaExtractSound);
+    QString selected = audio_file_filter(wq::audio::extension(SoundFormat::Wem));
+    QStringList filters{selected};
+    std::map<QString, SoundFormat> formats{{selected, SoundFormat::Wem}};
+    for (const auto& [format, suffix] : wq::audio::kSoundFormats) {
+        if (format != SoundFormat::Wem) {
+            const QString filter = audio_file_filter(suffix);
+            filters.append(filter);
+            formats.emplace(filter, format);
+        }
+    }
+    const QString name = QStringLiteral("%1.wem").arg(id);
+    const QString start = QDir(last_folder(kWemFolder)).filePath(name);
+    QString file = QFileDialog::getSaveFileName(parent, title, start, filters.join(QStringLiteral(";;")), &selected);
     if (file.isEmpty()) {
         return;
     }
-    remember_folder(kWemFolder, file);
-    try {
-        if (!write_file(file, workspace.media_bytes(*copy))) {
-            QMessageBox::warning(parent, tx(Text::MediaExtractWem), tx(Text::MediaCouldntWrite).arg(file));
+    const auto format = formats.at(selected);
+    const auto extension = wq::audio::extension(format);
+    if (QFileInfo(file).suffix().compare(qs(extension), Qt::CaseInsensitive) != 0) {
+        file = qs(to_path(file).replace_extension(extension));
+        if (QFileInfo::exists(file) &&
+            QMessageBox::question(parent, title, tx(Text::MediaReplaceFile).arg(file),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
             return;
         }
+    }
+    remember_folder(kWemFolder, file);
+    using Result = std::variant<SingleExport, std::string>;
+    const auto result = run_with_progress<Result>(
+        parent, title, tx(Text::MediaExportingSound).arg(id), {}, 1,
+        [&workspace, copy, format, file](const wq::audio::ConvertProgress&, std::stop_token stop) -> Result {
+            auto bytes = workspace.media_bytes(copy);
+            if (format != SoundFormat::Wem) {
+                wq::audio::EncodeSettings settings;
+                settings.format = format;
+                bytes = wq::audio::transcode_media(std::move(bytes), copy.id, settings);
+            }
+            if (stop.stop_requested()) {
+                return SingleExport::Cancelled;
+            }
+            return save_sound(file, bytes) ? SingleExport::Saved : SingleExport::WriteFailed;
+        },
+        std::chrono::milliseconds(200));
+    if (const auto* error = std::get_if<std::string>(&result)) {
+        QMessageBox::warning(parent, title, qs(*error));
+        return;
+    }
+    const auto status = std::get<SingleExport>(result);
+    if (status == SingleExport::WriteFailed) {
+        QMessageBox::warning(parent, title, tx(Text::MediaCouldntWrite).arg(file));
+    } else if (status == SingleExport::Saved) {
         session.log(
-            copy->prefetch ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info,
-            copy->prefetch ? tx(Text::MediaOnlyTheStartOfTheSound).arg(file) : tx(Text::MediaExtracted).arg(file));
-    } catch (const std::exception& e) {
-        QMessageBox::warning(parent, tx(Text::MediaExtractWem), qs(e.what()));
+            copy.prefetch ? wwiser::LogLevel::Warning : wwiser::LogLevel::Info,
+            copy.prefetch ? tx(Text::MediaOnlyTheStartOfTheSound).arg(file) : tx(Text::MediaExtracted).arg(file));
     }
 }
 
@@ -558,8 +627,8 @@ void export_xorpad(QWidget* parent, Session& session) {
     }
     const auto path = QDir(folder).filePath(QStringLiteral("xorpad.bin"));
     if (QFileInfo::exists(path) &&
-        QMessageBox::question(parent, title, tx(Text::MediaReplaceXorpadFile).arg(path),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        QMessageBox::question(parent, title, tx(Text::MediaReplaceFile).arg(path), QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
     QSaveFile file(path);
@@ -612,11 +681,27 @@ void extract_entries(QWidget* parent, Session& session, std::size_t package,
     if (entries.empty()) {
         return;
     }
+    const auto& pck = *session.workspace().packages().at(package).package;
+    if (std::ranges::all_of(entries, [](const auto& entry) { return entry.table == wwiser::PackageTable::Sounds; })) {
+        std::vector<wq::audio::MediaJob> jobs;
+        jobs.reserve(entries.size());
+        for (const auto& entry : entries) {
+            const auto id = static_cast<std::int64_t>(entry.id);
+            const wq::MediaLocation copy{
+                {wq::FileKind::Package, package}, id, entry.language_id, static_cast<std::size_t>(entry.size)};
+            jobs.push_back({pck.entry_path(entry).parent_path(), id, copy});
+        }
+        if (jobs.size() == 1) {
+            extract(parent, session, *jobs.front().location);
+        } else {
+            extract_sounds(parent, session, jobs, tx(Text::MediaExtractSounds));
+        }
+        return;
+    }
     const QString folder = choose_folder(parent, tx(Text::MediaExtractEntries), QStringLiteral("package"));
     if (folder.isEmpty()) {
         return;
     }
-    const auto& pck = *session.workspace().packages().at(package).package;
     int written = 0;
     for (const auto& entry : entries) {
         const QString path = QDir(folder).filePath(qs(pck.entry_path(entry)));
