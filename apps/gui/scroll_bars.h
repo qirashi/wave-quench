@@ -71,19 +71,22 @@ private:
     QVariantAnimation hover_;
 };
 
-// Eases a scroll bar towards a target value; wheel notches arriving while it
-// runs extend the target instead of restarting from the current position.
+// Eases a scroll bar towards a target value. Steps arriving during the animation extend the target.
 class SmoothScroll : public QObject {
 public:
     static SmoothScroll* of(QScrollBar* bar);
     void scroll_by(int pixels);
+    void enable_popup_scrolling();
 
 private:
     explicit SmoothScroll(QScrollBar* bar);
+    void animate_by(int pixels, int duration, QEasingCurve::Type easing);
+    void popup_step(int action);
 
     QScrollBar* bar_;
     QVariantAnimation animation_;
     int target_ = 0;
     bool animating_ = false;
+    bool popup_ = false;
 };
 }  // namespace wq::gui::style_parts

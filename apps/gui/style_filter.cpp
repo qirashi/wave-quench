@@ -62,8 +62,10 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
             // translucent with the combo box, which is polished long
             // before; asking for the view creates the list window.
             if (auto* combo_box = qobject_cast<QComboBox*>(object); combo_box != nullptr && !combo_box->isEditable()) {
-                if (QWidget* list = combo_box->view()->window(); list != combo_box->window()) {
+                auto* view = combo_box->view();
+                if (QWidget* list = view->window(); list != combo_box->window()) {
                     make_translucent(list);
+                    SmoothScroll::of(view->verticalScrollBar())->enable_popup_scrolling();
                     // The scroll-arrow widgets span the layout's width. Keep them inside the rounded border.
                     if (auto* layout = list->layout()) {
                         const auto margins = layout->contentsMargins();

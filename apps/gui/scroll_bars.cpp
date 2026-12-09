@@ -28,6 +28,7 @@
 #include <QEasingCurve>
 #include <QEvent>
 #include <QScrollBar>
+#include <QSignalBlocker>
 
 #include <algorithm>
 
@@ -39,6 +40,7 @@ const char* const kSmoothProperty = "wqSmoothScroll";
 constexpr int kFadeDuration = 150;
 constexpr int kHideDelay = 1000;
 constexpr int kSmoothDuration = 220;
+constexpr int kPopupStepDuration = 100;
 
 void animate_to(QVariantAnimation& animation, qreal target) {
     if (animation.endValue().isValid() && animation.endValue().toReal() == target) {
@@ -133,22 +135,50 @@ SmoothScroll* SmoothScroll::of(QScrollBar* bar) {
 }
 
 void SmoothScroll::scroll_by(int pixels) {
+    animate_by(pixels, kSmoothDuration, popup_ ? QEasingCurve::OutQuad : QEasingCurve::OutCubic);
+}
+
+void SmoothScroll::enable_popup_scrolling() {
+    popup_ = true;
+    connect(bar_, &QScrollBar::actionTriggered, this, &SmoothScroll::popup_step, Qt::UniqueConnection);
+}
+
+void SmoothScroll::popup_step(int action) {
+    if (action != QAbstractSlider::SliderSingleStepAdd && action != QAbstractSlider::SliderSingleStepSub) {
+        return;
+    }
+
+    // The popup arrows trigger single steps. Qt emits the action before committing the new value.
+    const int value = bar_->value();
+    const int pixels = bar_->sliderPosition() - value;
+    bar_->setSliderPosition(value);
+    animate_by(pixels, kPopupStepDuration, QEasingCurve::Linear);
+}
+
+void SmoothScroll::animate_by(int pixels, int duration, QEasingCurve::Type easing) {
     const bool running = animation_.state() == QAbstractAnimation::Running;
     const int from = running ? target_ : bar_->value();
-    target_ = std::clamp(from + pixels, bar_->minimum(), bar_->maximum());
+    const int target = std::clamp(from + pixels, bar_->minimum(), bar_->maximum());
+    if (running && target == target_) {
+        return;
+    }
+    target_ = target;
     animation_.stop();
     if (target_ == bar_->value()) {
         return;
     }
-    animation_.setStartValue(static_cast<qreal>(bar_->value()));
-    animation_.setEndValue(static_cast<qreal>(target_));
+    {
+        const QSignalBlocker blocker(&animation_);
+        animation_.setDuration(duration);
+        animation_.setEasingCurve(easing);
+        animation_.setStartValue(static_cast<qreal>(bar_->value()));
+        animation_.setEndValue(static_cast<qreal>(target_));
+    }
     animation_.start();
 }
 
 SmoothScroll::SmoothScroll(QScrollBar* bar) : QObject(bar), bar_(bar) {
     bar_->setProperty(kSmoothProperty, QVariant::fromValue<QObject*>(this));
-    animation_.setDuration(kSmoothDuration);
-    animation_.setEasingCurve(QEasingCurve::OutCubic);
     connect(&animation_, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         animating_ = true;
         bar_->setValue(qRound(value.toReal()));
