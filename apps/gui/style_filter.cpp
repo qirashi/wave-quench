@@ -30,6 +30,7 @@
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QComboBox>
+#include <QLayout>
 #include <QMenu>
 #include <QScrollBar>
 #include <QWheelEvent>
@@ -63,6 +64,11 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
             if (auto* combo_box = qobject_cast<QComboBox*>(object); combo_box != nullptr && !combo_box->isEditable()) {
                 if (QWidget* list = combo_box->view()->window(); list != combo_box->window()) {
                     make_translucent(list);
+                    // The scroll-arrow widgets span the layout's width. Keep them inside the rounded border.
+                    if (auto* layout = list->layout()) {
+                        const auto margins = layout->contentsMargins();
+                        layout->setContentsMargins(2, margins.top(), 2, margins.bottom());
+                    }
                 }
             }
             break;
