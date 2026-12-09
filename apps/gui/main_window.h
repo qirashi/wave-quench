@@ -9,6 +9,7 @@
 #include <QPointer>
 
 class QAction;
+class QComboBox;
 class QDockWidget;
 class QKeyEvent;
 class QLabel;
@@ -148,7 +149,7 @@ private:
     QToolButton* problems_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QToolBar* voice_toolbar_ = nullptr;
-    QToolButton* voice_button_ = nullptr;  // the voice language in use, opens the list
+    QComboBox* voice_picker_ = nullptr;
     QTimer* layout_timer_ = nullptr;       // the layout is kept a moment after it changes
 
     QAction* open_folder_action_ = nullptr;

@@ -57,6 +57,7 @@
 #include <QSettings>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QStyleOptionComboBox>
 #include <QTabBar>
 #include <QTextEdit>
 #include <QTimer>
@@ -230,6 +231,34 @@ bool takes_text(const QWidget& widget) {
     const auto* combo = qobject_cast<const QComboBox*>(&widget);
     return combo && combo->isEditable();
 }
+
+class VoiceLanguageCombo final : public QComboBox {
+public:
+    using QComboBox::QComboBox;
+
+    QSize sizeHint() const override {
+        QStyleOptionComboBox option;
+        initStyleOption(&option);
+        auto size = QComboBox::sizeHint();
+        const int label_width = fontMetrics().horizontalAdvance(option.currentText) + iconSize().width() + 4;
+        size.setWidth(style()->sizeFromContents(QStyle::CT_ComboBox, &option, QSize(label_width, 0), this).width());
+        return size;
+    }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    void initStyleOption(QStyleOptionComboBox* option) const override {
+        QComboBox::initStyleOption(option);
+        option->currentText = tx(Text::MainVoiceLanguageButton).arg(option->currentText);
+        option->currentIcon = icon_;
+    }
+
+    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
+
+private:
+    const QIcon icon_ = icons::get(QStringLiteral("language"));
+};
 
 }  // namespace
 
@@ -440,36 +469,37 @@ void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
     menu->addAction(field_search_action_);
 }
 
-// The voice language: a toolbar of its own, its button shows the language
-// in use and opens the list of the open ones.
 void MainWindow::create_voice_toolbar() {
     voice_toolbar_ = new QToolBar(tx(Text::MainVoiceToolbar), this);
     voice_toolbar_->setObjectName(QStringLiteral("voiceToolBar"));
     voice_toolbar_->setIconSize(toolbar_->iconSize());
-    auto* menu = new QMenu(this);
-    connect(menu, &QMenu::aboutToShow, this, [this, menu] {
-        menu->clear();
-        qDeleteAll(menu->findChildren<QActionGroup*>(Qt::FindDirectChildrenOnly));
-        auto* group = new QActionGroup(menu);
-        for (const auto& language : session_->workspace().voice_languages()) {
-            const QString name = qs(language.name);
-            QAction* action = menu->addAction(name);
-            action->setCheckable(true);
-            action->setChecked(name == session_->voice_language());
-            group->addAction(action);
-            connect(action, &QAction::triggered, this, [this, name] { session_->set_voice_language(name); });
-        }
+    voice_picker_ = new VoiceLanguageCombo(voice_toolbar_);
+    voice_picker_->setIconSize(voice_toolbar_->iconSize());
+    voice_picker_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    voice_picker_->setToolTip(tx(Text::MainVoiceLanguageTip));
+    voice_picker_->setAccessibleName(tx(Text::MainVoiceToolbar));
+    connect(voice_picker_, &QComboBox::textActivated, this, [this](const QString& name) {
+        session_->set_voice_language(name);
+        voice_picker_->setCurrentText(session_->voice_language());
     });
-    voice_button_ = new QToolButton(voice_toolbar_);
-    voice_button_->setIcon(icons::get(QStringLiteral("language")));
-    voice_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    voice_button_->setPopupMode(QToolButton::InstantPopup);
-    voice_button_->setObjectName(QStringLiteral("voiceButton"));
-    voice_button_->setMenu(menu);
-    voice_button_->setToolTip(tx(Text::MainVoiceLanguageTip));
-    voice_toolbar_->addWidget(voice_button_);
-    update_voice_language();
+    voice_toolbar_->addWidget(voice_picker_);
     addToolBar(Qt::TopToolBarArea, voice_toolbar_);
+}
+
+void MainWindow::update_voice_language() {
+    voice_picker_->hidePopup();
+    voice_picker_->clear();
+    for (const auto& language : session_->workspace().voice_languages()) {
+        voice_picker_->addItem(qs(language.name));
+    }
+    const bool has_languages = voice_picker_->count() > 0;
+    if (has_languages) {
+        voice_picker_->setCurrentText(session_->voice_language());
+    } else {
+        voice_picker_->addItem(QStringLiteral("\u2014"));
+    }
+    voice_picker_->setMaxVisibleItems(voice_picker_->count());
+    voice_picker_->setEnabled(has_languages);
 }
 
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
@@ -637,15 +667,6 @@ void MainWindow::create_toolbar() {
     }
     addToolBar(Qt::TopToolBarArea, toolbar_);
     fit_to_buttons(toolbar_);
-}
-
-// "Language: ru", a space after the icon; a dash and off while no open
-// file has a language.
-void MainWindow::update_voice_language() {
-    const QString name = session_->voice_language();
-    voice_button_->setText(QLatin1Char(' ') +
-                           tx(Text::MainVoiceLanguageButton).arg(name.isEmpty() ? QStringLiteral("—") : name));
-    voice_button_->setEnabled(!name.isEmpty());
 }
 
 void MainWindow::create_status_bar() {
