@@ -164,7 +164,7 @@ QString block_style(const QColor& window, bool dark, const QColor& accent) {
                "#listBlock QListWidget { padding: 3px 0px; }\n"
                "QHeaderView { background: transparent; border: none; }\n"
                "QHeaderView::section { background: transparent; color: %4; border: none;"
-               " border-bottom: 1px solid %5; padding: 5px 10px; }\n"
+               " border-bottom: 1px solid %5; padding: 2px 10px; }\n"
                "QGroupBox { background: palette(base); border: 1px solid %2; border-radius: 8px;"
                " margin-top: 0px; padding: 30px 4px 4px 4px; }\n"
                "QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left;"

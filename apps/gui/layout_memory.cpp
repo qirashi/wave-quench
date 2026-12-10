@@ -4,6 +4,9 @@
 
 #include <QEvent>
 #include <QHeaderView>
+#include <QAbstractItemModel>
+#include <QMenu>
+#include <QAction>
 #include <QSettings>
 #include <QSplitter>
 #include <QVariantList>
@@ -76,9 +79,53 @@ void remember_columns(QHeaderView* header, const QString& name) {
         }
     }
     QObject::connect(header, &QHeaderView::sectionResized, header, [header, key](int column) {
-        if (user_sized(*header, column)) {
-            settings().setValue(key, column_widths(*header));
+        if (user_sized(*header, column) && !header->property("changingColumnVisibility").toBool()) {
+            auto widths = column_widths(*header);
+            const auto previous = settings().value(key).toList();
+            for (int i = 0; i < widths.size() && i < previous.size(); ++i) {
+                if (header->isSectionHidden(i)) {
+                    widths[i] = previous[i];
+                }
+            }
+            settings().setValue(key, widths);
         }
+    });
+}
+
+void column_visibility_menu(QHeaderView* header, const QString& name) {
+    const QString key = QStringLiteral("ui/hidden-columns/") + name;
+    {
+        header->setProperty("changingColumnVisibility", true);
+        for (const auto& value : settings().value(key).toList()) {
+            const int column = value.toInt();
+            if (column > 0 && column < header->count()) {
+                header->hideSection(column);
+            }
+        }
+        header->setProperty("changingColumnVisibility", false);
+    }
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    QObject::connect(header, &QWidget::customContextMenuRequested, header, [header, key](const QPoint& pos) {
+        QMenu menu(header);
+        for (int column = 0; column < header->count(); ++column) {
+            auto* action = menu.addAction(header->model()->headerData(column, Qt::Horizontal).toString());
+            action->setCheckable(true);
+            action->setChecked(!header->isSectionHidden(column));
+            action->setEnabled(column != 0);
+            QObject::connect(action, &QAction::toggled, header, [header, key, column](bool visible) {
+                header->setProperty("changingColumnVisibility", true);
+                header->setSectionHidden(column, !visible);
+                header->setProperty("changingColumnVisibility", false);
+                QVariantList hidden;
+                for (int i = 1; i < header->count(); ++i) {
+                    if (header->isSectionHidden(i)) {
+                        hidden << i;
+                    }
+                }
+                settings().setValue(key, hidden);
+            });
+        }
+        menu.exec(header->viewport()->mapToGlobal(pos));
     });
 }
 

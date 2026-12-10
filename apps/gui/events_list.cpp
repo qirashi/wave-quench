@@ -328,7 +328,9 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     search_row->setSpacing(4);
     search_row->addWidget(search_, 1);
     search_row->addWidget(make_filter_button());
-    search_row->addWidget(fold_button(tree_, this));
+    fold_ = fold_button(tree_, this);
+    fold_->setEnabled(false);
+    search_row->addWidget(fold_);
     layout->addLayout(search_row);
     layout->addWidget(list_block(tree_, this), 1);
 
@@ -414,6 +416,7 @@ void EventsList::rebuild() {
     const auto rows = merged_events(session_.workspace());
     total_ = rows.size();
     const Grouping used = grouping(rows);
+    fold_->setEnabled(used != Grouping::None);
     if (used == Grouping::Bank) {
         total_ = session_.workspace().hierarchy().events().size();
         add_by_bank();
@@ -636,7 +639,7 @@ void EventsList::apply_filter() {
     show_filter_on(filters_, choice != EventsFilter::Choice::All);
     count_->setText(tx(Text::EventsListShownOf).arg(filter_->shown()).arg(total_));
     // Folders stay closed, unless a search shows what it found.
-    if (!search_->text().trimmed().isEmpty()) {
+    if (fold_->isEnabled() && !search_->text().trimmed().isEmpty()) {
         tree_->expandAll();
     }
 }

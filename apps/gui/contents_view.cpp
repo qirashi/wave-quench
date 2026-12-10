@@ -21,6 +21,8 @@
 #include <wwiser/hierarchy.h>
 
 #include <QCursor>
+#include <QApplication>
+#include <QClipboard>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -65,9 +67,11 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     media_table_->setColumnWidth(MediaListModel::Location, 200);
     media_table_->setColumnWidth(MediaListModel::UsedBy, 200);
     remember_columns(media_table_->horizontalHeader(), QStringLiteral("contents-media"));
+    column_visibility_menu(media_table_->horizontalHeader(), QStringLiteral("contents-media"));
     pages_->addWidget(list_block(media_table_, pages_));
     package_table_ = make_table(package_proxy_);
     remember_columns(package_table_->horizontalHeader(), QStringLiteral("contents-package"));
+    column_visibility_menu(package_table_->horizontalHeader(), QStringLiteral("contents-package"));
     pages_->addWidget(list_block(package_table_, pages_));
 
     auto* layout = new QVBoxLayout(this);
@@ -80,8 +84,18 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     up_->setToolTip(tx(Text::ContentsToParent));
     connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
     title_ = card_title(QString(), this);
-    count_ = new QLabel(this);
-    count_->setObjectName(QStringLiteral("muted"));
+    expand_ = new QToolButton(this);
+    collapse_ = new QToolButton(this);
+    for (auto* button : {expand_, collapse_}) {
+        button->setAutoRaise(true);
+        button->setCursor(Qt::PointingHandCursor);
+    }
+    expand_->setIcon(icons::get(QStringLiteral("chevron-down")));
+    expand_->setToolTip(tx(Text::ButtonsExpandAllRows));
+    collapse_->setIcon(icons::get(QStringLiteral("chevron-up")));
+    collapse_->setToolTip(tx(Text::ButtonsCollapseAllRows));
+    connect(expand_, &QToolButton::clicked, tree_, &QTreeView::expandAll);
+    connect(collapse_, &QToolButton::clicked, tree_, &QTreeView::collapseAll);
 
     connect(media_model_, &MediaListModel::media_dropped, this, [this](std::int64_t id, const QString& file) {
         media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
@@ -115,7 +129,7 @@ QList<QWidget*> ContentsView::title_widgets() {
     auto* hint = new QLabel(tx(Text::ContentsSpaceToListenDoubleClickTo), this);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
-    return {up_, title_, count_, nullptr, hint};
+    return {up_, title_, nullptr, hint, expand_, collapse_};
 }
 
 QTreeView* ContentsView::make_tree() {
@@ -138,6 +152,7 @@ QTreeView* ContentsView::make_tree() {
     tree_->setColumnWidth(ObjectTreeModel::Media, 170);
     tree_->setColumnWidth(ObjectTreeModel::Size, 90);
     remember_columns(tree_->header(), QStringLiteral("contents-objects"));
+    column_visibility_menu(tree_->header(), QStringLiteral("contents-objects"));
 
     connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
     connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
@@ -339,11 +354,8 @@ void ContentsView::show_target(const Target& target) {
     }
     pages_->setCurrentIndex(page);
     title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
-    const int rows = page == TreePage      ? tree_model_->rowCount()
-                     : page == MediaPage   ? media_model_->rowCount()
-                     : page == PackagePage ? package_model_->rowCount()
-                                           : 0;
-    count_->setText(page == EmptyPage ? QString() : tx(Text::ContentsRows).arg(rows));
+    expand_->setVisible(page == TreePage);
+    collapse_->setVisible(page == TreePage);
     up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
                     target.kind == Target::Kind::BankMedia || target.kind == Target::Kind::BankStreamed);
 }
@@ -422,6 +434,19 @@ void ContentsView::context_menu(const QPoint& position) {
     }
     const QModelIndex index = view->indexAt(position);
     QMenu menu(this);
+    QString id;
+    if (target->kind == Target::Kind::Object) {
+        if (const auto value = object_id(*target->object)) {
+            id = QString::number(*value);
+        }
+    } else if (target->kind == Target::Kind::Media) {
+        id = QString::number(target->media);
+    } else if (target->kind == Target::Kind::PackageEntry) {
+        id = QString::number(target->entry->id);
+    }
+    if (!id.isEmpty()) {
+        menu.addAction(tx(Text::ContentsCopyId), this, [id] { QApplication::clipboard()->setText(id); });
+    }
     std::optional<std::int64_t> media;
     if (target->kind == Target::Kind::Media) {
         media = target->media;

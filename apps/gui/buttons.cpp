@@ -35,10 +35,9 @@ QToolButton* icon_button(QWidget* parent) {
     return button;
 }
 
-// The chevrons of the tree's own rows: right while the sections are closed,
-// down while open.
+// Down to expand, up to collapse.
 void show_fold(QToolButton* button, bool open, Text close_tip, Text open_tip) {
-    button->setIcon(icons::get(open ? QStringLiteral("fold-open") : QStringLiteral("fold-closed")));
+    button->setIcon(icons::get(open ? QStringLiteral("chevron-up") : QStringLiteral("chevron-down")));
     button->setToolTip(tx(open ? close_tip : open_tip));
 }
 
@@ -80,6 +79,9 @@ void make_round(QToolButton* button, const QString& kind, int size) {
 QToolButton* fold_button(QTreeView* tree, QWidget* parent) {
     QToolButton* button = icon_button(parent);
     const auto update = [button, tree] {
+        if (!button->isEnabled()) {
+            return;
+        }
         show_fold(button, any_section_open(tree), Text::ButtonsCollapseAllSections, Text::ButtonsExpandAllSections);
     };
     QObject::connect(button, &QToolButton::clicked, tree, [tree, update] {

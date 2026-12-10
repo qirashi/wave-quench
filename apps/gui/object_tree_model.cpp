@@ -331,7 +331,7 @@ QVariant ObjectTreeModel::headerData(int section, Qt::Orientation orientation, i
         case Name: return tx(Text::CommonName);
         case Kind: return tx(Text::CommonType);
         case Id: return tx(Text::CommonID);
-        case Media: return tx(Text::CommonWemColumn);
+        case Media: return tx(Text::ContentsMediaColumn);
         case Size: return tx(Text::CommonSize);
         case Bank: return tx(Text::CommonBank);
         default: return {};

@@ -62,6 +62,7 @@ private:
     QTreeView* tree_ = nullptr;
     QLineEdit* search_ = nullptr;
     QToolButton* filters_ = nullptr;
+    QToolButton* fold_ = nullptr;
     QActionGroup* show_ = nullptr;
     QActionGroup* group_ = nullptr;
     QAction* count_ = nullptr;

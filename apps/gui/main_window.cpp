@@ -117,6 +117,9 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool rep
                     QMessageBox::warning(parent, title, tx(Text::SessionXorpadRecoveryFailed));
                     continue;
                 }
+                if (candidates.size() == 1) {
+                    return std::move(candidates.front().key);
+                }
                 QStringList versions;
                 for (const auto& candidate : candidates) {
                     versions.push_back(QString::number(candidate.version));

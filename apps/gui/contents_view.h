@@ -61,7 +61,8 @@ private:
     Session& session_;
     Target target_;
     QLabel* title_ = nullptr;
-    QLabel* count_ = nullptr;
+    QToolButton* expand_ = nullptr;
+    QToolButton* collapse_ = nullptr;
     QToolButton* up_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     QLabel* empty_ = nullptr;

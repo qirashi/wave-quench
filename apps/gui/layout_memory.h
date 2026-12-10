@@ -22,5 +22,6 @@ void remember_splitter(QSplitter* splitter, const QString& name);
 // The widths of the columns the user can drag (interactive, not the
 // stretched last one). The model has to be set: its columns are counted.
 void remember_columns(QHeaderView* header, const QString& name);
+void column_visibility_menu(QHeaderView* header, const QString& name);
 
 }  // namespace wq::gui
