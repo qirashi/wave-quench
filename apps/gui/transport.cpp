@@ -13,6 +13,10 @@
 #include "icons/icons.h"
 
 #include <QHBoxLayout>
+#include <QGridLayout>
+#include <QButtonGroup>
+#include <QFrame>
+#include <QResizeEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QShortcut>
@@ -121,10 +125,19 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     title_ = new ElidedLabel(this);
     title_->setFont(scaled_font(font(), 1.0, true));
     title_->set_full_text(tx(Text::CommonNothingSelected));
-    subtitle_ = new QLabel(tx(Text::TransportSelectASoundOrWemSpace), this);
+    subtitle_ = new ElidedLabel(this);
+    subtitle_->set_full_text(tx(Text::TransportSelectASoundOrWemSpace));
     subtitle_->setObjectName(QStringLiteral("muted"));
     subtitle_->setFont(scaled_font(font(), 0.9));
-    subtitle_->setWordWrap(true);
+    sounds_icon_ = new QLabel(this);
+    sounds_count_ = new QLabel(this);
+    actions_icon_ = new QLabel(this);
+    actions_count_ = new QLabel(this);
+    for (auto* label : {sounds_count_, actions_count_}) {
+        label->setObjectName(QStringLiteral("muted"));
+        label->setFont(scaled_font(font(), 0.9));
+    }
+    update_summary();
 
     wave_ = new Waveform(this);
     wave_->setMinimumHeight(44);
@@ -144,18 +157,20 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 16);
     play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayFromTheStart), 20);
     play_->setIcon(icons::get(QStringLiteral("play"), QColor(Qt::white)));
-    pause_ = tool(QStringLiteral("pause"), tx(Text::TransportPause), 16);
-    pause_->setCheckable(true);
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
-    make_round(pause_, QStringLiteral("roundButton"), 34);
+    auto* follow = tool(QStringLiteral("play-on-select"), tx(Text::TransportPlayOnSelect), 16);
+    make_round(follow, QStringLiteral("roundButton"), 34);
+    follow->setCheckable(true);
+    follow->setChecked(play_on_select());
+    connect(follow, &QToolButton::toggled, this, &set_play_on_select);
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(12);
     buttons->addStretch();
     buttons->addWidget(stop_);
     buttons->addWidget(play_);
-    buttons->addWidget(pause_);
+    buttons->addWidget(follow);
     buttons->addStretch();
 
     // What the event depends on and plays: switch and state groups, game
@@ -170,7 +185,6 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     plan_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     plan_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     plan_->setTextElideMode(Qt::ElideMiddle);
-    plan_->hide();
     plan_->viewport()->installEventFilter(this);
     // A change of a value picks again a moment later, not from the signal of
     // a list that the new pick replaces; a slider dragged as often as this.
@@ -189,20 +203,67 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
 
     auto* controls = new QVBoxLayout;
     controls->setSpacing(4);
-    controls->addWidget(title_);
-    controls->addWidget(subtitle_);
+    auto* heading = new QHBoxLayout;
+    heading->addWidget(title_, 1);
+    heading->addWidget(time_);
+    controls->addLayout(heading);
+    auto* summary = new QHBoxLayout;
+    summary->setSpacing(4);
+    summary->addWidget(subtitle_, 1);
+    summary->addWidget(sounds_icon_);
+    summary->addWidget(sounds_count_);
+    summary->addWidget(actions_icon_);
+    summary->addWidget(actions_count_);
+    controls->addLayout(summary);
     controls->addWidget(wave_);
-    controls->addWidget(time_);
     controls->addLayout(buttons);
     controls->addLayout(options);
-    controls->addWidget(plan_, 1);
     controls->addStretch(0);
 
-    auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(2, 2, 0, 2);
-    layout->setSpacing(10);
-    layout->addLayout(controls, 1);
-    layout->addWidget(make_volume());
+    player_panel_ = new QWidget(this);
+    auto* player_layout = new QHBoxLayout(player_panel_);
+    player_layout->setContentsMargins(0, 0, 0, 0);
+    player_layout->setSpacing(10);
+    player_layout->addLayout(controls, 1);
+    player_layout->addWidget(make_volume());
+
+    plan_panel_ = new QWidget(this);
+    auto* plan_layout = new QVBoxLayout(plan_panel_);
+    plan_layout->setContentsMargins(0, 0, 0, 0);
+    plan_layout->setSpacing(4);
+    auto* track = new QFrame(plan_panel_);
+    track->setObjectName(QStringLiteral("segmented"));
+    auto* filters = new QGridLayout(track);
+    filter_track_ = track;
+    filter_layout_ = filters;
+    track->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    filters->setContentsMargins(3, 3, 3, 3);
+    filters->setSpacing(3);
+    auto* group = new QButtonGroup(track);
+    const Text labels[] = {Text::TransportFilterAll, Text::TransportFilterStates, Text::TransportFilterSwitches,
+                           Text::TransportFilterRtpcs, Text::TransportFilterTriggers, Text::TransportFilterPlan};
+    for (int i = 0; i < 6; ++i) {
+        auto* button = segment(tx(labels[i]), track);
+        button->setChecked(i == 0);
+        group->addButton(button, i);
+        filters->addWidget(button, i / 3, i % 3);
+    }
+    track->installEventFilter(this);
+    connect(group, &QButtonGroup::idClicked, this, [this](int id) {
+        plan_filter_ = static_cast<PlanFilter>(id);
+        filter_plan();
+    });
+    plan_layout->addWidget(track);
+    plan_layout->addWidget(plan_, 1);
+    plan_panel_->setEnabled(false);
+
+    layout_ = new QGridLayout(this);
+    layout_->setContentsMargins(2, 2, 0, 2);
+    layout_->setSpacing(10);
+    layout_->addWidget(player_panel_, 0, 0);
+    layout_->addWidget(plan_panel_, 1, 0);
+    layout_->setRowStretch(1, 1);
+    layout_->setColumnStretch(0, 1);
 
     wave_watcher_ = new QFutureWatcher<std::vector<float>>(this);
     meter_timer_ = new QTimer(this);
@@ -214,7 +275,6 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     auto* space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
     connect(space, &QShortcut::activated, this, &Transport::stop_or_play);
     connect(play_, &QToolButton::clicked, this, &Transport::resume_or_play);
-    connect(pause_, &QToolButton::clicked, this, &Transport::toggle_pause);
     connect(stop_, &QToolButton::clicked, &playback_, &Playback::stop);
     connect(repick_timer_, &QTimer::timeout, this, &Transport::repick);
     connect(original_, &QToolButton::toggled, this, &Transport::choose_original);
@@ -251,19 +311,48 @@ Transport::~Transport() {
     wave_stop_.request_stop();
 }
 
+void Transport::layout_filters() {
+    const auto margins = filter_layout_->contentsMargins();
+    int required = margins.left() + margins.right() + 5 * filter_layout_->horizontalSpacing();
+    for (int i = 0; i < filter_layout_->count(); ++i) {
+        required += filter_layout_->itemAt(i)->widget()->sizeHint().width();
+    }
+    const int columns = filter_track_->contentsRect().width() >= required ? 6 : 3;
+    if (columns == filter_columns_) {
+        return;
+    }
+    filter_columns_ = columns;
+    QWidget* buttons[6];
+    for (int i = 0; i < 6; ++i) {
+        buttons[i] = filter_layout_->itemAt(0)->widget();
+        filter_layout_->removeWidget(buttons[i]);
+    }
+    for (int i = 0; i < 6; ++i) {
+        filter_layout_->addWidget(buttons[i], i / columns, i % columns);
+    }
+    filter_track_->updateGeometry();
+}
+
+void Transport::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    const bool wide = event->size().width() >= 760;
+    if (!layout_ || wide == wide_) {
+        return;
+    }
+    wide_ = wide;
+    layout_->removeWidget(plan_panel_);
+    layout_->addWidget(plan_panel_, wide ? 0 : 1, wide ? 1 : 0);
+    layout_->setRowStretch(0, wide ? 1 : 0);
+    layout_->setRowStretch(1, wide ? 0 : 1);
+    layout_->setColumnStretch(1, wide ? 1 : 0);
+}
+
 QWidget* Transport::make_volume() {
     auto* column = new QWidget(this);
     meter_ = new LevelMeter(column);
     auto* volume = new QSlider(Qt::Vertical, column);
     volume->setRange(0, 100);
     volume->setPageStep(10);
-    volume->setToolTip(tx(Text::TransportVolume));
-    auto* percent = new QLabel(column);
-    percent->setObjectName(QStringLiteral("muted"));
-    percent->setAlignment(Qt::AlignCenter);
-    auto* mute = new QToolButton(column);
-    mute->setAutoRaise(true);
-    mute->setToolTip(tx(Text::TransportMute));
 
     auto* slider_box = new QVBoxLayout;
     slider_box->setContentsMargins(0, LevelMeter::kInset, 0, LevelMeter::kInset);
@@ -278,18 +367,16 @@ QWidget* Transport::make_volume() {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
     layout->addLayout(bars, 1);
-    layout->addWidget(percent);
-    layout->addWidget(mute, 0, Qt::AlignHCenter);
 
-    const auto show = [volume, percent, mute](int value) {
+    const auto show = [volume, column](int value) {
         const QSignalBlocker block(volume);
         volume->setValue(value);
-        percent->setText(QStringLiteral("%1%").arg(value));
-        mute->setIcon(icons::get(value > 0 ? QStringLiteral("volume") : QStringLiteral("volume-off")));
+        const QString tip = QStringLiteral("%1: %2%").arg(tx(Text::TransportVolume)).arg(value);
+        volume->setToolTip(tip);
+        column->setToolTip(tip);
     };
     show(playback_.volume());
     connect(volume, &QSlider::valueChanged, &playback_, &Playback::set_volume);
-    connect(mute, &QToolButton::clicked, &playback_, &Playback::toggle_mute);
     connect(&playback_, &Playback::volume_changed, column, show);
     return column;
 }
@@ -320,10 +407,36 @@ void Transport::rebuild() {
     sounds_.clear();
     show_way();
     title_->set_full_text(tx(Text::CommonNothingSelected));
-    subtitle_->setText(tx(Text::TransportSelectASoundOrWemSpace));
+    update_summary();
     cancel_wave();
     wave_->set_peaks({});
     update_state();
+}
+
+void Transport::update_summary() {
+    const bool picked = choice_ && !choice_->compact_subtitle.isEmpty();
+    const QString full = choice_ ? choice_->subtitle : tx(Text::TransportSelectASoundOrWemSpace);
+    subtitle_->set_full_text(picked ? choice_->compact_subtitle : full);
+    subtitle_->setToolTip(full);
+    const bool skipped = picked && choice_->pick.skipped_actions > 0;
+    sounds_icon_->setVisible(picked);
+    sounds_count_->setVisible(picked);
+    actions_icon_->setVisible(skipped);
+    actions_count_->setVisible(skipped);
+    if (picked) {
+        sounds_icon_->setPixmap(icons::get(QStringLiteral("sound")).pixmap(16, 16));
+        sounds_count_->setText(QString::number(choice_->pick.voices.size()));
+        const QString tip = tx(Text::TransportSounds).arg(choice_->pick.voices.size());
+        sounds_icon_->setToolTip(tip);
+        sounds_count_->setToolTip(tip);
+    }
+    if (skipped) {
+        actions_icon_->setPixmap(icons::get(QStringLiteral("info")).pixmap(16, 16));
+        actions_count_->setText(QString::number(choice_->pick.skipped_actions));
+        const QString tip = tx(Text::TransportSkippedActions).arg(choice_->pick.skipped_actions);
+        actions_icon_->setToolTip(tip);
+        actions_count_->setToolTip(tip);
+    }
 }
 
 // The same event picked again keeps the version listened to.
@@ -336,7 +449,7 @@ void Transport::set_choice(Choice choice) {
         (use_original_ ? original_ : replacement_)->setChecked(true);
     }
     title_->set_full_text(choice_->title);
-    subtitle_->setText(choice_->subtitle);
+    update_summary();
     show_way();
     load_wave(same_start);
     update_state();
@@ -380,20 +493,13 @@ void Transport::play_at(double seconds) {
     playback_.play(chosen(), seconds);
 }
 
-// The play button: a pause goes on, otherwise from the start.
+// The play button toggles pause for the current sound, or starts a new one.
 void Transport::resume_or_play() {
-    if (current() && playback_.paused()) {
-        playback_.set_paused(false);
+    if (current()) {
+        playback_.set_paused(!playback_.paused());
         return;
     }
     play_from_start();
-}
-
-void Transport::toggle_pause() {
-    if (current()) {
-        playback_.set_paused(!playback_.paused());
-    }
-    update_state();  // the button stays checked only while paused
 }
 
 // The other version from the same moment, to compare them.
@@ -445,7 +551,7 @@ void Transport::load_wave(bool keep) {
         }));
     } catch (const std::exception& e) {
         cancel_wave();
-        subtitle_->setText(qs(e.what()));
+        subtitle_->set_full_text(qs(e.what()));
     }
 }
 
@@ -458,8 +564,10 @@ void Transport::cancel_wave() {
 void Transport::update_state() {
     const bool has = choice_.has_value() && choice_->playable;
     play_->setEnabled(has);
-    pause_->setEnabled(current());
-    pause_->setChecked(current() && playback_.paused());
+    const bool playing = current() && !playback_.paused();
+    play_->setIcon(icons::get(playing ? QStringLiteral("pause") : QStringLiteral("play"), QColor(Qt::white)));
+    play_->setIconSize(playing ? QSize(16, 16) : QSize(20, 20));
+    play_->setToolTip(tx(current() ? Text::TransportPause : Text::TransportPlayFromTheStart));
     stop_->setEnabled(playback_.active());
     wave_->setEnabled(has);
     const bool comparable = has && choice_->original.has_value();

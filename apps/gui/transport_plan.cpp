@@ -53,6 +53,9 @@ void Transport::add_row(QWidget* row) {
 }
 
 bool Transport::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == filter_track_ && event->type() == QEvent::Resize) {
+        layout_filters();
+    }
     if (watched == plan_->viewport() && event->type() == QEvent::Resize) {
         for (int i = 0; i < plan_->count(); ++i) {
             if (QWidget* row = plan_->itemWidget(plan_->item(i))) {
@@ -339,7 +342,7 @@ void Transport::show_row_state(QWidget* widget, const ControlRow& row) {
 }
 
 // How the sound was picked: a switch with its values to choose, a line for
-// each container on the way. Hidden when there is nothing to show. The rows
+// each container on the way. Disabled when there is nothing to show. The rows
 // to choose in stay while the event picks again with the same of them: a
 // slider or a list being used isn't replaced under the mouse.
 void Transport::show_way() {
@@ -371,7 +374,25 @@ void Transport::show_way() {
         add_way_lines();
     }
     plan_->doItemsLayout();  // the rows in their places now, not over the old ones
-    plan_->setVisible(plan_->count() > 0);
+    plan_panel_->setEnabled(plan_->count() > 0);
+    filter_plan();
+}
+
+void Transport::filter_plan() {
+    for (int i = 0; i < plan_->count(); ++i) {
+        PlanFilter category = PlanFilter::Plan;
+        if (static_cast<std::size_t>(i) < controls_.size()) {
+            const auto& control = controls_[i].control;
+            if (const auto* group = std::get_if<wq::GroupUse>(&control)) {
+                category = group->state ? PlanFilter::States : PlanFilter::Switches;
+            } else if (std::holds_alternative<wq::ParameterUse>(control)) {
+                category = PlanFilter::Rtpcs;
+            } else {
+                category = PlanFilter::Triggers;
+            }
+        }
+        plan_->item(i)->setHidden(plan_filter_ != PlanFilter::All && plan_filter_ != category);
+    }
 }
 
 void Transport::add_way_lines() {

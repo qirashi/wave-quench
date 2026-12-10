@@ -552,11 +552,6 @@ void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
     }
     create_language_menu(menu);
     menu->addSeparator();
-    QAction* play = menu->addAction(tx(Text::TransportPlayOnSelect));
-    play->setCheckable(true);
-    play->setChecked(play_on_select());
-    connect(play, &QAction::toggled, this, [](bool on) { set_play_on_select(on); });
-    menu->addSeparator();
     menu->addAction(name_bases_action_);
 }
 

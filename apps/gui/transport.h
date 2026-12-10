@@ -21,6 +21,7 @@ class QLabel;
 class QSlider;
 class QToolButton;
 class QVBoxLayout;
+class QGridLayout;
 
 // The player widget with its meter: the
 // sound chosen last, its wave with the position, stop, play and pause as in
@@ -76,6 +77,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     struct Choice {
@@ -90,6 +92,7 @@ private:
         wq::Pick pick;
         bool playable = true;  // false: nothing loaded plays (a switch value may change it)
         bool played = false;   // the next play from the start picks again
+        QString compact_subtitle;
     };
 
     std::optional<Choice> choice_for(const Target& target);
@@ -139,6 +142,8 @@ private:
     QWidget* control_row(const ControlRow& row);
     static void show_row_state(QWidget* widget, const ControlRow& row);
     void show_way();
+    enum class PlanFilter { All, States, Switches, Rtpcs, Triggers, Plan };
+    void filter_plan();
     void add_way_lines();
     void add_row(QWidget* row);
     QWidget* group_row(const wq::GroupUse& group);
@@ -152,7 +157,6 @@ private:
     void play_from_start();
     void play_at(double seconds);
     void resume_or_play();
-    void toggle_pause();
     void choose_original(bool original);
     void update_state();
     void update_position(double seconds);
@@ -168,13 +172,26 @@ private:
     std::optional<Choice> choice_;
     bool use_original_ = false;
     ElidedLabel* title_ = nullptr;
-    QLabel* subtitle_ = nullptr;
+    ElidedLabel* subtitle_ = nullptr;
+    QLabel* sounds_icon_ = nullptr;
+    QLabel* sounds_count_ = nullptr;
+    QLabel* actions_icon_ = nullptr;
+    QLabel* actions_count_ = nullptr;
+    void update_summary();
     Waveform* wave_ = nullptr;
     QLabel* time_ = nullptr;
     QToolButton* stop_ = nullptr;
     QToolButton* play_ = nullptr;
-    QToolButton* pause_ = nullptr;
     QListWidget* plan_ = nullptr;
+    PlanFilter plan_filter_ = PlanFilter::All;
+    QWidget* plan_panel_ = nullptr;
+    QWidget* filter_track_ = nullptr;
+    QGridLayout* filter_layout_ = nullptr;
+    int filter_columns_ = 3;
+    void layout_filters();
+    QWidget* player_panel_ = nullptr;
+    QGridLayout* layout_ = nullptr;
+    bool wide_ = false;
     std::vector<ControlRow> controls_;  // the rows at the top of the plan
     const wwiser::Object* controls_start_ = nullptr;
     QTimer* repick_timer_ = nullptr;
@@ -196,7 +213,7 @@ private:
     std::vector<wq::GameChange> history_;  // since the sound started playing
 };
 
-// Whether a sound chosen in a list starts playing (Settings menu).
+// Whether a sound chosen in a list starts playing.
 bool play_on_select();
 void set_play_on_select(bool on);
 

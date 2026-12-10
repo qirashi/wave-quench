@@ -66,6 +66,6 @@ to `licenses/codicons.txt` at install.
 
 The kinds of bank objects, the player and the rest (`logo`, `tree`, `action`,
 `random`, `sequence`, `switch`, `blend`, `mixer`, `sound`, `music*`, `bus`,
-`aux-bus`, `state`, `object`, `wem`, `volume*`, `play`, `stop`, `pause`,
+`aux-bus`, `state`, `object`, `wem`, `volume*`, `play`, `stop`, `pause`, `play-on-select`,
 `close-small`) and the small `chevron-*`, `checked`, `unchecked` are the
 program's own.

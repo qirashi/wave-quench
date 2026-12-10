@@ -187,9 +187,8 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
     for (const auto& [group, value] : pick.set.states) {
         game_.states[group] = value;
     }
-    QString where = QStringLiteral("%1 · %2 · %3")
-                        .arg(object_kind_text(start), qs(start.root().filename()),
-                             tx(Text::TransportSounds).arg(pick.voices.size()));
+    const QString compact = QStringLiteral("%1 · %2").arg(object_kind_text(start), qs(start.root().filename()));
+    QString where = compact + QStringLiteral(" · ") + tx(Text::TransportSounds).arg(pick.voices.size());
     if (pick.skipped_actions > 0) {
         where += QStringLiteral(" · ") + tx(Text::TransportSkippedActions).arg(pick.skipped_actions);
     }
@@ -215,6 +214,10 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
         choice.length = end;
     }
     choice.start = &start;
+    choice.compact_subtitle = compact;
+    if (!choice.playable) {
+        choice.compact_subtitle += QStringLiteral(" · ") + tx(Text::TransportNothingLoadedPlays);
+    }
     choice.start_bank = bank_key(start.root());
     choice.start_id = wwiser::Hierarchy::id(start).value_or(0);
     choice.pick = std::move(pick);
