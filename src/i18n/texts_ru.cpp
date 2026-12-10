@@ -835,7 +835,12 @@ constexpr Entry kRussian[] = {
     {Text::SessionXorpadFiles, "Ключ XOR (*.bin);;Все файлы (*)"},
     {Text::SessionXorpadNotRead, "Не удалось прочитать ключ из %1."},
     {Text::SessionRecoverXorpad, "Подобрать xorpad.bin"},
-    {Text::SessionXorpadRecoveryHint, "Подобранный ключ может быть неточным."},
+    {Text::SessionXorpadRecoveryHint,
+     "Подобранный xorpad.bin не гарантирует точность: даже если банк открылся, его ID, язык или флаги могут быть "
+     "неверными. Для более точного подбора загрузите дополнительные банки с тем же ключом, желательно Init.bnk "
+     "и банки из разных языковых папок. По возможности используйте оригинальный xorpad.bin."},
+    {Text::SessionXorpadLoaded, "[xorpad.bin загружен]"},
+    {Text::SessionXorpadLoadedFrom, "xorpad.bin загружен из %1"},
     {Text::SessionXorpadHelp, "Подробнее про xorpad.bin…"},
     {Text::SessionRecoveringXorpad, "Перебор версий банков Wwise…"},
     {Text::SessionXorpadRecoveryFailed, "Не удалось подобрать ключ по заголовкам этих банков."},
@@ -1080,6 +1085,9 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesReload, "Перечитать"},
     {Text::NameBasesUnknownTagsSkipped, "Пропущены неизвестные теги: %1 строк, первая — %2"},
     {Text::NameBasesWithTheProgram, " (с программой)"},
+    {Text::NameBasesBundled, "Встроенные базы"},
+    {Text::NameBasesUser, "Пользовательские базы"},
+    {Text::NameBasesApplyHint, "Сохранить выбор баз и обновить имена в открытых банках."},
 
     // Sounds in containers
     {Text::StructureActionsOnItAreRemovedTogether,

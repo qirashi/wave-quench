@@ -167,6 +167,16 @@ void Session::open_packed_banks(std::size_t package, std::span<const wwiser::Pac
     start_job({}, std::move(inputs));
 }
 
+bool Session::load_xorpad(const std::filesystem::path& folder, bool search_parent) {
+    std::filesystem::path source;
+    if (auto key = wq::find_xorpad(folder, &source, search_parent)) {
+        workspace_.set_xorpad(std::move(key));
+        log(wwiser::LogLevel::Info, tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(qs(source))));
+        return true;
+    }
+    return false;
+}
+
 void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> more) {
     std::vector<std::filesystem::path> files;
     for (const QString& path : paths) {
@@ -187,7 +197,7 @@ void Session::retry_load_problems() {
         return;
     }
     if (mod_project_file_.empty() && !workspace_.bank_options().xorpad) {
-        workspace_.set_xorpad(wq::find_xorpad(project_folder_));
+        load_xorpad(project_folder_);
     }
     retry_failed_files(false);
 }
@@ -238,6 +248,14 @@ void Session::reload_names() {
 // own companion files are read. A reload of the names reads everything.
 void Session::start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed) {
     names_queued_ = false;
+    if (project_folder_.empty() && mod_project_file_.empty() && !workspace_.bank_options().xorpad) {
+        for (const auto& input : inputs) {
+            const auto folder = input.file.has_parent_path() ? input.file.parent_path() : std::filesystem::path{"."};
+            if (input.kind == wq::FileKind::Bank && !input.in_folder && load_xorpad(folder, false)) {
+                break;
+            }
+        }
+    }
     const auto existing = workspace_.roots();
     const auto package_folders = workspace_.package_folders();
     const auto logger = thread_logger();
@@ -458,6 +476,7 @@ void Session::open_mod_project(const QString& file) {
     mod_project_file_ = path;
     if (!project.xorpad.empty()) {
         workspace_.set_xorpad(std::move(project.xorpad));
+        log(wwiser::LogLevel::Info, tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(qs(path))));
     }
     if (project.whole_folder) {
         project_folder_ = project.game_folder;
@@ -572,7 +591,7 @@ void Session::open_project(const QString& folder) {
     }
     clear();
     project_folder_ = to_path(QDir::fromNativeSeparators(folder));
-    workspace_.set_xorpad(wq::find_xorpad(project_folder_));
+    load_xorpad(project_folder_);
     emit files_changed();
     start_load({folder});
 }

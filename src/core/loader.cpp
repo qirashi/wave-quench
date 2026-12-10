@@ -239,7 +239,8 @@ void add_names_and_reports(NameSet& set, std::span<const wwiser::Root* const> ba
 
 }  // namespace
 
-std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder) {
+std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder,
+                                                    std::filesystem::path* source, bool search_parent) {
     if (folder.empty()) {
         return {};
     }
@@ -250,7 +251,7 @@ std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path
         opened = opened.parent_path();
     }
     const auto parent = opened.parent_path();
-    for (const auto& dir : {opened, opened == parent ? std::filesystem::path{} : parent}) {
+    for (const auto& dir : {opened, !search_parent || opened == parent ? std::filesystem::path{} : parent}) {
         if (dir.empty()) {
             continue;
         }
@@ -258,6 +259,9 @@ std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path
         if (is_file(file)) {
             try {
                 if (auto key = read_bytes(file); !key.empty()) {
+                    if (source) {
+                        *source = file;
+                    }
                     return key;
                 }
             } catch (const std::runtime_error&) {

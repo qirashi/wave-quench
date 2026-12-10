@@ -835,7 +835,12 @@ constexpr Entry kEnglish[] = {
     {Text::SessionXorpadFiles, "XOR key (*.bin);;All files (*)"},
     {Text::SessionXorpadNotRead, "Could not read a key from %1."},
     {Text::SessionRecoverXorpad, "Recover xorpad.bin"},
-    {Text::SessionXorpadRecoveryHint, "The recovered key may be inaccurate."},
+    {Text::SessionXorpadRecoveryHint,
+     "A recovered xorpad.bin is not guaranteed to be accurate: even if a bank opens, its ID, language or flags "
+     "may be incorrect. For more accurate recovery, load additional banks using the same key, preferably Init.bnk "
+     "and banks from different language folders. Use the original xorpad.bin whenever possible."},
+    {Text::SessionXorpadLoaded, "[xorpad.bin loaded]"},
+    {Text::SessionXorpadLoadedFrom, "xorpad.bin loaded from %1"},
     {Text::SessionXorpadHelp, "More about xorpad.bin…"},
     {Text::SessionRecoveringXorpad, "Trying Wwise bank versions…"},
     {Text::SessionXorpadRecoveryFailed, "Could not recover a key from these bank headers."},
@@ -1083,6 +1088,9 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesReload, "Reload"},
     {Text::NameBasesUnknownTagsSkipped, "Unknown tags skipped: %1 lines, the first is %2"},
     {Text::NameBasesWithTheProgram, " (with the program)"},
+    {Text::NameBasesBundled, "Bundled bases"},
+    {Text::NameBasesUser, "User bases"},
+    {Text::NameBasesApplyHint, "Save the selected bases and update names in open banks."},
 
     // Sounds in containers
     {Text::StructureActionsOnItAreRemovedTogether,

@@ -35,6 +35,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -87,14 +88,14 @@ constexpr int kLayoutVersion = 4;
 enum ExportDockPage { ChangesPage, ProblemsPage };
 
 std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool replacing,
-                                                       const Session::RecoverXorpad& recover) {
+                                                       const Session::RecoverXorpad& recover, Session& session) {
     const auto title = tx(Text::SessionChooseXorpad);
     const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
     const auto help_url = QStringLiteral("https://github.com/qirashi/wave-quench/blob/main/docs/xorpad%1.md")
                               .arg(ui_language() == Language::Russian ? QString() : QStringLiteral(".en"));
     for (;;) {
         QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Cancel, parent);
-        box.setInformativeText(QStringLiteral("<nobr><span style=\"color: %1\">%2</span> <a href=\"%3\">%4</a></nobr>")
+        box.setInformativeText(QStringLiteral("<p style=\"color: %1\">%2</p><a href=\"%3\">%4</a>")
                                    .arg(colors::muted().name(), tx(Text::SessionXorpadRecoveryHint).toHtmlEscaped(),
                                         help_url, tx(Text::SessionXorpadHelp).toHtmlEscaped()));
         const auto* open = box.addButton(tx(Text::SessionChooseXorpad), QMessageBox::AcceptRole);
@@ -141,6 +142,8 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool rep
         }
         try {
             if (auto key = wq::read_bytes(to_path(file)); !key.empty()) {
+                session.log(wwiser::LogLevel::Info,
+                            tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(file)));
                 return key;
             }
         } catch (const std::exception&) {
@@ -266,7 +269,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QStringLiteral("mainWindow"));
     session_ =
         new Session([this](bool replacing,
-                           const Session::RecoverXorpad& recover) { return choose_xorpad(this, replacing, recover); },
+                           const Session::RecoverXorpad& recover) {
+            return choose_xorpad(this, replacing, recover, *session_);
+        },
                     this);
     playback_ = new Playback(*session_, this);
     setWindowTitle(QGuiApplication::applicationDisplayName());
@@ -421,7 +426,6 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
     tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
-    tools_menu->addAction(name_bases_action_);
 
     create_settings_menu(menu_bar);
 
@@ -552,6 +556,8 @@ void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
     play->setCheckable(true);
     play->setChecked(play_on_select());
     connect(play, &QAction::toggled, this, [](bool on) { set_play_on_select(on); });
+    menu->addSeparator();
+    menu->addAction(name_bases_action_);
 }
 
 // The languages by their own names, so that one is found whatever is shown.
@@ -696,6 +702,9 @@ void MainWindow::create_status_bar() {
     coverage_ = new QLabel(bar);
     coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
     bar->addPermanentWidget(coverage_);
+    xorpad_label_ = new QLabel(tx(Text::SessionXorpadLoaded), bar);
+    xorpad_label_->hide();
+    bar->addPermanentWidget(xorpad_label_);
 
     problems_ = new QToolButton(bar);
     problems_->setAutoRaise(true);
@@ -1088,6 +1097,7 @@ void MainWindow::update_actions() {
     save_as_action_->setEnabled(has_files);
     const auto& xorpad = session_->workspace().bank_options().xorpad;
     export_xorpad_action_->setEnabled(!busy && xorpad && !xorpad->empty());
+    xorpad_label_->setVisible(xorpad && !xorpad->empty());
     undo_action_->setEnabled(!busy && session_->workspace().can_undo());
     redo_action_->setEnabled(!busy && session_->workspace().can_redo());
 }

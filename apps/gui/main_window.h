@@ -143,6 +143,7 @@ private:
 
     QLabel* status_ = nullptr;
     QLabel* coverage_ = nullptr;
+    QLabel* xorpad_label_ = nullptr;
     QLabel* busy_label_ = nullptr;
     BusyBar* busy_bar_ = nullptr;
     QTimer* mixing_delay_ = nullptr;  // a short mix shows no bar

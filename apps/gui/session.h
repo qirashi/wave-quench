@@ -205,6 +205,7 @@ signals:
 
 private:
     void clear();
+    bool load_xorpad(const std::filesystem::path& folder, bool search_parent = true);
     void use_voice_language();
     void start_load(const QStringList& paths, std::vector<wq::InputFile> more = {});
     void start_job(std::vector<wq::InputFile> inputs, std::vector<wq::PackedBankInput> packed = {});

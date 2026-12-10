@@ -44,7 +44,8 @@ std::optional<std::filesystem::path> soundbanks_info(const std::filesystem::path
 std::string file_key(const std::filesystem::path& file);
 
 // Reads a key from the opened sound folder or its immediate parent.
-std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder);
+std::optional<std::vector<std::uint8_t>> find_xorpad(const std::filesystem::path& folder,
+                                                    std::filesystem::path* source = nullptr, bool search_parent = true);
 
 // Files and folders (searched recursively) as files to load, in a stable order.
 std::vector<InputFile> collect_inputs(std::span<const std::filesystem::path> paths);

@@ -1,12 +1,12 @@
 #pragma once
 
 #include <QDialog>
+#include <QMap>
 
-class QTreeWidget;
-class QTreeWidgetItem;
+class QListWidget;
 
 // Utilities: the name bases (.wqn) with a check box each. A base that is
-// turned on names the IDs of the open banks at once and from then on at
+// turned on and applied names the IDs of the open banks and from then on at
 // every load; new bases are off. "Добавить…" copies a base into the folder
 // of the user's bases.
 
@@ -21,10 +21,10 @@ public:
 private:
     void fill();
     void add_files();
-    void toggled(QTreeWidgetItem* item, int column);
 
     Session& session_;
-    QTreeWidget* list_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QMap<QString, bool> pending_;
 };
 
 }  // namespace wq::gui

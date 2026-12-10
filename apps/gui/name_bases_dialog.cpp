@@ -10,30 +10,28 @@
 #include "core/name_bases.h"
 #include "i18n/language.h"
 
+#include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QPalette>
 #include <QPushButton>
-#include <QSignalBlocker>
 #include <QStringList>
-#include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <exception>
+#include <optional>
 #include <string_view>
 
 namespace wq::gui {
 namespace {
-
-enum Column { Title, Description, File, Names, Found, Columns };
-constexpr int kKeyRole = Qt::UserRole;
 
 QLabel* note_label(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
@@ -80,32 +78,24 @@ QString skipped_lines(const NameBase& base) {
 NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(parent), session_(session) {
     setWindowTitle(tx(Text::NameBasesNameBases));
     setAttribute(Qt::WA_DeleteOnClose);
-    resize(720, 420);
+    resize(760, 560);
 
-    list_ = new QTreeWidget(this);
-    list_->setColumnCount(Columns);
-    list_->setHeaderLabels({tx(Text::NameBasesBase), tx(Text::NameBasesDescription), tx(Text::CommonFile),
-                            tx(Text::NameBasesNames), tx(Text::NameBasesFound)});
-    list_->setRootIsDecorated(false);
-    list_->setUniformRowHeights(true);
-    list_->header()->setStretchLastSection(false);
-    list_->header()->setSectionResizeMode(Description, QHeaderView::Stretch);
-    for (const int column : {Title, File, Names, Found}) {
-        list_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
-    }
+    list_ = new QListWidget(this);
+    list_->setSelectionMode(QAbstractItemView::NoSelection);
+    list_->setSpacing(1);
 
     auto* add = new QPushButton(tx(Text::NameBasesAdd), this);
     add->setToolTip(tx(Text::NameBasesCopyWqnFilesToTheFolder));
     auto* open = new QPushButton(tx(Text::CommonOpenFolder), this);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
-    auto* reload = new QPushButton(tx(Text::NameBasesReload), this);
-    reload->setToolTip(tx(Text::NameBasesReadTheListAndContentsOf));
+    auto* apply = new QPushButton(tx(Text::FieldsApply), this);
+    apply->setToolTip(tx(Text::NameBasesApplyHint));
     auto* close = new QPushButton(tx(Text::CommonClose), this);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(add);
     buttons->addWidget(open);
     buttons->addStretch();
-    buttons->addWidget(reload);
+    buttons->addWidget(apply);
     buttons->addWidget(close);
 
     auto* content = new QVBoxLayout;
@@ -122,13 +112,16 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     outer->addLayout(content, 1);
     remember_geometry(this, QStringLiteral("name-bases"));
 
-    connect(list_, &QTreeWidget::itemChanged, this, &NameBasesDialog::toggled);
     connect(add, &QPushButton::clicked, this, &NameBasesDialog::add_files);
     connect(open, &QPushButton::clicked, this, [] {
         QDir().mkpath(user_bases_folder());
         QDesktopServices::openUrl(QUrl::fromLocalFile(user_bases_folder()));
     });
-    connect(reload, &QPushButton::clicked, this, [this] {
+    connect(apply, &QPushButton::clicked, this, [this] {
+        for (auto it = pending_.cbegin(); it != pending_.cend(); ++it) {
+            set_base_enabled(it.key(), it.value());
+        }
+        pending_.clear();
         fill();
         session_.reload_names();
     });
@@ -138,47 +131,81 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
 }
 
 void NameBasesDialog::fill() {
-    const QSignalBlocker blocker(list_);
     list_->clear();
     const auto& ids = session_.hashed_ids();
+    std::optional<bool> bundled;
+    bool alternate = false;
     for (const auto& entry : list_name_bases()) {
-        auto* item = new QTreeWidgetItem(list_);
-        item->setData(Title, kKeyRole, entry.key);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(Title, base_enabled(entry.key) ? Qt::Checked : Qt::Unchecked);
-        item->setText(File, qs(wwiser::path_to_utf8(entry.file.filename())) +
-                                (entry.bundled ? tx(Text::NameBasesWithTheProgram) : QString()));
-        item->setToolTip(File, QDir::toNativeSeparators(qs(wwiser::path_to_utf8(entry.file))));
-        item->setTextAlignment(Names, Qt::AlignRight | Qt::AlignVCenter);
-        item->setTextAlignment(Found, Qt::AlignRight | Qt::AlignVCenter);
+        if (bundled != entry.bundled) {
+            bundled = entry.bundled;
+            auto* section = new QListWidgetItem(tx(entry.bundled ? Text::NameBasesBundled : Text::NameBasesUser), list_);
+            section->setFlags(Qt::NoItemFlags);
+            alternate = false;
+        }
+        QString name = qs(entry.file.stem());
+        QString description;
+        QString count;
+        QString details;
         try {
             const auto base = wq::read_name_base(entry.file);
             const std::string_view language = i18n::code(ui_language());
-            item->setText(Title, qs(base.name.in(language)));
-            item->setText(Description, qs(base.title.in(language)));
-            item->setText(Names, QString::number(base.names.size()));
-            item->setText(Found, ids.empty() ? QStringLiteral("—") : QString::number(wq::count_found(base, ids)));
-            item->setToolTip(Names, skipped_lines(base));
+            name = qs(base.name.in(language));
+            description = qs(base.title.in(language));
+            count = QStringLiteral("%1 / %2")
+                        .arg(ids.empty() ? QStringLiteral("—") : QString::number(wq::count_found(base, ids)))
+                        .arg(base.names.size());
+            details = skipped_lines(base);
         } catch (const std::exception& e) {
-            item->setText(Title, qs(wwiser::path_to_utf8(entry.file.stem())));
-            item->setText(Names, tx(Text::NameBasesError));
-            item->setToolTip(Names, qs(e.what()));
+            count = tx(Text::NameBasesError);
+            details = qs(e.what());
         }
+        auto* row = new QWidget(list_);
+        row->setObjectName(QStringLiteral("nameBaseRow"));
+        row->setAttribute(Qt::WA_StyledBackground);
+        row->setStyleSheet(QStringLiteral("#nameBaseRow { background: %1; border-radius: 3px; }")
+                               .arg(list_->palette().color(alternate ? QPalette::Base : QPalette::AlternateBase).name()));
+        alternate = !alternate;
+        auto* layout = new QHBoxLayout(row);
+        layout->setContentsMargins(8, 2, 8, 2);
+        auto* check = new QCheckBox(row);
+        check->setChecked(pending_.value(entry.key, base_enabled(entry.key)));
+        check->setAccessibleName(name);
+        layout->addWidget(check);
+        auto* labels = new QVBoxLayout;
+        labels->setSpacing(0);
+        auto* title = new QLabel(row);
+        title->setTextFormat(Qt::RichText);
+        title->setText(
+            QStringLiteral("<b>%1</b> (%2)").arg(name.toHtmlEscaped(), qs(entry.file.filename()).toHtmlEscaped()));
+        labels->addWidget(title);
+        if (!description.isEmpty()) {
+            auto* note = note_label(description, row);
+            note->setTextFormat(Qt::PlainText);
+            note->setWordWrap(false);
+            labels->addWidget(note);
+        }
+        layout->addLayout(labels, 1);
+        auto* found = new QLabel(count, row);
+        found->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        found->setToolTip(tx(Text::NameBasesFound) + QStringLiteral(" / ") + tx(Text::NameBasesNames));
+        layout->addWidget(found);
+        row->setToolTip(QDir::toNativeSeparators(qs(entry.file)) +
+                        (details.isEmpty() ? QString() : QStringLiteral("\n") + details));
+        auto* item = new QListWidgetItem(list_);
+        item->setSizeHint(row->sizeHint());
+        list_->setItemWidget(item, row);
+        connect(check, &QCheckBox::toggled, this, [this, key = entry.key](bool enabled) {
+            if (enabled == base_enabled(key)) {
+                pending_.remove(key);
+            } else {
+                pending_.insert(key, enabled);
+            }
+        });
     }
-    if (list_->topLevelItemCount() == 0) {
-        auto* item = new QTreeWidgetItem(list_);
-        item->setText(Title, tx(Text::NameBasesNoBasesAddWqnFiles));
+    if (list_->count() == 0) {
+        auto* item = new QListWidgetItem(tx(Text::NameBasesNoBasesAddWqnFiles), list_);
         item->setFlags(Qt::NoItemFlags);
     }
-}
-
-void NameBasesDialog::toggled(QTreeWidgetItem* item, int column) {
-    const QString key = item->data(Title, kKeyRole).toString();
-    if (column != Title || key.isEmpty()) {
-        return;
-    }
-    set_base_enabled(key, item->checkState(Title) == Qt::Checked);
-    session_.reload_names();
 }
 
 void NameBasesDialog::add_files() {

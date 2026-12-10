@@ -973,6 +973,9 @@ enum class Text : std::uint16_t {
     NameBasesReload,
     NameBasesUnknownTagsSkipped,
     NameBasesWithTheProgram,
+    NameBasesBundled,
+    NameBasesUser,
+    NameBasesApplyHint,
 
     // Sounds in containers
     StructureActionsOnItAreRemovedTogether,
@@ -1125,6 +1128,8 @@ enum class Text : std::uint16_t {
     SessionXorpadNotRead,
     SessionRecoverXorpad,
     SessionXorpadRecoveryHint,
+    SessionXorpadLoaded,
+    SessionXorpadLoadedFrom,
     SessionXorpadHelp,
     SessionRecoveringXorpad,
     SessionXorpadRecoveryFailed,
