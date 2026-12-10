@@ -53,7 +53,7 @@
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QProcess>
-#include <QProgressDialog>
+#include <QEventLoop>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSettings>
@@ -88,7 +88,7 @@ constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 constexpr int kLayoutVersion = 4;
 enum ExportDockPage { ChangesPage, ProblemsPage };
 
-std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool replacing,
+std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool replacing,
                                                        const Session::RecoverXorpad& recover, Session& session) {
     const auto title = tx(Text::SessionChooseXorpad);
     const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
@@ -103,15 +103,17 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QWidget* parent, bool rep
         const auto* recover_button = box.addButton(tx(Text::SessionRecoverXorpad), QMessageBox::ActionRole);
         box.exec();
         if (box.clickedButton() == recover_button) {
-            QProgressDialog progress(tx(Text::SessionRecoveringXorpad), {}, 0, 0, parent);
-            progress.setCancelButton(nullptr);
-            progress.setWindowFlag(Qt::WindowCloseButtonHint, false);
+            auto* status = parent->statusBar();
+            status->showMessage(tx(Text::SessionRecoveringXorpad));
+            QEventLoop loop;
             QFutureWatcher<std::vector<wwiser::XorpadCandidate>> watcher;
-            QObject::connect(&watcher, &QFutureWatcherBase::finished, &progress, &QDialog::accept);
+            QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
             watcher.setFuture(QtConcurrent::run(recover));
             if (!watcher.isFinished()) {
-                progress.exec();
+                loop.exec(QEventLoop::ExcludeUserInputEvents);
             }
+            watcher.waitForFinished();
+            status->clearMessage();
             try {
                 auto candidates = watcher.result();
                 if (candidates.empty()) {
