@@ -39,6 +39,8 @@ public:
 
     void rebuild();
     void refresh();
+    void refresh_language();
+    const wwiser::Object* updated_event(const wwiser::Object* previous) const;
 
 signals:
     void selected(const Target& target);

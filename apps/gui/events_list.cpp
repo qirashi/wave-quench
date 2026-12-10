@@ -22,6 +22,9 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPersistentModelIndex>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSet>
 #include <QSettings>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
@@ -216,9 +219,9 @@ class EventsFilter final : public QSortFilterProxyModel {
 public:
     enum class Choice : std::uint8_t { All, WithMedia, Changed };  // in the order of the menu
 
-    EventsFilter(const Session& session,
-                 const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media, QObject* parent)
-        : QSortFilterProxyModel(parent), session_(session), media_(media) {
+    EventsFilter(const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media,
+                 const std::unordered_set<std::int64_t>& changed_media, QObject* parent)
+        : QSortFilterProxyModel(parent), media_(media), changed_media_(changed_media) {
         setRecursiveFilteringEnabled(true);
     }
 
@@ -261,7 +264,7 @@ protected:
             return false;
         }
         if (choice_ == Choice::Changed && (!has_media || std::ranges::none_of(found->second, [this](std::int64_t id) {
-                return session_.workspace().media_changed(id);
+                return changed_media_.contains(id);
             }))) {
             return false;
         }
@@ -291,8 +294,8 @@ private:
         return total;
     }
 
-    const Session& session_;
     const std::unordered_map<const wwiser::Object*, std::vector<std::int64_t>>& media_;
+    const std::unordered_set<std::int64_t>& changed_media_;
     QString text_;
     Choice choice_ = Choice::All;
     QHash<QPersistentModelIndex, qsizetype> counts_;
@@ -301,7 +304,7 @@ private:
 
 EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     model_ = new QStandardItemModel(this);
-    filter_ = new EventsFilter(session_, media_, this);
+    filter_ = new EventsFilter(media_, changed_media_, this);
     filter_->setSourceModel(model_);
 
     tree_ = new QTreeView(this);
@@ -417,12 +420,12 @@ void EventsList::rebuild() {
     } else {
         add_in_folders(rows, used);
     }
+    refresh();
     filter_->setSourceModel(model_);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (int column = 1; column < model_->columnCount(); ++column) {
         tree_->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    refresh();
     apply_filter();
 }
 
@@ -483,6 +486,126 @@ void EventsList::add_in_folders(const std::vector<EventRow>& rows, Grouping grou
     add(*model_->invisibleRootItem(), top);
 }
 
+const wwiser::Object* EventsList::updated_event(const wwiser::Object* previous) const {
+    if (!previous) return nullptr;
+    const auto id = object_id(*previous);
+    const bool by_bank = chosen(*group_) == static_cast<int>(Grouping::Bank);
+    const wwiser::Object* result = nullptr;
+    for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
+        const auto* event = event_of(item.index());
+        if (event == previous || (!by_bank && id && object_id(*event) == id)) {
+            result = event;
+        }
+    });
+    return result;
+}
+
+void EventsList::refresh_language() {
+    const auto& workspace = session_.workspace();
+    const auto rows = merged_events(workspace);
+    const auto used = grouping(rows);
+    const auto paths = folders_of(workspace, rows, used);
+    const auto titles = bank_titles(workspace);
+    std::unordered_map<std::int64_t, std::size_t> by_id;
+    std::unordered_map<const wwiser::Object*, std::size_t> by_pointer;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        by_pointer.emplace(rows[i].event, i);
+        if (const auto id = object_id(*rows[i].event)) {
+            by_id.emplace(*id, i);
+        }
+    }
+    struct Update {
+        QStandardItem* item;
+        const wwiser::Object* event;
+        QString tooltip;
+    };
+    std::vector<Update> updates;
+    bool compatible = true;
+    for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
+        const auto* old = event_of(item.index());
+        if (used == Grouping::Bank) {
+            updates.push_back({&item, old, {}});
+            return;
+        }
+        std::optional<std::size_t> index;
+        if (const auto id = object_id(*old)) {
+            if (const auto it = by_id.find(*id); it != by_id.end()) index = it->second;
+        } else if (const auto it = by_pointer.find(old); it != by_pointer.end()) {
+            index = it->second;
+        }
+        if (!index) {
+            compatible = false;
+            return;
+        }
+        const auto& row = rows[*index];
+        QStringList actual;
+        for (auto* parent = item.parent(); parent; parent = parent->parent()) {
+            actual.prepend(parent->text());
+        }
+        QStringList expected;
+        for (const auto& name : paths[*index]) expected << qs(name);
+        if (actual != expected || item.text() != row.title) compatible = false;
+        QStringList banks;
+        auto ordered = row.banks;
+        std::ranges::sort(ordered);
+        for (const auto bank : ordered) banks << (bank < titles.size() ? titles[bank] : QString());
+        updates.push_back({&item, row.event, tx(Text::EventsListInBanks).arg(banks.join(QStringLiteral(", ")))});
+    });
+    const auto current = tree_->currentIndex();
+    const auto* selected = event_of(current);
+    const auto selected_id = selected ? object_id(*selected) : std::nullopt;
+    const int scroll = tree_->verticalScrollBar()->value();
+    const QSignalBlocker selection(tree_->selectionModel());
+    if (!compatible || updates.size() != (used == Grouping::Bank ? workspace.hierarchy().events().size() : rows.size())) {
+        QSet<QString> expanded;
+        const auto visit = [&](auto&& self, const QModelIndex& parent, QStringList path, bool restore) -> void {
+            for (int i = 0; i < filter_->rowCount(parent); ++i) {
+                const auto child = filter_->index(i, 0, parent);
+                if (event_of(child)) continue;
+                auto key = path;
+                key << child.data().toString();
+                const auto encoded = key.join(QChar(0x1f));
+                if (restore) tree_->setExpanded(child, expanded.contains(encoded));
+                else if (tree_->isExpanded(child)) expanded.insert(encoded);
+                self(self, child, key, restore);
+            }
+        };
+        visit(visit, {}, {}, false);
+        rebuild();
+        visit(visit, {}, {}, true);
+        if (selected) {
+            for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
+                const auto* event = event_of(item.index());
+                if (event == selected || (used != Grouping::Bank && selected_id && object_id(*event) == selected_id)) {
+                    const auto proxy = filter_->mapFromSource(item.index());
+                    if (proxy.isValid()) tree_->setCurrentIndex(proxy);
+                }
+            });
+        }
+    } else {
+        // Keep the source rows and their persistent indexes. Refilter once after
+        // all media dependencies and representative pointers are consistent.
+        filter_->setDynamicSortFilter(false);
+        media_.clear();
+        for (const auto& update : updates) {
+            const auto* event = update.event;
+            media_[event] = media_ids(workspace.hierarchy(), *event);
+            update.item->setData(QVariant::fromValue(reinterpret_cast<quintptr>(event)), kEventRole);
+            update.item->setToolTip(update.tooltip);
+            const auto id = object_id(*event);
+            auto* duration = model_->itemFromIndex(update.item->index().siblingAtColumn(1));
+            duration->setText(duration_text(session_.report_duration(static_cast<std::uint32_t>(id.value_or(0)))));
+            duration->setToolTip(duration->text().isEmpty() ? QString() : tx(Text::EventsListDurationTip));
+            const auto& ids = media_.at(event);
+            const bool changed = std::ranges::any_of(ids, [&](std::int64_t media) { return changed_media_.contains(media); });
+            update.item->setData(changed ? QVariant(QBrush(colors::modified())) : QVariant(), Qt::ForegroundRole);
+        }
+        filter_->setDynamicSortFilter(true);
+        apply_filter();
+    }
+    tree_->verticalScrollBar()->setValue(scroll);
+}
+
 void EventsList::refresh() {
     // Marks of events whose .wem were replaced.
     const auto& workspace = session_.workspace();
@@ -502,7 +625,7 @@ void EventsList::refresh() {
         // QBrush() would be black: without a mark the view's own color is used.
         item.setData(changed ? QVariant(QBrush(colors::modified())) : QVariant(), Qt::ForegroundRole);
     });
-    if (chosen(*show_) == static_cast<int>(EventsFilter::Choice::Changed)) {
+    if (filter_->sourceModel() && chosen(*show_) == static_cast<int>(EventsFilter::Choice::Changed)) {
         apply_filter();
     }
 }

@@ -69,6 +69,9 @@ private:
     // Where a selection comes from: the contents keep their rows when one of
     // them is selected; a link also shows the object in the explorer.
     enum class Origin { Explorer, Events, Contents, Link };
+    Origin selection_origin_ = Origin::Explorer;
+    Origin contents_origin_ = Origin::Explorer;
+    const wwiser::Object* contents_event_ = nullptr;
 
     void create_actions();
     void create_menus(QMenuBar* menu_bar);
@@ -89,6 +92,7 @@ private:
     void save_layout();
     void select(const Target& target, Origin origin);
     void files_changed();
+    void voice_language_changed();
     void content_changed();
     void focus(std::int64_t id);
     void busy_changed(bool busy);

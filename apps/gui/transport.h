@@ -68,7 +68,7 @@ public:
     // Files changed: the trees are new. The event or container chosen is
     // picked again from its bank, if it is still there; anything else
     // chosen is gone.
-    void rebuild();
+    void rebuild(const wwiser::Object* replacement = nullptr);
     // A sound or its wave is being made on a worker thread.
     bool working() const noexcept { return working_; }
 

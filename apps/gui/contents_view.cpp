@@ -1,5 +1,7 @@
 #include "contents_view.h"
 
+#include <QScrollBar>
+
 #include "blocks.h"
 #include "card.h"
 #include "gui_text.h"
@@ -249,6 +251,9 @@ void ContentsView::row_clicked(const QModelIndex& index) {
 }
 
 void ContentsView::show_target(const Target& target) {
+    if (target.kind == Target::Kind::Media || target.kind == Target::Kind::PackageEntry) {
+        return;  // Keep the target of the page that is actually displayed.
+    }
     const auto& workspace = session_.workspace();
     target_ = target;
     QString title;
@@ -354,6 +359,17 @@ void ContentsView::refresh() {
     tree_model_->refresh();
     media_model_->refresh();
     package_model_->refresh();
+}
+
+void ContentsView::refresh_language() {
+    const Target target = target_;
+    const int tree_scroll = tree_->verticalScrollBar()->value();
+    const int media_scroll = media_table_->verticalScrollBar()->value();
+    const int package_scroll = package_table_->verticalScrollBar()->value();
+    show_target(target);
+    tree_->verticalScrollBar()->setValue(tree_scroll);
+    media_table_->verticalScrollBar()->setValue(media_scroll);
+    package_table_->verticalScrollBar()->setValue(package_scroll);
 }
 
 void ContentsView::go_up() {

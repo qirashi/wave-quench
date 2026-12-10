@@ -40,6 +40,7 @@ public:
     void show_target(const Target& target);
     void rebuild();  // files changed: the old rows are gone
     void refresh();  // edits
+    void refresh_language();
 
 signals:
     void selected(const Target& target);

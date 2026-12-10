@@ -1,5 +1,7 @@
 #include "explorer_view.h"
 
+#include <QScrollBar>
+
 #include "application.h"
 #include "blocks.h"
 #include "buttons.h"
@@ -193,6 +195,13 @@ void ExplorerView::refresh() {
     if (chosen(*show_) == static_cast<int>(ExplorerFilter::Show::Changed)) {
         apply_filter();
     }
+}
+
+void ExplorerView::refresh_language() {
+    const int scroll = tree_->verticalScrollBar()->value();
+    model_->refresh_language();
+    apply_filter();
+    tree_->verticalScrollBar()->setValue(scroll);
 }
 
 void ExplorerView::apply_filter() {

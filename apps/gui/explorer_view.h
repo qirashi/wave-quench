@@ -31,6 +31,7 @@ public:
 
     void rebuild();
     void refresh();
+    void refresh_language();
     // Shows the object in the tree, opening its parents.
     void reveal(const wwiser::Object& object);
     // The files of the selected rows; those with unsaved changes stay open

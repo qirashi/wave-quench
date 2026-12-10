@@ -400,6 +400,60 @@ void ExplorerModel::refresh() {
     refresh_files(*root_);
 }
 
+void ExplorerModel::refresh_language() {
+    refresh_branch(*root_);
+    refresh();
+}
+
+void ExplorerModel::refresh_branch(Item& parent) {
+    const auto& hierarchy = session_.workspace().hierarchy();
+    const auto kind = parent.target.kind;
+    if (kind == Target::Kind::Category || kind == Target::Kind::Object) {
+        if (!parent.populated) {
+            return;
+        }
+        const auto objects = kind == Target::Kind::Category
+                                 ? top_objects(hierarchy, *parent.target.bank, parent.target.category)
+                                 : hierarchy.children(*parent.target.object);
+        const auto index = index_of(parent);
+        for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+            if (i < static_cast<int>(parent.children.size()) && parent.children[i]->target.object == objects[i]) {
+                continue;
+            }
+            int found = i;
+            while (found < static_cast<int>(parent.children.size()) &&
+                   parent.children[found]->target.object != objects[i]) {
+                ++found;
+            }
+            if (found < static_cast<int>(parent.children.size())) {
+                beginMoveRows(index, found, found, index, i);
+                auto child = std::move(parent.children[found]);
+                parent.children.erase(parent.children.begin() + found);
+                parent.children.insert(parent.children.begin() + i, std::move(child));
+                for (int j = i; j <= found; ++j) parent.children[j]->row = j;
+                endMoveRows();
+            } else {
+                beginInsertRows(index, i, i);
+                auto& child = add(parent, Target::of_object(*objects[i]), object_title(*objects[i]), object_icon(*objects[i]));
+                child.populated = hierarchy.children(*objects[i]).empty();
+                auto inserted = std::move(parent.children.back());
+                parent.children.pop_back();
+                parent.children.insert(parent.children.begin() + i, std::move(inserted));
+                for (int j = i; j < static_cast<int>(parent.children.size()); ++j) parent.children[j]->row = j;
+                endInsertRows();
+            }
+        }
+        if (parent.children.size() > objects.size()) {
+            beginRemoveRows(index, static_cast<int>(objects.size()), static_cast<int>(parent.children.size()) - 1);
+            parent.children.resize(objects.size());
+            endRemoveRows();
+        }
+    }
+    for (auto& child : parent.children) {
+        refresh_branch(*child);
+    }
+}
+
 // The rows of files, in folders at any depth.
 void ExplorerModel::refresh_files(const Item& parent) {
     for (const auto& child : parent.children) {

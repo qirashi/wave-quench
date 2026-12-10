@@ -37,6 +37,7 @@ public:
 
     void rebuild();  // files changed
     void refresh();  // marks of edited files
+    void refresh_language();
 
     const Target* target(const QModelIndex& index) const;
     // The row of an object, its parents added on the way; invalid if absent.
@@ -81,6 +82,7 @@ private:
     QModelIndex index_of(const Item& item) const;
     bool changed(const Item& item) const;
     void refresh_files(const Item& parent);
+    void refresh_branch(Item& parent);
     void collect_files(const Item& entry, std::vector<wq::FileRef>& files) const;
 
     Session& session_;

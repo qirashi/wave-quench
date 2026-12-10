@@ -289,6 +289,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     connect(session_, &Session::message, log_, &LogView::add);
     connect(session_, &Session::files_changed, this, &MainWindow::files_changed);
+    connect(session_, &Session::voice_language_changed, this, &MainWindow::voice_language_changed);
     connect(session_, &Session::content_changed, this, &MainWindow::content_changed);
     connect(session_, &Session::focus, this, &MainWindow::focus);
     connect(session_, &Session::busy_changed, this, &MainWindow::busy_changed);
@@ -873,8 +874,13 @@ void MainWindow::select(const Target& target, Origin origin) {
         return;
     }
     const QScopedValueRollback guard(selecting_, true);
+    selection_origin_ = origin;
     properties_->show_target(target);
     if (origin != Origin::Contents) {
+        if (target.kind != Target::Kind::Media && target.kind != Target::Kind::PackageEntry) {
+            contents_origin_ = origin;
+            contents_event_ = origin == Origin::Events ? target.object : nullptr;
+        }
         contents_->show_target(target);
     }
     player_->choose(target);
@@ -1002,6 +1008,9 @@ void MainWindow::save_as() {
 }
 
 void MainWindow::files_changed() {
+    selection_origin_ = Origin::Explorer;
+    contents_origin_ = Origin::Explorer;
+    contents_event_ = nullptr;
     explorer_->rebuild();
     events_->rebuild();
     search_->rebuild();
@@ -1010,6 +1019,36 @@ void MainWindow::files_changed() {
     player_->rebuild();
     changes_->refresh();
     update_title();
+    update_status();
+    update_actions();
+    update_voice_language();
+}
+
+void MainWindow::voice_language_changed() {
+    const QScopedValueRollback guard(selecting_, true);
+    const auto* old_event = contents_origin_ == Origin::Events ? contents_event_ : nullptr;
+    explorer_->refresh_language();
+    events_->refresh_language();
+    search_->rebuild();
+    const auto* new_event = old_event ? events_->updated_event(old_event) : nullptr;
+    if (new_event && new_event != old_event && object_id(*new_event) == object_id(*old_event)) {
+        const auto target = Target::of_object(*new_event);
+        contents_event_ = new_event;
+        contents_->show_target(target);
+        if (selection_origin_ == Origin::Events || selection_origin_ == Origin::Contents) {
+            properties_->show_target(target);
+            player_->rebuild(new_event);
+            selection_origin_ = Origin::Events;
+        } else {
+            properties_->refresh();
+            player_->rebuild();
+        }
+    } else {
+        contents_->refresh_language();
+        properties_->refresh();
+        player_->rebuild();
+    }
+    changes_->refresh();
     update_status();
     update_actions();
     update_voice_language();

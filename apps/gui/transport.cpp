@@ -381,9 +381,12 @@ QWidget* Transport::make_volume() {
     return column;
 }
 
-void Transport::rebuild() {
+void Transport::rebuild(const wwiser::Object* replacement) {
     const bool was_current = current();
     const wwiser::Object* start = choice_ && choice_->start ? start_again(*choice_) : nullptr;
+    if (start && replacement && object_id(*start) == object_id(*replacement)) {
+        start = replacement;
+    }
     repick_timer_->stop();
     remix_ = false;
     sounds_.clear();

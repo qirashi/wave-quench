@@ -190,6 +190,7 @@ public:
 signals:
     void busy_changed(bool busy);
     void files_changed();  // files were added, closed or parsed again: rebuild the views
+    void voice_language_changed();
     // After a load: files next to the new banks with their streamed .wem
     // (wq::find_linked_files), to offer to open.
     void linked_files_found(const wq::LinkedFiles& linked);

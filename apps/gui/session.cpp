@@ -617,7 +617,7 @@ void Session::set_voice_language(const QString& name) {
     voice_language_ = qs(workspace_.voice_language_name(*id));
     workspace_.set_voice_language(id);
     log(wwiser::LogLevel::Info, tx(Text::MainVoiceLanguageIs).arg(voice_language_));
-    emit files_changed();
+    emit voice_language_changed();
 }
 
 // After the open files change: one of their languages, as the game has one.
