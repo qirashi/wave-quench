@@ -52,7 +52,7 @@ namespace {
 constexpr int kEventRole = Qt::UserRole + 1;  // the event, as quintptr; none on folder rows
 constexpr int kSearchRole = Qt::UserRole + 2;
 const QString kGroupingKey = QStringLiteral("events/grouping");
-constexpr int kDefaultGrouping = static_cast<int>(EventsList::Grouping::Bank);
+constexpr int kDefaultGrouping = static_cast<int>(EventsList::Grouping::None);
 
 // The title of each bank's section: the file name, with its folder when banks
 // of other folders have the same name ("voiceover_crew.bnk · ru").
@@ -376,7 +376,7 @@ const wwiser::Object* EventsList::event_at(const QModelIndex& index) const {
 EventsList::Grouping EventsList::grouping(const std::vector<EventRow>& rows) const {
     const int value = settings().value(kGroupingKey, kDefaultGrouping).toInt();
     const auto saved =
-        value >= 0 && value <= static_cast<int>(Grouping::None) ? static_cast<Grouping>(value) : Grouping::Bank;
+        value >= 0 && value <= static_cast<int>(Grouping::None) ? static_cast<Grouping>(value) : Grouping::None;
     const bool has_paths = has_object_paths(session_.workspace(), rows);
     QAction* wwise = group_->actions()[static_cast<int>(Grouping::WwiseFolders)];
     wwise->setEnabled(has_paths);
