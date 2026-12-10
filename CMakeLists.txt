@@ -198,6 +198,7 @@ add_library(wavequench_core STATIC
     src/core/variants.h
     src/core/workspace.cpp
     src/core/fnv_search.cpp
+    src/core/version_compare.cpp
     src/core/workspace.h
     src/core/workspace_cancel.cpp
     src/core/workspace_changes.cpp
@@ -428,6 +429,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/curve_graph.h
     apps/gui/contents_view.cpp
     apps/gui/fnv_dialog.cpp
+    apps/gui/version_compare_dialog.cpp
     apps/gui/contents_view.h
     apps/gui/encode_settings.cpp
     apps/gui/encode_settings.h

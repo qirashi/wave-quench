@@ -8,6 +8,7 @@
 #include "event_search_dialog.h"
 #include "events_list.h"
 #include "fnv_dialog.h"
+#include "version_compare_dialog.h"
 #include "explorer_view.h"
 #include "gui_text.h"
 #include "log_view.h"
@@ -37,6 +38,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
+#include <QDialog>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -433,7 +435,8 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
     tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
-    tools_menu->addAction(tx(Text::FnvTitle), this, [this] { show_fnv_dialog(this, *session_); });
+    tools_menu->addAction(icons::get(QStringLiteral("dump")), tx(Text::FnvTitle), this, [this] { show_fnv_dialog(this, *session_); });
+    tools_menu->addAction(icons::get(QStringLiteral("replace")), tx(Text::CompareTitle), this, [this] { show_version_compare(this); });
 
     create_settings_menu(menu_bar);
 
@@ -1248,6 +1251,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     }
     save_layout();
     layout_timer_->stop();
+    for (auto* dialog : findChildren<QDialog*>(QStringLiteral("versionCompareDialog"), Qt::FindDirectChildrenOnly))
+        dialog->reject();
     event->accept();
 }
 

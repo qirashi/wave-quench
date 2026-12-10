@@ -435,20 +435,20 @@ void ContentsView::context_menu(const QPoint& position) {
     }
     const QModelIndex index = view->indexAt(position);
     QMenu menu(this);
-    QString id;
+    QString target_id;
     if (target->kind == Target::Kind::Object) {
         if (const auto value = object_id(*target->object)) {
-            id = QString::number(*value);
+            target_id = QString::number(*value);
         }
     } else if (target->kind == Target::Kind::Media) {
-        id = QString::number(target->media);
+        target_id = QString::number(target->media);
     } else if (target->kind == Target::Kind::PackageEntry) {
-        id = QString::number(target->entry->id);
+        target_id = QString::number(target->entry->id);
     }
-    if (!id.isEmpty()) {
-        menu.addAction(tx(Text::ContentsCopyId), this, [id] { QApplication::clipboard()->setText(id); });
+    if (!target_id.isEmpty()) {
+        menu.addAction(tx(Text::ContentsCopyId), this, [target_id] { QApplication::clipboard()->setText(target_id); });
         if (target->kind == Target::Kind::Object) {
-            menu.addAction(tx(Text::FnvFind), this, [this, id] { show_fnv_dialog(this, session_, id); });
+            menu.addAction(tx(Text::FnvFind), this, [this, target_id] { show_fnv_dialog(this, session_, target_id); });
         }
     }
     std::optional<std::int64_t> media;
