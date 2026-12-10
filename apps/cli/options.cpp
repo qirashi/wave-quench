@@ -17,6 +17,10 @@ using wwiser::path_to_utf8;
 
 int usage() {
     std::cerr << "usage:\n"
+                 "  WaveQuenchCLI fnv <names...>\n"
+                 "  WaveQuenchCLI fnv --id <DEC or HEX> [--prefix <text>] [--suffix <text>]\n"
+                 "                 [--min-length 0..12] [--max-length 0..12] [--alphabet <chars>]\n"
+                 "                 [--no-heuristic] [--wqn <file>] [--bases-only]\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
                  "  WaveQuenchCLI find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
@@ -76,7 +80,9 @@ namespace {
 
 std::optional<std::int64_t> parse_id(const std::string& text) {
     std::uint32_t id = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
+    const bool hex = text.starts_with("0x") || text.starts_with("0X");
+    const auto [end, error] = std::from_chars(text.data() + (hex ? 2 : 0), text.data() + text.size(), id,
+                                              hex ? 16 : 10);
     if (error != std::errc{} || end != text.data() + text.size()) {
         return std::nullopt;
     }
@@ -145,7 +151,19 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string arg = path_to_utf8(args[i]);
         const bool has_value = i + 1 < args.size();
-        if (arg == "-o" && has_value) {
+        if (options.command == "fnv" && (arg == "--prefix" || arg == "--suffix" || arg == "--alphabet") && has_value) {
+            auto& field = arg == "--prefix" ? options.fnv_prefix :
+                          arg == "--suffix" ? options.fnv_suffix : options.fnv_alphabet;
+            field = path_to_utf8(args[++i]);
+        } else if (options.command == "fnv" && (arg == "--min-length" || arg == "--max-length") && has_value) {
+            const auto value = parse_number<int>(path_to_utf8(args[++i]));
+            if (!value) return std::nullopt;
+            (arg == "--min-length" ? options.fnv_min : options.fnv_max) = *value;
+        } else if (options.command == "fnv" && arg == "--no-heuristic") {
+            options.fnv_no_heuristic = true;
+        } else if (options.command == "fnv" && arg == "--bases-only") {
+            options.fnv_bases_only = true;
+        } else if (arg == "-o" && has_value) {
             options.output = args[++i];
         } else if (arg == "--wem" && has_value) {
             options.wem = args[++i];
@@ -242,7 +260,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.inputs.push_back(args[i]);
         }
     }
-    if (options.inputs.empty() || (options.bank_version && !options.recover_xorpad)) {
+    if ((options.inputs.empty() && !(options.command == "fnv" && options.id)) ||
+        (options.bank_version && !options.recover_xorpad)) {
         return std::nullopt;
     }
     return options;

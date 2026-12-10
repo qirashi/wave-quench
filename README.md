@@ -75,6 +75,8 @@ Run `WaveQuenchCLI.exe` without arguments to see the full command and option lis
 ```bat
 WaveQuenchCLI.exe info ambient.bnk
 WaveQuenchCLI.exe find "game-audio" --event Gun_Shot
+WaveQuenchCLI.exe fnv Play_Gun_Shot
+WaveQuenchCLI.exe fnv --id 142204735 --prefix Play_ --max-length 6
 WaveQuenchCLI.exe extract "game-audio" --event Gun_Shot --linked --format wav -o extracted
 WaveQuenchCLI.exe replace ambient.bnk --id 123456 --wem replacement.wav --linked -o mod --save-project my-mod.wqmod
 WaveQuenchCLI.exe apply my-mod.wqmod -o mod

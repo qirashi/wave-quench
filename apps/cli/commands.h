@@ -11,6 +11,7 @@ namespace wq::cli {
 int info(const wq::Workspace& workspace);
 int events(const wq::Workspace& workspace);
 int find(const Options& options);
+int fnv(const Options& options);
 int extract(const wq::Workspace& workspace, const Options& options);
 int replace(wq::Workspace& workspace, const Options& options);
 int variant(wq::Workspace& workspace, const Options& options);

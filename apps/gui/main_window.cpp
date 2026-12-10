@@ -7,6 +7,7 @@
 #include "contents_view.h"
 #include "event_search_dialog.h"
 #include "events_list.h"
+#include "fnv_dialog.h"
 #include "explorer_view.h"
 #include "gui_text.h"
 #include "log_view.h"
@@ -430,6 +431,7 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
     tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
+    tools_menu->addAction(tx(Text::FnvTitle), this, [this] { show_fnv_dialog(this, *session_); });
 
     create_settings_menu(menu_bar);
 

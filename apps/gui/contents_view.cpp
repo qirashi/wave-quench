@@ -4,6 +4,7 @@
 
 #include "blocks.h"
 #include "card.h"
+#include "fnv_dialog.h"
 #include "gui_text.h"
 #include "layout_memory.h"
 #include "media_actions.h"
@@ -446,6 +447,9 @@ void ContentsView::context_menu(const QPoint& position) {
     }
     if (!id.isEmpty()) {
         menu.addAction(tx(Text::ContentsCopyId), this, [id] { QApplication::clipboard()->setText(id); });
+        if (target->kind == Target::Kind::Object) {
+            menu.addAction(tx(Text::FnvFind), this, [this, id] { show_fnv_dialog(this, session_, id); });
+        }
     }
     std::optional<std::int64_t> media;
     if (target->kind == Target::Kind::Media) {

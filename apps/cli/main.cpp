@@ -15,6 +15,9 @@ namespace wq::cli {
 namespace {
 
 int run(Options& options) {
+    if (options.command == "fnv") {
+        return fnv(options);
+    }
     if (options.command == "convert") {
         return convert(options);
     }
