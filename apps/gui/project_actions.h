@@ -13,6 +13,7 @@ class Session;
 namespace project_actions {
 
 void export_project(QWidget* parent, Session& session);
+void extract_originals(QWidget* parent, Session& session);
 
 }  // namespace project_actions
 }  // namespace wq::gui

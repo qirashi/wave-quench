@@ -2,18 +2,38 @@
 #include "project/project_builder.h"
 
 #include <wwiser/hierarchy.h>
+#include <wwiser/parser.h>
 #include <wwiser/wem.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 // The Actor-Mixer Hierarchy: sounds, containers and actor-mixers, one work
 // Sounds and their sources: .wem in each language and source plugins.
 
 namespace wq::project {
+namespace {
+
+std::string shared_wav_name(const Workspace& workspace, const std::optional<MediaLocation>& copy) {
+    if (!copy) {
+        return "missing.wav";
+    }
+    try {
+        const auto wem = workspace.media_bytes(*copy);
+        const auto* data = wem.empty() ? "" : reinterpret_cast<const char*>(wem.data());
+        const std::string_view bytes(data, wem.size());
+        const auto fingerprint = Guid::from_key(bytes).text();
+        return fingerprint.substr(1, fingerprint.size() - 2) + ".wav";
+    } catch (const std::runtime_error&) {
+        return "unreadable.wav";
+    }
+}
+
+}  // namespace
 
 void ProjectBuilder::apply_sound(const wwiser::Object& obj, const NodeView& initial, ProjectObject& out) {
     const std::vector<wwiser::MediaRef> sources = wwiser::Hierarchy::sources(obj);
@@ -112,9 +132,30 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& s
 void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
     const std::int64_t media_id = spec.media_id;
     const std::string& language = spec.language;
-    // One WAV per .wem and language, in the folder of the first bank using it.
-    const std::string& folder = media_folder_.try_emplace(media_id, spec.bank_folder).first->second;
-    const std::string file = std::format("{}.wav", media_id);
+    const auto language_folder = language == "SFX" ? std::filesystem::path("SFX")
+                                                   : std::filesystem::path("Voices") / wwiser::utf8_to_path(language);
+    const auto [job, inserted] = audio_jobs_.try_emplace(std::pair(media_id, language), model_.audio.size());
+    if (inserted) {
+        std::optional<MediaLocation> best;
+        for (const MediaLocation& location : workspace_.locate_media(media_id)) {
+            if (language != "SFX" && media_language(location) != language) {
+                continue;
+            }
+            if (!best || (best->prefetch && !location.prefetch)) {
+                best = location;
+            }
+        }
+        std::filesystem::path relative;
+        if (options_.originals.empty()) {
+            // Standalone exports keep the folder of the first bank using this media ID.
+            const auto& folder = media_folder_.try_emplace(media_id, spec.bank_folder).first->second;
+            relative = wwiser::utf8_to_path(folder) / std::format("{}.wav", media_id);
+        } else {
+            relative =
+                std::filesystem::path("Wave Quench") / std::to_string(media_id) / shared_wav_name(workspace_, best);
+        }
+        model_.audio.push_back({media_id, language_folder / relative, best});
+    }
 
     // A music track has several sources: the key also names the .wem.
     const std::string key = spec.music ? std::format("source:{}:{}:{}:{}", spec.sound_id, language, media_id, spec.copy)
@@ -126,29 +167,10 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
         source.set("VolumeOffset", PropType::Real64, spec.volume_offset, true);
     }
     source.inner("Language").text(language);
-    source.inner("AudioFile").text(folder + "\\" + file);
+    auto relative = model_.audio[job->second].relative.lexically_relative(language_folder);
+    source.inner("AudioFile").text(wwiser::path_to_utf8(relative.make_preferred()));
     source.inner("MediaIDList").add("MediaID").attr("ID", std::to_string(media_id));
     sound.add_child(std::move(source));
-
-    const std::filesystem::path relative = language == "SFX"
-                                               ? std::filesystem::path("SFX") / folder / file
-                                               : std::filesystem::path("Voices") / language / folder / file;
-    const bool known = std::ranges::any_of(model_.audio, [&](const AudioFileJob& job) {
-        return job.media_id == media_id && job.language == language;
-    });
-    if (known) {
-        return;
-    }
-    std::optional<MediaLocation> best;
-    for (const MediaLocation& location : workspace_.locate_media(media_id)) {
-        if (language != "SFX" && media_language(location) != language) {
-            continue;
-        }
-        if (!best || (best->prefetch && !location.prefetch)) {
-            best = location;
-        }
-    }
-    model_.audio.push_back({media_id, language, relative, best});
 }
 
 std::vector<std::string> ProjectBuilder::voice_languages(std::int64_t media_id, const std::string& fallback) const {

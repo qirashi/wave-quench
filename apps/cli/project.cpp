@@ -17,11 +17,14 @@ using wwiser::path_to_utf8;
 
 // A project with the objects of the banks and optional WAV files.
 int project(const wq::Workspace& workspace, const Options& options) {
-    if (options.output.empty()) {
+    if (options.extract_originals
+            ? options.originals.empty() || !options.output.empty() || options.no_audio || !options.wwise.empty()
+            : options.output.empty()) {
         return usage();
     }
     wq::project::ProjectExportOptions export_options;
     export_options.folder = options.output;
+    export_options.originals = options.originals;
     export_options.write_audio = !options.no_audio;
     if (!options.wwise.empty()) {
         const auto version = wq::project::project_version(options.wwise);
@@ -36,24 +39,34 @@ int project(const wq::Workspace& workspace, const Options& options) {
         }
         export_options.version = *version;
     }
-    const auto report = wq::project::export_project(workspace, export_options,
-                                                    [](std::string_view stage, std::size_t done, std::size_t total) {
-                                                        if (total > 1 && done % 500 == 0) {
-                                                            std::cout << std::format("{} {}/{}\n", stage, done, total);
-                                                        }
-                                                    });
-    std::cout << std::format(
-        "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), dialogue events {}, busses {}, "
-        "attenuations {}\n"
-        "  game parameters {}, RTPC curves {}, blend tracks {}, by state {}, effects {}, ducks {}, modulators {}, "
-        "3D paths {}, music {}\n"
-        "  state groups {}, switch groups {}, triggers {}, soundbanks {}\n"
-        "  audio files {} (silent {}, only the start {}), unknown names id_xxxxxxx_<id> (same id) {}\n",
-        path_to_utf8(report.project_file), report.work_units, report.sounds, report.containers, report.events,
-        report.actions, report.dialogue_events, report.busses, report.attenuations, report.game_parameters,
-        report.rtpcs, report.blend_tracks, report.state_objects, report.effects, report.ducks, report.modulators,
-        report.paths, report.music, report.state_groups, report.switch_groups, report.triggers, report.soundbanks,
-        report.audio_files, report.silent_files, report.partial_files, report.unnamed_hashed);
+    const auto progress = [](std::string_view stage, std::size_t done, std::size_t total) {
+        if (total > 1 && done % 500 == 0) {
+            std::cout << std::format("{} {}/{}\n", stage, done, total);
+        }
+    };
+    const auto report = options.extract_originals ? wq::project::extract_originals(workspace, options.originals,
+                                                                                   export_options.language, progress)
+                                                  : wq::project::export_project(workspace, export_options, progress);
+    if (!options.extract_originals) {
+        std::cout << std::format(
+            "written {}\n  work units {}, sounds {}, containers {}, events {} ({} actions), dialogue events {}, busses "
+            "{}, "
+            "attenuations {}\n"
+            "  game parameters {}, RTPC curves {}, blend tracks {}, by state {}, effects {}, ducks {}, modulators {}, "
+            "3D paths {}, music {}\n"
+            "  state groups {}, switch groups {}, triggers {}, soundbanks {}\n"
+            "  audio files {} (silent {}, only the start {}), unknown names id_xxxxxxx_<id> (same id) {}\n",
+            path_to_utf8(report.project_file), report.work_units, report.sounds, report.containers, report.events,
+            report.actions, report.dialogue_events, report.busses, report.attenuations, report.game_parameters,
+            report.rtpcs, report.blend_tracks, report.state_objects, report.effects, report.ducks, report.modulators,
+            report.paths, report.music, report.state_groups, report.switch_groups, report.triggers, report.soundbanks,
+            report.audio_files, report.silent_files, report.partial_files, report.unnamed_hashed);
+    }
+    if (!options.originals.empty()) {
+        std::cout << std::format("  Originals: WAV written {}, reused {} (silent {}, only the start {})\n",
+                                 report.audio_files, report.reused_audio_files, report.silent_files,
+                                 report.partial_files);
+    }
     for (const std::string& note : report.notes) {
         std::cout << "  - " << note << '\n';
     }

@@ -65,7 +65,6 @@ Guid work_unit_id(const Category& category, std::string_view name);
 // A WAV to write for an AudioFileSource.
 struct AudioFileJob {
     std::int64_t media_id = 0;
-    std::string language;           // "SFX" or a voice language
     std::filesystem::path relative;  // below Originals
     // The loaded copy to decode: of that language, whole rather than the
     // prefetched start. None: a silent WAV is written in its place.
@@ -74,6 +73,7 @@ struct AudioFileJob {
 
 struct ProjectModel {
     std::string name;
+    std::filesystem::path originals;  // path written to the project, if shared
     std::vector<WorkUnit> work_units;
     std::vector<AudioFileJob> audio;
     std::vector<std::string> languages;  // voice languages, the first is the default

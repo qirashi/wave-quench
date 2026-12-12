@@ -2,6 +2,20 @@
 
 **English** | [Русский](project-format.md)
 
+## Shared Originals folder for add-ons
+
+1. Open the add-on's banks and packages. To populate the shared folder ahead of time, choose **File → Export → Extract WAV to Originals…** and select the existing Wwise project folder. Wave Quench finds `Originals` from its `.wproj` and extracts the WAVs referenced by audio sources in the open banks.
+2. Open **File → Export → Wwise project…**, check **Use an existing Originals folder**, and choose the base project folder or an empty add-on subfolder inside it. Wave Quench finds `Originals` from the base project. If you choose the project folder itself, the exporter offers to create a subfolder for the new `.wproj` and Work Units.
+
+Both actions choose the same path based on the language, media ID, and original WEM fingerprint. Wave Quench stores these files under `SFX/Wave Quench/<ID>/` and `Voices/<language>/Wave Quench/<ID>/`. Identical WEMs with the same media ID and language share a WAV across banks. Different WEMs with the same ID get separate filenames. When a WAV already exists at the selected path, Wave Quench keeps it and references it from the exported project. If it differs from the decoded WEM, the log reports its path. Open the same source banks and packages during extraction and export to resolve the same WEMs.
+
+Each add-on gets its own `.wproj` and Work Units. The project stores the shared folder under `MiscSettings/Originals`, using a relative path where possible. When moving the folders, keep their relative layout or update the path in Wwise Project Settings. You can also check **Export without audio** to reference WAVs without writing any files. The export reports how many WAVs are missing from the shared folder.
+
+```bat
+WaveQuenchCLI.exe project Init.bnk addon.bnk --extract-originals --originals "C:\Wwise\Base\Originals"
+WaveQuenchCLI.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Originals" --wwise 2023.1 -o addon-project
+```
+
 ## Wwise 2023.1 (Beta)
 
 Wave Quench writes `.wproj`, `.wwu`, and WAV files directly. The 2023.1 writer uses the shared project model with a separate representation of schema 119 nodes. Wwise is needed to open the result and generate banks.

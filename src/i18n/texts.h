@@ -1048,6 +1048,12 @@ enum class Text : std::uint16_t {
     ProjectVersion,
     ProjectVersionBeta,
     ProjectExportWithoutAudio,
+    ProjectExportSharedOriginals,
+    ProjectChooseOriginals,
+    ProjectChooseBaseForExport,
+    ProjectOriginalsNotInProject,
+    ProjectExtractOriginals,
+    ProjectOriginalsSummary,
     ProjectWithoutAKnownNameEventsBusses,
 
     // Open dialogs
@@ -1126,6 +1132,9 @@ enum class Text : std::uint16_t {
     ExportUnknownParameter,
     ExportVoicesMissingLanguages,
     ExportWemMissing,
+    ExportOriginalsNotFound,
+    ExportOriginalsDifferent,
+    ExportOriginalsMissing,
 
     SessionMissingXorpad,
     SessionChooseXorpad,

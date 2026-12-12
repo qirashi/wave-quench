@@ -375,6 +375,7 @@ private:
     std::unordered_map<std::int64_t, std::string> cue_names_;       // custom cues of segments by hash
     std::unordered_map<std::int64_t, double> weights_;              // random container children
     std::unordered_map<std::int64_t, std::string> media_folder_;    // .wem -> bank folder in Originals
+    std::map<std::pair<std::int64_t, std::string>, std::size_t> audio_jobs_;
 
     std::map<std::string, std::size_t> notes_;
     std::unordered_map<std::int64_t, std::vector<VoiceSource>> voices_;  // sound id -> one per language

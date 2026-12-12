@@ -1219,8 +1219,7 @@ constexpr Entry kEnglish[] = {
     {Text::ProjectExportWritten, "Wwise project written: %1. %2"},
     {Text::ProjectExporting, "Exporting to a Wwise project…"},
     {Text::ProjectFolderForTheProject, "Folder for the Wwise project"},
-    {Text::ProjectFolderIsNotEmptyCreateThe,
-     "Folder %1 is not empty. Create the project in a “Wwise Project” subfolder?"},
+    {Text::ProjectFolderIsNotEmptyCreateThe, "Folder %1 is not empty. Create the project in a “%2” subfolder?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Open banks (and their .pck packages)."},
     {Text::ProjectSoundsContainersEventsDialogue6Busses,
      "Sounds %1, containers %2, events %3 (dialogue %16), busses %4, RTPC curves %5, Blend tracks %6, "
@@ -1230,6 +1229,13 @@ constexpr Entry kEnglish[] = {
     {Text::ProjectVersion, "Wwise version"},
     {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
     {Text::ProjectExportWithoutAudio, "Export without audio"},
+    {Text::ProjectExportSharedOriginals, "Use an existing Originals folder"},
+    {Text::ProjectChooseOriginals, "Choose the folder of an existing Wwise project"},
+    {Text::ProjectChooseBaseForExport, "Choose the existing Wwise project folder or a subfolder for the add-on"},
+    {Text::ProjectOriginalsNotInProject,
+     "Choose a folder with a Wwise project that has an accessible Originals folder, or one of its subfolders."},
+    {Text::ProjectExtractOriginals, "Extract WAV to Originals…"},
+    {Text::ProjectOriginalsSummary, "Originals — WAV written: %1, reused: %2"},
     {Text::ProjectTheProjectIsWrittenWhatWasnt,
      "Project exported.\n%1\nSee the log for items the export couldn’t transfer."},
     {Text::ProjectWithoutAKnownNameEventsBusses,
@@ -1332,6 +1338,9 @@ constexpr Entry kEnglish[] = {
     {Text::ExportVoicesMissingLanguages,
      "Voices are not in all languages: for the others Wwise reports NoActiveSource (sounds)"},
     {Text::ExportWemMissing, ".wem not in the open files, 1 s of silence in their place: %1"},
+    {Text::ExportOriginalsNotFound, "Originals folder not found: %1"},
+    {Text::ExportOriginalsDifferent, "Kept an existing WAV that differs from the decoded audio: %1"},
+    {Text::ExportOriginalsMissing, "WAV files missing from the shared Originals folder: %1"},
 };
 
 constexpr Table kTable = make_table(kEnglish);

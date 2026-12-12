@@ -37,6 +37,7 @@ std::optional<ProjectVersion> project_version(std::string_view name);
 
 struct ProjectExportOptions {
     std::filesystem::path folder;  // the project folder, created if missing
+    std::filesystem::path originals;  // optional shared Originals folder
     ProjectVersion version = ProjectVersion::Wwise2019_2;
     std::string name;              // of the .wproj; the folder name if empty
     bool write_audio = true;       // decode every .wem to Originals
@@ -68,6 +69,7 @@ struct ProjectExportReport {
     std::size_t triggers = 0;
     std::size_t soundbanks = 0;
     std::size_t audio_files = 0;
+    std::size_t reused_audio_files = 0;
     std::size_t silent_files = 0;     // .wem not found: a silent WAV in its place
     std::size_t partial_files = 0;    // only the prefetched start was loaded
     std::size_t unnamed_hashed = 0;   // events, game syncs... named by their ID
@@ -80,6 +82,10 @@ using ExportProgress = std::function<void(std::string_view stage, std::size_t do
 
 // Throws std::runtime_error with the reason if the project can't be written.
 ProjectExportReport export_project(const Workspace& workspace, const ProjectExportOptions& options,
-                                         const ExportProgress& progress = {});
+                                   const ExportProgress& progress = {});
+
+// Extracts the WAVs referenced by a project export into an existing Originals folder.
+ProjectExportReport extract_originals(const Workspace& workspace, const std::filesystem::path& originals,
+                                      i18n::Language language, const ExportProgress& progress = {});
 
 }  // namespace wq::project

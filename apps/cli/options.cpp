@@ -36,6 +36,8 @@ int usage() {
                  "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
                  "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2|2023.1] [--no-audio]\n"
+                 "                 [--originals <existing folder>]\n"
+                 "  WaveQuenchCLI project <files...> --extract-originals --originals <existing folder>\n"
                  "  WaveQuenchCLI apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
                  "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
                  "                 [encoding] [--top-only] [--skip-existing] [--like <file.wem>]\n"
@@ -240,6 +242,18 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
                 return std::nullopt;
             }
             options.no_audio = true;
+        } else if (arg == "--originals" || arg == "--extract-originals") {
+            if (options.command != "project") {
+                return std::nullopt;
+            }
+            if (arg == "--originals") {
+                if (!has_value || path_to_utf8(args[i + 1]).starts_with("--")) {
+                    return std::nullopt;
+                }
+                options.originals = args[++i];
+            } else {
+                options.extract_originals = true;
+            }
         } else if (arg == "--packed-banks") {
             options.packed_banks = true;
         } else if (arg == "--linked") {

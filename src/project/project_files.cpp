@@ -142,6 +142,12 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
                                    modern ? "Branch=wwise_v2023.1|Build=8496|VersionName=v2023.1.4|Config=Release"
                                           : "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"));
 
+    if (!model.originals.empty()) {
+        project.add("MiscSettings")
+            .add("MiscSettingEntry")
+            .attr("Name", "Originals")
+            .text(wwiser::path_to_utf8(model.originals));
+    }
     project.add(environmental_settings(model.obs_occ_curves));
     project.add("DefaultConversion")
         .attr("Name", "Default Conversion Settings")

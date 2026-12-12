@@ -1214,7 +1214,7 @@ constexpr Entry kRussian[] = {
     {Text::ProjectExportWritten, "Проект Wwise записан: %1. %2"},
     {Text::ProjectExporting, "Экспорт в проект Wwise…"},
     {Text::ProjectFolderForTheProject, "Папка для проекта Wwise"},
-    {Text::ProjectFolderIsNotEmptyCreateThe, "Папка %1 не пуста. Создать проект во вложенной папке «Wwise Project»?"},
+    {Text::ProjectFolderIsNotEmptyCreateThe, "Папка %1 не пуста. Создать проект во вложенной папке «%2»?"},
     {Text::ProjectOpenBanksAndTheirPckPackages, "Откройте банки (и их пакеты .pck)."},
     {Text::ProjectSoundsContainersEventsDialogue6Busses,
      "Звуков %1, контейнеров %2, событий %3 (диалоговых %16), шин %4, кривых RTPC %5, дорожек Blend "
@@ -1224,6 +1224,13 @@ constexpr Entry kRussian[] = {
     {Text::ProjectVersion, "Версия Wwise"},
     {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
     {Text::ProjectExportWithoutAudio, "Экспорт без звуков"},
+    {Text::ProjectExportSharedOriginals, "Использовать существующую папку Originals"},
+    {Text::ProjectChooseOriginals, "Выберите папку существующего проекта Wwise"},
+    {Text::ProjectChooseBaseForExport, "Выберите папку существующего проекта Wwise или подпапку для аддона"},
+    {Text::ProjectOriginalsNotInProject,
+     "Выберите папку проекта Wwise с доступной папкой Originals или одну из его подпапок."},
+    {Text::ProjectExtractOriginals, "Извлечь WAV в Originals…"},
+    {Text::ProjectOriginalsSummary, "Originals — записано WAV: %1, использовано повторно: %2"},
     {Text::ProjectTheProjectIsWrittenWhatWasnt, "Проект экспортирован.\n%1\nВ логе указано, что не удалось перенести."},
     {Text::ProjectWithoutAKnownNameEventsBusses,
      "Без известного имени: %1 (события, шины, группы State/Switch, параметры). Им даны имена вида "
@@ -1316,6 +1323,9 @@ constexpr Entry kRussian[] = {
     {Text::ExportVoicesMissingLanguages,
      "Голоса есть не во всех языках: для остальных Wwise сообщит NoActiveSource (звуков)"},
     {Text::ExportWemMissing, ".wem нет в открытых файлах, вместо них 1 с тишины: %1"},
+    {Text::ExportOriginalsNotFound, "Папка Originals не найдена: %1"},
+    {Text::ExportOriginalsDifferent, "Существующий WAV отличается от извлечённого звука и сохранён: %1"},
+    {Text::ExportOriginalsMissing, "В общей папке Originals отсутствуют WAV: %1"},
 };
 
 constexpr Table kTable = make_table(kRussian);

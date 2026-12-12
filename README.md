@@ -67,6 +67,7 @@ Banks with encrypted headers may require `xorpad.bin`. The GUI can load or recov
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
 - The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.en.md) for version-specific details.
+- Wwise exports can use one [shared Originals folder](docs/project-format.en.md#shared-originals-folder-for-add-ons) across add-ons.
 
 ## Command-line examples
 

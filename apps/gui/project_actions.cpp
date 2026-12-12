@@ -14,13 +14,16 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QXmlStreamReader>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <exception>
@@ -37,7 +40,58 @@ using ExportResult = std::variant<wq::project::ProjectExportReport, std::string>
 using wq::project::ProjectExportOptions;
 using wq::project::ProjectVersion;
 
-std::optional<ProjectExportOptions> choose_export_options(QWidget* parent) {
+QString project_originals(const QDir& folder, const QString& project) {
+    QFile file(folder.filePath(project));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QXmlStreamReader xml(&file);
+    QString path = QStringLiteral("Originals");
+    while (!xml.atEnd()) {
+        if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == QStringLiteral("MiscSettingEntry") &&
+            xml.attributes().value(QStringLiteral("Name")) == QStringLiteral("Originals")) {
+            const auto configured = xml.readElementText().trimmed();
+            if (!configured.isEmpty()) {
+                path = configured;
+            }
+        }
+    }
+    if (xml.hasError()) {
+        return {};
+    }
+    const auto originals = QDir::cleanPath(folder.absoluteFilePath(QDir::fromNativeSeparators(path)));
+    return QFileInfo(originals).isDir() ? originals : QString();
+}
+
+QString find_originals(const QString& path) {
+    QDir folder(path);
+    do {
+        const auto projects = folder.entryList({QStringLiteral("*.wproj")}, QDir::Files);
+        if (projects.size() == 1) {
+            return project_originals(folder, projects.front());
+        }
+        if (!projects.isEmpty()) {
+            const auto named = folder.dirName() + QStringLiteral(".wproj");
+            return projects.contains(named, Qt::CaseInsensitive) ? project_originals(folder, named) : QString();
+        }
+    } while (folder.cdUp());
+    return {};
+}
+
+QString require_originals(QWidget* parent, const QString& path, const QString& title) {
+    const auto originals = find_originals(path);
+    if (originals.isEmpty()) {
+        QMessageBox::warning(parent, title, tx(Text::ProjectOriginalsNotInProject));
+    }
+    return originals;
+}
+
+struct ExportOptions {
+    ProjectExportOptions project;
+    bool shared_originals;
+};
+
+std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     QDialog dialog(parent);
     dialog.setWindowTitle(tx(Text::ProjectExport));
 
@@ -52,6 +106,8 @@ std::optional<ProjectExportOptions> choose_export_options(QWidget* parent) {
     form->addRow(tx(Text::ProjectVersion), version);
     auto* without_audio = new QCheckBox(tx(Text::ProjectExportWithoutAudio), &dialog);
     form->addRow(without_audio);
+    auto* shared_originals = new QCheckBox(tx(Text::ProjectExportSharedOriginals), &dialog);
+    form->addRow(shared_originals);
 
     auto* buttons = new QDialogButtonBox(&dialog);
     auto* export_button = buttons->addButton(tx(Text::ChangesExport), QDialogButtonBox::AcceptRole);
@@ -71,25 +127,26 @@ std::optional<ProjectExportOptions> choose_export_options(QWidget* parent) {
     ProjectExportOptions options;
     options.version = static_cast<ProjectVersion>(version->currentData().toInt());
     options.write_audio = !without_audio->isChecked();
-    return options;
+    return ExportOptions{options, shared_originals->isChecked()};
 }
 
 // An empty folder for the project: the chosen one, or a new folder in it.
-QString project_folder(QWidget* parent) {
-    const QString chosen =
-        QFileDialog::getExistingDirectory(parent, tx(Text::ProjectFolderForTheProject), last_folder(kProjectFolder));
-    if (chosen.isEmpty()) {
-        return {};
-    }
-    remember_folder(kProjectFolder, chosen);
-    if (QDir(chosen).isEmpty()) {
+QString project_output_folder(QWidget* parent, const QString& chosen) {
+    const QDir folder(chosen);
+    if (folder.isEmpty()) {
         return chosen;
     }
-    const QString inner = QDir(chosen).filePath(QStringLiteral("Wwise Project"));
+    QString name = QStringLiteral("Wwise Project");
+    for (int index = 2; QFileInfo::exists(folder.filePath(name)); ++index) {
+        if (QFileInfo(folder.filePath(name)).isDir() && QDir(folder.filePath(name)).isEmpty()) {
+            break;
+        }
+        name = QStringLiteral("Wwise Project %1").arg(index);
+    }
     const auto answer =
         QMessageBox::question(parent, tx(Text::ProjectExport),
-                              tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen)));
-    return answer == QMessageBox::Yes ? inner : QString();
+                              tx(Text::ProjectFolderIsNotEmptyCreateThe).arg(QDir::toNativeSeparators(chosen), name));
+    return answer == QMessageBox::Yes ? folder.filePath(name) : QString();
 }
 
 QString summary(const wq::project::ProjectExportReport& report) {
@@ -112,11 +169,20 @@ QString summary(const wq::project::ProjectExportReport& report) {
         .arg(report.dialogue_events);
 }
 
-void report_to_log(Session& session, const wq::project::ProjectExportReport& report) {
-    session.log(wwiser::LogLevel::Info,
-                tx(Text::ProjectExportWritten)
-                    .arg(QDir::toNativeSeparators(QString::fromStdWString(report.project_file.wstring())))
-                    .arg(summary(report)));
+QString originals_summary(const wq::project::ProjectExportReport& report) {
+    return tx(Text::ProjectOriginalsSummary).arg(report.audio_files).arg(report.reused_audio_files);
+}
+
+void report_to_log(Session& session, const wq::project::ProjectExportReport& report, bool shared) {
+    if (!report.project_file.empty()) {
+        session.log(wwiser::LogLevel::Info,
+                    tx(Text::ProjectExportWritten)
+                        .arg(QDir::toNativeSeparators(QString::fromStdWString(report.project_file.wstring())))
+                        .arg(summary(report)));
+    }
+    if (shared) {
+        session.log(wwiser::LogLevel::Info, originals_summary(report));
+    }
     if (report.unnamed_hashed > 0) {
         session.log(wwiser::LogLevel::Info, tx(Text::ProjectWithoutAKnownNameEventsBusses).arg(report.unnamed_hashed));
     }
@@ -125,50 +191,45 @@ void report_to_log(Session& session, const wq::project::ProjectExportReport& rep
     }
 }
 
-}  // namespace
-
-void export_project(QWidget* parent, Session& session) {
+bool can_export(QWidget* parent, Session& session, const QString& title) {
     if (session.busy()) {
         session.log(wwiser::LogLevel::Warning, tx(Text::CommonPleaseWaitTheFilesAreStill));
-        return;
+        return false;
     }
     if (session.workspace().banks().empty()) {
-        QMessageBox::information(parent, tx(Text::ProjectExport), tx(Text::ProjectOpenBanksAndTheirPckPackages));
-        return;
+        QMessageBox::information(parent, title, tx(Text::ProjectOpenBanksAndTheirPckPackages));
+        return false;
     }
-    auto options = choose_export_options(parent);
-    if (!options) {
-        return;
-    }
-    const QString folder = project_folder(parent);
-    if (folder.isEmpty()) {
-        return;
-    }
+    return true;
+}
 
-    ProgressWindow progress(tx(Text::ProjectExport), tx(Text::ProjectExporting), parent);
+void run_export(QWidget* parent, Session& session, ProjectExportOptions options, const QString& folder) {
+    const bool audio_only = options.folder.empty();
+    const QString title = tx(audio_only ? Text::ProjectExtractOriginals : Text::ProjectExport);
+    ProgressWindow progress(title, tx(Text::ProjectExporting), parent);
     progress.show();
 
-    options->language = ui_language();
-    options->folder = to_path(folder);
+    options.language = ui_language();
     const wq::Workspace& workspace = session.workspace();
     // The modal window keeps the workspace unchanged while the worker reads it.
     QFutureWatcher<ExportResult> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
     ProgressWindow* dialog = &progress;
-    watcher.setFuture(QtConcurrent::run([&workspace, options = *options, dialog]() -> ExportResult {
+    watcher.setFuture(QtConcurrent::run([&workspace, options, audio_only, dialog]() -> ExportResult {
         try {
-            return wq::project::export_project(
-                workspace, options, [dialog](std::string_view stage, std::size_t done, std::size_t total) {
-                    const QString text = qs(std::string(stage));
-                    QMetaObject::invokeMethod(
-                        dialog,
-                        [dialog, text, done, total] {
-                            dialog->set_text(tx(Text::ProjectStageProgress).arg(text).arg(done).arg(total));
-                            dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
-                        },
-                        Qt::QueuedConnection);
-                });
+            const auto update = [dialog](std::string_view stage, std::size_t done, std::size_t total) {
+                const QString text = qs(std::string(stage));
+                QMetaObject::invokeMethod(
+                    dialog,
+                    [dialog, text, done, total] {
+                        dialog->set_text(tx(Text::ProjectStageProgress).arg(text).arg(done).arg(total));
+                        dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
+                    },
+                    Qt::QueuedConnection);
+            };
+            return audio_only ? wq::project::extract_originals(workspace, options.originals, options.language, update)
+                              : wq::project::export_project(workspace, options, update);
         } catch (const std::exception& e) {
             return std::string(e.what());
         }
@@ -179,18 +240,72 @@ void export_project(QWidget* parent, Session& session) {
     const ExportResult result = watcher.result();
     if (const auto* error = std::get_if<std::string>(&result)) {
         session.log(wwiser::LogLevel::Error, tx(Text::ProjectExportError).arg(qs(*error)));
-        QMessageBox::warning(parent, tx(Text::ProjectExport), qs(*error));
+        QMessageBox::warning(parent, title, qs(*error));
         return;
     }
     const auto& report = std::get<wq::project::ProjectExportReport>(result);
-    report_to_log(session, report);
+    const bool shared = !options.originals.empty();
+    report_to_log(session, report, shared);
 
-    QMessageBox box(QMessageBox::Information, tx(Text::ProjectExport),
-                    tx(Text::ProjectTheProjectIsWrittenWhatWasnt).arg(summary(report)), QMessageBox::Ok, parent);
+    QString message =
+        audio_only ? originals_summary(report) : tx(Text::ProjectTheProjectIsWrittenWhatWasnt).arg(summary(report));
+    if (shared && !audio_only) {
+        message += QStringLiteral("\n") + originals_summary(report);
+    }
+    QMessageBox box(QMessageBox::Information, title, message, QMessageBox::Ok, parent);
     QPushButton* open = box.addButton(tx(Text::CommonOpenFolder), QMessageBox::ActionRole);
     box.exec();
     if (box.clickedButton() == open) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    }
+}
+
+}  // namespace
+
+void export_project(QWidget* parent, Session& session) {
+    if (!can_export(parent, session, tx(Text::ProjectExport))) {
+        return;
+    }
+    auto options = choose_export_options(parent);
+    if (!options) {
+        return;
+    }
+    const auto title = tx(options->shared_originals ? Text::ProjectChooseBaseForExport : Text::ProjectFolderForTheProject);
+    const auto chosen = QFileDialog::getExistingDirectory(parent, title, last_folder(kProjectFolder));
+    if (chosen.isEmpty()) {
+        return;
+    }
+    if (options->shared_originals) {
+        const auto originals = require_originals(parent, chosen, tx(Text::ProjectExport));
+        if (originals.isEmpty()) {
+            return;
+        }
+        options->project.originals = to_path(originals);
+    }
+    remember_folder(kProjectFolder, chosen);
+    const auto folder = project_output_folder(parent, chosen);
+    if (!folder.isEmpty()) {
+        options->project.folder = to_path(folder);
+        run_export(parent, session, options->project, folder);
+    }
+}
+
+void extract_originals(QWidget* parent, Session& session) {
+    const auto title = tx(Text::ProjectExtractOriginals);
+    if (!can_export(parent, session, title)) {
+        return;
+    }
+    const auto chosen =
+        QFileDialog::getExistingDirectory(parent, tx(Text::ProjectChooseOriginals), last_folder(kProjectFolder));
+    if (chosen.isEmpty()) {
+        return;
+    }
+    const auto folder = require_originals(parent, chosen, title);
+    if (!folder.isEmpty()) {
+        remember_folder(kProjectFolder, chosen);
+        ProjectExportOptions options;
+        options.originals = to_path(folder);
+        run_export(parent, session, options, folder);
     }
 }
 
