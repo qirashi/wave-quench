@@ -316,23 +316,9 @@ void write_music(XmlElement& object) {
     }
 }
 
-void write_attenuation(XmlElement& usages) {
-    for (const auto input : {"Obstruction", "Occlusion", "Diffraction", "Transmission"}) {
-        for (const auto output : {"Volume", "LPF", "HPF"}) {
-            usages.add(std::format("{}{}Usage", input, output))
-                .add("CurveUsageInfo")
-                .attr("Platform", "Linked")
-                .attr("CurveToUse", "UseProject");
-        }
-    }
-}
-
 }  // namespace
 
 void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
-    if (object.name() == "CurveUsageInfoList") {
-        write_attenuation(object);
-    }
     if (!object.attribute("ID").empty()) {
         write_rtpcs(object);
         write_effects(object);

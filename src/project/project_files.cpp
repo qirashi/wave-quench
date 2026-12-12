@@ -119,6 +119,10 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
     }
 
     XmlElement& properties = project.add("PropertyList");
+    if (modern && model.maximum_filter_accumulation) {
+        const std::int64_t behavior = *model.maximum_filter_accumulation ? 1 : 0;
+        properties.add(property_xml({"FilterBehavior", PropType::Int16, behavior}));
+    }
     if (names.front() != "English(US)") {
         properties.add(string_property("DefaultLanguage", names.front()));
     }

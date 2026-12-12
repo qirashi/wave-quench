@@ -65,6 +65,7 @@ ProjectModel ProjectBuilder::build() {
     build_modulators();
     build_busses();
     build_attenuations();
+    build_acoustic_textures();
     build_game_syncs();
     build_actor_mixer();
     build_events();
@@ -179,6 +180,9 @@ void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
     const NodeView settings = NodeView(&bank).object("GlobalSettingsChunk");
     if (!settings) {
         return;
+    }
+    if (!model_.maximum_filter_accumulation) {
+        model_.maximum_filter_accumulation = read_maximum_filter_accumulation(settings);
     }
     for (const NodeView& item : settings.list("StateGroups").items()) {
         SyncGroup& group = state_group(item.integer_or("ulStateGroupID", 0));

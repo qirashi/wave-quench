@@ -183,7 +183,7 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 ## Interactive music
 
 - The Interactive Music Hierarchy holds `MusicPlaylistContainer` (CAkMusicRanSeqCntr), `MusicSwitchContainer`, `MusicSegment`, and `MusicTrack`. Their ShortID is the bank ID. Common properties such as bus, volume, positioning, RTPCs, and States follow the sound format. NodeBaseParams is inside MusicNodeParams, nested further inside MusicTransNodeParams in containers.
-- Write AkMeterInfo tempo and grid fields when bMeterInfoFlag is 1: `Tempo`, `TimeSignatureUpper/Lower`, `GridFrequencyPreset` (50 = 4 bars, 51 = 2, 52 = 1 bar, 53 = beat, 54–67 = notes; a beat lasts 60000/tempo ms), and `GridOffsetPreset` = 1 with `GridOffsetCustom`. The flag is always on at the top level and becomes `OverrideClockSettings` on nested objects. Wwise sets the top-level MIDI bits in uFlags (0x06).
+- Export `Tempo`, `TimeSignatureUpper/Lower`, grid presets 50–69, and `GridOffsetPreset = 1` with `GridOffsetCustom` in milliseconds when `bMeterInfoFlag = 1`. A quarter note lasts `60000 / Tempo` ms and a beat lasts `60000 / Tempo × 4 / TimeSignatureLower`. Presets 50–53 use bars and beats. Presets 54–69 use note durations. The flag is always set at the top level and becomes `OverrideClockSettings` on nested objects. Wwise sets the top-level MIDI bits in uFlags (0x06).
 - **Segment.** `EndPosition` equals fDuration (default 4000). `<CueList>` contains MusicCue objects named Entry Cue (CueType 0), Exit Cue (1), or custom names (2), each with `TimeMs`. The bank marker ID is the name hash or 0 for an unnamed marker. Wwise shortens EndPosition to the end of the longest clip.
 - **Track.** `MusicTrackType` equals eTrackType (1 for Random, 2 for Sequence). `LookAheadTime` defaults to 100. Wwise writes 0 for a nonstreamed track. ChildrenList holds AudioFileSource objects. Two sources can reference the same WEM MediaID. Streaming follows the sound format.
 - A track's `<TransitionList>` holds just the root MusicTransition named Root with IsFolder and empty `<TransitionInfo/>`. `<SequenceList>` follows, with one MusicTrackSequence per sub-track (`numSubTrack`) and a `<ClipList><MusicClip>` for populated sequences.
@@ -192,7 +192,7 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
   - `PlayAt` equals fPlayAt, and `BeginTrimOffset` equals fBeginTrimOffset.
   - `EndTrimOffset` is measured from the source start, so it equals fSrcDuration + fEndTrimOffset. The bank stores the offset from the source end, with positive offsets repeating the source.
   - When the extracted WAV length differs by less than one sample after resampling (up to 0.021 ms in Mir Tankov), the export aligns clip edges with the WAV. In Mir Tankov's `music_interactive`, two package WEMs were 1.8 seconds longer than the source duration recorded in the bank. The clip keeps the bank times in this case so the curves still reach its end.
-- Clip fade automation becomes `FadeInDuration` and `FadeOutDuration` in **milliseconds**, and `FadeInShape` and `FadeOutShape`. The shape comes from the first fade point's interpolation. The enum skips 5, so SCurve 5 → 6, Exp1 6 → 7, SineRecip 7 → 8, and Exp3 8 → 9.
+- Clip fade automation becomes `FadeInDuration` and `FadeOutDuration` in **milliseconds**, and `FadeInShape` and `FadeOutShape`. Shape values map as Constant 9 → 5, SCurve 5 → 6, Exp1 6 → 7, SineRecip 7 → 8, and Exp3 8 → 9.
 - Clip Volume and filters use `<PropertyCurveList><PropertyCurve PropertyName="Volume|Lowpass|Highpass"><Curve>`.
   - X is in **seconds from the source start**. The bank stores positions from the clip start, so add the initial trim to the bank X.
   - Flags is 3 for volume and 1 for filters. Filter flag 65536 causes Wwise to round values to integers.
@@ -242,7 +242,7 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 - The curves are in `<EnvironmentalSettings><ObsOccCurves>` in the `.wproj`. Without them Wwise reports “Project contains errors”. In the bank, `Init.bnk` has EnvSettingsChunk (ENVS) with ObsOccCurve[Obs|Occ][Vol|LPF|HPF]. Each curve holds bCurveEnabled, eCurveScaling, and points.
 - Use `ObsOccCurve CurveXType="Obstruction|Occlusion" CurveYType="Volume|LPF|HPF"`, with a regular `<Curve>` inside `<PlatformCurve Platform="Linked" EnableCurve>`. Curve Flags is 3 for volume and 1 for filters, without +65536. Points and dB conversion follow RTPC curves.
 - The game uses custom Obstruction Volume and LPF curves, flat from 0 to 5, reaching silence and LPF 100 at X = 100. All Occlusion curves are disabled. Rebuilding the exported `Init.bnk` in Wwise 2019.2.9 reproduced ENVS byte for byte.
-- Reflect Acoustic Textures (`ulNumTextures` in STMG) are omitted by the exporter. There were none in the tested game.
+- The exporter carries Reflect acoustic textures from v135 and v150 STMG. Wwise hashes the texture name to obtain its ID. Export preserves that hash and the six absorption and scattering values.
 
 ## Output devices
 

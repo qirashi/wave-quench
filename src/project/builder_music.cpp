@@ -31,31 +31,28 @@ void set_int16(ProjectObject& out, std::string name, std::int64_t value) {
 
 // ------------------------------------------------------------------ meter
 
-// GridFrequencyPreset of a project and its length in quarter notes (bars: per beat in the bar).
-struct GridPreset {
-    std::int64_t value;
-    double quarters;  // for notes
-    double bars;      // for bars and beats: 0 when a note value
-    double beats;
-};
-
-constexpr std::array kGridPresets{
-    GridPreset{50, 0, 4, 0},       GridPreset{51, 0, 2, 0},      GridPreset{52, 0, 1, 0},
-    GridPreset{53, 0, 0, 1},       GridPreset{54, 4, 0, 0},      GridPreset{55, 2, 0, 0},
-    GridPreset{56, 1, 0, 0},       GridPreset{57, 0.5, 0, 0},    GridPreset{64, 0.25, 0, 0},
-    GridPreset{67, 0.125, 0, 0},   GridPreset{58, 4.0 / 3, 0, 0}, GridPreset{59, 2.0 / 3, 0, 0},
-    GridPreset{60, 1.0 / 3, 0, 0}, GridPreset{65, 1.0 / 6, 0, 0},
-};
-
 // The preset whose length at that tempo is the bank's grid period.
+// Wwise 2019.2 and 2023.1 authoring grid conversion: quarter notes are tempo-based,
+// while beats and bars also depend on the time signature denominator.
 std::optional<std::int64_t> grid_preset(const MusicMeter& meter) {
-    const double beat = 60000.0 / meter.tempo;
-    for (const GridPreset& preset : kGridPresets) {
-        const double length = preset.bars != 0    ? preset.bars * beat * static_cast<double>(meter.beats_per_bar)
-                              : preset.beats != 0 ? preset.beats * beat
-                                                  : preset.quarters * beat;
+    if (meter.tempo <= 0 || meter.beat_value <= 0 || meter.beats_per_bar <= 0) {
+        return std::nullopt;
+    }
+    const double quarter = 60000.0 / meter.tempo;
+    const double beat = quarter * 4 / static_cast<double>(meter.beat_value);
+    const double bar = beat * static_cast<double>(meter.beats_per_bar);
+    const std::array lengths{
+        4 * bar, 2 * bar, bar, beat,
+        4 * quarter, 2 * quarter, quarter, quarter / 2,
+        4 * quarter / 3, 2 * quarter / 3, quarter / 3,
+        3 * quarter, 1.5 * quarter, 0.75 * quarter,
+        quarter / 4, quarter / 6, 0.375 * quarter,
+        quarter / 8, quarter / 12, 0.1875 * quarter,
+    };
+    for (std::size_t index = 0; index < lengths.size(); ++index) {
+        const double length = lengths[index];
         if (std::abs(length - meter.grid_period_ms) <= 1e-6 * std::max(1.0, length)) {
-            return preset.value;
+            return 50 + static_cast<std::int64_t>(index);
         }
     }
     return std::nullopt;
@@ -63,8 +60,11 @@ std::optional<std::int64_t> grid_preset(const MusicMeter& meter) {
 
 // ------------------------------------------------------------------ clips
 
-// Shapes of clip fades: the curve shapes without S-Curve's place (5).
+// Wwise stores Constant before S-Curve in the authoring enum for clip fades.
 std::int64_t fade_shape(CurveShape shape) {
+    if (shape == CurveShape::Constant) {
+        return 5;
+    }
     const auto value = static_cast<std::int64_t>(shape);
     return value >= static_cast<std::int64_t>(CurveShape::SCurve) ? value + 1 : value;
 }
@@ -311,7 +311,8 @@ void ProjectBuilder::apply_music_meter(std::int64_t id, const NodeView& initial,
     if (meter.beat_value != 4) {
         set_int16(out, "TimeSignatureLower", meter.beat_value);
     }
-    if (const auto preset = grid_preset(meter)) {
+    const auto preset = grid_preset(meter);
+    if (preset) {
         if (*preset != 50) {
             set_int16(out, "GridFrequencyPreset", *preset);
         }

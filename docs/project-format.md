@@ -199,7 +199,7 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 ## Интерактивная музыка
 
 - Иерархия `Interactive Music Hierarchy`: `MusicPlaylistContainer` (CAkMusicRanSeqCntr), `MusicSwitchContainer`, `MusicSegment`, `MusicTrack`; у всех ShortID = ID банка. Общие свойства (шина, громкость, позиционирование, RTPC, состояния) — как у звуков; NodeBaseParams лежит в `MusicNodeParams` (у контейнеров ещё глубже, в `MusicTransNodeParams`).
-- Темп и сетка (AkMeterInfo) пишутся, только если bMeterInfoFlag = 1: `Tempo`, `TimeSignatureUpper/Lower`, `GridFrequencyPreset` (50 = 4 такта, 51 = 2, 52 = 1 такт, 53 = доля, 54–67 — ноты; длина доли 60000/темп мс), `GridOffsetPreset`=1 + `GridOffsetCustom`. У объектов верхнего уровня флаг стоит всегда, у вложенных — это `OverrideClockSettings`. Флаги MIDI у верхнего уровня (uFlags 0x06) Wwise ставит сам.
+- При `bMeterInfoFlag = 1` экспортируются `Tempo`, `TimeSignatureUpper/Lower`, пресеты сетки `GridFrequencyPreset` 50–69 и пользовательское смещение `GridOffsetPreset = 1` с `GridOffsetCustom` в мс. Четвертная длится `60000 / Tempo` мс, доля — `60000 / Tempo × 4 / TimeSignatureLower`. Пресеты 50–53 используют такты и доли, 54–69 — длительности нот. В верхнем уровне флаг стоит всегда, во вложенных объектах ему соответствует `OverrideClockSettings`. Флаги MIDI у верхнего уровня (uFlags 0x06) Wwise ставит сам.
 - Сегмент: `EndPosition` = fDuration (по умолчанию 4000). `<CueList>`: `MusicCue` "Entry Cue" (CueType 0), "Exit Cue" (1), свои (2) с `TimeMs`. ID маркера в банке — FNV имени (у сигнала без имени 0). Wwise укорачивает EndPosition до конца самого длинного клипа.
 - Трек: `MusicTrackType` = eTrackType (1 — случайный, 2 — последовательный), `LookAheadTime` (по умолчанию 100; у непотокового трека Wwise пишет 0). Источники — `AudioFileSource` в ChildrenList; один .wem может числиться дважды (два источника с одним MediaID). Потоковость — как у звука.
 - `<TransitionList>` у трека — только корень (`MusicTransition` "Root", IsFolder) с пустым `<TransitionInfo/>`. Затем `<SequenceList>`: по `MusicTrackSequence` на каждую поддорожку (numSubTrack, бывают пустые) с `<ClipList><MusicClip>`.
@@ -209,7 +209,7 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
   - `BeginTrimOffset` = fBeginTrimOffset.
   - `EndTrimOffset` — конец от начала источника, то есть fSrcDuration + fEndTrimOffset. В банке он хранится от конца источника; больше нуля — источник повторяется.
   - Длина WAV после пересэмплирования отличается от fSrcDuration меньше чем на отсчёт (на музыке «Мира танков» — до 0,021 мс), и края клипа сдвигаются к длине WAV. В music_interactive «Мира танков» два `.wem` в пакете длиннее источника по банку на 1,8 с (другой файл, чем знал банк). Клип тогда сохраняет времена банка, иначе кривые не доходят до его конца.
-- Фейды клипа (автоматизация FadeIn/FadeOut) пишутся свойствами `FadeInDuration` / `FadeOutDuration` в **мс** и `FadeInShape` / `FadeOutShape`. Форма — интерполяция первой точки фейда, номера как у кривых, но без 5: SCurve 5 → 6, Exp1 6 → 7, SineRecip 7 → 8, Exp3 8 → 9.
+- Фейды клипа (автоматизация FadeIn/FadeOut) пишутся свойствами `FadeInDuration` / `FadeOutDuration` в **мс** и `FadeInShape` / `FadeOutShape`. Для формы используются значения Constant 9 → 5, SCurve 5 → 6, Exp1 6 → 7, SineRecip 7 → 8 и Exp3 8 → 9.
 - Громкость и фильтры клипа: `<PropertyCurveList><PropertyCurve PropertyName="Volume|Lowpass|Highpass"><Curve>`.
   - X — в **секундах от начала источника**; в банке — от начала клипа, то есть X банка + начальная обрезка.
   - Flags = 3 у громкости, 1 у фильтров. С флагом фильтра 65536 Wwise округляет значения до целых.
@@ -260,7 +260,7 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 - Кривые лежат в `.wproj`: `<EnvironmentalSettings><ObsOccCurves>`. Без них Wwise пишет «Project contains errors». В банке это EnvSettingsChunk (ENVS) в Init.bnk: таблица ObsOccCurve[Obs|Occ][Vol|LPF|HPF], у каждой кривой bCurveEnabled, eCurveScaling и точки.
 - `ObsOccCurve CurveXType="Obstruction|Occlusion" CurveYType="Volume|LPF|HPF"`. Внутри `<PlatformCurve Platform="Linked" EnableCurve>` лежит обычный `<Curve>`. Flags кривой: 3 у громкости, 1 у фильтров (без +65536), точки и дБ — как у RTPC.
 - У игры свои кривые: Obstruction Volume и LPF включены (от 0 до 5 ровно, к 100 — тишина и LPF 100), все Occlusion выключены. Экспорт Init.bnk и сборка в Wwise 2019.2.9 дают ENVS байт в байт.
-- Акустические текстуры Reflect (ulNumTextures в STMG) не переносятся. В игре их 0.
+- Из STMG v135 и v150 переносятся акустические текстуры Reflect. Wwise вычисляет ID текстуры по имени. Экспорт сохраняет этот хеш и шесть значений поглощения и рассеяния.
 
 ## Устройства вывода
 

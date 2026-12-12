@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <unordered_set>
 
 // Master-Mixer Hierarchy, attenuations, game syncs, conversion settings and
 // audio devices: one Default Work Unit each.
@@ -34,7 +35,20 @@ constexpr std::array kCurveSlots = {
     CurveSlot{"HighPassFilterUsage", "HighPassFilter", 65537, false},
     CurveSlot{"SpreadUsage", "Spread", 1, false},
     CurveSlot{"FocusUsage", "Focus", 1, false},
+    CurveSlot{"ObstructionVolumeUsage", "ObstructionVolume", 3, false},
+    CurveSlot{"ObstructionLPFUsage", "ObstructionLPF", 65537, false},
+    CurveSlot{"ObstructionHPFUsage", "ObstructionHPF", 65537, false},
+    CurveSlot{"OcclusionVolumeUsage", "OcclusionVolume", 3, false},
+    CurveSlot{"OcclusionLPFUsage", "OcclusionLPF", 65537, false},
+    CurveSlot{"OcclusionHPFUsage", "OcclusionHPF", 65537, false},
+    CurveSlot{"DiffractionVolumeUsage", "DiffractionVolume", 3, false},
+    CurveSlot{"DiffractionLPFUsage", "DiffractionLPF", 65537, false},
+    CurveSlot{"DiffractionHPFUsage", "DiffractionHPF", 65537, false},
+    CurveSlot{"TransmissionVolumeUsage", "TransmissionVolume", 3, false},
+    CurveSlot{"TransmissionLPFUsage", "TransmissionLPF", 65537, false},
+    CurveSlot{"TransmissionHPFUsage", "TransmissionHPF", 65537, false},
 };
+constexpr std::size_t kDistanceCurveSlots = 7;
 
 std::string_view conversion_name(std::int64_t codec) {
     switch (codec) {
@@ -202,11 +216,25 @@ std::optional<ObjectRef> ProjectBuilder::bus_ref(std::int64_t id) const {
 }
 
 double attenuation_radius(const NodeView& attenuation_initial) {
+    if (!attenuation_initial) {
+        return 0;
+    }
+    const auto curves = attenuation_initial.list("curves").items();
     double radius = 0;
-    for (const NodeView& curve : attenuation_initial.list("curves").items()) {
-        for (const NodeView& point : curve.list("pRTPCMgr").items()) {
+    const auto include_curve = [&radius](const NodeView& curve) {
+        for (const auto& point : curve.list("pRTPCMgr").items()) {
             radius = std::max(radius, point.number_or("From", 0));
         }
+    };
+    if (attenuation_initial.node()->root().version() == 150) {
+        for (std::size_t slot = 0; slot < kDistanceCurveSlots; ++slot) {
+            const auto index = attenuation_initial.integer_or(std::format("curveToUse[{}]", slot), -1);
+            if (index >= 0 && static_cast<std::size_t>(index) < curves.size()) {
+                include_curve(curves[static_cast<std::size_t>(index)]);
+            }
+        }
+    } else {
+        std::ranges::for_each(curves, include_curve);
     }
     return radius;
 }
@@ -428,6 +456,11 @@ void ProjectBuilder::build_attenuations() {
         const Identity& identity = attenuation_ids_.at(id);
         ProjectObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
         const NodeView initial = initial_values(*attenuation);
+        const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+        const bool extended = attenuation->root().version() == 150;
+        if (modern && extended && initial.integer_or("bIsHeightSpreadEnabled", 0) != 0) {
+            out.set("HeightSpreadEnable", PropType::Bool, true);
+        }
 
         if ((initial.integer_or("bIsConeEnabled", 0) & 1) != 0) {
             const NodeView cone = initial.object("ConeParams");
@@ -447,12 +480,18 @@ void ProjectBuilder::build_attenuations() {
 
         XmlElement& usages = out.section("CurveUsageInfoList");
         const std::int64_t dry = initial.integer_or("curveToUse[0]", -1);
-        for (std::size_t slot = 0; slot < kCurveSlots.size(); ++slot) {
+        const auto slots = modern ? kCurveSlots.size() : kDistanceCurveSlots;
+        for (std::size_t slot = 0; slot < slots; ++slot) {
             const CurveSlot& info = kCurveSlots[slot];
-            const std::int64_t index = initial.integer_or(std::format("curveToUse[{}]", slot), -1);
+            const bool environmental = slot >= kDistanceCurveSlots;
+            const auto index = environmental && !extended
+                                   ? -2
+                                   : initial.integer_or(std::format("curveToUse[{}]", slot), environmental ? -2 : -1);
             XmlElement& usage = usages.add(std::string(info.usage)).add("CurveUsageInfo");
             usage.attr("Platform", "Linked");
-            if (index < 0 || index >= static_cast<std::int64_t>(curves.size())) {
+            if (environmental && index == -2) {
+                usage.attr("CurveToUse", "UseProject");
+            } else if (index < 0 || index >= static_cast<std::int64_t>(curves.size())) {
                 usage.attr("CurveToUse", "None");
             } else if (info.can_use_dry && index == dry) {
                 usage.attr("CurveToUse", "UseVolumeDry");
@@ -464,6 +503,31 @@ void ProjectBuilder::build_attenuations() {
         }
         unit.objects.push_back(std::move(out));
         ++report_.attenuations;
+    }
+}
+
+void ProjectBuilder::build_acoustic_textures() {
+    std::unordered_set<std::int64_t> seen;
+    for (const wwiser::Root* bank : workspace_.roots()) {
+        if (bank->version() != 135 && bank->version() != 150) {
+            continue;
+        }
+        const auto settings = NodeView(bank).object("GlobalSettingsChunk");
+        for (const NodeView& texture : settings.list("acousticTextures").items()) {
+            const auto id = texture.integer_or("ID", 0);
+            if (!seen.insert(id).second) {
+                continue;
+            }
+            const auto index = static_cast<std::uint16_t>(seen.size() - 1);
+            ProjectObject out("AcousticTexture", hashed_name(id),
+                              Guid::ranked(std::format("acoustic-texture:{}", id), index));
+            for (const auto name : {"AbsorptionOffset", "AbsorptionLow", "AbsorptionMidLow", "AbsorptionMidHigh",
+                                    "AbsorptionHigh", "Scattering"}) {
+                const double value = texture.number_or(std::format("f{}", name), 0);
+                out.set(name, PropType::Real32, value);
+            }
+            work_unit(kVirtualAcoustics, kDefault).objects.push_back(std::move(out));
+        }
     }
 }
 

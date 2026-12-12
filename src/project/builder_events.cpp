@@ -22,6 +22,19 @@ enum ActionKind : std::int64_t {
     kSetHpf = 0x20, kPlayEvent = 0x21, kResetPlaylist = 0x22, kResetHpf = 0x30,
 };
 
+std::int64_t action_kind(const wwiser::Object& action, std::int64_t type) {
+    // Wwise 2023.1 reuses legacy Bypass FX opcodes for Break and Trigger.
+    if (action.root().version() >= 150) {
+        if (action.name() == "CAkActionBreak") {
+            return kBreak;
+        }
+        if (action.name() == "CAkActionTrigger") {
+            return kTrigger;
+        }
+    }
+    return (type >> 8) & 0xFF;
+}
+
 // ActionType of the project (WObjects "Action") for a bank kind and scope
 // (low byte: 2/3 one object, 4/5 all, 8/9 all except). 0: not supported.
 std::int64_t project_action_type(std::int64_t kind, std::int64_t scope) {
@@ -204,7 +217,7 @@ void ProjectBuilder::build_dialogue_events() {
 std::optional<ProjectObject> ProjectBuilder::action_object(const wwiser::Object& action) {
     const std::int64_t id = id_of(action);
     const std::int64_t type = NodeView(&action).integer_or("ulActionType", 0);
-    const std::int64_t kind = (type >> 8) & 0xFF;
+    const std::int64_t kind = action_kind(action, type);
     const std::int64_t scope = type & 0xFF;
     const std::int64_t project_type = project_action_type(kind, scope);
     if (project_type == 0) {

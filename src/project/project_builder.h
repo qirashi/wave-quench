@@ -300,6 +300,7 @@ private:
     void apply_bus_settings(const NodeView& initial, ProjectObject& out);
     void build_attenuations();
     void build_game_syncs();
+    void build_acoustic_textures();
     void apply_switch_on_parameter(const SyncGroup& group, ProjectObject& out);
     void build_conversions();
     void build_audio_devices();

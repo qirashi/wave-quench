@@ -78,6 +78,7 @@ struct ProjectModel {
     std::vector<AudioFileJob> audio;
     std::vector<std::string> languages;  // voice languages, the first is the default
     Guid default_conversion;
+    std::optional<bool> maximum_filter_accumulation;
     std::vector<ObsOccCurve> obs_occ_curves;  // of Init.bnk; the ones it lacks get defaults
 };
 
