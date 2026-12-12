@@ -60,6 +60,7 @@ struct Curve {
     // The field that counts the points in the bank, where points are added
     // and removed (core/curve_edit.h); nullptr when not read from a list.
     const wwiser::Field* count = nullptr;
+    std::uint32_t bank_version = 0;  // 0 for synthetic curves
 };
 
 // What drives an RTPC (AkRtpcType).
@@ -67,7 +68,13 @@ enum class RtpcSource : std::uint8_t {
     GameParameter = 0,
     MidiParameter = 1,
     Modulator = 2,
+    Switch,
+    State,
+    Unknown,
 };
+
+// Decode the source using the bank version, not the numeric enum above.
+RtpcSource read_rtpc_source(const NodeView& node);
 
 // One RTPC of an audio object or bus.
 struct Rtpc {
@@ -75,7 +82,8 @@ struct Rtpc {
     RtpcSource source = RtpcSource::GameParameter;
     std::int64_t param_id = 0;  // AkRTPC_ParameterID
     std::string param;          // its name in the bank's table: "Volume", "LPF"...
-    std::int64_t accumulation = 0;  // AkRtpcAccum: 1 exclusive, 2 additive...; 0 in old banks
+    std::int64_t accumulation = 0;  // raw AkRtpcAccum in the bank
+    std::string accumulation_name;  // semantic mode from the versioned table
     std::int64_t curve_id = 0;
     Curve curve;
     std::size_t index = 0;  // place in the bank's list
@@ -125,6 +133,11 @@ std::optional<double> curve_stored(double y, CurveScaling scaling);
 // 0 to 1: Log3 and Exp3 are cubes, Log1 and Exp1 powers of 1.41, Sine and
 // SineRecip a quarter sine, the S-curves half a cosine and its inverse; Constant stays at 0.
 double curve_ratio(CurveShape shape, double t);
+double curve_ratio(CurveShape shape, double t, std::uint32_t bank_version);
+
+// Evaluate a segment in bank units and convert its Y to property units.
+double curve_segment_value(const CurvePoint& from, const CurvePoint& to, double t, CurveScaling scaling,
+                           std::uint32_t bank_version);
 
 // Y of the curve at `x`, each segment by the shape of its first point; the
 // ends hold outside. 0 without points.
@@ -141,6 +154,9 @@ Curve read_curve(const NodeView& table);
 
 // RTPCs of an "InitialRTPC" object of an audio object or a bus.
 std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc);
+
+// Filter accumulation in the Init bank's global settings.
+std::optional<bool> read_maximum_filter_accumulation(const NodeView& global_settings);
 
 // Switch groups on game parameters of a "GlobalSettingsChunk".
 std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings);

@@ -583,11 +583,16 @@ void CurveGraph::draw_curve(QPainter& painter, int curve) const {
     for (std::size_t i = 0; i + 1 < points.size(); ++i) {
         const auto& from = points[i];
         const auto& to = points[i + 1];
-        for (int step = 1; step <= kSegmentSteps; ++step) {
-            const double t = static_cast<double>(step) / kSegmentSteps;
-            const double ratio = step == kSegmentSteps ? 1.0 : wq::curve_ratio(from.shape, t);
-            path.lineTo(to_screen(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * ratio));
+        if (from.shape == wq::CurveShape::Constant) {
+            path.lineTo(to_screen(to.x, from.y));
+        } else {
+            for (int step = 1; step < kSegmentSteps; ++step) {
+                const double t = static_cast<double>(step) / kSegmentSteps;
+                const double y = wq::curve_segment_value(from, to, t, graph.curve.scaling, graph.curve.bank_version);
+                path.lineTo(to_screen(std::lerp(from.x, to.x, t), y));
+            }
         }
+        path.lineTo(to_screen(to.x, to.y));
     }
     path.lineTo(to_screen(x_.max, points.back().y));
     painter.setBrush(Qt::NoBrush);
@@ -692,7 +697,7 @@ void CurveGraph::draw_parameter(QPainter& painter) const {
     QString text = QString::number(*parameter_value_, 'g', 5);
     if (active_ >= 0 && !curves_[active_].curve.points.empty()) {
         const GraphCurve& graph = curves_[active_];
-        const double y = wq::curve_value(graph.curve, *x);
+        const double y = wq::rtpc_curve_value(graph.curve, *x);
         painter.setPen(QPen(curve_color(active_), 1.5));
         painter.setBrush(palette().color(QPalette::Base));
         painter.drawEllipse(to_screen(*x, y), kPointRadius - 1, kPointRadius - 1);

@@ -112,6 +112,41 @@ double curve_ratio(CurveShape shape, double t) {
 
 namespace {
 
+// Wwise 2023 authoring evaluator (Wwiselib.dll). Keep other versions and
+// synthetic playback fades on the existing interpolation path.
+double curve_ratio_150(CurveShape shape, double t) {
+    if (t <= 0 || t >= 1) {
+        return curve_ratio(shape, t);
+    }
+    constexpr double kPi = std::numbers::pi;
+    switch (shape) {
+        case CurveShape::Sine: {
+            const double sine = t * (2 - t);
+            return sine * (0.775 + 0.225 * sine);
+        }
+        case CurveShape::InvSCurve: {
+            const double angle = std::min(t, 1 - t) * kPi;
+            const double squared = angle * angle;
+            const double half_sine = (((0.0041531627 - 0.00009181827 * squared) * squared -
+                                       0.083324142) * squared + 0.4999983) * angle;
+            return t > 0.5 ? 1 - half_sine : half_sine;
+        }
+        case CurveShape::SCurve: {
+            const double angle = t * kPi;
+            const double squared = angle * angle;
+            return std::min(1.0, ((0.00048483399 * squared - 0.01961384) * squared + 0.24767479) *
+                                     squared + 0.00069670216);
+        }
+        case CurveShape::SineRecip: {
+            const double angle = t * kPi / 2;
+            const double squared = angle * angle;
+            return 1 - (((0.04148775 - 0.0012712094 * squared) * squared - 0.49991244) *
+                        squared + 0.99999332);
+        }
+        default: return curve_ratio(shape, t);
+    }
+}
+
 double interpolate_curve(const Curve& curve, double x, CurveScaling scale) {
     const auto& points = curve.points;
     if (points.empty()) {
@@ -129,20 +164,30 @@ double interpolate_curve(const Curve& curve, double x, CurveScaling scale) {
         if (to.x <= from.x) {
             return from.y;
         }
-        const double ratio = curve_ratio(from.shape, (x - from.x) / (to.x - from.x));
-        if (scale == CurveScaling::DB || scale == CurveScaling::Log) {
-            const auto from_stored = curve_stored(from.y, scale);
-            const auto to_stored = curve_stored(to.y, scale);
-            if (from_stored && to_stored) {
-                return curve_y(std::lerp(*from_stored, *to_stored, ratio), scale);
-            }
-        }
-        return std::lerp(from.y, to.y, ratio);
+        const double t = (x - from.x) / (to.x - from.x);
+        return curve_segment_value(from, to, t, scale, curve.bank_version);
     }
     return points.back().y;
 }
 
 }  // namespace
+
+double curve_ratio(CurveShape shape, double t, std::uint32_t bank_version) {
+    return bank_version == 150 ? curve_ratio_150(shape, t) : curve_ratio(shape, t);
+}
+
+double curve_segment_value(const CurvePoint& from, const CurvePoint& to, double t, CurveScaling scaling,
+                           std::uint32_t bank_version) {
+    const double ratio = curve_ratio(from.shape, t, bank_version);
+    if (scaling == CurveScaling::DB || scaling == CurveScaling::Log) {
+        const auto from_stored = curve_stored(from.y, scaling);
+        const auto to_stored = curve_stored(to.y, scaling);
+        if (from_stored && to_stored) {
+            return curve_y(std::lerp(*from_stored, *to_stored, ratio), scaling);
+        }
+    }
+    return std::lerp(from.y, to.y, ratio);
+}
 
 double curve_value(const Curve& curve, double x) {
     return interpolate_curve(curve, x, CurveScaling::None);
@@ -202,6 +247,9 @@ Curve sum_curves(const Curve& a, const Curve& b) {
 
 Curve read_curve(const NodeView& table) {
     Curve curve;
+    if (table) {
+        curve.bank_version = table.node()->root().version();
+    }
     curve.scaling = static_cast<CurveScaling>(table.integer_or("eScaling", 0));
     const NodeView list = table.list("pRTPCMgr");
     curve.points = read_points(list, curve.scaling);
@@ -215,6 +263,19 @@ std::string parameter_name(const NodeView& node, std::int64_t param_id) {
     return lut_name(nullptr, param_id, node.node()->root().defs().rtpc_parameter_id());
 }
 
+RtpcSource read_rtpc_source(const NodeView& node) {
+    if (!node || !node.field("rtpcType")) {
+        return RtpcSource::GameParameter;
+    }
+    const auto name = node.node()->root().defs().rtpc_type().find(node.integer_or("rtpcType", -1));
+    if (name == "GameParameter") return RtpcSource::GameParameter;
+    if (name == "MIDIParameter") return RtpcSource::MidiParameter;
+    if (name == "Modulator") return RtpcSource::Modulator;
+    if (name == "Switch") return RtpcSource::Switch;
+    if (name == "State") return RtpcSource::State;
+    return RtpcSource::Unknown;
+}
+
 std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
     std::vector<Rtpc> rtpcs;
     if (!initial_rtpc) {
@@ -223,11 +284,14 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
     for (const NodeView& item : initial_rtpc.list("pRTPCMgr").items()) {
         Rtpc rtpc;
         rtpc.control_id = item.integer_or("RTPCID", 0);
-        rtpc.source = static_cast<RtpcSource>(item.integer_or("rtpcType", 0));
+        rtpc.source = read_rtpc_source(item);
         rtpc.param_id = item.integer_or("ParamID", 0);
         // Modulators have their own parameter table, set on the field by the parser.
         rtpc.param = lut_name(item.field("ParamID"), rtpc.param_id, item.node()->root().defs().rtpc_parameter_id());
         rtpc.accumulation = item.integer_or("rtpcAccum", 0);
+        if (item.field("rtpcAccum")) {
+            rtpc.accumulation_name = item.node()->root().defs().rtpc_accum().find(rtpc.accumulation).value_or("");
+        }
         rtpc.curve_id = item.integer_or("rtpcCurveID", 0);
         rtpc.curve = read_curve(item);
         rtpc.index = rtpcs.size();
@@ -236,13 +300,21 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
     return rtpcs;
 }
 
+std::optional<bool> read_maximum_filter_accumulation(const NodeView& global_settings) {
+    const auto behavior = global_settings.integer_or("uFilterBehavior", -1);
+    if (behavior == 0 || behavior == 1) {
+        return behavior == 1;
+    }
+    return std::nullopt;
+}
+
 std::vector<SwitchOnParameter> read_switch_parameters(const NodeView& global_settings) {
     std::vector<SwitchOnParameter> groups;
     for (const NodeView& item : global_settings.list("pItems").items()) {
         SwitchOnParameter group;
         group.group_id = item.integer_or("SwitchGroupID", 0);
         group.control_id = item.integer_or("rtpcID", 0);
-        group.source = static_cast<RtpcSource>(item.integer_or("rtpcType", 0));
+        group.source = read_rtpc_source(item);
         for (const NodeView& point : item.list("pSwitchMgr").items()) {
             // The switch ID is stored in the float field of a graph point.
             const auto to = static_cast<float>(point.number_or("To", 0));

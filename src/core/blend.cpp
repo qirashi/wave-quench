@@ -8,7 +8,7 @@ BlendTrack read_track(const NodeView& layer) {
     BlendTrack track;
     track.id = layer.integer_or("ulLayerID", 0);
     track.control_id = values.integer_or("rtpcID", 0);
-    track.source = static_cast<RtpcSource>(values.integer_or("rtpcType", 0));
+    track.source = read_rtpc_source(values);
     track.rtpcs = read_rtpcs(values.object("InitialRTPC"));
     for (const NodeView& assoc : values.list("assocs").items()) {
         track.children.push_back({assoc.integer_or("ulAssociatedChildID", 0), read_curve(assoc)});

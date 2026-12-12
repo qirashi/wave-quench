@@ -51,6 +51,11 @@ std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, Text wha
             }
             note(Text::ExportMissingModulator, localized(what));
             return std::nullopt;
+        case RtpcSource::Switch:
+        case RtpcSource::State:
+        case RtpcSource::Unknown:
+            note(Text::ExportRtpcCurvesNotCarried, rtpc.param);
+            return std::nullopt;
         case RtpcSource::MidiParameter:
             break;
     }

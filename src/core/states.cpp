@@ -3,6 +3,8 @@
 #include "core/rtpc.h"
 
 #include <wwiser/hierarchy.h>
+#include <wwiser/defs.h>
+#include <wwiser/format.h>
 
 #include <iterator>
 
@@ -13,7 +15,9 @@ std::string state_parameter_name(const NodeView& node, std::int64_t id) {
     // v146+ encodes the effect slot in the high byte of the BypassFX property.
     constexpr std::string_view bypass[] = {"BypassFX0", "BypassFX1", "BypassFX2", "BypassFX3"};
     const auto slot = id >> 8;
-    if (node.node()->root().version() >= 146 && (id & 0xFF) == 0x30 && slot >= 0 && slot < std::ssize(bypass)) {
+    const auto& root = node.node()->root();
+    if (root.version() >= 146 && root.defs().prop_id().find(id & 0xFF) == "BypassFX" &&
+        slot >= 0 && slot < std::ssize(bypass)) {
         return std::string(bypass[slot]);
     }
     return parameter_name(node, id);
@@ -100,7 +104,26 @@ StateChunk read_state_chunk(const NodeView& chunk) {
 }
 
 std::vector<StateValue> read_state_values(const NodeView& state) {
-    return bundle_values(state.object("StateInitialValues"));
+    const auto initial = state.object("StateInitialValues");
+    // Through v52 only explicit offsets can use the additive state path.
+    if (const auto legacy = initial.object("AkStdParameters"); legacy) {
+        std::vector<StateValue> values;
+        constexpr std::string_view names[] = {"Volume", "LFEVolume", "Pitch", "LPF"};
+        constexpr std::string_view params[] = {"Volume", "LFE", "Pitch", "LPF"};
+        constexpr std::string_view meanings[] = {"eVolumeValueMeaning", "eLFEValueMeaning",
+                                                 "ePitchValueMeaning", "eLPFValueMeaning"};
+        for (std::size_t i = 0; i < std::size(names); ++i) {
+            if (state.node()->root().version() <= 52 && legacy.integer_or(meanings[i], -1) != 2) {
+                continue;  // Default and Independent are not additive offsets.
+            }
+            if (const auto* field = legacy.field(names[i])) {
+                values.push_back({static_cast<std::int64_t>(i), std::string(params[i]),
+                                  legacy.number_or(names[i], 0), field});
+            }
+        }
+        return values;
+    }
+    return bundle_values(initial);
 }
 
 std::optional<std::vector<StateValue>> state_values(const StateAssignment& state,
@@ -109,7 +132,7 @@ std::optional<std::vector<StateValue>> state_values(const StateAssignment& state
         return state.values;
     }
     const wwiser::Object* object = hierarchy.object(state.values_id);
-    if (!object) {
+    if (!object || object->name() != "CAkState") {
         return std::nullopt;
     }
     return read_state_values(NodeView(object));

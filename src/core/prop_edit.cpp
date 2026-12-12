@@ -24,11 +24,21 @@ std::optional<std::int64_t> property_id(const wwiser::Object& object, std::strin
     const auto& defs = object.root().defs();
     const auto& table = has_modulator_params(object) ? defs.modulator_prop_id() : defs.prop_id();
     for (const auto& entry : table.entries()) {
-        if (older_property_name(entry.text) == name) {
+        if (entry.text == name) {
             return entry.key;
         }
     }
-    return std::nullopt;
+    const auto canonical = older_property_name(name);
+    std::optional<std::int64_t> found;
+    for (const auto& entry : table.entries()) {
+        if (older_property_name(entry.text) == canonical) {
+            if (found) {
+                return std::nullopt;  // ambiguous alias
+            }
+            found = entry.key;
+        }
+    }
+    return found;
 }
 
 namespace {

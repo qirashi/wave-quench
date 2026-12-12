@@ -75,6 +75,7 @@ struct GameValues {
     std::unordered_map<std::int64_t, double> parameter_defaults;
     std::unordered_map<std::int64_t, SwitchOnParameter> parameter_switches;
     std::unordered_map<std::int64_t, StateTransitions> state_transitions;
+    std::optional<bool> maximum_filter_accumulation;  // STMG uFilterBehavior
 };
 
 // The Init.bnk part of GameValues from the global settings of the banks.

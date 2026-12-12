@@ -112,7 +112,8 @@ MusicMeter read_music_meter(const NodeView& music_node_params) {
             meter.number_or("fTempo", 120),
             meter.integer_or("uTimeSigNumBeatsBar", 4),
             meter.integer_or("uTimeSigBeatValue", 4),
-            music_node_params.integer_or("bMeterInfoFlag", 0) != 0};
+            music_node_params.integer_or("bMeterInfoFlag", 0) != 0,
+            music_node_params ? music_node_params.node()->root().version() : 0u};
 }
 
 std::vector<MusicStinger> read_music_stingers(const NodeView& music_node_params) {

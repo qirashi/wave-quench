@@ -284,7 +284,20 @@ private:
     // The named values, the current one chosen; a value without a name stays
     // in the list as its number.
     QWidget* choice_editor(QWidget* parent, const EditTarget& target, const wq::ValueSpec& spec) const {
-        return choice_editor(parent, int_value(target), spec);
+        auto* combo = new QComboBox(parent);
+        const auto current = int_value(target);
+        const auto* part = target.field.part();
+        for (const wq::Choice& choice : spec.choices) {
+            if (part && (choice.value < 0 || (choice.value & part->mask) != choice.value)) {
+                continue;
+            }
+            combo->addItem(QStringLiteral("%1 (%2)").arg(choice_name(choice)).arg(choice.value),
+                           qlonglong{choice.value});
+        }
+        if (combo->findData(current) < 0) {
+            combo->addItem(QString::number(current), qlonglong{current});
+        }
+        return open_list(combo, current);
     }
 
     QWidget* choice_editor(QWidget* parent, qlonglong current, const wq::ValueSpec& spec) const {
@@ -441,7 +454,7 @@ void ValueTable::set_missing_property(QTreeWidgetItem* row, int column, const ww
     const wq::ValueSpec& spec = info.edit;
     const bool value = part == MissingPart::Value;
     row->setForeground(column, colors::muted());
-    if (!(value ? wq::value_bundle(object) : wq::range_bundle(object))) {
+    if (!(value ? wq::value_bundle(object) : wq::range_bundle(object)) || !wq::property_id(object, info.name)) {
         row->setText(column, number_text(fallback, &spec));
         row->setToolTip(column, tx(value ? Text::PropsNotInBankFixed : Text::PropsRangeNotInBankFixed));
         return;

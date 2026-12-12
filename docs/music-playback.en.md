@@ -7,7 +7,7 @@ This reference covers music scheduling in event previews (`core/event_pick_music
 ## Scheduling
 
 - **Segment.** Tracks start together at the segment's time zero. Entry and exit cues are identified by their FNV IDs (`Entry Cue`, `Exit Cue`). When there is no exit cue, the segment ends at its duration. Tempo and grid come from the segment or the nearest music ancestor with `bMeterInfoFlag`.
-- Grid, bar, and beat positions are measured from the entry cue. A beat takes 60000 / tempo milliseconds, and a bar contains the time signature's numerator in beats. The grid uses `fGridPeriod` and `fGridOffset`.
+- Grid, bar, and beat positions are measured from the entry cue. In v135 and v150, a beat lasts `60000 / tempo × 4 / time signature denominator` milliseconds. A bar contains the number of beats given by the numerator. The grid uses `fGridPeriod` and `fGridOffset`.
 - **Clip.** The Volume automation curve multiplies gain using points relative to the clip start, adjusted for pitch. The clip end determines its duration. Wwise sets the track's Loop property when a clip repeats the source.
 - **Playlist.**
   - An item plays its Loop count plus a random adjustment between LoopMin and LoopMax.

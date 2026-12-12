@@ -118,6 +118,7 @@ struct MusicMeter {
     std::int64_t beats_per_bar = 4;
     std::int64_t beat_value = 4;
     bool own = false;  // set on this object, not inherited
+    std::uint32_t bank_version = 0;
 };
 
 // RSType of a playlist group; segments have None.

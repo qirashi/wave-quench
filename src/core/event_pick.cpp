@@ -67,6 +67,14 @@ bool highpass_param(std::string_view name) {
     return name == "HPF" || name == "OutputBusHPF";
 }
 
+bool has_voice_filters(std::uint32_t bank_version) {
+    return bank_version == 135 || bank_version == 150;
+}
+
+void accumulate_filter(double& amount, double contribution, bool maximum) {
+    amount = maximum ? std::max(amount, contribution) : amount + contribution;
+}
+
 constexpr double kMinRamp = 0.005;  // seconds: a parameter step without a click
 
 // The curve goes to `db` at `at` over `ramp` seconds; a step before the
@@ -425,6 +433,9 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
     int levels = 0;
     for (const wwiser::Object* object = &sound; object && levels < kMaxDepth;
          object = hierarchy_.parent(*object), ++levels) {
+        const auto version = object->root().version();
+        const bool voice_filters = has_voice_filters(version);
+        const bool maximum = version == 150 && game_.maximum_filter_accumulation.value_or(false);
         const NodeView base = node_base(*object);
         apply_rtpcs(base.object("InitialRTPC"), voice);
         apply_states(base.object("StateChunk"), voice);
@@ -434,6 +445,10 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
                 voice.volume_db += prop.value;
             } else if (prop.name == "Pitch") {
                 voice.pitch_cents += prop.value;
+            } else if (voice_filters && prop.name == "LPF") {
+                accumulate_filter(voice.filters.lowpass.amount, prop.value, maximum);
+            } else if (voice_filters && prop.name == "HPF") {
+                accumulate_filter(voice.filters.highpass.amount, prop.value, maximum);
             } else if (prop.name == "InitialDelay") {
                 voice.start += std::max(prop.value, 0.0);
             } else if (prop.name == "Loop" && object == &sound) {
@@ -534,21 +549,49 @@ std::vector<const wwiser::Object*> Picker::output_buses(const wwiser::Object& so
 
 void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
     const ParamTest gain = bus ? bus_volume_param : volume_param;
+    // Combine curves for the same property before adding its contribution to the voice.
+    std::vector<std::pair<std::string, double>> contributions;
     for (const Rtpc& rtpc : read_rtpcs(initial_rtpc)) {
-        const bool lowpass = bus && lowpass_param(rtpc.param);
-        const bool highpass = bus && highpass_param(rtpc.param);
-        if (rtpc.source != RtpcSource::GameParameter || (bus && !gain(rtpc.param) && !lowpass && !highpass)) {
+        if (rtpc.source != RtpcSource::GameParameter ||
+            (bus && !gain(rtpc.param) && !lowpass_param(rtpc.param) && !highpass_param(rtpc.param))) {
             continue;
         }
         const double x = use_parameter(rtpc.control_id, rtpc.curve);
         const double value = rtpc_curve_value(rtpc.curve, x);
-        if (gain(rtpc.param)) {
+        if (!std::isfinite(value)) {
+            continue;
+        }
+        const auto existing = std::ranges::find_if(contributions, [&](const auto& contribution) {
+            return contribution.first == rtpc.param;
+        });
+        if (existing == contributions.end()) {
+            contributions.emplace_back(rtpc.param, value);
+        } else if (rtpc.accumulation_name == "Exclusive") {
+            existing->second = value;
+        } else if (rtpc.accumulation_name == "Multiply") {
+            existing->second *= value;
+        } else if (rtpc.accumulation_name == "Maximum" ||
+                   (rtpc.curve.bank_version == 150 && rtpc.accumulation_name == "Filter" &&
+                    game_.maximum_filter_accumulation.value_or(false))) {
+            existing->second = std::max(existing->second, value);
+        } else if (rtpc.accumulation_name == "Boolean") {
+            existing->second = existing->second != 0 || value != 0;
+        } else {
+            // Legacy banks and missing filter settings retain additive playback.
+            existing->second += value;
+        }
+    }
+    const auto version = initial_rtpc ? initial_rtpc.node()->root().version() : 0;
+    const bool filters = bus || has_voice_filters(version);
+    const bool maximum = !bus && version == 150 && game_.maximum_filter_accumulation.value_or(false);
+    for (const auto& [param, value] : contributions) {
+        if (gain(param)) {
             voice.volume_db += value;
-        } else if (lowpass) {
-            voice.filters.lowpass.amount += value;
-        } else if (highpass) {
-            voice.filters.highpass.amount += value;
-        } else if (rtpc.param == "Pitch") {
+        } else if (filters && (bus ? lowpass_param(param) : param == "LPF")) {
+            accumulate_filter(voice.filters.lowpass.amount, value, maximum);
+        } else if (filters && (bus ? highpass_param(param) : param == "HPF")) {
+            accumulate_filter(voice.filters.highpass.amount, value, maximum);
+        } else if (param == "Pitch") {
             voice.pitch_cents += value;
         }
     }
@@ -736,10 +779,14 @@ void read_game_settings(std::span<const wwiser::Root* const> banks, GameValues& 
     game.parameter_defaults.clear();
     game.parameter_switches.clear();
     game.state_transitions.clear();
+    game.maximum_filter_accumulation.reset();
     for (const wwiser::Root* bank : banks) {
         const NodeView settings = NodeView(bank).object("GlobalSettingsChunk");
         if (!settings) {
             continue;
+        }
+        if (!game.maximum_filter_accumulation && bank->version() == 150) {
+            game.maximum_filter_accumulation = read_maximum_filter_accumulation(settings);
         }
         for (const NodeView& item : settings.list("pRTPCMgr").items()) {
             game.parameter_defaults.try_emplace(item.integer_or("RTPC_ID", 0), item.number_or("fValue", 0));

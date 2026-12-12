@@ -29,7 +29,11 @@ constexpr Choice kEntryTypes[] = {
 constexpr double kDefaultTempo = 120;
 
 double beat_ms(const MusicMeter& meter) {
-    return 60000.0 / (meter.tempo > 0 ? meter.tempo : kDefaultTempo);
+    const double quarter = 60000.0 / (meter.tempo > 0 ? meter.tempo : kDefaultTempo);
+    if ((meter.bank_version == 135 || meter.bank_version == 150) && meter.beat_value > 0) {
+        return quarter * 4 / static_cast<double>(meter.beat_value);
+    }
+    return quarter;
 }
 
 double bar_ms(const MusicMeter& meter) {

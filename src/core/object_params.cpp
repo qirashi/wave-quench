@@ -1,6 +1,7 @@
 #include "core/object_params.h"
 
 #include "core/bank_view.h"
+#include "core/prop_edit.h"
 
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
@@ -168,11 +169,21 @@ const wwiser::Object* range_bundle(const wwiser::Object& object) {
 }
 
 std::vector<ObjectParam> object_params(const wwiser::Object& object, std::string_view only) {
+    only = older_property_name(only);
     std::vector<ObjectParam> params;
     std::vector<BankValue> values;
     const auto* node = params_node(object);
     if (node) {
         values = bank_values(*node);
+    }
+    if (node && object.root().version() <= 56 && object.name() == "CAkSound") {
+        if (const auto* initial = wwiser::find_object(object, "SoundInitialValues")) {
+            auto& loop = value_named(values, "Loop");
+            const NodeView view(initial);
+            loop.value = view.field("Loop");
+            loop.min = view.field("LoopMod.min");
+            loop.max = view.field("LoopMod.max");
+        }
     }
     const bool modulator = has_modulator_params(object);
     const PropOwner owner = wwiser::Hierarchy::is_bus(object) ? PropOwner::Bus : PropOwner::Audio;
@@ -191,7 +202,7 @@ std::vector<ObjectParam> object_params(const wwiser::Object& object, std::string
         if (found != values.end()) {
             params.push_back({info.group, found->name, true, found->value, found->min, found->max, fallback, &info});
             values.erase(found);
-        } else if (fallback) {
+        } else if (fallback && value_bundle(object) && property_id(object, info.name)) {
             params.push_back({info.group, std::string(info.name), true, nullptr, nullptr, nullptr, fallback, &info});
         }
     }
