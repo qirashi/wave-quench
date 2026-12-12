@@ -366,7 +366,7 @@ ProjectObject ProjectBuilder::bus_object(const wwiser::Object& bus, int depth) {
     ProjectObject out(aux ? "AuxBus" : "Bus", identity.name, identity.id);
     const NodeView initial = initial_values(bus);
     apply_bus_settings(initial, out);
-    apply_effects(initial.object("BusInitialFxParams"), out, false);
+    apply_effects(initial.object("BusInitialFxParams"), out, &identity);
     apply_rtpcs(initial.object("InitialRTPC"), out);
     apply_states(initial.object("StateChunk"), out);
     apply_ducks(initial, out);

@@ -109,7 +109,7 @@ using LocalIds = std::unordered_map<std::string, std::string>;
 
 void collect_local_ids(const XmlElement& element, std::string_view owner, LocalIds& ids) {
     const auto id = element.attribute("ID");
-    if (!id.empty() && !element.name().ends_with("Ref")) {
+    if (!element.name().ends_with("Ref") && Guid::parse(id)) {
         ids.try_emplace(std::string(id), Guid::from_key(std::format("{}:{}", owner, id)).text());
     }
     for (const auto& child : element.children()) {

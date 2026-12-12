@@ -1284,8 +1284,8 @@ constexpr Entry kEnglish[] = {
      "over"},
     {Text::ExportFolderNotEmpty, "Folder %1 is not empty: choose an empty folder for the project"},
     {Text::ExportImpulseNotCarried,
-     "The impulse response of effect %1 is not carried over: in the bank it is already processed by "
-     "Wwise and a WAV can’t be restored from it; set the file in Wwise (effects)"},
+     "The impulse response of effect %1 could not be recovered. Check that the bank with the impulse "
+     "response is open, or assign a WAV to the effect in Wwise."},
     {Text::ExportInitNotOpen,
      "Init.bnk is not open: busses have no settings, parameters and State groups are taken from their "
      "use in the banks"},

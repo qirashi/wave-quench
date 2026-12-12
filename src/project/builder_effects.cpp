@@ -1,10 +1,14 @@
+#include "audio/convolution_ir.h"
 #include "core/ducking.h"
 #include "core/plugin_layouts.h"
+#include "core/strings.h"
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
 #include <algorithm>
 #include <format>
+#include <iterator>
+#include <stdexcept>
 
 // Effects (ShareSets in the Effects work unit, custom effects inside the
 // slot that uses them), ducking of busses and modulators.
@@ -69,6 +73,7 @@ std::string_view fade_curve(CurveShape shape) noexcept {
 }
 
 constexpr std::int64_t kBusVolume = 5;  // AkPropID
+constexpr std::int64_t kConvolutionReverb = 0x007F0003;
 
 bool exportable(const Effect& effect) {
     const PluginLayout* plugin = effect_layout(effect.fx_id);
@@ -176,7 +181,7 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     out.attr("PluginID", std::to_string(plugin->id.number));
     out.attr("PluginType", std::to_string(kPluginEffect));
     apply_plugin_values(effect, *plugin, *values, out);  // StateInfo comes before PluginData
-    if (!effect.media.empty()) {
+    if (!effect.media.empty() && (effect.fx_id != kConvolutionReverb || !add_convolution_source(effect, out))) {
         note(Text::ExportImpulseNotCarried, plugin->name);
     }
 
@@ -195,6 +200,71 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
     ++report_.effects;
     return out;
+}
+
+bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject& out) {
+    if (effect.media.size() != 1 || effect.media.front() == 0) {
+        return false;
+    }
+    const auto media_id = effect.media.front();
+    auto locations = workspace_.locate_media(media_id);
+    const auto* object = workspace_.hierarchy().object(effect.id);
+    if (object != nullptr) {
+        const auto owner = std::ranges::find_if(locations, [&](const MediaLocation& copy) {
+            return copy.file.kind == FileKind::Bank && workspace_.banks()[copy.file.index].root.get() == &object->root();
+        });
+        if (owner != locations.end()) {
+            std::rotate(locations.begin(), owner, std::next(owner));
+        }
+    }
+
+    for (const MediaLocation& copy : locations) {
+        if (copy.prefetch) {
+            continue;
+        }
+        std::vector<std::uint8_t> bytes;
+        try {
+            bytes = workspace_.media_bytes(copy);
+        } catch (const std::runtime_error&) {
+            continue;
+        }
+        if (bytes.empty()) {
+            continue;
+        }
+        const auto fingerprint = Guid::from_key({reinterpret_cast<const char*>(bytes.data()), bytes.size()}).text();
+        const auto name = std::format("{}-{}", media_id, fingerprint.substr(1, fingerprint.size() - 2));
+        const auto filename = name + ".wav";
+        const auto relative = std::filesystem::path("Plugins") / "Wwise Convolution Reverb" / "Wave Quench" / filename;
+        auto job = std::ranges::find(model_.audio, relative, &AudioFileJob::relative);
+        if (job == model_.audio.end()) {
+            auto response = audio::decode_convolution_ir(bytes);
+            if (!response) {
+                continue;
+            }
+            model_.audio.push_back({media_id, relative, std::nullopt, std::move(response)});
+            job = std::prev(model_.audio.end());
+        }
+
+        // The bank has already applied the author's optimization and volume curve.
+        // An explicit stop also prevents Wwise from trimming the recovered tail.
+        out.set("IRConvolutionThreshold", PropType::Real32, -144.0);
+        out.set("IRLevelAutomate", PropType::Bool, false);
+        const auto& response = *job->recovered;
+        out.set("IRConvolutionStop", PropType::Real64, static_cast<double>(response.frames()) / response.sample_rate);
+        auto& source = out.inner("ChildrenList").add("PluginMediaSource");
+        source.attr("Name", name).attr("ID", Guid::from_key(std::format("ir:{}:{}", out.id().text(), name)).text());
+        source.add("ParentPluginID").text(std::to_string(kConvolutionReverb));
+        source.add("PropertyList").add(property_xml({"DataFileName", PropType::String, "Wave Quench\\" + filename}));
+        source.add("MediaIDList").add("MediaID").attr("ID", std::to_string(media_id));
+        if (copy.file.kind == FileKind::Bank) {
+            const auto bank = lowercase(workspace_.banks()[copy.file.index].root->bank_name());
+            if (bank != "init") {
+                convolution_banks_[effect.id] = bank;
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
@@ -217,7 +287,7 @@ void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayou
     apply_states(effect.states, out, resolve);
 }
 
-void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio) {
+void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, const Identity* bus) {
     const EffectChain chain = read_effect_chain(fx_params);
     const bool modern = options_.version == ProjectVersion::Wwise2023_1;
     for (const EffectSlot& slot : chain.effects) {
@@ -234,7 +304,14 @@ void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out
         } else if (const std::optional<ProjectObject> custom = effect_object(slot.fx_id)) {
             out.custom_reference(reference, *custom);
         }
-        if (audio && slot.rendered) {
+        if (bus != nullptr) {
+            if (const auto bank = convolution_banks_.find(slot.fx_id); bank != convolution_banks_.end()) {
+                auto& inclusions = convolution_bus_inclusions_[bank->second];
+                if (std::ranges::find(inclusions, bus->id, &ObjectRef::id) == inclusions.end()) {
+                    inclusions.push_back(bus->ref());
+                }
+            }
+        } else if (slot.rendered) {
             out.set(std::format("RenderEffect{}", slot.index), PropType::Bool, true, true);
         }
         if (slot.bypassed) {

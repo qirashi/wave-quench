@@ -275,6 +275,7 @@ add_library(wavequench_audio STATIC
     src/audio/vorbis_encoder.cpp
     src/audio/vorbis_encoder.h
     src/audio/wav_file.cpp
+    src/audio/convolution_ir.cpp
     src/audio/wav_file.h
     src/audio/wem_chunks.cpp
     src/audio/wem_chunks.h

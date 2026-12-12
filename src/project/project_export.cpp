@@ -123,7 +123,9 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
         }
         std::vector<std::uint8_t> wav;
         bool decode_failed = false;
-        if (job.copy) {
+        if (job.recovered) {
+            wav = audio::wav_file(*job.recovered, audio::WavSample::Float32);
+        } else if (job.copy) {
             try {
                 audio::Decoder decoder(workspace.media_bytes(*job.copy), std::format("{}.wem", job.media_id));
                 wav = audio::decode_to_wav(decoder);

@@ -356,7 +356,7 @@ void ProjectBuilder::apply_node_base(const NodeView& base, const std::vector<Rtp
     if (fx.integer_or("bIsOverrideParentFX", 0) != 0) {
         set_flag(out, "OverrideEffect", true);
     }
-    apply_effects(fx, out, true);
+    apply_effects(fx, out);
 
     if (const auto bus = base.integer_or("OverrideBusId", 0); bus != 0) {
         if (const auto ref = bus_ref(bus)) {

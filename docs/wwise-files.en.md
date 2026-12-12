@@ -147,6 +147,6 @@ The CLI can read the banks and find extracted media saved beside them as `<id>.w
 - **Music length.** A Music Track stores source duration, clip trims, segment length, and cue markers in the bank. A replacement of different length requires updating these values to avoid premature cuts or silence.
 - **Loops.** Object `LoopCount` and the WEM's `smpl` points control looping. A new sound with no loop points loops over its entire duration.
 - **Replacement format.** Prefer the original codec, sample rate, and channel count. Prefetch and music impose additional constraints on replacement length.
-- **Plugin media.** `DIDX` can contain plugin data, such as a Convolution Reverb impulse response. These entries require plugin-specific handling.
+- **Plugin media.** `DIDX` can contain plugin-specific data. Convolution Reverb impulse responses are recovered during [project export](project-format.en.md#effects).
 - **Stale reports.** `SoundbanksInfo` and `<bank>.json` describe the original build after an edit. Games can keep using them as long as Event assignments and the banks' streamed media relationships remain valid. Tools reading names or `PrefetchSize` from the reports still see the old data.
 - **First streamed sound in a bank.** In games that read a report, the bank's package may stay closed if the report lists no streams for that bank.

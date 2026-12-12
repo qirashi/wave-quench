@@ -283,12 +283,13 @@ private:
     // The Effect object of a ShareSet or a custom effect; nullopt (with a
     // note) when its plugin's parameters aren't known.
     std::optional<ProjectObject> effect_object(std::int64_t id);
+    bool add_convolution_source(const Effect& effect, ProjectObject& out);
     // Properties (those not at their default), RTPCs and states of a plugin:
     // an effect or the source plugin of a sound.
     void apply_plugin_values(const Effect& effect, const PluginLayout& plugin, const std::vector<PluginValue>& values,
                              ProjectObject& out);
     // Effect slots of "NodeInitialFxParams" / "BusInitialFxParams".
-    void apply_effects(const NodeView& fx_params, ProjectObject& out, bool audio);
+    void apply_effects(const NodeView& fx_params, ProjectObject& out, const Identity* bus = nullptr);
     void apply_ducks(const NodeView& bus_initial, ProjectObject& out);
     std::optional<ObjectRef> effect_ref(std::int64_t id) const;
     std::optional<ObjectRef> modulator_ref(std::int64_t id) const;
@@ -376,6 +377,8 @@ private:
     std::unordered_map<std::int64_t, double> weights_;              // random container children
     std::unordered_map<std::int64_t, std::string> media_folder_;    // .wem -> bank folder in Originals
     std::map<std::pair<std::int64_t, std::string>, std::size_t> audio_jobs_;
+    std::unordered_map<std::int64_t, std::string> convolution_banks_;
+    std::unordered_map<std::string, std::vector<ObjectRef>> convolution_bus_inclusions_;
 
     std::map<std::string, std::size_t> notes_;
     std::unordered_map<std::int64_t, std::vector<VoiceSource>> voices_;  // sound id -> one per language

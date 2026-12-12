@@ -427,6 +427,12 @@ void ProjectBuilder::build_soundbanks() {
         for (const std::int64_t structure : structures) {
             include(audio_ref(structure), "6");  // structures, media
         }
+        // Init contains the bus effect, while its impulse must be included in a regular SoundBank.
+        if (const auto it = convolution_bus_inclusions_.find(key); it != convolution_bus_inclusions_.end()) {
+            for (const auto& bus : it->second) {
+                include(bus, "4");  // media only
+            }
+        }
         out.section("ObjectExclusionList");
         out.section("GameSyncExclusionList");
         unit.objects.push_back(std::move(out));

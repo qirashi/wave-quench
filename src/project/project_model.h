@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/pcm.h"
 #include "core/changes.h"
 #include "core/rtpc.h"
 #include "project/guid.h"
@@ -62,13 +63,14 @@ struct WorkUnit {
 // The GUID of a work unit, also used by references to its objects.
 Guid work_unit_id(const Category& category, std::string_view name);
 
-// A WAV to write for an AudioFileSource.
+// A WAV to write for an AudioFileSource or a PluginMediaSource.
 struct AudioFileJob {
     std::int64_t media_id = 0;
     std::filesystem::path relative;  // below Originals
     // The loaded copy to decode: of that language, whole rather than the
     // prefetched start. None: a silent WAV is written in its place.
     std::optional<MediaLocation> copy;
+    std::optional<audio::Pcm> recovered;  // decoded plugin media
 };
 
 struct ProjectModel {

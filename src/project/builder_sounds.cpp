@@ -154,7 +154,7 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
             relative =
                 std::filesystem::path("Wave Quench") / std::to_string(media_id) / shared_wav_name(workspace_, best);
         }
-        model_.audio.push_back({media_id, language_folder / relative, best});
+        model_.audio.push_back({media_id, language_folder / relative, best, {}});
     }
 
     // A music track has several sources: the key also names the .wem.
