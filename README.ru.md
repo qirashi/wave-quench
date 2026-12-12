@@ -10,6 +10,8 @@
 - Экспортирует изменённые файлы для игры или сохраняет правки в проект `.wqmod`.
 - Извлекает и пакетно конвертирует звуки в WAV, FLAC, Ogg Vorbis, MP3 или WEM.
 - Восстанавливает редактируемый проект Wwise с файлами `.wproj`, `.wwu` и WAV. В меню **Файл → Экспорт → Проект Wwise…** можно выбрать 2019.2 или 2023.1 (Beta). Оба формата Wave Quench записывает самостоятельно.
+- Сравнивает две версии игровых звуковых данных через **Утилиты → Сравнение версий**: банки, пакеты, объекты, события и звуки.
+- Воспроизводит интерактивную музыку с управлением Switch, State и RTPC. [Подробнее о прослушивании](docs/music-playback.md).
 
 ## Запуск в Windows
 
@@ -68,6 +70,7 @@ cmake --build --preset release
 - Перенос объектов между контейнерами, правка вариантов и дорожек Blend проверены по файлам. Проверка в игре ещё предстоит.
 - В отчёте экспорта Wwise перечислены настройки, которые не удалось перенести. Отличия версий описаны в [форматах проектов Wwise](docs/project-format.md).
 - Для нескольких аддонов при экспорте Wwise можно использовать [общую папку Originals](docs/project-format.md#общая-папка-originals-для-аддонов).
+- При экспорте Wwise восстанавливаются поддерживаемые моно- и стереоимпульсы Convolution Reverb. [Эффекты и ограничения](docs/project-format.md#эффекты).
 
 ## Примеры для командной строки
 
@@ -76,6 +79,8 @@ cmake --build --preset release
 ```bat
 WaveQuenchCLI.exe info ambient.bnk
 WaveQuenchCLI.exe find "game-audio" --event Gun_Shot
+WaveQuenchCLI.exe fnv Play_Gun_Shot
+WaveQuenchCLI.exe fnv --id 142204735 --prefix Play_ --max-length 6
 WaveQuenchCLI.exe extract "game-audio" --event Gun_Shot --linked --format wav -o extracted
 WaveQuenchCLI.exe replace ambient.bnk --id 123456 --wem replacement.wav --linked -o mod --save-project my-mod.wqmod
 WaveQuenchCLI.exe apply my-mod.wqmod -o mod
