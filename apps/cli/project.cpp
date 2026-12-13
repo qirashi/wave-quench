@@ -17,6 +17,9 @@ using wwiser::path_to_utf8;
 
 // A project with the objects of the banks and optional WAV files.
 int project(const wq::Workspace& workspace, const Options& options) {
+    if (options.source_paths && !options.originals.empty()) {
+        return usage();
+    }
     if (options.extract_originals
             ? options.originals.empty() || !options.output.empty() || options.no_audio || !options.wwise.empty()
             : options.output.empty()) {
@@ -26,6 +29,8 @@ int project(const wq::Workspace& workspace, const Options& options) {
     export_options.folder = options.output;
     export_options.originals = options.originals;
     export_options.write_audio = !options.no_audio;
+    export_options.use_object_paths = options.object_paths;
+    export_options.use_source_paths = options.source_paths;
     if (!options.wwise.empty()) {
         const auto version = wq::project::project_version(options.wwise);
         if (!version) {

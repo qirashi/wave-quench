@@ -1,7 +1,10 @@
+#include "core/media_names.h"
 #include "core/paths.h"
+#include "core/strings.h"
 #include "project/project_builder.h"
 
 #include <wwiser/hierarchy.h>
+#include <wwiser/names.h>
 #include <wwiser/parser.h>
 #include <wwiser/wem.h>
 
@@ -9,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -17,6 +21,31 @@
 
 namespace wq::project {
 namespace {
+
+std::filesystem::path original_wav(std::string_view short_name) {
+    std::string path(short_name);
+    std::ranges::replace(path, '\\', '/');
+    const auto relative = wwiser::utf8_to_path(path);
+    if (relative.empty() || relative.has_root_path()) {
+        return {};
+    }
+    for (auto part = relative.begin(); part != relative.end(); ++part) {
+        const auto text = wwiser::path_to_utf8(*part);
+        if (!valid_file_component(text)) {
+            return {};
+        }
+        // Every exported source is a WAV file. A folder with that suffix
+        // could collide with another source's filename.
+        if (std::next(part) != relative.end() && lowercase(text).ends_with(".wav")) {
+            return {};
+        }
+    }
+    return relative.lexically_normal();
+}
+
+std::string audio_path_key(std::filesystem::path path) {
+    return lowercase(wwiser::path_to_utf8(path.make_preferred()));
+}
 
 std::string shared_wav_name(const Workspace& workspace, const std::optional<MediaLocation>& copy) {
     if (!copy) {
@@ -106,7 +135,7 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& s
     const std::int64_t plugin_id = data.integer_or("ulPluginID", 0);
     const PluginLayout* plugin = plugin_layout(plugin_id);
     if (plugin == nullptr || plugin->id.type != kPluginSource) {
-        note(Text::ExportPluginSourceNotCarried, std::format("{:#010x}", plugin_id));
+        note(Text::ExportPluginSourceNotCarried, plugin_label(plugin_id));
         return;
     }
     const std::int64_t fx_id = data.object("AkMediaInformation").integer_or("sourceID", 0);
@@ -150,6 +179,18 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
             // Standalone exports keep the folder of the first bank using this media ID.
             const auto& folder = media_folder_.try_emplace(media_id, spec.bank_folder).first->second;
             relative = wwiser::utf8_to_path(folder) / std::format("{}.wav", media_id);
+            if (options_.use_source_paths) {
+                if (const auto* names = workspace_.names()) {
+                    if (auto wav = original_wav(names->source_wav(media_id, language));
+                        !wav.empty() && !audio_paths_.contains(audio_path_key(language_folder / wav))) {
+                        relative = std::move(wav);
+                    }
+                }
+                for (std::size_t suffix = 2; !audio_paths_.insert(audio_path_key(language_folder / relative)).second;
+                     ++suffix) {
+                    relative = wwiser::utf8_to_path(folder) / std::format("{}_{}.wav", media_id, suffix);
+                }
+            }
         } else {
             relative =
                 std::filesystem::path("Wave Quench") / std::to_string(media_id) / shared_wav_name(workspace_, best);

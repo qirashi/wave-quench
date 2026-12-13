@@ -217,8 +217,8 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
     }
     write_text(folder / wwiser::utf8_to_path(model.name + ".wproj"), project_document(model, version), language);
     for (const WorkUnit& unit : model.work_units) {
-        write_text(folder / std::string(unit.category.folder) / (unit.name + ".wwu"), work_unit_document(unit, version),
-                   language);
+        const auto file = folder / std::string(unit.category.folder) / wwiser::utf8_to_path(unit.name + ".wwu");
+        write_text(file, work_unit_document(unit, version), language);
     }
 }
 

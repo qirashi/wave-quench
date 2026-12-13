@@ -62,11 +62,11 @@ constexpr int kDefaultGrouping = static_cast<int>(EventsList::Grouping::None);
 std::vector<QString> bank_titles(const wq::Workspace& workspace) {
     std::map<QString, int> uses;
     for (const auto& bank : workspace.banks()) {
-        ++uses[qs(bank.root->filename()).toLower()];
+        ++uses[bank_title(*bank.root).toLower()];
     }
     std::vector<QString> titles;
     for (const auto& bank : workspace.banks()) {
-        QString title = qs(bank.root->filename());
+        QString title = bank_title(*bank.root);
         if (uses[title.toLower()] > 1) {
             title += QStringLiteral(" · ") + input_place(bank.input).join(QLatin1Char('/'));
         }
@@ -98,8 +98,7 @@ std::vector<EventRow> merged_events(const wq::Workspace& workspace) {
 std::string object_path(const wq::Workspace& workspace, const wwiser::Object& event) {
     const auto* names = workspace.names();
     const auto id = object_id(event);
-    const auto* row = names && id ? names->row(*id) : nullptr;
-    return row && row->objpath ? *row->objpath : std::string();
+    return names && id ? std::string(names->object_path(*id)) : std::string();
 }
 
 bool has_object_paths(const wq::Workspace& workspace, const std::vector<EventRow>& rows) {

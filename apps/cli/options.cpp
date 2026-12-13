@@ -23,6 +23,10 @@ int usage() {
                  "                 [--no-heuristic] [--wqn <file>] [--bases-only]\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
+                 "  WaveQuenchCLI check-streamed <banks, packages or folders...> [--linked]\n"
+                 "                 Compare loaded HIRC and external WEM with ReferencedStreamedFiles.\n"
+                 "                 Exit 2 if the comparison finds discrepancies.\n"
+                 "  WaveQuenchCLI merge-report-names <reports.json/xml...> -o <new.wqn>\n"
                  "  WaveQuenchCLI find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
                  "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
                  "                 [encoding]   (--format wem: the .wem as it is)\n"
@@ -36,7 +40,7 @@ int usage() {
                  "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
                  "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
                  "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2|2023.1] [--no-audio]\n"
-                 "                 [--originals <existing folder>]\n"
+                 "                 [--originals <existing folder> | --source-paths] [--object-paths]\n"
                  "  WaveQuenchCLI project <files...> --extract-originals --originals <existing folder>\n"
                  "  WaveQuenchCLI apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
                  "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
@@ -242,6 +246,16 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
                 return std::nullopt;
             }
             options.no_audio = true;
+        } else if (arg == "--object-paths") {
+            if (options.command != "project") {
+                return std::nullopt;
+            }
+            options.object_paths = true;
+        } else if (arg == "--source-paths") {
+            if (options.command != "project") {
+                return std::nullopt;
+            }
+            options.source_paths = true;
         } else if (arg == "--originals" || arg == "--extract-originals") {
             if (options.command != "project") {
                 return std::nullopt;

@@ -180,6 +180,7 @@ private:
     std::string hashed_name(std::int64_t id);
     // Any known name of a HIRC object, else its id.
     std::string object_name(std::int64_t id) const;
+    std::string plugin_label(std::int64_t id) const;
     std::string language_name(const wwiser::Root& bank) const;
     std::string media_language(const MediaLocation& location) const;
 
@@ -322,6 +323,13 @@ private:
     void note(const std::string& text);
     // A text in the language of the export, for an argument of a note.
     std::string_view localized(Text key) const { return i18n::text(options_.language, key); }
+    std::vector<std::string_view> report_folders(const Category& category, std::int64_t id,
+                                                 std::string_view name) const;
+    Guid report_work_unit_id(const Category& category, const std::string& fallback, std::int64_t id,
+                             std::string_view name);
+    WorkUnit& report_work_unit(const Category& category, const std::string& fallback, std::int64_t id,
+                               std::string_view name);
+    void add_report_object(WorkUnit& unit, std::int64_t id, ProjectObject object) const;
     WorkUnit& work_unit(const Category& category, const std::string& name);
 
     const Workspace& workspace_;
@@ -377,6 +385,7 @@ private:
     std::unordered_map<std::int64_t, double> weights_;              // random container children
     std::unordered_map<std::int64_t, std::string> media_folder_;    // .wem -> bank folder in Originals
     std::map<std::pair<std::int64_t, std::string>, std::size_t> audio_jobs_;
+    std::unordered_set<std::string> audio_paths_;
     std::unordered_map<std::int64_t, std::string> convolution_banks_;
     std::unordered_map<std::string, std::vector<ObjectRef>> convolution_bus_inclusions_;
 

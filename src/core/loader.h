@@ -135,8 +135,8 @@ struct NameSet {
 };
 
 // Names of all `banks` from their companion files, the lists and the name bases.
-// A report's .json is read instead of its .xml (SoundbanksInfo of a big game
-// is hundreds of MB), its strings unescaped. The names of SoundbanksInfo next
+// When both formats exist, JSON supplies names and XML fills in missing
+// object paths. JSON strings are unescaped. The names of SoundbanksInfo next
 // to the packages and one folder up (the banks of a language lie in a
 // subfolder) are read too. The name bases come last and only name IDs left
 // without a name.

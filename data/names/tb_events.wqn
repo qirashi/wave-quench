@@ -278,6 +278,10 @@ obj_dstr_wood_light
 obj_dstr_wood_tree_creak
 obj_dstr_wood_tree_down
 obj_dstr_wood_wooden_box
+obj_dstr_ceramic
+obj_dstr_metal_drain_pipes
+obj_dstr_vegitation
+obj_dstr_wood_watch_tower
 
 [ambient_persistent]
 amb_bird_chaffinch
@@ -308,6 +312,13 @@ amb_wind_gust
 amb_wind_moderate
 amb_wind_sea
 amb_wood_creaks
+amb_church_bell
+amb_exp_rock_debris
+amb_expl_art_small
+amb_insects_crickets
+amb_obj_cannon_shoot
+amb_obj_guns_air_defense_expl
+amb_wind_leaves
 
 [apk]
 GUI_buttons_cancel
@@ -440,6 +451,24 @@ tvp_vtu_koncept_bp_anim_01
 tvp_vtu_koncept_bp_anim_02
 tvp_vtu_koncept_bp_anim_03
 tvp_vtu_koncept_bp_anim_04
+npc_ch56_bz_74_1_shoot_01
+npc_ch56_bz_74_1_shoot_02
+npc_ch56_bz_74_1_shoot_03
+npc_eu_tvp_t_50_51_01
+npc_eu_tvp_t_50_51_02
+pc_ch56_bz_74_1_shoot_01
+pc_ch56_bz_74_1_shoot_02
+pc_ch56_bz_74_1_shoot_03
+pc_eu_tvp_t_50_51_01
+pc_eu_tvp_t_50_51_02
+skin_ds5151_malachite
+skin_ds5204_garnet
+skin_ds5642_obsidian
+skin_pc_stractor_antenna_cls
+skin_pc_stractor_antenna_opn
+skin_pc_stractor_minesweeper
+su_122_54_bp_cls
+su_122_54_bp_opn
 
 [damage]
 tank_physics_tank_breakdown_fire_started_FX
@@ -784,6 +813,36 @@ ev_2026_unmute_hoir
 ev_2026_unmute_piano
 ev_2026_unmute_viola
 
+[event_ny_2027]
+ev_2027_ballista_activate
+ev_2027_ballista_shot
+ev_2027_big_ben
+ev_2027_clock_inside_loop
+ev_2027_clock_loop
+ev_2027_clock_platform
+ev_2027_fireworks_cls
+ev_2027_fireworks_far
+ev_2027_hangar_amb
+ev_2027_hgr_obj_rec_off
+ev_2027_hgr_obj_rec_on
+ev_2027_sword
+ev_2027_time_start
+ev_2027_tir_hit
+ev_2027_tir_rolling
+ev_2027_ui_ballista_lose
+ev_2027_ui_ballista_win
+
+[event_ny_2027_music]
+ev_ny_2027_music
+
+[event_ny_br_2027]
+ev_glacier_ny_fireworks
+ev_glacier_ny_fireworks_whistle
+ev_glacier_ny_music
+ev_glacier_ny_trofei_up
+ev_glacier_ny_trofei_up_blue
+ev_glacier_ny_zone_close_siren
+
 [event_oliver_tree_2021]
 play_oliver_tree_2021_music_norm
 play_oliver_tree_2021_music_prem
@@ -894,6 +953,19 @@ play_hng_ya_anim_02
 play_hng_ya_anim_03
 play_hng_ya_anim_04
 play_hng_ya_anim_05
+play_hng_ballista_idle_1_3
+play_hng_ballista_idle_2
+play_hng_ballista_shot
+play_hng_knight_shoot
+play_hng_knight_standing_shot
+play_hng_knight_to_cannon
+play_hng_knight_to_knight
+play_hng_mecha_owl_complete_1
+play_hng_mecha_owl_complete_2
+play_hng_mecha_owl_complete_3
+play_hng_mecha_owl_idle_1
+play_hng_mecha_owl_idle_2_hg
+play_hng_mecha_owl_idle_2_ny
 
 [hangar_normal]
 hangar_ambient_hangar_blitz_v1_premium
@@ -1329,6 +1401,12 @@ play_hit_srfc_med_ap_stn
 play_hit_srfc_med_ap_wd
 play_hit_srfc_med_ap_wtr
 
+[maps_06_rudniki]
+amb_obj_cannon_shoot_tracer
+amb_obj_mine_car_collapse
+amb_obj_mine_car_fall
+amb_obj_mine_car_roll_slow
+
 [maps_20_cyber]
 amb_crowd_2d
 amb_crowd_kill
@@ -1390,6 +1468,9 @@ Music_America_Lakville
 
 [music_maps_america_overlord]
 Music_America_Overlord
+
+[music_maps_canal]
+Music_Canal
 
 [music_maps_canyon]
 Music_Canyon
@@ -1483,6 +1564,9 @@ Music_Rift
 
 [music_maps_rock]
 Music_Rock
+
+[music_maps_rudniki]
+Music_Rudniki
 
 [music_maps_russian_malinovka]
 Music_Russian_Malinovka

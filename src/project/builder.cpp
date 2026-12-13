@@ -1,3 +1,4 @@
+#include "core/media_names.h"
 #include "core/music.h"
 #include "core/strings.h"
 #include "project/project_builder.h"
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <ranges>
 #include <utility>
 
 namespace wq::project {
@@ -438,6 +440,82 @@ std::string NameScope::take(std::string_view name, std::int64_t id) {
 
 void ProjectBuilder::note(const std::string& text) {
     ++notes_[text];
+}
+
+std::vector<std::string_view> ProjectBuilder::report_folders(const Category& category, std::int64_t id,
+                                                             std::string_view name) const {
+    const auto* names = workspace_.names();
+    if (!options_.use_object_paths || !names) {
+        return {};
+    }
+    std::vector<std::string_view> parts;
+    auto path = names->object_path(id);
+    if (path.starts_with('\\')) {
+        path.remove_prefix(1);
+        for (const auto part : path | std::views::split('\\')) {
+            parts.emplace_back(part.begin(), part.end());
+        }
+    }
+    if (parts.size() < 3 || lowercase(parts.front()) != lowercase(category.folder) ||
+        lowercase(parts.back()) != lowercase(name)) {
+        return {};
+    }
+    parts.erase(parts.begin());
+    parts.pop_back();
+    if (!std::ranges::all_of(parts, [](std::string_view folder) {
+            return folder != "." && folder != ".." && clean_name(folder) == folder;
+        })) {
+        return {};
+    }
+    return parts;
+}
+
+Guid ProjectBuilder::report_work_unit_id(const Category& category, const std::string& fallback, std::int64_t id,
+                                         std::string_view name) {
+    return options_.use_object_paths ? report_work_unit(category, fallback, id, name).id
+                                     : work_unit_id(category, fallback);
+}
+
+WorkUnit& ProjectBuilder::report_work_unit(const Category& category, const std::string& fallback, std::int64_t id,
+                                           std::string_view name) {
+    if (!options_.use_object_paths) {
+        return work_unit(category, fallback);
+    }
+    const auto folders = report_folders(category, id, name);
+    auto unit_name =
+        !folders.empty() && valid_file_component(folders.front()) ? std::string(folders.front()) : fallback;
+    const auto key = lowercase(unit_name);
+    if (key == lowercase(kDefaultWorkUnit)) {
+        unit_name = kDefaultWorkUnit;
+    }
+    for (auto& unit : model_.work_units) {
+        if (unit.category.folder == category.folder && lowercase(unit.name) == key) {
+            return unit;
+        }
+    }
+    return work_unit(category, unit_name);
+}
+
+void ProjectBuilder::add_report_object(WorkUnit& unit, std::int64_t id, ProjectObject object) const {
+    const auto path = report_folders(unit.category, id, object.name());
+    auto folders = std::span(path);
+    if (!folders.empty() && lowercase(folders.front()) == lowercase(unit.name)) {
+        folders = folders.subspan(1);
+    }
+    auto* children = &unit.objects;
+    std::string key = "report-folder:" + unit.id.text();
+    for (const auto name : folders) {
+        key += "\\" + lowercase(name);
+        const auto folder = std::ranges::find_if(*children, [&](const ProjectObject& child) {
+            return child.type() == "Folder" && lowercase(child.name()) == lowercase(name);
+        });
+        if (folder == children->end()) {
+            children = &children->emplace_back("Folder", std::string(name), Guid::from_key(key)).children();
+        } else {
+            children = &folder->children();
+        }
+    }
+    children->push_back(std::move(object));
 }
 
 WorkUnit& ProjectBuilder::work_unit(const Category& category, const std::string& name) {

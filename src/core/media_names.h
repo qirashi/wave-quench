@@ -29,6 +29,7 @@ std::string media_file_stem(std::int64_t id, std::string_view name);
 
 // The name as media_file_stem() writes it, without the id.
 std::string safe_file_name(std::string_view name);
+bool valid_file_component(std::string_view name);
 
 // A path name ("\Actor-Mixer Hierarchy\...\shot") gives its last part.
 std::string last_part(std::string name);

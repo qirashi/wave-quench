@@ -158,6 +158,9 @@ QString named_id(const wwiser::Names* names, std::int64_t id) {
             }
         }
     }
+    if (const auto path = names ? names->object_path(id) : std::string_view{}; !path.empty()) {
+        return qs(path);
+    }
     return QStringLiteral("#%1").arg(id);
 }
 
@@ -250,12 +253,27 @@ QString object_title(const wwiser::Object& object) {
     if (!id) {
         return qs(wq::object_kind(object));
     }
+    if (const auto source = wq::sound_source_name(object); !source.empty()) {
+        return QStringLiteral("%1 [#%2]").arg(qs(source)).arg(*id);
+    }
     // objects of "Other" share one icon and have random ids: the kind tells them apart
     if (object_category(object) == Category::Other) {
         const auto plugin = wq::effect_plugin(object);
         return QStringLiteral("%1 #%2").arg(plugin.empty() ? object_kind_text(object) : qs(plugin)).arg(*id);
     }
     return QStringLiteral("#%1").arg(*id);
+}
+
+QString bank_title(const wwiser::Root& bank) {
+    const auto name = bank.bank_name();
+    const auto id = bank.id();
+    const auto* names = bank.names();
+    if (id && names && name == std::to_string(*id)) {
+        if (const auto* row = names->row(*id); row && row->hashname) {
+            return QStringLiteral("%1 [%2]").arg(qs(*row->hashname), qs(bank.filename()));
+        }
+    }
+    return qs(bank.filename());
 }
 
 QIcon media_icon() {

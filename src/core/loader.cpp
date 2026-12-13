@@ -137,53 +137,41 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
     }
 }
 
-// Big games have hundreds of MB of SoundbanksInfo: its .xml names what its
-// .json does and reads twice as slow. SoundbanksInfo is read even next to
-// the banks with a report of their own: only it names the states and game
-// parameters of the whole game.
+// Prefer JSON for names. If both formats are available, XML can supply
+// missing object paths. Shared reports also cover states and game parameters.
 constexpr wwiser::CompanionFiles kCompanionFiles{.json_over_xml = true};
 
-// SoundbanksInfo in the folders of the banks and packages and one level up
-// (the banks of a language lie in a subfolder), each file once. Each folder
-// is looked in once: a game may keep tens of thousands of banks in one.
-std::vector<std::filesystem::path> soundbanks_info_files(std::span<const wwiser::Root* const> banks,
-                                                         std::span<const std::filesystem::path> package_folders) {
+// The folders of the banks and packages and one level up (localized banks
+// lie in subfolders), in lookup order.
+std::vector<std::filesystem::path> report_folders(std::span<const wwiser::Root* const> banks,
+                                                  std::span<const std::filesystem::path> package_folders) {
     std::vector<std::filesystem::path> folders;
     std::unordered_set<std::string> seen;
     const auto add_folder = [&](const std::filesystem::path& folder) {
-        if (seen.insert(wwiser::path_to_utf8(folder)).second) {
-            folders.push_back(folder);
+        for (const auto& dir : {folder, folder.parent_path()}) {
+            if (seen.insert(file_key(dir)).second) {
+                folders.push_back(dir);
+            }
         }
     };
     for (const wwiser::Root* bank : banks) {
         add_folder(wwiser::utf8_to_path(bank->path()));
     }
     std::ranges::for_each(package_folders, add_folder);
-    std::vector<std::filesystem::path> files;
-    std::vector<std::string> keys;
-    for (const auto& folder : folders) {
-        for (const auto& dir : {folder, folder.parent_path()}) {
-            const auto file = soundbanks_info(dir);
-            if (file && std::ranges::find(keys, file_key(*file)) == keys.end()) {
-                keys.push_back(file_key(*file));
-                files.push_back(*file);
-            }
-        }
-    }
-    return files;
+    return folders;
 }
 
-// The library reads SoundbanksInfo next to each bank only; the files read
-// before are skipped.
-void add_soundbanks_info_names(wwiser::Names& names, std::span<const wwiser::Root* const> banks,
-                               std::span<const std::filesystem::path> package_folders) {
-    for (const auto& file : soundbanks_info_files(banks, package_folders)) {
-        if (lower_extension(file) == ".json") {
-            names.load_soundbanks_json(file);
+void add_report_names(wwiser::Names& names, const std::filesystem::path& folder) {
+    if (const auto file = soundbanks_info(folder)) {
+        if (lower_extension(*file) == ".json") {
+            names.load_soundbanks_json(*file);
+            names.load_soundbanks_xml_paths(folder / "SoundbanksInfo.xml");
         } else {
-            names.load_soundbanks_xml(file);
+            names.load_soundbanks_xml(*file);
         }
     }
+    names.load_plugin_info(folder / "PluginInfo.json");
+    names.load_plugin_info(folder / "PluginInfo.xml");
 }
 
 void add_base_names(wwiser::Names& names, const std::filesystem::path& file, const wwiser::Logger& logger) {
@@ -213,7 +201,9 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
 // SoundbanksInfo of the folders above them and of the packages.
 void add_bank_names(NameSet& set, std::span<const wwiser::Root* const> banks, const NameSources& sources) {
     set.names->load_for_banks(banks, sources.lists, kCompanionFiles);
-    add_soundbanks_info_names(*set.names, banks, sources.package_folders);
+    for (const auto& folder : report_folders(banks, sources.package_folders)) {
+        add_report_names(*set.names, folder);
+    }
 }
 
 // The names, then the event reports: the reports the name files include

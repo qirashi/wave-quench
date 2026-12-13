@@ -153,13 +153,17 @@ void ProjectBuilder::assign_event_identities() {
     NameScope scope;
     for (const wwiser::Object* event : events_) {
         const std::int64_t id = id_of(*event);
-        events_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("event:{}", id)),
-                           work_unit_id(kEvents, event->root().bank_name())};
+        auto name = scope.take(hashed_name(id), id);
+        const auto& bank = event->root().bank_name();
+        const auto unit = report_work_unit_id(kEvents, bank, id, name);
+        events_ids_[id] = {std::move(name), Guid::from_key(std::format("event:{}", id)), unit};
     }
     for (const wwiser::Object* event : dialogue_events_) {
         const std::int64_t id = id_of(*event);
-        dialogue_ids_[id] = {scope.take(hashed_name(id), id), Guid::from_key(std::format("dialogue:{}", id)),
-                             work_unit_id(kDynamicDialogue, event->root().bank_name())};
+        auto name = scope.take(hashed_name(id), id);
+        const auto& bank = event->root().bank_name();
+        const auto unit = report_work_unit_id(kDynamicDialogue, bank, id, name);
+        dialogue_ids_[id] = {std::move(name), Guid::from_key(std::format("dialogue:{}", id)), unit};
     }
 }
 
@@ -184,7 +188,8 @@ void ProjectBuilder::build_events() {
             }
         }
         ++report_.events;
-        work_unit(kEvents, event->root().bank_name()).objects.push_back(std::move(out));
+        auto& unit = report_work_unit(kEvents, event->root().bank_name(), id_of(*event), identity.name);
+        add_report_object(unit, id_of(*event), std::move(out));
     }
 }
 
@@ -210,7 +215,8 @@ void ProjectBuilder::build_dialogue_events() {
             note(Text::ExportDialogueEventProperties);
         }
         ++report_.dialogue_events;
-        work_unit(kDynamicDialogue, event->root().bank_name()).objects.push_back(std::move(out));
+        auto& unit = report_work_unit(kDynamicDialogue, event->root().bank_name(), id_of(*event), identity.name);
+        add_report_object(unit, id_of(*event), std::move(out));
     }
 }
 

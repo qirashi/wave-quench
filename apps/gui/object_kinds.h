@@ -40,6 +40,7 @@ QIcon object_icon(const wwiser::Object& object);
 QString object_kind_text(const wwiser::Object& object);
 // Its name, else "#<id>", else its kind.
 QString object_title(const wwiser::Object& object);
+QString bank_title(const wwiser::Root& bank);
 std::optional<std::int64_t> object_id(const wwiser::Object& object);
 // A switch, state, game parameter... by the loaded names, else "#<id>".
 QString named_id(const wwiser::Names* names, std::int64_t id);

@@ -25,6 +25,12 @@
 
 namespace wq {
 
+// The per-bank report, then the shared report in its folder or one level up.
+std::optional<std::filesystem::path> event_report_path(const wwiser::Root& bank);
+
+// Whether a preview's duration or loop contradicts a duration declared by Wwise.
+bool report_duration_differs(const wwiser::InfoDuration& report, double seconds, bool loops);
+
 class EventReports {
 public:
     // Reads the reports of `banks` not read before. A report that can't be

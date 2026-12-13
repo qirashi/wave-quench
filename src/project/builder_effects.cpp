@@ -1,5 +1,6 @@
 #include "audio/convolution_ir.h"
 #include "core/ducking.h"
+#include "core/node_text.h"
 #include "core/plugin_layouts.h"
 #include "core/strings.h"
 #include "project/project_builder.h"
@@ -24,12 +25,6 @@ PropType plugin_prop_type(ParamKind kind) noexcept {
         case ParamKind::Real: return PropType::Real32;
     }
     return PropType::Real32;
-}
-
-// Name of a plugin for the notes.
-std::string plugin_label(std::int64_t fx_id) {
-    const PluginLayout* plugin = plugin_layout(fx_id);
-    return plugin != nullptr ? std::string(plugin->name) : std::format("0x{:08X}", fx_id);
 }
 
 // The authoring tool leaves out the properties equal to their default.
@@ -81,6 +76,14 @@ bool exportable(const Effect& effect) {
 }
 
 }  // namespace
+
+std::string ProjectBuilder::plugin_label(std::int64_t id) const {
+    if (const auto label = reported_plugin_label(workspace_.names(), id); !label.empty()) {
+        return label;
+    }
+    const PluginLayout* plugin = plugin_layout(id);
+    return plugin ? std::string(plugin->name) : std::format("0x{:08X}", id);
+}
 
 // ------------------------------------------------------------------ collect
 
@@ -141,7 +144,7 @@ void ProjectBuilder::build_effects() {
     for (const std::int64_t id : sharesets_) {
         if (effect_ids_.contains(id)) {
             if (std::optional<ProjectObject> effect = effect_object(id)) {
-                unit.objects.push_back(std::move(*effect));
+                add_report_object(unit, id, std::move(*effect));
             }
         }
     }

@@ -9,6 +9,7 @@
 
 #include "audio/live_mix.h"
 #include "audio/riff_loop.h"
+#include "core/event_reports.h"
 #include "core/field_path.h"
 #include "icons/icons.h"
 
@@ -193,6 +194,7 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
         where += QStringLiteral(" · ") + tx(Text::TransportSkippedActions).arg(pick.skipped_actions);
     }
     Choice choice;
+    bool duration_differs = false;
     if (pick.voices.empty()) {
         choice = silent_choice(start, QStringLiteral("%1 · %2").arg(where, tx(Text::TransportNothingLoadedPlays)));
     } else {
@@ -212,9 +214,20 @@ Transport::Choice Transport::pick_choice(const wwiser::Object& start) {
         sounds_ = std::move(used);  // the sounds of other events are let go
         choice.subtitle = where;
         choice.length = end;
+        if (start.name() == "CAkEvent" && !replaced &&
+            std::ranges::all_of(pick.voices, [](const wq::Voice& voice) { return voice.length > 0; })) {
+            if (const auto id = wwiser::Hierarchy::id(start)) {
+                const auto report = session_.report_duration(static_cast<std::uint32_t>(*id));
+                duration_differs = report && wq::report_duration_differs(*report, end, pick.loop.has_value());
+            }
+        }
     }
     choice.start = &start;
     choice.compact_subtitle = compact;
+    if (duration_differs) {
+        choice.compact_subtitle += QStringLiteral(" · ") + tx(Text::TransportDurationDiffers);
+        choice.subtitle += QStringLiteral("\n") + tx(Text::TransportDurationDiffersTip);
+    }
     if (!choice.playable) {
         choice.compact_subtitle += QStringLiteral(" · ") + tx(Text::TransportNothingLoadedPlays);
     }

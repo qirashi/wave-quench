@@ -108,6 +108,12 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     form->addRow(without_audio);
     auto* shared_originals = new QCheckBox(tx(Text::ProjectExportSharedOriginals), &dialog);
     form->addRow(shared_originals);
+    auto* object_paths = new QCheckBox(tx(Text::ProjectExportObjectPaths), &dialog);
+    form->addRow(object_paths);
+    auto* source_paths = new QCheckBox(tx(Text::ProjectExportSourcePaths), &dialog);
+    form->addRow(source_paths);
+    QObject::connect(shared_originals, &QCheckBox::toggled, source_paths,
+                     [source_paths](bool shared) { source_paths->setEnabled(!shared); });
 
     auto* buttons = new QDialogButtonBox(&dialog);
     auto* export_button = buttons->addButton(tx(Text::ChangesExport), QDialogButtonBox::AcceptRole);
@@ -127,6 +133,8 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     ProjectExportOptions options;
     options.version = static_cast<ProjectVersion>(version->currentData().toInt());
     options.write_audio = !without_audio->isChecked();
+    options.use_object_paths = object_paths->isChecked();
+    options.use_source_paths = source_paths->isEnabled() && source_paths->isChecked();
     return ExportOptions{options, shared_originals->isChecked()};
 }
 

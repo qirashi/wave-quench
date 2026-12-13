@@ -10,6 +10,7 @@
 #include <cmath>
 #include <format>
 #include <unordered_set>
+#include <utility>
 
 // Master-Mixer Hierarchy, attenuations, game syncs, conversion settings and
 // audio devices: one Default Work Unit each.
@@ -123,11 +124,11 @@ void ProjectBuilder::assign_mixing_identities() {
                                 Guid::from_key(std::format("attenuation:{}", id)), attenuations_unit};
     }
 
-    const Guid states_unit = work_unit_id(kStates, kDefault);
     NameScope state_scope;
     for (const auto& [id, group] : state_groups_) {
-        state_group_ids_[id] = {state_scope.take(hashed_name(id), id),
-                                Guid::from_key(std::format("stategroup:{}", id)), states_unit};
+        auto name = state_scope.take(hashed_name(id), id);
+        const auto states_unit = report_work_unit_id(kStates, kDefault, id, name);
+        state_group_ids_[id] = {std::move(name), Guid::from_key(std::format("stategroup:{}", id)), states_unit};
         NameScope values;
         state_ids_[{id, kNoneState}] = {values.take("None", 0),
                                         Guid::from_key(std::format("state:{}:none", id)), states_unit};
@@ -139,11 +140,11 @@ void ProjectBuilder::assign_mixing_identities() {
         }
     }
 
-    const Guid switches_unit = work_unit_id(kSwitches, kDefault);
     NameScope switch_scope;
     for (const auto& [id, group] : switch_groups_) {
-        switch_group_ids_[id] = {switch_scope.take(hashed_name(id), id),
-                                 Guid::from_key(std::format("switchgroup:{}", id)), switches_unit};
+        auto name = switch_scope.take(hashed_name(id), id);
+        const auto switches_unit = report_work_unit_id(kSwitches, kDefault, id, name);
+        switch_group_ids_[id] = {std::move(name), Guid::from_key(std::format("switchgroup:{}", id)), switches_unit};
         NameScope values;
         for (const std::int64_t value : group.values) {
             switch_ids_[{id, value}] = {values.take(hashed_name(value), value),
@@ -151,19 +152,19 @@ void ProjectBuilder::assign_mixing_identities() {
         }
     }
 
-    const Guid params_unit = work_unit_id(kGameParameters, kDefault);
     NameScope param_scope;
     for (const auto& [id, param] : game_params_) {
-        game_param_ids_[id] = {param_scope.take(hashed_name(id), id),
-                               Guid::from_key(std::format("gameparameter:{}", id)), params_unit};
+        auto name = param_scope.take(hashed_name(id), id);
+        const auto params_unit = report_work_unit_id(kGameParameters, kDefault, id, name);
+        game_param_ids_[id] = {std::move(name), Guid::from_key(std::format("gameparameter:{}", id)), params_unit};
     }
 
-    const Guid triggers_unit = work_unit_id(kTriggers, kDefault);
     NameScope trigger_scope;
     for (const std::int64_t id : triggers_) {
         if (id != 0) {
-            trigger_ids_[id] = {trigger_scope.take(hashed_name(id), id), Guid::from_key(std::format("trigger:{}", id)),
-                                triggers_unit};
+            auto name = trigger_scope.take(hashed_name(id), id);
+            const auto triggers_unit = report_work_unit_id(kTriggers, kDefault, id, name);
+            trigger_ids_[id] = {std::move(name), Guid::from_key(std::format("trigger:{}", id)), triggers_unit};
         }
     }
 
@@ -332,10 +333,12 @@ void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, ProjectOb
 
 void ProjectBuilder::build_busses() {
     WorkUnit& unit = work_unit(kMasterMixer, kDefault);
+    std::vector<std::int64_t> roots;
     for (const wwiser::Object* bus : busses_) {
         const std::int64_t parent = initial_values(*bus).integer_or("OverrideBusId", 0);
         if (parent == 0 || !busses_ids_.contains(parent)) {
             unit.objects.push_back(bus_object(*bus, 0));
+            roots.push_back(id_of(*bus));
         }
     }
     if (unit.objects.empty()) {
@@ -356,6 +359,12 @@ void ProjectBuilder::build_busses() {
             master.add_child(ProjectObject("Bus", identity.name, identity.id));
         }
         note(Text::ExportMissingBusses);
+    }
+    if (options_.use_object_paths && !roots.empty()) {
+        auto objects = std::exchange(unit.objects, {});
+        for (std::size_t i = 0; i < roots.size(); ++i) {
+            add_report_object(unit, roots[i], std::move(objects[i]));
+        }
     }
 }
 
@@ -501,7 +510,7 @@ void ProjectBuilder::build_attenuations() {
                 usage.add(curve_xml(read_curve(curves[static_cast<std::size_t>(index)]), info.name, info.flags, curve_id));
             }
         }
-        unit.objects.push_back(std::move(out));
+        add_report_object(unit, id, std::move(out));
         ++report_.attenuations;
     }
 }
@@ -534,7 +543,7 @@ void ProjectBuilder::build_acoustic_textures() {
 // ------------------------------------------------------------------ game syncs
 
 void ProjectBuilder::build_game_syncs() {
-    WorkUnit& states = work_unit(kStates, kDefault);
+    work_unit(kStates, kDefault);
     for (const auto& [id, group] : state_groups_) {
         const Identity& identity = state_group_ids_.at(id);
         ProjectObject out("StateGroup", identity.name, identity.id);
@@ -564,11 +573,12 @@ void ProjectBuilder::build_game_syncs() {
                 item.add("IsShared").text("false");
             }
         }
-        states.objects.push_back(std::move(out));
+        auto& unit = report_work_unit(kStates, kDefault, id, identity.name);
+        add_report_object(unit, id, std::move(out));
         ++report_.state_groups;
     }
 
-    WorkUnit& switches = work_unit(kSwitches, kDefault);
+    work_unit(kSwitches, kDefault);
     for (const auto& [id, group] : switch_groups_) {
         const Identity& identity = switch_group_ids_.at(id);
         ProjectObject out("SwitchGroup", identity.name, identity.id);
@@ -579,19 +589,21 @@ void ProjectBuilder::build_game_syncs() {
         if (group.on_parameter) {
             apply_switch_on_parameter(group, out);
         }
-        switches.objects.push_back(std::move(out));
+        auto& unit = report_work_unit(kSwitches, kDefault, id, identity.name);
+        add_report_object(unit, id, std::move(out));
         ++report_.switch_groups;
     }
 
-    WorkUnit& triggers = work_unit(kTriggers, kDefault);
+    work_unit(kTriggers, kDefault);
     for (const std::int64_t id : triggers_) {
         if (const auto it = trigger_ids_.find(id); it != trigger_ids_.end()) {
-            triggers.objects.emplace_back("Trigger", it->second.name, it->second.id);
+            auto& unit = report_work_unit(kTriggers, kDefault, id, it->second.name);
+            add_report_object(unit, id, ProjectObject("Trigger", it->second.name, it->second.id));
             ++report_.triggers;
         }
     }
 
-    WorkUnit& params = work_unit(kGameParameters, kDefault);
+    work_unit(kGameParameters, kDefault);
     for (const auto& [id, param] : game_params_) {
         const Identity& identity = game_param_ids_.at(id);
         ProjectObject out("GameParameter", identity.name, identity.id);
@@ -628,7 +640,8 @@ void ProjectBuilder::build_game_syncs() {
         if (param.builtin != 0) {
             out.set("BindToBuiltInParam", PropType::Int16, param.builtin);
         }
-        params.objects.push_back(std::move(out));
+        auto& unit = report_work_unit(kGameParameters, kDefault, id, identity.name);
+        add_report_object(unit, id, std::move(out));
         ++report_.game_parameters;
     }
 }

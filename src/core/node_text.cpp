@@ -1,7 +1,10 @@
 #include "core/node_text.h"
 
+#include "core/media_names.h"
+
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
+#include <wwiser/names.h>
 #include <wwiser/value.h>
 
 #include <array>
@@ -46,7 +49,28 @@ std::string id_name(const wwiser::FieldRef& field) {
 
 std::string object_name(const wwiser::Object& object) {
     const auto* field = wwiser::Hierarchy::id_field(object);
-    return field ? id_name(*field) : std::string{};
+    if (!field) {
+        return {};
+    }
+    const auto attributes = field->attributes();
+    for (const std::string_view key : {"hashname", "guidname", "objpath", "path"}) {
+        if (const auto value = attribute(attributes, key); !value.empty()) {
+            std::string name(value);
+            return key == "objpath" ? last_part(std::move(name)) : name;
+        }
+    }
+    return {};
+}
+
+std::string sound_source_name(const wwiser::Object& object) {
+    if (object.name() != "CAkSound") {
+        return {};
+    }
+    const auto sources = wwiser::Hierarchy::sources(object);
+    if (sources.size() != 1) {
+        return {};
+    }
+    return source_file_name(object.root().names(), sources.front().source_id);
 }
 
 std::string_view object_kind(const wwiser::Object& object) {
@@ -85,11 +109,30 @@ std::string action_type(const wwiser::Object& action) {
     return field ? bracket_text(field_text(*field)) : std::string{};
 }
 
+std::string reported_plugin_label(const wwiser::Names* names, std::int64_t id) {
+    const auto* plugin = names ? names->plugin(static_cast<std::uint32_t>(id)) : nullptr;
+    if (!plugin) {
+        return {};
+    }
+    if (plugin->name.empty() || plugin->dll.empty() || plugin->name == plugin->dll) {
+        return plugin->name.empty() ? plugin->dll : plugin->name;
+    }
+    return std::format("{} ({})", plugin->name, plugin->dll);
+}
+
 std::string effect_plugin(const wwiser::Object& effect) {
     for (const auto& child : effect.children()) {
         if (child->kind() == wwiser::NodeKind::Object && child->name() == "FxBaseInitialValues") {
             const auto* field = wwiser::direct_field(*child, "fxID");
-            return field ? bracket_text(field_text(*field)) : std::string{};
+            if (!field) {
+                return {};
+            }
+            if (const auto id = wwiser::as_int(field->value())) {
+                if (auto label = reported_plugin_label(effect.root().names(), *id); !label.empty()) {
+                    return label;
+                }
+            }
+            return bracket_text(field_text(*field));
         }
     }
     return {};

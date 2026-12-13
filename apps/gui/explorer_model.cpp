@@ -170,7 +170,7 @@ void ExplorerModel::add_bank(Item& parent, std::size_t index) {
     Target target;
     target.kind = Target::Kind::Bank;
     target.bank = &bank;
-    Item& item = add(parent, target, qs(bank.filename()), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
+    Item& item = add(parent, target, bank_title(bank), bank_icon(), QStringLiteral("v%1").arg(bank.version()));
     if (const auto home = workspace.home_package(index)) {
         const wq::FileRef package{wq::FileKind::Package, *home};
         item.tooltip = QDir::toNativeSeparators(qs(workspace.input(package).file)) +

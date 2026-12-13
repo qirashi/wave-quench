@@ -354,6 +354,8 @@ add_executable(wavequench_cli
     apps/cli/dump.cpp
     apps/cli/encode.cpp
     apps/cli/events.cpp
+    apps/cli/check_streamed.cpp
+    apps/cli/merge_report_names.cpp
     apps/cli/extract.cpp
     apps/cli/find.cpp
     apps/cli/fnv.cpp

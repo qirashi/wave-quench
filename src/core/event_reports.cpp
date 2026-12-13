@@ -5,6 +5,7 @@
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -20,9 +21,11 @@ bool is_file(const fs::path& file) {
     return fs::is_regular_file(file, error);
 }
 
+}  // namespace
+
 // The bank's own report, else the SoundbanksInfo of its folder or the one
 // above (the banks of a language lie in a subfolder).
-std::optional<fs::path> report_of(const wwiser::Root& bank) {
+std::optional<fs::path> event_report_path(const wwiser::Root& bank) {
     const auto folder = wwiser::utf8_to_path(bank.path());
     const auto file = folder / wwiser::utf8_to_path(bank.filename());
     for (const auto* extension : {".json", ".xml"}) {
@@ -37,6 +40,8 @@ std::optional<fs::path> report_of(const wwiser::Root& bank) {
     return soundbanks_info(folder.parent_path());
 }
 
+namespace {
+
 void add_media(const wwiser::InfoSwitchNode& node, std::vector<std::uint32_t>& media) {
     for (const auto id : node.media) {
         if (std::ranges::find(media, id) == media.end()) {
@@ -50,6 +55,22 @@ void add_media(const wwiser::InfoSwitchNode& node, std::vector<std::uint32_t>& m
 
 }  // namespace
 
+bool report_duration_differs(const wwiser::InfoDuration& report, double seconds, bool loops) {
+    using wwiser::InfoDurationType;
+    if (report.type == InfoDurationType::Infinite) {
+        return !loops;
+    }
+    if (loops) {
+        return report.type == InfoDurationType::OneShot;
+    }
+    constexpr double tolerance = 0.05;  // seconds; report values can be rounded
+    if (!std::isfinite(seconds) || seconds <= 0 || (report.min && report.max && *report.min > *report.max)) {
+        return false;
+    }
+    return (report.min && *report.min >= 0 && seconds + tolerance < *report.min) ||
+           (report.max && *report.max >= 0 && seconds - tolerance > *report.max);
+}
+
 void EventReports::add(std::span<const wwiser::Root* const> banks, const wwiser::Logger& logger) {
     expect(banks);
     add_expected(logger);
@@ -59,7 +80,7 @@ void EventReports::expect(std::span<const wwiser::Root* const> banks) {
     expected_.clear();  // what a load that failed midway left
     expected_keys_.clear();
     for (const wwiser::Root* bank : banks) {
-        if (auto report = report_of(*bank)) {
+        if (auto report = event_report_path(*bank)) {
             auto key = file_key(*report);
             if (!read_.contains(key) && expected_keys_.emplace(std::move(key), expected_.size()).second) {
                 expected_.push_back({std::move(*report), std::nullopt, {}});

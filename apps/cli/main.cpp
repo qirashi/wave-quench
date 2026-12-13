@@ -25,12 +25,16 @@ int run(Options& options) {
     if (options.command == "find") {
         return find(options);
     }
+    if (options.command == "merge-report-names") {
+        return merge_report_names(options);
+    }
     if (options.command == "apply") {
         return apply(options);
     }
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "variant" && options.command != "encode" &&
-        options.command != "dump" && options.command != "wav" && options.command != "project") {
+        options.command != "dump" && options.command != "wav" && options.command != "project" &&
+        options.command != "check-streamed") {
         return usage();
     }
     auto workspace = open_workspace(options);
@@ -40,6 +44,9 @@ int run(Options& options) {
     }
     if (options.command == "info") {
         return info(workspace);
+    }
+    if (options.command == "check-streamed") {
+        return check_streamed(workspace);
     }
     if (options.command == "events") {
         return events(workspace);

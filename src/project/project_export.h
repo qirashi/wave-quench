@@ -41,6 +41,8 @@ struct ProjectExportOptions {
     ProjectVersion version = ProjectVersion::Wwise2019_2;
     std::string name;              // of the .wproj; the folder name if empty
     bool write_audio = true;       // decode every .wem to Originals
+    bool use_object_paths = false;  // object hierarchy from the Wwise reports
+    bool use_source_paths = false;  // WAV ShortName from report JSON for a standalone project
     double vorbis_quality = 4;     // QualityFactor of the Vorbis conversion
     i18n::Language language = i18n::Language::English;  // of the notes, stages and errors
 };

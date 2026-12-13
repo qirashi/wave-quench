@@ -72,6 +72,12 @@ Wwise generates `SoundbanksInfo.xml/.json` and per-bank `<bank>.xml/.json/.txt` 
 
 `SoundbanksInfo` covers every bank and can reach hundreds of megabytes for a large game. `<bank>.*` is written when per-bank reports are enabled. XML and JSON carry the same information.
 
+Wave Quench uses report names in the bank tree. An unnamed Sound with a single known source WAV can show that file's name next to its ID. A bank with a numeric filename can also show its name when the report has a name with the same ShortID.
+
+Wave Quench automatically reads `ObjectPath` from available reports. When a report exists in both formats, XML fills in paths missing from JSON. Paths are matched by ShortID.
+
+When exporting a standalone Wwise project, **Use WAV paths from the JSON report** keeps `ShortName` filenames and folders under `Originals/SFX` or the corresponding voice language. In the CLI, use `--source-paths`. A WAV with no usable relative path in JSON keeps the usual filename based on its media ID.
+
 Some games omit these reports or leave them unused. Games that read them can build their audio lookup as follows:
 
 - **Finding the bank for an Event.** `IncludedEvents` identifies the bank to load. Events absent from the report do not play. An Event listed in two banks can make loading the whole report fail.
@@ -85,9 +91,9 @@ Mods that preserve the existing Events and their streams can keep the original r
 
 A C++ header with constants mapping names to hashed IDs, including Events, buses, groups, and parameters. Sounds are absent.
 
-### `PluginInfo.json`
+### `PluginInfo.json/.xml`
 
-Lists the plugins the project uses. The game uses it to load plugins.
+Lists the plugins used by the project. Wave Quench looks for the report next to banks and packages and one folder up. When both formats exist, XML fills in data missing from JSON. Plugin details appear in effect labels and project export warnings.
 
 ## Three ways to store a WEM
 

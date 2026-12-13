@@ -137,6 +137,15 @@ std::string safe_file_name(std::string_view name) {
     return clean;
 }
 
+bool valid_file_component(std::string_view name) {
+    auto stem = lowercase(name.substr(0, name.find('.')));
+    stem.resize(stem.find_last_not_of(' ') + 1);
+    return !name.empty() && name == safe_file_name(name) && stem != "con" && stem != "prn" && stem != "aux" &&
+           stem != "nul" && stem != "conin$" && stem != "conout$" &&
+           !(stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.back() >= '0' &&
+             stem.back() <= '9');
+}
+
 std::string media_file_stem(std::int64_t id, std::string_view name) {
     const std::string clean = safe_file_name(name);
     return clean.empty() ? std::to_string(id) : std::format("{} [{}]", clean, id);
