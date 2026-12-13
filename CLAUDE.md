@@ -1,29 +1,25 @@
 # CLAUDE.md
 
-[English](CLAUDE.en.md) | **Русский**
+Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) creates Wwise audio mods. It uses C++20, CMake, and Qt 6. Build modes and output folders are in [Building](README.md#building) and [Сборка](README.ru.md#сборка).
 
-Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) — создание звуковых модов Wwise. C++20, CMake, Qt6. План ведём в [IDEAS.md](IDEAS.md). Режимы сборки и выходные папки описаны в разделах [Сборка](README.ru.md#сборка) и [Building](README.md#building).
+## Code guidelines
 
-## Правила кода
+- Write small, single-purpose functions with clear names and local state.
+- Use `.h` and `.cpp` files. Public library headers are included as `<wwiser/*.h>`.
+- Format only the changed lines with `git clang-format` and `.clang-format`.
+- Use RAII for ownership, avoid raw `new` and `delete`, use `const` where possible, and use `std::span` or `std::string_view` for views.
+- Handle errors explicitly with a contextual exception or an `expected` result. Avoid empty `catch` blocks.
+- The Qt-free bank library is the separate `wwiserlib` repository, tracked as `external/wwiserlib`. Follow its own CLAUDE.md. World of Tanks-specific logic lives in Wave Quench.
+- Change the library in its own repository. Once committed, run `git -C external/wwiserlib pull` and commit the updated pointer in Wave Quench. The URL in `.gitmodules` is relative (`../wwiserlib.git`).
+- Preserve wwiser's bank version branches even if the current work targets one version.
+- Put UI and export report strings in `src/i18n`. Add the key to `texts.h` and the string to every language table. Call `tx(Text::…)` from the GUI. [Localization guide](docs/localization.en.md)
 
-- Чистый код: маленькие функции, понятные имена, одна ответственность, без глобального состояния.
-- Заголовки — `.h`, исходники — `.cpp` (в библиотеке так же: `<wwiser/*.h>`).
-- Форматирование — `.clang-format`; форматируем только изменённые строки (`git clang-format`), не файлы целиком.
-- RAII, без голых `new`/`delete`, `const` везде, где можно; `std::span`/`std::string_view` для представлений.
-- Ошибки — явно (исключения с контекстом или `expected`), никаких пустых `catch`.
-- Библиотека банков — отдельный репозиторий `wwiserlib` (submodule `external/wwiserlib`), правила в её CLAUDE.md. Она не зависит от Qt. Всё специфичное для WoT находится в Wave Quench.
-- Библиотеку правим в её репозитории. После коммита там: `git -C external/wwiserlib pull`, затем коммит нового указателя в проекте. В `.gitmodules` адрес относительный (`../wwiserlib.git`).
-- Ветвления по версиям банка сохраняем как в wwiser, даже если сейчас нужна одна версия.
-- Тексты интерфейса и отчёта экспорта — только ключами `src/i18n` (`tx(Text::…)` в окнах), строк в коде окон нет. Новый текст — ключ в `texts.h` и строка в каждой таблице языка (docs/localization.md).
+## Documentation
 
-## Документы
+- [IDEAS.md](IDEAS.md) is the author's Russian-language task list. Group and order open work by topic. Summarize completed work in one line in the completed section or remove it. Git history holds change details.
+- Keep the README focused on capabilities. Put format details, format research, and verification results in `docs/`. Keep each topic in one place.
+- When updating documentation that has a language switch, update both linked versions. In `docs/`, English pages use the `.en.md` suffix.
 
-- IDEAS.md — только открытые задачи по темам и порядок. Сделанное — одной строкой в разделе «Сделано» или удалить; подробности — в истории коммитов.
-- README — что программа умеет, коротко, без истории правок и замеров.
-- Справочное (форматы, исследования, итоги сверок) — в docs/, не в IDEAS и README. Одно и то же не пишем в двух местах.
-- При правке документа с переключателем языка обновляем обе версии. Английские страницы в `docs/` имеют суффикс `.en.md`.
+## Reflection
 
-## Рефлексия
-
-Структуры данных описываем один раз — список полей с именами и типами.
-Чтение, запись и дамп выводятся из этого описания, а не пишутся вручную для каждой структуры.
+Describe a structure once as a list of typed, named fields. Derive reading, writing, and dumping from that definition.

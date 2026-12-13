@@ -100,7 +100,7 @@ Use a WEM ID from your bank in place of `123456`.
 - [WEM encoding](docs/wem-encoding.en.md)
 - [Interactive music preview](docs/music-playback.en.md)
 - [Interface localization](docs/localization.en.md)
-- [Contributor guide](AGENTS.md) and [code guidelines](CLAUDE.en.md)
+- [Contributor guide](AGENTS.md) and [code guidelines](CLAUDE.md)
 - [Icon sources](resources/icons/SOURCE.md) and [LAME source details](external/lame/SOURCE.md)
 
 ## Origin and license
