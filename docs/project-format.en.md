@@ -109,6 +109,11 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 - An RTPC uses `<Property Name Type [Value]>` with optional Value. Inside are `<RTPCList><RTPC Name="" ID ShortID=rtpcCurveID>`, a ReferenceList with the `ControlInput` Reference to a GameParameter or modulator, and the Curve. Bank RTPC parameter names (`rtpc_parameter_id`) match AkPropID names. Modulator RTPCs have their own AkRTPC_ModulatorParamID table, for example ModulatorLfoDepth → LfoDepth.
 - 2D pan RTPCs (Position_PAN_X_2D and Y) use PanX and PanY on the Panner inside PositioningInfo.
 
+- Wave Quench interpolates stored values before applying curve scaling. Sine uses the same calculation in v135 and v150. In v150, the S-Curve interpolation ratio is capped at one.
+- Regenerating a test project in Wwise 2019.2 preserved its `ENVS`, `STMG`, and `HIRC` chunks byte for byte.
+- In the Wave Quench preview, None sums curve contributions to the same property, Exclusive uses the last contribution, and Multiply multiplies them. Equivalence with the final property value in Wwise is partially verified.
+- The preview applies Game Parameter RTPCs. Bank parsing recognizes MIDIParameter and Modulator inputs, plus Switch and State in v150. These inputs, RTPC smoothing, and dynamic ENVS are pending in the preview.
+
 ## GUID-based bank order
 
 - Wwise orders certain bank lists by GUID, including all object RTPCs together with Panner curves, and Blend Track children. Numeric comparison starts with Data3, then Data2, then Data1. All 77 rebuilt lists checked followed this order.
@@ -117,6 +122,7 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 ## Blend Tracks
 
 - Write `<BlendTrackList>` after the container's StateInfo. BlendTrack uses `ShortID` equal to ulLayerID, Bool EnableCrossFading, and a LayerCrossFadeControlInput reference to a Game Parameter. Track RTPCs use the object format (Volume, MakeUpGain, Pitch, Lowpass, Highpass).
+- In v135 and v150 previews, Blend Track RTPCs apply to assigned sounds. Pitch also affects playback duration.
 - `<BlendTrackAssocList>` holds one BlendTrackAssoc per child placement, with ItemRef and CrossfadingInfo. This stores LeftEdgePos, LeftFadingMode, LeftFadingSegmentShape, and LeftFadingPos, with equivalent Right fields. Positions are Game Parameter values. Wwise rejects an empty `<BlendTrackAssocList/>`.
 - The bank curve goes from 0 at the left edge with the fade-in shape, to 1 at LeftFadingPos (Constant), 1 at RightFadingPos with the fade-out shape, and 0 at the right edge (Constant). With no fade-in (`None`), the first point is 1 at the left edge with Constant shape. With no fade-out, the final point is 1 at the right edge with RightFadingSegmentShape. Manual mode reproduces the bank points byte for byte, including zero-width fades from 130 to 130.
 - Multiple placements of one child use multiple BlendTrackAssoc elements and form one curve in the bank. A child without a curve uses a BlendTrackAssoc without CrossfadingInfo.
@@ -128,6 +134,8 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 - The Y value is the one-based index of the Switch among the group's children. 0 means no Switch. Use Constant point shapes. The bank (`Init.bnk`, pItems) stores the Switch ID in the f32 To field.
 
 ## State properties
+
+- In v52 and earlier, states are stored in `StateChunk` and the group ID is stored in the object parameters. `Default` keeps the property value, `Offset` adds a delta, and `Independent` replaces the base value. Wave Quench converts `Independent` to a delta from the base value.
 
 - `<StateInfo>` follows PositioningInfo (or precedes DuckingList for a bus). These children can appear in any order (`xs:all`):
   - `<StatePropertyList><Property Name=…/>` lists the Wwise names of properties modified by States.

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace wq::pick_detail {
 
@@ -23,6 +24,19 @@ std::size_t segment_count(const PlaylistItem& item) {
     return count;
 }
 
+bool find_playlist_item(const PlaylistItem& item, std::int64_t id, std::vector<const PlaylistItem*>& path) {
+    if (item.id == id) {
+        return true;
+    }
+    for (const PlaylistItem& child : item.children) {
+        if (find_playlist_item(child, id, path)) {
+            path.push_back(&child);
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 // A music playlist from its root group; the step counts the segments laid.
@@ -30,6 +44,9 @@ std::optional<double> Picker::music_playlist(const wwiser::Object& container, co
                                              double at) {
     push(container, PickStep::Way::Playlist, segment_count(root), depth);
     PlaylistRun run{at};
+    if (entry_ && entry_->playlist_item != 0) {
+        find_playlist_item(root, std::exchange(entry_->playlist_item, 0), run.jump_path);
+    }
     play_playlist_item(container, root, depth, run);
     if (!run.end) {
         pop(depth);
@@ -62,7 +79,12 @@ void Picker::play_playlist_once(const wwiser::Object& container, const PlaylistI
         play_playlist_segment(container, item, depth, run);
         return;
     }
-    for (const PlaylistItem* child : playlist_children(item)) {
+    const PlaylistItem* first = nullptr;
+    if (!run.jump_path.empty()) {
+        first = run.jump_path.back();
+        run.jump_path.pop_back();
+    }
+    for (const PlaylistItem* child : playlist_children(item, first)) {
         play_playlist_item(container, *child, depth, run);
     }
 }
@@ -133,6 +155,8 @@ void Picker::play_playlist_segment(const wwiser::Object& container, const Playli
     run.end = later(run.end, end);
     for (std::size_t i = segments_.size(); i-- > index;) {
         if (segments_[i].segment == segment && !segments_[i].stinger) {
+            segments_[i].playlist = &container;
+            segments_[i].playlist_item = item.id;
             run.previous = i;
             ++run.played;
             break;
@@ -144,14 +168,15 @@ void Picker::play_playlist_segment(const wwiser::Object& container, const Playli
 // sequence in their order, as many as it has of a continuous random one
 // (each once with shuffle), one of a step group (the next one, or one by
 // weight).
-std::vector<const PlaylistItem*> Picker::playlist_children(const PlaylistItem& group) {
+std::vector<const PlaylistItem*> Picker::playlist_children(const PlaylistItem& group, const PlaylistItem* first) {
     std::vector<const PlaylistItem*> out;
     if (group.children.empty()) {
         return out;
     }
     if (group.mode == PlaylistMode::StepSequence) {
         auto& next = memory_.next[group.id];
-        const std::size_t index = next % group.children.size();
+        const std::size_t index =
+            first ? static_cast<std::size_t>(first - group.children.data()) : next % group.children.size();
         next = index + 1;
         out.push_back(&group.children[index]);
         return out;
@@ -163,12 +188,18 @@ std::vector<const PlaylistItem*> Picker::playlist_children(const PlaylistItem& g
         }
         const auto avoid = static_cast<std::size_t>(std::max<std::int64_t>(group.avoid_repeat, 0));
         const std::size_t count = group.mode == PlaylistMode::StepRandom ? 1 : group.children.size();
-        for (std::size_t i = 0; i < count; ++i) {
+        if (first) {
+            out.push_back(first);
+            memory_.played[group.id] = {first->id};
+            memory_.recent[group.id] = {first->id};
+        }
+        while (out.size() < count) {
             out.push_back(&group.children[random_index(group.id, items, group.shuffle, avoid)]);
         }
         return out;
     }
-    for (const PlaylistItem& child : group.children) {
+    for (const PlaylistItem& child :
+         std::span(group.children).subspan(first ? static_cast<std::size_t>(first - group.children.data()) : 0)) {
         out.push_back(&child);
     }
     return out;

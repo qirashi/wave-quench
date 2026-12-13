@@ -20,8 +20,17 @@ namespace {
 
 constexpr double kSyncTolerance = 1e-3;  // seconds: a sync point on the exit cue
 
+enum class PlaylistJump : std::int64_t { Start, SpecificItem, LastPlayedSegment, NextSegment };
+
 double seconds(std::int64_t ms) {
     return static_cast<double>(ms) / 1000.0;
+}
+
+std::int64_t custom_cue_at(const SegmentPlay& play, double time) {
+    const auto cue = std::ranges::find_if(play.info.cues, [&](const MusicCue& marker) {
+        return is_custom_cue(marker) && std::abs(time - play.start - marker.position_ms / 1000.0) < kTimeTolerance;
+    });
+    return cue != play.info.cues.end() ? cue->id : 0;
 }
 
 }  // namespace
@@ -72,9 +81,21 @@ std::optional<double> Picker::music_switch(const wwiser::Object& container, int 
         const auto point = sync_point(first_segment, from, rule.sync_type, rule.source_cue_filter);
         const double time = point ? point->second : from;
         double same_time = 0;
+        std::int64_t source_cue = 0;
         if (point) {
             const SegmentPlay& play = segments_[point->first];
             same_time = time - play.entry();
+            source_cue = custom_cue_at(play, time);
+            const double position_ms = (time - play.start) * 1000.0;
+            last_music_exit_ms_[play.segment] = position_ms < exit_cue_ms(play.info) - kSyncTolerance * 1000.0
+                                                    ? std::max(position_ms, entry_cue_ms(play.info))
+                                                    : entry_cue_ms(play.info);
+            if (play.playlist) {
+                const auto queued = std::span(segments_).subspan(point->first + 1);
+                const auto next_item = std::ranges::find(queued, play.playlist, &SegmentPlay::playlist);
+                last_playlist_positions_[play.playlist] =
+                    PlaylistPosition{play.playlist_item, next_item == queued.end() ? 0 : next_item->playlist_item};
+            }
             const bool on_exit = std::abs(time - play.exit()) < kSyncTolerance;
             leave_switch_source(first_segment, point->first,
                                 {time, 0, 0, rule.play_post_exit && on_exit, rule.source_fade});
@@ -82,7 +103,7 @@ std::optional<double> Picker::music_switch(const wwiser::Object& container, int 
         continuous_loop_.reset();  // a new loop comes with the destination
         pick_.transitions.push_back({time, &container, playing, next, 0});
         first_segment = segments_.size();
-        enter(container, rule, time, same_time, next, depth);
+        enter(container, rule, time, same_time, next, depth, source_cue);
         playing = next;
         pick_.steps[step].plays = next;
     }
@@ -252,7 +273,8 @@ void Picker::leave_switch_source(std::size_t first_segment, std::size_t playing,
 // rule if it has one (its entry cue on `time`, the destination on its exit
 // cue), on the cue the rule asks for, with its fade-in.
 std::optional<double> Picker::enter(const wwiser::Object& container, const TransitionRule& rule, double time,
-                                    double same_time, const wwiser::Object* destination, int depth) {
+                                    double same_time, const wwiser::Object* destination, int depth,
+                                    std::int64_t source_cue) {
     std::optional<double> end;
     if (rule.transition && rule.transition->segment_id != 0) {
         const TransitionSegment& bridge = *rule.transition;
@@ -270,8 +292,29 @@ std::optional<double> Picker::enter(const wwiser::Object& container, const Trans
         }
     }
     if (destination) {
-        entry_ = SegmentEntry{time,      rule.entry_type,     rule.destination_cue_filter,
-                              same_time, rule.play_pre_entry, rule.destination_fade};
+        std::int64_t playlist_item = 0;
+        const auto previous = last_playlist_positions_.find(destination);
+        switch (static_cast<PlaylistJump>(rule.jump_to_type)) {
+            case PlaylistJump::SpecificItem: playlist_item = rule.jump_to_id; break;
+            case PlaylistJump::LastPlayedSegment:
+                if (previous != last_playlist_positions_.end()) {
+                    playlist_item = previous->second.last;
+                }
+                break;
+            case PlaylistJump::NextSegment:
+                if (previous != last_playlist_positions_.end()) {
+                    playlist_item = previous->second.next;
+                }
+                break;
+            case PlaylistJump::Start: break;
+        }
+        const auto cue_filter = rule.match_source_cue_name ? source_cue : rule.destination_cue_filter;
+        const auto entry_type = rule.match_source_cue_name && source_cue == 0 &&
+                                        rule.entry_type == static_cast<std::int64_t>(MusicEntry::RandomCustomCue)
+                                    ? static_cast<std::int64_t>(MusicEntry::EntryCue)
+                                    : rule.entry_type;
+        entry_ = SegmentEntry{
+            time, entry_type, cue_filter, same_time, rule.play_pre_entry, rule.destination_fade, playlist_item};
         end = later(end, walk(*destination, depth + 1, time));
         entry_.reset();
     }
@@ -291,16 +334,37 @@ void Picker::post_trigger(std::int64_t trigger, double at, int depth) {
     if (!segment) {
         return;
     }
-    const auto point = sync_point(*playing, at, stinger->sync_type, stinger->cue_filter);
-    if (!point) {
+    const auto previous = std::ranges::find_if(pick_.transitions.rbegin(), pick_.transitions.rend(),
+                                               [&](const MusicTransition& item) { return item.trigger == trigger; });
+    if (previous != pick_.transitions.rend() && at < previous->at + seconds(stinger->dont_repeat_ms)) {
         return;
     }
-    entry_ = SegmentEntry{point->second, 0, 0, 0, true, {}};
+    std::optional<double> sync;
+    auto remaining = stinger->segment_look_ahead;
+    for (std::size_t i = *playing; i < segments_.size(); ++i) {
+        const SegmentPlay& play = segments_[i];
+        if (play.stinger) {
+            continue;
+        }
+        const auto point = next_sync_ms(play.info, play.meter, stinger->sync_type, stinger->cue_filter,
+                                        (std::max(at, play.entry()) - play.start) * 1000.0);
+        if (point) {
+            sync = std::max(at, play.start + *point / 1000.0);
+            break;
+        }
+        if (remaining-- <= 0) {
+            break;
+        }
+    }
+    if (!sync) {
+        return;
+    }
+    entry_ = SegmentEntry{*sync, 0, 0, 0, true, {}};
     laying_stinger_ = true;
-    walk(*segment, depth + 1, point->second);
+    walk(*segment, depth + 1, *sync);
     laying_stinger_ = false;
     entry_.reset();
-    pick_.transitions.push_back({point->second, nullptr, nullptr, segment, trigger});
+    pick_.transitions.push_back({*sync, nullptr, nullptr, segment, trigger});
 }
 
 // The stinger of the trigger on the segment or the nearest music above it.

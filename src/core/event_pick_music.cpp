@@ -102,7 +102,7 @@ void Picker::drop_silent_voices() {
 std::optional<double> Picker::music_segment(const wwiser::Object& segment, int depth, double at) {
     const MusicSegmentInfo info = read_music_segment(initial_values(segment));
     const std::optional<SegmentEntry> entry = std::exchange(entry_, std::nullopt);
-    const double start = entry ? entry->time - entry_offset(info, *entry) / 1000.0 : at;
+    const double start = entry ? entry->time - entry_offset(segment, info, *entry) / 1000.0 : at;
     SegmentPlay play{&segment, start, info, music_meter(segment), pick_.voices.size(), 0, laying_stinger_};
     const auto end = together(segment, PickStep::Way::Together, depth, start);
     play.end_voice = pick_.voices.size();
@@ -115,10 +115,14 @@ std::optional<double> Picker::music_segment(const wwiser::Object& segment, int d
 }
 
 // Ms from the start of the segment to the cue the entry starts at.
-double Picker::entry_offset(const MusicSegmentInfo& info, const SegmentEntry& entry) {
+double Picker::entry_offset(const wwiser::Object& segment, const MusicSegmentInfo& info, const SegmentEntry& entry) {
     if (static_cast<MusicEntry>(entry.entry_type) == MusicEntry::SameTime) {
         const double position = entry_cue_ms(info) + entry.same_time * 1000.0;
         return position < exit_cue_ms(info) ? position : entry_cue_ms(info);
+    }
+    if (static_cast<MusicEntry>(entry.entry_type) == MusicEntry::LastExitTime) {
+        const auto last = last_music_exit_ms_.find(&segment);
+        return last != last_music_exit_ms_.end() ? last->second : entry_cue_ms(info);
     }
     const std::vector<double> cues = entry_cues_ms(info, entry.entry_type, entry.cue_filter);
     if (cues.size() == 1) {

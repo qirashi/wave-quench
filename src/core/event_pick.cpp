@@ -431,15 +431,37 @@ std::optional<double> Picker::own_source(const wwiser::Object& object, double at
 // parameters and states), loops and initial delay.
 void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
     int levels = 0;
+    const wwiser::Object* child = nullptr;
     for (const wwiser::Object* object = &sound; object && levels < kMaxDepth;
-         object = hierarchy_.parent(*object), ++levels) {
+         child = object, object = hierarchy_.parent(*object), ++levels) {
         const auto version = object->root().version();
         const bool voice_filters = has_voice_filters(version);
         const bool maximum = version == 150 && game_.maximum_filter_accumulation.value_or(false);
         const NodeView base = node_base(*object);
-        apply_rtpcs(base.object("InitialRTPC"), voice);
+        apply_rtpcs(read_rtpcs(base.object("InitialRTPC")), voice, version);
+        if (voice_filters && child && object->name() == "CAkLayerCntr") {
+            if (const auto child_id = wwiser::Hierarchy::id(*child)) {
+                for (const BlendTrack& track : read_blend_tracks(initial_values(*object))) {
+                    if (std::ranges::find(track.children, *child_id, &BlendChild::child_id) != track.children.end()) {
+                        apply_rtpcs(track.rtpcs, voice, version);
+                    }
+                }
+            }
+        }
         apply_states(base.object("StateChunk"), voice);
         const NodeView params = base.object("NodeInitialParams");
+        if (version <= 56) {
+            voice.volume_db += params.number_or("Volume", 0) +
+                               uniform(params.number_or("Volume.min", 0), params.number_or("Volume.max", 0));
+            voice.pitch_cents += params.number_or("Pitch", 0) +
+                                 uniform(params.number_or("Pitch.min", 0), params.number_or("Pitch.max", 0));
+            voice.filters.lowpass.amount += params.number_or("LPF", 0);
+            if (object == &sound) {
+                const auto loops = initial_values(sound).integer_or("Loop", 1);
+                voice.infinite = loops == 0;
+                voice.plays = static_cast<int>(std::max<std::int64_t>(1, loops));
+            }
+        }
         for (const BankProp& prop : bank_props(params)) {
             if (prop.name == "Volume" || prop.name == "MakeUpGain") {
                 voice.volume_db += prop.value;
@@ -478,7 +500,7 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
                 voice.filters.highpass.amount += prop.value;
             }
         }
-        apply_rtpcs(initial.object("InitialRTPC"), voice, true);
+        apply_rtpcs(read_rtpcs(initial.object("InitialRTPC")), voice, bus->root().version(), true);
         apply_states(initial.object("StateChunk"), voice, true);
         apply_bus_eq(*bus, voice);
     }
@@ -547,11 +569,11 @@ std::vector<const wwiser::Object*> Picker::output_buses(const wwiser::Object& so
     return buses;
 }
 
-void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
+void Picker::apply_rtpcs(std::span<const Rtpc> rtpcs, Voice& voice, std::uint32_t bank_version, bool bus) {
     const ParamTest gain = bus ? bus_volume_param : volume_param;
     // Combine curves for the same property before adding its contribution to the voice.
     std::vector<std::pair<std::string, double>> contributions;
-    for (const Rtpc& rtpc : read_rtpcs(initial_rtpc)) {
+    for (const Rtpc& rtpc : rtpcs) {
         if (rtpc.source != RtpcSource::GameParameter ||
             (bus && !gain(rtpc.param) && !lowpass_param(rtpc.param) && !highpass_param(rtpc.param))) {
             continue;
@@ -581,9 +603,8 @@ void Picker::apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus) {
             existing->second += value;
         }
     }
-    const auto version = initial_rtpc ? initial_rtpc.node()->root().version() : 0;
-    const bool filters = bus || has_voice_filters(version);
-    const bool maximum = !bus && version == 150 && game_.maximum_filter_accumulation.value_or(false);
+    const bool filters = bus || has_voice_filters(bank_version);
+    const bool maximum = !bus && bank_version == 150 && game_.maximum_filter_accumulation.value_or(false);
     for (const auto& [param, value] : contributions) {
         if (gain(param)) {
             voice.volume_db += value;
@@ -622,6 +643,9 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice, bool bus) {
             voice.filters.highpass.amount += state_value(group, highpass_param, value);
         } else {
             voice.pitch_cents += state_value(group, pitch_param, value);
+            if (chunk.node()->root().version() <= 56) {
+                voice.filters.lowpass.amount += state_value(group, lowpass_param, value);
+            }
         }
     }
 }
@@ -722,7 +746,7 @@ double Picker::state_value(const StateGroupUse& group, ParamTest param, std::opt
     double sum = 0;
     for (const StateValue& prop : state_values(*found, hierarchy_).value_or(std::vector<StateValue>{})) {
         if (param(prop.param)) {
-            sum += prop.value;
+            sum += prop.offset();
         }
     }
     return sum;

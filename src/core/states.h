@@ -35,12 +35,17 @@ struct StateValue {
     std::string param;
     double value = 0;
     const wwiser::Field* field = nullptr;  // pValue, edited in place
+    bool independent = false;              // AkValueMeaning in v52 and older
+    double base_value = 0;
+
+    double offset() const { return independent ? value - base_value : value; }
 };
 
 struct StateAssignment {
     std::int64_t state_id = 0;
     std::int64_t values_id = 0;      // up to v145: the CAkState with the values (ulStateInstanceID)
     std::vector<StateValue> values;  // since v146: the values kept in the state itself
+    NodeView legacy_params;
 };
 
 struct StateGroupUse {

@@ -84,6 +84,32 @@ std::vector<std::pair<std::int64_t, StateTransitions>> read_state_transitions(co
 
 StateChunk read_state_chunk(const NodeView& chunk) {
     StateChunk out;
+    if (chunk.field("ulNumStates")) {
+        const NodeView owner(chunk.node()->parent());
+        NodeView params = owner.object("NodeInitialParams");
+        if (!params) {
+            params = owner.object("BusInitialParams");
+        }
+        const auto group_id = params.integer_or("ulStateGroupID", owner.integer_or("ulStateGroupID", 0));
+        if (group_id != 0) {
+            const auto* sync = chunk.field("eStateSyncType");
+            if (!sync) {
+                sync = chunk.field("eStateSyncType?");
+            }
+            if (!sync) {
+                sync = owner.field("eStateSyncType");
+            }
+            StateGroupUse group{group_id, sync ? sync->int_value() : 0, sync, {}};
+            for (const NodeView& state : chunk.list("pStates").items()) {
+                group.states.push_back({state.integer_or("ulStateID", 0),
+                                        state.integer_or("ulStateInstanceID", 0),
+                                        {},
+                                        params ? params : owner});
+            }
+            out.groups.push_back(std::move(group));
+        }
+        return out;
+    }
     for (const NodeView& item : chunk.list("stateProps").items()) {
         const std::int64_t id = item.integer_or("PropertyId", 0);
         out.properties.push_back(
@@ -105,7 +131,6 @@ StateChunk read_state_chunk(const NodeView& chunk) {
 
 std::vector<StateValue> read_state_values(const NodeView& state) {
     const auto initial = state.object("StateInitialValues");
-    // Through v52 only explicit offsets can use the additive state path.
     if (const auto legacy = initial.object("AkStdParameters"); legacy) {
         std::vector<StateValue> values;
         constexpr std::string_view names[] = {"Volume", "LFEVolume", "Pitch", "LPF"};
@@ -113,12 +138,13 @@ std::vector<StateValue> read_state_values(const NodeView& state) {
         constexpr std::string_view meanings[] = {"eVolumeValueMeaning", "eLFEValueMeaning",
                                                  "ePitchValueMeaning", "eLPFValueMeaning"};
         for (std::size_t i = 0; i < std::size(names); ++i) {
-            if (state.node()->root().version() <= 52 && legacy.integer_or(meanings[i], -1) != 2) {
-                continue;  // Default and Independent are not additive offsets.
+            const auto meaning = state.node()->root().version() <= 52 ? legacy.integer_or(meanings[i], 0) : 2;
+            if (meaning != 1 && meaning != 2) {
+                continue;  // Default uses the object's normal property.
             }
             if (const auto* field = legacy.field(names[i])) {
-                values.push_back({static_cast<std::int64_t>(i), std::string(params[i]),
-                                  legacy.number_or(names[i], 0), field});
+                values.push_back({static_cast<std::int64_t>(i), std::string(params[i]), legacy.number_or(names[i], 0),
+                                  field, meaning == 1});
             }
         }
         return values;
@@ -135,7 +161,15 @@ std::optional<std::vector<StateValue>> state_values(const StateAssignment& state
     if (!object || object->name() != "CAkState") {
         return std::nullopt;
     }
-    return read_state_values(NodeView(object));
+    auto values = read_state_values(NodeView(object));
+    for (StateValue& value : values) {
+        if (value.independent) {
+            const std::string name = value.param == "LFE" ? "LFEVolume" : value.param;
+            value.base_value =
+                state.legacy_params.number_or(value.param, state.legacy_params.number_or(name + "Main", 0));
+        }
+    }
+    return values;
 }
 
 }  // namespace wq

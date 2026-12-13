@@ -2,7 +2,7 @@
 
 **English** | [Русский](music-playback.md)
 
-This reference covers music scheduling in event previews (`core/event_pick_music.cpp`, `event_pick_playlist.cpp`, `event_pick_transition.cpp`, and `core/music_sync.h`), how events respond to Switches and States during playback (`event_pick.cpp` and `event_pick_containers.cpp`), and the assumptions that still need comparison with Wwise.
+Wave Quench schedules music segments and responds to Switch, State, and Trigger changes during event playback.
 
 ## Scheduling
 
@@ -36,9 +36,11 @@ This reference covers music scheduling in event previews (`core/event_pick_music
   - **Entry Cue.**
   - **Same Time:** the same time after entry as the source.
   - **Random Cue:** entry or a custom marker.
-  - **Random Custom Cue:** a custom marker filtered by name.
+  - **Random Custom Cue:** a custom marker filtered by name. Match Source Cue Name uses the marker at the source's transition point.
+  - **Last Exit Time:** the position where the destination segment was previously interrupted. After it plays through its Exit Cue, the next entry starts from the entry cue.
   - A transition segment aligns its entry cue with the sync point. The destination aligns with that segment's Exit Cue.
-- A Trigger finds a stinger on the playing segment or its closest music ancestor. The stinger segment aligns its entry cue with its own sync point and plays over the mix, with pre-entry and post-exit.
+- A transition into a playlist can start at the beginning, at a specified item, at the last played item, or at the next scheduled item. The preview records the last and next items when leaving the playlist.
+- A Trigger finds a stinger on the playing segment or its closest music ancestor. The stinger segment aligns its entry cue with its sync point and plays over the mix, with pre-entry and post-exit. The search covers the current segment and up to `numSegmentLookAhead` more. The same trigger is blocked until the scheduled sync point plus `DontRepeatTime`.
 - For a music Switch Container with `bIsContinuePlayback` off, a change to one of its groups that still resolves to the same object restarts that object using a self-transition. With the flag on, the object continues. Changes in unrelated groups have no effect.
 - A Switch Track uses `TransParams`. It searches the track segment for a sync point after the change using `eSyncType` and `uCueFilterHash`. The old sub-track fades out with `srcFadeParams`, and the new one starts at the same point with `destFadeParams`. Its clips play from their scheduled positions within the segment. A change after the segment's Exit Cue has no effect on the track.
 - A regular Switch Container updates the playing child when `bIsContinuousValidation` is set. Otherwise it reads the Switch value at startup. Child settings come from `AkSwitchNodeParams`:
@@ -61,10 +63,10 @@ This reference covers music scheduling in event previews (`core/event_pick_music
 - Choices for a key come from the open banks, including Switch Containers in the group, other trees, Switch Tracks, and object State settings.
 - A report's `SwitchContainers` section holds the event's tree by GUID, with `.wem` leaves (`Media/File Id`). `DefaultSwitchValue` is the default for its level. The value name and ID come from the report's `StateGroups` or `SwitchGroups`. Wave Quench reads the bank's own report first, then a neighboring or parent `SoundbanksInfo`. This section appears in Atomic Heart reports (Wwise 2019+) and is absent from the Blitz report.
 
-## Assumptions pending verification
+## Preview rules
 
-- **Signs of fade offsets.** Fade-out starts one offset before the sync point. Fade-in starts at the point plus its offset, so a negative offset plays the destination before the entry cue. The Audiokinetic documentation was unavailable during the check. The convention was inferred from Mir Tankov's `music_interactive` rules, including 5000/5000 and 5000/−5000, and 1000/500 and 1000/−500. With these signs, the pairs give symmetric crossfades ending at or centered on the sync point.
-- **Playlist transitions always use Exit Cue** regardless of the rule's synchronization. All 440 playlist rules examined in Mir Tankov and Blitz already specify Exit Cue.
+- Fade-out starts at the sync point minus its offset. Fade-in starts at the sync point plus its offset. A negative fade-in offset can start playback before the entry cue.
+- Transitions between playlist items use Exit Cue.
 - Fade shapes use the curves from Play fades (`curve_ratio`). If a voice ends before its fade can finish, the fade is shortened.
 - **Children lacking `AkSwitchNodeParams`, including all children after v150**, stop on a value change because the bank has no `eOnSwitchMode`. Regular Switch fades are linear.
 - **States with no transition time** change gain over 5 ms to prevent clicks. State Next Custom Cue uses any custom marker because the group has no name filter.

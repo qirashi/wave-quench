@@ -63,6 +63,8 @@ struct SegmentPlay {
     std::size_t first_voice = 0;
     std::size_t end_voice = 0;
     bool stinger = false;  // over the music, not part of it
+    const wwiser::Object* playlist = nullptr;
+    std::int64_t playlist_item = 0;
 
     double entry() const { return start + entry_cue_ms(info) / 1000.0; }
     double exit() const { return start + exit_cue_ms(info) / 1000.0; }
@@ -77,6 +79,7 @@ struct SegmentEntry {
     double same_time = 0;  // SameTime: seconds the source played after its entry cue
     bool pre_entry = true;
     MusicFade fade_in;
+    std::int64_t playlist_item = 0;
 };
 
 // Where the music leaves its source: the voices that stop there, and whether
@@ -96,6 +99,7 @@ struct PlaylistRun {
     std::optional<double> end;            // of the last voice
     std::size_t played = 0;
     bool stopped = false;  // an endless item is laid: nothing after it plays
+    std::vector<const PlaylistItem*> jump_path;  // from the selected item up to the root, consumed from the back
 };
 
 std::vector<std::int64_t> child_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& parent);
@@ -174,7 +178,7 @@ private:
     std::optional<double> own_source(const wwiser::Object& object, double at);
     void apply_props(const wwiser::Object& sound, Voice& voice);
     std::vector<const wwiser::Object*> output_buses(const wwiser::Object& sound) const;
-    void apply_rtpcs(const NodeView& initial_rtpc, Voice& voice, bool bus = false);
+    void apply_rtpcs(std::span<const Rtpc> rtpcs, Voice& voice, std::uint32_t bank_version, bool bus = false);
     void apply_bus_eq(const wwiser::Object& bus, Voice& voice);
     void apply_states(const NodeView& chunk, Voice& voice, bool bus = false);
     std::size_t mine(int depth) const { return step_at_.at(depth); }
@@ -205,11 +209,11 @@ private:
     void play_endless(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
     void play_playlist_segment(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
     int loop_count(const PlaylistItem& item);
-    std::vector<const PlaylistItem*> playlist_children(const PlaylistItem& group);
+    std::vector<const PlaylistItem*> playlist_children(const PlaylistItem& group, const PlaylistItem* first);
     double last_change() const;
 
     std::optional<double> music_segment(const wwiser::Object& segment, int depth, double at);
-    double entry_offset(const MusicSegmentInfo& info, const SegmentEntry& entry);
+    double entry_offset(const wwiser::Object& segment, const MusicSegmentInfo& info, const SegmentEntry& entry);
     void enter_segment(const SegmentPlay& play, const SegmentEntry& entry);
     MusicMeter music_meter(const wwiser::Object& object) const;
     void collect_triggers(const wwiser::Object& segment);
@@ -227,7 +231,8 @@ private:
     void leave(const MusicExit& exit);
     void leave_switch_source(std::size_t first_segment, std::size_t playing, const MusicExit& exit);
     std::optional<double> enter(const wwiser::Object& container, const TransitionRule& rule, double time,
-                                double same_time, const wwiser::Object* destination, int depth);
+                                double same_time, const wwiser::Object* destination, int depth,
+                                std::int64_t source_cue = 0);
     void post_trigger(std::int64_t trigger, double at, int depth);
     std::optional<MusicStinger> stinger_for(const wwiser::Object& segment, std::int64_t trigger) const;
     void drop_silent_voices();
@@ -248,6 +253,12 @@ private:
     std::span<const GameChange> history_;
     Pick pick_;
     std::vector<SegmentPlay> segments_;  // in the order laid
+    std::unordered_map<const wwiser::Object*, double> last_music_exit_ms_;
+    struct PlaylistPosition {
+        std::int64_t last = 0;
+        std::int64_t next = 0;
+    };
+    std::unordered_map<const wwiser::Object*, PlaylistPosition> last_playlist_positions_;
     std::optional<SegmentEntry> entry_;  // for the next segment laid
     bool laying_stinger_ = false;
     std::vector<PickStep> unplayable_steps_;

@@ -126,6 +126,11 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 - RTPC: `<Property Name Type [Value]>` (значение необязательно), внутри `<RTPCList><RTPC Name="" ID ShortID=rtpcCurveID>`, ReferenceList с Reference «ControlInput» на GameParameter или модулятор, затем Curve. Имена параметров RTPC в банке (`rtpc_parameter_id`) совпадают с именами AkPropID; у RTPC на модуляторах своя таблица (AkRTPC_ModulatorParamID: ModulatorLfoDepth → LfoDepth).
 - RTPC на панораме 2D (Position_PAN_X_2D / Y) живут на объекте Panner внутри PositioningInfo (PanX / PanY).
 
+- Wave Quench интерполирует значения из банка перед применением шкалы. В v135 и v150 форма Sine рассчитывается одинаково. В v150 коэффициент S-Curve ограничен единицей сверху.
+- При пересборке тестового проекта в Wwise 2019.2 чанки `ENVS`, `STMG` и `HIRC` сохранились побайтно.
+- В предпрослушивании Wave Quench режим None суммирует вклады кривых одного свойства, Exclusive берёт последний вклад, Multiply перемножает вклады. Совпадение этих режимов с итоговым значением свойства в Wwise подтверждено частично.
+- Проигрыватель применяет RTPC от Game Parameter. MIDIParameter, Modulator и входы Switch и State в v150 распознаются при чтении. Эти входы, сглаживание RTPC и динамические ENVS пока недоступны в предпрослушивании.
+
 ## Порядок в банке по GUID
 
 - Некоторые списки банки Wwise пишет не в порядке проекта, а по GUID: RTPC объекта (все свойства вместе, и кривые его Panner тоже) и детей дорожки Blend. GUID сравниваются как числа: сначала Data3, затем Data2, затем Data1 (проверено на всех 77 таких списках собранных банок).
@@ -134,6 +139,7 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 ## Дорожки Blend
 
 - `<BlendTrackList>` после StateInfo контейнера; у BlendTrack — `ShortID` = ulLayerID, свойство EnableCrossFading (Bool) и ссылка LayerCrossFadeControlInput на игровой параметр, RTPC дорожки — как у объектов (Volume, MakeUpGain, Pitch, Lowpass, Highpass).
+- В предпрослушивании v135 и v150 RTPC дорожки Blend действуют на назначенные ей звуки. Pitch влияет и на длительность воспроизведения.
 - `<BlendTrackAssocList>`: на каждое размещение ребёнка — BlendTrackAssoc с ItemRef и CrossfadingInfo (LeftEdgePos, LeftFadingMode, LeftFadingSegmentShape, LeftFadingPos, то же для Right). Позиции — значения игрового параметра. Пустой `<BlendTrackAssocList/>` Wwise не загружает.
 - Кривая ребёнка в банке строится из участков: 0 на левом краю (форма — форма входа) → 1 в LeftFadingPos (Constant) → 1 в RightFadingPos (форма выхода) → 0 на правом краю (Constant). Без входа (`None`) первая точка — 1 на левом краю с формой Constant; без выхода последняя — 1 на правом краю с формой RightFadingSegmentShape. Режим Manual с позициями даёт точки побайтно, в том числе вход нулевой ширины (130 → 130).
 - Ребёнок, поставленный на дорожку несколько раз, — несколько BlendTrackAssoc, в банке одна кривая с точками всех участков. Ребёнок без кривой — BlendTrackAssoc без CrossfadingInfo.
@@ -145,6 +151,8 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 - Y точки — номер переключателя среди детей группы с 1, 0 — «нет переключателя». Формы точек Constant. В банке (Init.bnk, pItems) «To» — id переключателя, записанный в поле f32.
 
 ## Свойства по состояниям
+
+- В v52 и более ранних банках состояния находятся в `StateChunk`, ID группы — в параметрах объекта. `Default` сохраняет значение свойства, `Offset` добавляет смещение, `Independent` заменяет базовое значение. Wave Quench преобразует `Independent` в разницу с базовым значением.
 
 - `<StateInfo>` сразу после PositioningInfo (у шин — перед DuckingList), внутри (порядок любой, xs:all):
   - `<StatePropertyList><Property Name=…/>` — какие свойства меняют состояния, имена свойств Wwise;

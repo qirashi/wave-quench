@@ -112,17 +112,16 @@ double curve_ratio(CurveShape shape, double t) {
 
 namespace {
 
-// Wwise 2023 authoring evaluator (Wwiselib.dll). Keep other versions and
-// synthetic playback fades on the existing interpolation path.
-double curve_ratio_150(CurveShape shape, double t) {
+// Verified against the v135 and v150 sound engines.
+double curve_ratio_wwise(CurveShape shape, double t, std::uint32_t bank_version) {
     if (t <= 0 || t >= 1) {
         return curve_ratio(shape, t);
     }
     constexpr double kPi = std::numbers::pi;
     switch (shape) {
         case CurveShape::Sine: {
-            const double sine = t * (2 - t);
-            return sine * (0.775 + 0.225 * sine);
+            const double angle = t * kPi / 2;
+            return angle * (0.98676056 + angle * (0.05066058 + angle * (-0.23221101 + angle * 0.036957528)));
         }
         case CurveShape::InvSCurve: {
             const double angle = std::min(t, 1 - t) * kPi;
@@ -134,8 +133,9 @@ double curve_ratio_150(CurveShape shape, double t) {
         case CurveShape::SCurve: {
             const double angle = t * kPi;
             const double squared = angle * angle;
-            return std::min(1.0, ((0.00048483399 * squared - 0.01961384) * squared + 0.24767479) *
-                                     squared + 0.00069670216);
+            const double value =
+                ((0.00048483399 * squared - 0.01961384) * squared + 0.24767479) * squared + 0.00069670216;
+            return bank_version == 135 ? value : std::min(1.0, value);
         }
         case CurveShape::SineRecip: {
             const double angle = t * kPi / 2;
@@ -173,7 +173,8 @@ double interpolate_curve(const Curve& curve, double x, CurveScaling scale) {
 }  // namespace
 
 double curve_ratio(CurveShape shape, double t, std::uint32_t bank_version) {
-    return bank_version == 150 ? curve_ratio_150(shape, t) : curve_ratio(shape, t);
+    return bank_version == 135 || bank_version == 150 ? curve_ratio_wwise(shape, t, bank_version)
+                                                      : curve_ratio(shape, t);
 }
 
 double curve_segment_value(const CurvePoint& from, const CurvePoint& to, double t, CurveScaling scaling,
@@ -336,6 +337,9 @@ std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings) {
                 continue;  // old banks have no high-pass curves
             }
             ObsOccCurve curve{input, output, node.integer_or("bCurveEnabled", 0) != 0, {}};
+            if (node.node()->root().version() == 135) {
+                curve.curve.bank_version = 135;
+            }
             curve.curve.scaling = static_cast<CurveScaling>(node.integer_or("eCurveScaling", 0));
             curve.curve.points = read_points(node.list("aPoints"), curve.curve.scaling);
             curves.push_back(std::move(curve));

@@ -88,7 +88,7 @@ ProjectObject ProjectBuilder::custom_state(const StateAssignment& state, std::st
             note(Text::ExportStateValueNotCarried, value.param);
             continue;
         }
-        out.set(target->name, target->type, typed_value(target->type, value.value));
+        out.set(target->name, target->type, typed_value(target->type, value.offset()));
     }
     for (const StateProperty& property : listed) {
         const std::optional<ParameterProperty> target = resolve(property.param_id, property.param);

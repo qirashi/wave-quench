@@ -57,8 +57,7 @@ std::optional<double> next_sync_ms(const MusicSegmentInfo& segment, const MusicM
 // The cues the destination may start at, by AkEntryType: the entry cue,
 // itself or among the custom ones (RandomCue), the custom ones of the filter
 // (RandomCustomCue; the entry cue if there are none). SameTime and
-// LastExitTime start at the entry cue here: the caller moves SameTime on by
-// the time the source played after its own entry cue.
+// LastExitTime use positions from playback, resolved by the caller.
 std::vector<double> entry_cues_ms(const MusicSegmentInfo& segment, std::int64_t entry_type, std::int64_t cue_filter);
 
 // The rule Wwise uses: the list is read from the bottom, the first one whose
