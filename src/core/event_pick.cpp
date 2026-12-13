@@ -219,8 +219,11 @@ std::vector<ScheduledAction> Picker::schedule_actions(const wwiser::Object& even
 bool Picker::action_targets_voice(const wwiser::Object& action, const Voice& voice) const {
     const NodeView initial = initial_values(action);
     const auto type = NodeView(&action).integer_or("ulActionType", 0);
-    const auto scope = type & 0xFF;
-    const bool all = scope == 4 || scope == 5 || scope == 8 || scope == 9;
+    // Legacy banks store the same scope in bits 4–6 instead of bits 1–3.
+    const bool legacy = action.root().version() <= 56;
+    const auto scope = legacy ? (type & 0x70) >> 3 : type & 0xFE;
+    const bool except = scope == 8;
+    const bool all = scope == 4 || except;
     const auto* target = hierarchy_.target(action);
     if (!all && !target) {
         return false;
@@ -234,13 +237,13 @@ bool Picker::action_targets_voice(const wwiser::Object& action, const Voice& voi
         matches = node == target;
     }
     // For global "all except" actions, the listed objects and their descendants are excluded.
-    if (scope == 8 || scope == 9) {
+    if (except) {
         const NodeView exceptions = action.name() == "CAkActionSeek"
                                         ? initial.object("SeekActionParams").object("ExceptParams")
                                         : initial.object("ActiveActionParams").object("ExceptParams");
         for (const NodeView& exception : exceptions.list("listElementException").items()) {
             const auto id = exception.integer_or("ulID", 0);
-            if (exception.integer_or("bIsBus", 0) != 0 && voice.sound) {
+            if ((legacy || exception.integer_or("bIsBus", 0) != 0) && voice.sound) {
                 const auto buses = output_buses(*voice.sound);
                 if (std::ranges::any_of(
                         buses, [id](const wwiser::Object* bus) { return wwiser::Hierarchy::id(*bus) == id; })) {
@@ -457,14 +460,19 @@ void Picker::update_playing_state(std::int64_t group, double at, std::optional<s
 }
 
 void Picker::apply_parameter_change(Voice& voice, std::int64_t id, double at, double before, double after) {
-    if (!voice.sound || voice.start > at || (!voice.infinite && voice.stop() <= at)) {
+    if (!voice.sound || (!voice.infinite && voice.stop() <= at)) {
         return;
     }
-    // Re-evaluate the relevant curves for a voice already laid. Keep a zero
-    // point at its start so the action never changes the sound before `at`.
     auto step = [&](Curve& curve, double delta) {
         if (curve.points.empty()) {
             curve.points.push_back({voice.start, 0, CurveShape::Linear});
+        }
+        if (at <= voice.start) {
+            // A scheduled voice starts with the new value and keeps its automation.
+            for (CurvePoint& point : curve.points) {
+                point.y += delta;
+            }
+            return;
         }
         add_ramp(curve, at, curve_value(curve, at) + delta, 0);
     };

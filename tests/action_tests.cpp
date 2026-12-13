@@ -128,6 +128,39 @@ std::unique_ptr<wwiser::Root> bank_with(std::initializer_list<Action> actions, b
     return wwiser::parse_bank(bank.data(), "actions.bnk");
 }
 
+std::unique_ptr<wwiser::Root> legacy_stop_bank(std::uint32_t stop_type, std::optional<std::uint32_t> exception) {
+    BankBuilder hirc;
+    hirc.u32(4);
+    BankBuilder event;
+    event.u32(1001).u32(2).u32(2002).u32(2003);
+    object(hirc, 0x04, event);
+
+    BankBuilder play;
+    play.u32(2002).u32(0x4011).u32(kSound).zeros(12).u32(37);
+    play.zeros(12).u8(4).zeros(16).u32(0).u32(1);
+    object(hirc, 0x03, play);
+
+    BankBuilder stop;
+    stop.u32(2003).u32(stop_type).u32(0).u32(400).zeros(8).u32(exception ? 37 : 33);
+    stop.zeros(12).u8(4).zeros(16).u32(exception ? 1 : 0);
+    if (exception) {
+        stop.u32(*exception);
+    }
+    object(hirc, 0x03, stop);
+
+    BankBuilder sound;
+    sound.u32(kSound).u32(0x00010001).u32(1).u32(5005).u32(5005).u8(2);
+    sound.zeros(14 + 48 + 10);                 // node flags, ranged properties, positioning and advanced settings
+    sound.u32(0).u16(0).u16(1).u16(0).u16(0);  // states, RTPCs and loop
+    object(hirc, 0x02, sound);
+
+    BankBuilder header;
+    header.u32(56).u32(1).u32(0).u32(0);
+    BankBuilder bank;
+    bank.chunk("BKHD", header).chunk("HIRC", hirc);
+    return wwiser::parse_bank(bank.data(), "legacy-stop.bnk");
+}
+
 Pick pick(const wwiser::Root& bank, std::vector<double> markers = {}, std::uint32_t seed = 42) {
     const wwiser::Root* banks[] = {&bank};
     const wwiser::Hierarchy hierarchy(banks);
@@ -150,6 +183,24 @@ TEST_CASE("Stop is scheduled after Play even when earlier in the bank") {
     REQUIRE(result.voices.size() == 1);
     CHECK(result.voices[0].start == Approx(0.1));
     CHECK(result.voices[0].stop() == Approx(0.4));
+}
+
+TEST_CASE("v56 global Stop honors the all and all-except scopes") {
+    const auto stop_all = legacy_stop_bank(0x1020, std::nullopt);
+    const auto stop_except = legacy_stop_bank(0x1041, kSound);
+    const auto stop_other = legacy_stop_bank(0x1040, kSound + 1);
+    REQUIRE(stop_all->error_count() == 0);
+    REQUIRE(stop_except->error_count() == 0);
+    REQUIRE(stop_other->error_count() == 0);
+    const auto stopped = pick(*stop_all);
+    const auto exempt = pick(*stop_except);
+    const auto other = pick(*stop_other);
+    REQUIRE(stopped.voices.size() == 1);
+    REQUIRE(exempt.voices.size() == 1);
+    REQUIRE(other.voices.size() == 1);
+    CHECK(stopped.voices.front().stop() == Approx(0.4));
+    CHECK(exempt.voices.front().stop() == Approx(1.0));
+    CHECK(other.voices.front().stop() == Approx(0.4));
 }
 
 TEST_CASE("Sampled random action delays set the actual voice start time") {
@@ -207,6 +258,40 @@ TEST_CASE("Delayed SetGameParameter changes the curve of a voice already playing
     CHECK(curve_value(result.voices[0].volume, 0.2) == Approx(0));
     CHECK(curve_value(result.voices[0].volume, 0.8) == Approx(-12));
     CHECK(result.set.parameters.at(kParameter) == Approx(1));
+}
+
+TEST_CASE("Delayed SetGameParameter reaches voices scheduled by a continuous sequence") {
+    BankBuilder hirc;
+    hirc.u32(5);
+    BankBuilder event;
+    event.u32(1001).u8(2).u32(2002).u32(2003);
+    object(hirc, 0x04, event);
+    BankBuilder play;
+    play.u32(2002).u16(0x0403).u32(3003).u8(0).u8(0).u8(0).u8(4).u32(1);
+    object(hirc, 0x03, play);
+    add_action(hirc, 2003, {0x1302, 400});
+
+    BankBuilder container;
+    container.u32(3003);
+    node_base_params(container, 0);
+    container.u16(2).u16(0).u16(0).u32(0).u32(0).u32(0);
+    container.u16(0).u8(0).u8(0).u8(1).u8(8);  // continuous sequence
+    container.u32(1).u32(kSound).u16(1).u32(kSound).u32(50000);
+    object(hirc, 0x05, container);
+    add_sound(hirc, true, false);
+
+    BankBuilder bank_bytes;
+    bank_bytes.chunk("BKHD", bank_header_v135(1)).chunk("HIRC", hirc);
+    const auto bank = wwiser::parse_bank(bank_bytes.data(), "sequence-rtpc.bnk");
+    REQUIRE(bank->error_count() == 0);
+    const auto result = pick(*bank);
+    REQUIRE(result.voices.size() == 2);
+    const auto& first = result.voices[0];
+    const auto& second = result.voices[1];
+    CHECK(first.volume_db + curve_value(first.volume, 0.2) == Approx(0));
+    CHECK(first.volume_db + curve_value(first.volume, 0.8) == Approx(-12));
+    REQUIRE(second.start == Approx(1.0));
+    CHECK(second.volume_db + curve_value(second.volume, second.start) == Approx(-12));
 }
 
 TEST_CASE("Delayed SetState updates the state volume of an existing voice") {

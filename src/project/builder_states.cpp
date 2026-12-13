@@ -26,8 +26,7 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
     if (states.groups.empty()) {
         return;
     }
-    XmlElement info("StateInfo");
-    XmlElement& properties = info.add("StatePropertyList");
+    XmlElement properties("StatePropertyList");
     for (const StateProperty& property : states.properties) {
         if (const std::optional<ParameterProperty> target = resolve(property.param_id, property.param)) {
             properties.add("Property").attr("Name", target->name);
@@ -35,7 +34,7 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
             note(Text::ExportStatePropertyNotCarried, property.param);
         }
     }
-    XmlElement& groups = info.add("StateGroupList");
+    XmlElement groups("StateGroupList");
     XmlElement custom("CustomStateList");
     for (const StateGroupUse& group : states.groups) {
         const std::optional<ObjectRef> group_object = group_ref(group.group_id, true);
@@ -56,13 +55,22 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
             }
         }
     }
+    if (!properties.has_children() && !groups.has_children()) {
+        return;
+    }
+    XmlElement info("StateInfo");
+    // Older banks store state values without a property list. Wwise rejects an empty list.
+    if (properties.has_children()) {
+        info.add(std::move(properties));
+    }
+    if (groups.has_children()) {
+        info.add(std::move(groups));
+    }
     if (custom.has_children()) {
         info.add(std::move(custom));
     }
-    if (properties.has_children() || groups.has_children()) {
-        out.section("StateInfo") = std::move(info);
-        ++report_.state_objects;
-    }
+    out.section("StateInfo") = std::move(info);
+    ++report_.state_objects;
 }
 
 // <CustomState ShortID=CAkState id> with the values of the state. Since v146
