@@ -11,6 +11,7 @@
 #include "audio/decoder.h"
 #include "audio/live_mix.h"
 #include "audio/riff_loop.h"
+#include "audio/riff_markers.h"
 #include "audio/wav_file.h"
 #include "core/event_reports.h"
 #include "core/field_path.h"
@@ -96,6 +97,11 @@ wq::MediaTime media_time(std::span<const std::uint8_t> wem) {
     if (loop && info->sample_rate > 0) {
         const double rate = info->sample_rate;
         time.loop = wq::LoopRegion{static_cast<double>(loop->start) / rate, static_cast<double>(loop->end) / rate};
+    }
+    if (info->sample_rate > 0) {
+        for (const auto& marker : wq::audio::read_riff_markers(wem)) {
+            time.markers.push_back(static_cast<double>(marker.frame) / info->sample_rate);
+        }
     }
     return time;
 }

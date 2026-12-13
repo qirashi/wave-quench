@@ -106,14 +106,15 @@ std::size_t index, int depth, double at) {
 std::optional<double> Picker::random_or_sequence(const wwiser::Object& container, int depth, double at) {
     const NodeView initial = initial_values(container);
     const NodeView bits(initial.field("byBitVector"));
-    const auto items = playlist(hierarchy_, container, bits.integer_or("_bIsUsingWeight", 1) != 0);
+    const auto items = playlist(hierarchy_, container,
+                                bits.integer_or("_bIsUsingWeight", initial.integer_or("_bIsUsingWeight", 1)) != 0);
     std::vector<std::int64_t> ids;
     for (const Item& item : items) {
         ids.push_back(item.id);
     }
     const bool sequence = initial.integer_or("eMode", 0) == 1;
     const bool shuffle = initial.integer_or("eRandomMode", 0) == 1;
-    const bool continuous = bits.integer_or("bIsContinuous", 0) != 0;
+    const bool continuous = bits.integer_or("bIsContinuous", initial.integer_or("bIsContinuous", 0)) != 0;
     const auto way = continuous ? PickStep::Way::Continuous
                      : sequence ? PickStep::Way::Sequence
                      : shuffle  ? PickStep::Way::Shuffle
@@ -147,8 +148,10 @@ bool sequence, bool shuffle) {
 std::optional<double> Picker::play_continuous(const wwiser::Object& container, const NodeView& initial,
 const std::vector<Item>& items, const std::vector<std::int64_t>& ids,
 bool sequence, bool shuffle, int depth, double at) {
-    const auto loops = initial.integer_or("sLoopCount", 1);
-    const int rounds = loops <= 0 ? kInfiniteRounds : static_cast<int>(std::min<std::int64_t>(loops, 16));
+    const auto loops = loop_count(initial.integer_or("sLoopCount", 1),
+                                  static_cast<std::int16_t>(initial.integer_or("sLoopModMin", 0)),
+                                  static_cast<std::int16_t>(initial.integer_or("sLoopModMax", 0)));
+    const int rounds = loops == 0 ? kInfiniteRounds : std::min(loops, 16);
     const auto mode = initial.integer_or("eTransitionMode", 0);
     const double transition = std::max(initial.number_or("fTransitionTime", 0), 0.0) / 1000.0;
     const bool crossfade = mode == kCrossfadeAmp || mode == kCrossfadePower;

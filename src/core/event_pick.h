@@ -204,10 +204,11 @@ struct GameChange {
     std::int64_t trigger = 0;  // 0: a change of values
 };
 
-// The length of a .wem (0 if unknown) and its loop ("smpl"), in seconds.
+// The length of a .wem (0 if unknown), its loop ("smpl"), and cue markers in seconds.
 struct MediaTime {
     double seconds = 0;
     std::optional<LoopRegion> loop;
+    std::vector<double> markers;
 };
 
 // The time of a .wem, if it's in the open files.

@@ -91,13 +91,17 @@ void Picker::play_playlist_once(const wwiser::Object& container, const PlaylistI
 
 // 0: forever.
 int Picker::loop_count(const PlaylistItem& item) {
-    if (item.loop <= 0) {
+    return loop_count(item.loop, item.loop_min, item.loop_max);
+}
+
+int Picker::loop_count(std::int64_t base, std::int64_t min, std::int64_t max) {
+    if (base <= 0) {
         return 0;
     }
-    const auto low = std::min(item.loop_min, item.loop_max);
-    const auto high = std::max(item.loop_min, item.loop_max);
+    const auto low = std::min(min, max);
+    const auto high = std::max(min, max);
     const auto offset = low == high ? low : std::uniform_int_distribution<std::int64_t>(low, high)(memory_.random);
-    return static_cast<int>(std::clamp<std::int64_t>(item.loop + offset, 1, std::numeric_limits<int>::max()));
+    return static_cast<int>(std::clamp<std::int64_t>(base + offset, 1, std::numeric_limits<int>::max()));
 }
 
 // An item that loops forever, in rounds: the second one repeats until the

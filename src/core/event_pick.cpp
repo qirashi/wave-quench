@@ -32,21 +32,6 @@ std::vector<std::int64_t> child_ids(const wwiser::Hierarchy& hierarchy, const ww
 
 namespace {
 
-// Delay of an action without its random part: the order the actions run in.
-double action_delay(const wwiser::Object& action) {
-    for (const BankProp& prop : bank_props(initial_values(action))) {
-        if (prop.name == "DelayTime") {
-            return union_int(prop.bits) / 1000.0;
-        }
-    }
-    return 0;
-}
-
-std::vector<const wwiser::Object*> in_time_order(std::vector<const wwiser::Object*> actions) {
-    std::ranges::stable_sort(actions, {}, [](const wwiser::Object* action) { return action_delay(*action); });
-    return actions;
-}
-
 bool volume_param(std::string_view name) {
     return name == "Volume" || name == "MakeUpGain";
 }
@@ -121,13 +106,13 @@ std::optional<double> Picker::walk(const wwiser::Object& object, int depth, doub
     const auto kind = object.name();
     if (kind == "CAkEvent") {
         std::optional<double> end;
-        for (const auto* action : in_time_order(hierarchy_.actions(object))) {
-            end = later(end, run_action(*action, depth, at));
+        for (const ScheduledAction& action : schedule_actions(object, at)) {
+            end = later(end, run_action(*action.action, depth, action.at));
         }
         return end;
     }
     if (kind.starts_with("CAkAction")) {
-        return run_action(object, depth, at);
+        return run_action(object, depth, at + sample_action_delay(object));
     }
     if (kind == "CAkRanSeqCntr") {
         return random_or_sequence(object, depth, at);
@@ -180,11 +165,17 @@ double Picker::uniform(double min, double max) {
 }
 
 std::optional<double> Picker::run_action(const wwiser::Object& action, int depth, double at) {
-    if (set_value(action)) {
+    if (set_value(action, at)) {
         return std::nullopt;
     }
     if (action.name() == "CAkActionTrigger") {
-        post_trigger(initial_values(action).integer_or("idExt", 0), at + action_delay(action), depth);
+        const NodeView initial = initial_values(action);
+        post_trigger(initial.integer_or("idExt", initial.integer_or("ulTargetID", 0)), at, depth);
+        return std::nullopt;
+    }
+    if (action.name() == "CAkActionStop" || action.name() == "CAkActionPause" || action.name() == "CAkActionResume" ||
+        action.name() == "CAkActionSeek") {
+        control_action(action, at);
         return std::nullopt;
     }
     if (action.name() != "CAkActionPlay") {
@@ -194,8 +185,226 @@ std::optional<double> Picker::run_action(const wwiser::Object& action, int depth
     return action_play(action, depth, at);
 }
 
+double Picker::sample_action_delay(const wwiser::Object& action) {
+    const NodeView initial = initial_values(action);
+    if (action.root().version() <= 56) {
+        return std::max(0.0, (initial.number_or("tDelay", 0) +
+                              uniform(initial.number_or("tDelayMin", 0), initial.number_or("tDelayMax", 0))) /
+                                 1000.0);
+    }
+    double delay = 0;
+    for (const BankProp& prop : bank_props(initial)) {
+        if (prop.name == "DelayTime") {
+            delay = union_int(prop.bits);
+        }
+    }
+    for (const BankRange& range : bank_ranges(initial)) {
+        if (range.name == "DelayTime") {
+            delay += uniform(union_int(range.min_bits), union_int(range.max_bits));
+        }
+    }
+    return std::max(0.0, delay / 1000.0);
+}
+
+std::vector<ScheduledAction> Picker::schedule_actions(const wwiser::Object& event, double at) {
+    std::vector<ScheduledAction> actions;
+    for (const wwiser::Object* action : hierarchy_.actions(event)) {
+        actions.push_back({action, at + sample_action_delay(*action)});
+    }
+    // Sample once before sorting. Equal-time actions keep their order in the bank.
+    std::ranges::stable_sort(actions, {}, &ScheduledAction::at);
+    return actions;
+}
+
+bool Picker::action_targets_voice(const wwiser::Object& action, const Voice& voice) const {
+    const NodeView initial = initial_values(action);
+    const auto type = NodeView(&action).integer_or("ulActionType", 0);
+    const auto scope = type & 0xFF;
+    const bool all = scope == 4 || scope == 5 || scope == 8 || scope == 9;
+    const auto* target = hierarchy_.target(action);
+    if (!all && !target) {
+        return false;
+    }
+    bool matches = all;
+    if (target && wwiser::Hierarchy::is_bus(*target) && voice.sound) {
+        const auto buses = output_buses(*voice.sound);
+        matches = matches || std::ranges::find(buses, target) != buses.end();
+    }
+    for (const wwiser::Object* node = voice.sound; node && !matches; node = hierarchy_.parent(*node)) {
+        matches = node == target;
+    }
+    // For global "all except" actions, the listed objects and their descendants are excluded.
+    if (scope == 8 || scope == 9) {
+        const NodeView exceptions = action.name() == "CAkActionSeek"
+                                        ? initial.object("SeekActionParams").object("ExceptParams")
+                                        : initial.object("ActiveActionParams").object("ExceptParams");
+        for (const NodeView& exception : exceptions.list("listElementException").items()) {
+            const auto id = exception.integer_or("ulID", 0);
+            if (exception.integer_or("bIsBus", 0) != 0 && voice.sound) {
+                const auto buses = output_buses(*voice.sound);
+                if (std::ranges::any_of(
+                        buses, [id](const wwiser::Object* bus) { return wwiser::Hierarchy::id(*bus) == id; })) {
+                    return false;
+                }
+            }
+            for (const wwiser::Object* node = voice.sound; node; node = hierarchy_.parent(*node)) {
+                if (wwiser::Hierarchy::id(*node) == id) {
+                    return false;
+                }
+            }
+        }
+    }
+    return matches;
+}
+
+double Picker::seek_position(const Voice& voice, double requested, bool nearest_marker) const {
+    if (!nearest_marker) {
+        return requested;
+    }
+    const auto media = media_length_(voice.media.source_id);
+    if (!media || media->markers.empty()) {
+        return requested;
+    }
+    const double rate = std::exp2(voice.pitch_cents / 1200.0);
+    const auto nearest = std::ranges::min_element(
+        media->markers, {}, [rate, requested](double marker) { return std::abs(marker / rate - requested); });
+    return *nearest / rate;
+}
+
+void Picker::control_action(const wwiser::Object& action, double at) {
+    const auto kind = action.name();
+    const NodeView initial = initial_values(action);
+    const bool stopping = kind == "CAkActionStop";
+    const bool pausing = kind == "CAkActionPause";
+    const bool resuming = kind == "CAkActionResume";
+    const bool seeking = kind == "CAkActionSeek";
+    const NodeView active = initial.object("ActiveActionParams");
+    double fade = 0;
+    for (const BankProp& prop : bank_props(initial)) {
+        if (prop.name == "TransitionTime") {
+            fade = union_int(prop.bits) / 1000.0;
+        }
+    }
+    for (const BankRange& range : bank_ranges(initial)) {
+        if (range.name == "TransitionTime") {
+            fade += uniform(union_int(range.min_bits), union_int(range.max_bits)) / 1000.0;
+        }
+    }
+    if (action.root().version() <= 56) {
+        fade =
+            (active.number_or("TTime", 0) + uniform(active.number_or("TTimeMin", 0), active.number_or("TTimeMax", 0))) /
+            1000.0;
+    }
+    fade = std::max(0.0, fade);
+    const auto shape = static_cast<CurveShape>(NodeView(active.field("byBitVector")).integer_or("eFadeCurve", 4));
+
+    const NodeView seek_params = initial.object("SeekActionParams");
+    const NodeView seek_range = seek_params.object("RandomizerModifier");
+    const double seek_value =
+        seeking
+            ? std::max(0.0, seek_range.number_or("fSeekValue", 0) + uniform(seek_range.number_or("fSeekValueMin", 0),
+                                                                            seek_range.number_or("fSeekValueMax", 0)))
+            : 0;
+    const bool seek_relative = seek_params.integer_or("bIsSeekRelativeToDuration", 0) != 0;
+    const bool seek_marker = seek_params.integer_or("bSnapToNearestMarker", 0) != 0;
+
+    if (stopping) {
+        std::erase_if(paused_, [&](const PausedVoice& item) { return action_targets_voice(action, item.voice); });
+    }
+    if (resuming) {
+        std::vector<PausedVoice> remaining;
+        for (const PausedVoice& pause : paused_) {
+            if (!action_targets_voice(action, pause.voice)) {
+                remaining.push_back(pause);
+                continue;
+            }
+            Voice voice = pause.voice;
+            // Resume at the paused source offset; the silence between actions is excluded.
+            voice.start = std::max(at, pause.paused_at);
+            voice.fade_in = fade;
+            voice.fade_in_shape = shape;
+            if (voice.end) {
+                voice.end = voice.start + std::max(*voice.end - pause.paused_at, 0.0);
+            }
+            if (pick_.voices.size() < kMaxVoices) {
+                pick_.voices.push_back(std::move(voice));
+            }
+        }
+        paused_ = std::move(remaining);
+        return;
+    }
+    if (seeking) {
+        for (PausedVoice& pause : paused_) {
+            if (action_targets_voice(action, pause.voice) && pause.voice.length > 0) {
+                const double position =
+                    seek_relative ? std::clamp(seek_value, 0.0, 1.0) * pause.voice.length : seek_value / 1000.0;
+                pause.voice.offset = seek_position(pause.voice, position, seek_marker);
+                if (!pause.voice.infinite) {
+                    pause.voice.end =
+                        pause.paused_at + std::max(0.0, pause.voice.heard(pause.voice.plays) - pause.voice.offset);
+                }
+            }
+        }
+    }
+    const std::size_t count = pick_.voices.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        Voice& voice = pick_.voices[i];
+        if (!action_targets_voice(action, voice) || (!voice.infinite && voice.stop() <= at) || voice.start > at) {
+            continue;
+        }
+        if (stopping || pausing) {
+            const double pause_at = at + fade;
+            if (pausing && paused_.size() < kMaxVoices) {
+                Voice continuation = voice;
+                const double played =
+                    std::max(0.0, std::min(pause_at, voice.infinite ? pause_at : voice.stop()) - voice.start);
+                continuation.offset += played;
+                if (continuation.source_loop && continuation.source_loop->end > continuation.source_loop->start &&
+                    continuation.offset >= continuation.source_loop->end) {
+                    const LoopRegion loop = *continuation.source_loop;
+                    continuation.offset =
+                        loop.start + std::fmod(continuation.offset - loop.start, loop.end - loop.start);
+                } else if (!continuation.source_loop && continuation.length > 0 && continuation.infinite) {
+                    continuation.offset = std::fmod(continuation.offset, continuation.length);
+                }
+                if (!continuation.infinite) {
+                    continuation.end = pause_at + std::max(0.0, voice.stop() - pause_at);
+                }
+                continuation.fade_in = 0;
+                continuation.fade_out = 0;
+                paused_.push_back({std::move(continuation), pause_at});
+            }
+            if (voice.infinite && voice.length > 0) {
+                voice.infinite = false;
+                voice.plays = std::max(1, plays_to(voice, pause_at - voice.start + voice.offset + voice.period()));
+            }
+            fade_voice_out(voice, at, fade, shape);
+        } else if (seeking && voice.length > 0) {
+            Voice continuation = voice;
+            const double requested =
+                seek_relative ? std::clamp(seek_value, 0.0, 1.0) * voice.length : seek_value / 1000.0;
+            const double position = seek_position(voice, requested, seek_marker);
+            continuation.start = at;
+            continuation.offset = position;
+            continuation.fade_in = 0;
+            continuation.fade_out = 0;
+            if (!continuation.infinite) {
+                continuation.end = at + std::max(0.0, continuation.heard(continuation.plays) - position);
+            }
+            if (voice.infinite) {
+                voice.infinite = false;
+                voice.plays = std::max(1, plays_to(voice, at - voice.start + voice.offset + voice.period()));
+            }
+            end_voice_at(voice, at);
+            if (pick_.voices.size() < kMaxVoices) {
+                pick_.voices.push_back(std::move(continuation));
+            }
+        }
+    }
+}
+
 // SetSwitch, SetState, SetGameParameter: the value for what plays after it.
-bool Picker::set_value(const wwiser::Object& action) {
+bool Picker::set_value(const wwiser::Object& action, double at) {
     const auto kind = action.name();
     const NodeView initial = initial_values(action);
     if (kind == "CAkActionSetSwitch") {
@@ -207,7 +416,10 @@ bool Picker::set_value(const wwiser::Object& action) {
     if (kind == "CAkActionSetState") {
         const NodeView params = initial.object("StateActionParams");
         const auto group = params.integer_or("ulStateGroupID", 0);
-        pick_.set.states[group] = game_.states[group] = params.integer_or("ulTargetStateID", 0);
+        const auto before = group_value(true, group);
+        const auto after = params.integer_or("ulTargetStateID", 0);
+        update_playing_state(group, at, before, after);
+        pick_.set.states[group] = game_.states[group] = after;
         return true;
     }
     if (kind == "CAkActionSetGameParameter") {
@@ -220,16 +432,82 @@ bool Picker::set_value(const wwiser::Object& action) {
         const double value = meaning == kValueOffset    ? parameter(id) + amount
                              : meaning == kValueDefault ? default_parameter(id)
                                                         : amount;
+        update_playing_parameter(id, at, parameter(id), value);
         pick_.set.parameters[id] = game_.parameters[id] = value;
         return true;
     }
     if (kind == "CAkActionSetRTPC") {
         const NodeView params = initial.object("RTPCActionParams");
         const auto id = params.integer_or("RTPC_ID", 0);
-        pick_.set.parameters[id] = game_.parameters[id] = params.number_or("fRTPCValue", 0);
+        const double value = params.number_or("fRTPCValue", 0);
+        update_playing_parameter(id, at, parameter(id), value);
+        pick_.set.parameters[id] = game_.parameters[id] = value;
         return true;
     }
     return false;
+}
+
+void Picker::update_playing_state(std::int64_t group, double at, std::optional<std::int64_t> before,
+                                  std::optional<std::int64_t> after) {
+    if (before == after) {
+        return;
+    }
+    initial_event_states_.try_emplace(group, before);
+    event_state_changes_[group].push_back({at, before, after});
+}
+
+void Picker::apply_parameter_change(Voice& voice, std::int64_t id, double at, double before, double after) {
+    if (!voice.sound || voice.start > at || (!voice.infinite && voice.stop() <= at)) {
+        return;
+    }
+    // Re-evaluate the relevant curves for a voice already laid. Keep a zero
+    // point at its start so the action never changes the sound before `at`.
+    auto step = [&](Curve& curve, double delta) {
+        if (curve.points.empty()) {
+            curve.points.push_back({voice.start, 0, CurveShape::Linear});
+        }
+        add_ramp(curve, at, curve_value(curve, at) + delta, 0);
+    };
+    auto apply = [&](const NodeView& base, bool bus) {
+        const auto rtpcs = read_rtpcs(base.object("InitialRTPC"));
+        for (const Rtpc& rtpc : rtpcs) {
+            if (rtpc.control_id != id || rtpc.source != RtpcSource::GameParameter) {
+                continue;
+            }
+            const double delta = rtpc_curve_value(rtpc.curve, after) - rtpc_curve_value(rtpc.curve, before);
+            if (!std::isfinite(delta) || delta == 0) {
+                continue;
+            }
+            if (bus ? bus_volume_param(rtpc.param) : volume_param(rtpc.param)) {
+                step(voice.volume, delta);
+            } else if (!bus && pitch_param(rtpc.param)) {
+                step(voice.pitch, delta);
+            } else if (lowpass_param(rtpc.param)) {
+                step(voice.filters.lowpass.states, delta);
+            } else if (highpass_param(rtpc.param)) {
+                step(voice.filters.highpass.states, delta);
+            }
+        }
+    };
+    for (const wwiser::Object* node = voice.sound; node; node = hierarchy_.parent(*node)) {
+        apply(node_base(*node), false);
+    }
+    for (const wwiser::Object* bus : output_buses(*voice.sound)) {
+        apply(initial_values(*bus), true);
+    }
+}
+
+void Picker::update_playing_parameter(std::int64_t id, double at, double before, double after) {
+    if (before == after) {
+        return;
+    }
+    for (Voice& voice : pick_.voices) {
+        apply_parameter_change(voice, id, at, before, after);
+    }
+    for (PausedVoice& voice : paused_) {
+        // Paused voices resume with the new game parameter value.
+        apply_parameter_change(voice.voice, id, voice.paused_at, before, after);
+    }
 }
 
 double Picker::default_parameter(std::int64_t id) const {
@@ -293,6 +571,11 @@ std::optional<std::int64_t> Picker::group_value(bool state, std::int64_t id) con
 // The value the group has when the history starts: what the event set, or
 // the first values of the history.
 std::optional<std::int64_t> Picker::start_value(bool state, std::int64_t id) const {
+    if (state) {
+        if (const auto found = initial_event_states_.find(id); found != initial_event_states_.end()) {
+            return found->second;
+        }
+    }
     const auto& set = state ? pick_.set.states : pick_.set.switches;
     if (const auto found = set.find(id); found != set.end()) {
         return found->second;
@@ -302,11 +585,11 @@ std::optional<std::int64_t> Picker::start_value(bool state, std::int64_t id) con
 
 // The value of the group at `time` of the mix; without a history, its value now.
 std::optional<std::int64_t> Picker::group_value_at(bool state, std::int64_t id, double time) const {
-    if (!follows_changes()) {
+    if (!follows_changes() && (!state || !event_state_changes_.contains(id))) {
         return group_value(state, id);
     }
     auto value = start_value(state, id);
-    for (const GroupChange& change : group_changes(state, id, 0.0)) {
+    for (const GroupChange& change : group_changes(state, id, -1.0)) {
         if (change.at <= time) {
             value = change.to;
         }
@@ -318,20 +601,29 @@ std::optional<std::int64_t> Picker::group_value_at(bool state, std::int64_t id, 
 // the event sets keeps its value.
 std::vector<GroupChange> Picker::group_changes(bool state, std::int64_t id, double after) const {
     std::vector<GroupChange> changes;
-    if (history_.empty() || (state ? pick_.set.states : pick_.set.switches).contains(id)) {
-        return changes;
-    }
-    auto value = start_value(state, id);
-    for (const GameChange& change : history_.subspan(1)) {
-        if (change.trigger != 0) {
-            continue;
+    if (!history_.empty() && !(state ? pick_.set.states : pick_.set.switches).contains(id)) {
+        auto value = start_value(state, id);
+        for (const GameChange& change : history_.subspan(1)) {
+            if (change.trigger != 0) {
+                continue;
+            }
+            const auto next = value_in(change.values, state, id);
+            if (next != value && change.at > after) {
+                changes.push_back({change.at, value, next});
+            }
+            value = next;
         }
-        const auto next = value_in(change.values, state, id);
-        if (next != value && change.at > after) {
-            changes.push_back({change.at, value, next});
-        }
-        value = next;
     }
+    if (state) {
+        if (const auto found = event_state_changes_.find(id); found != event_state_changes_.end()) {
+            for (const GroupChange& change : found->second) {
+                if (change.at > after) {
+                    changes.push_back(change);
+                }
+            }
+        }
+    }
+    std::ranges::stable_sort(changes, {}, &GroupChange::at);
     return changes;
 }
 
@@ -360,36 +652,36 @@ std::optional<std::int64_t> Picker::use_group(bool state, std::int64_t id, const
     return found->value;
 }
 
-// A Play action: its delay (with the Randomizer), probability and fade-in.
+// A Play action: its probability and fade-in. The scheduler already sampled its delay.
 std::optional<double> Picker::action_play(const wwiser::Object& action, int depth, double at) {
     const NodeView initial = initial_values(action);
-    double delay = 0;
+    const NodeView params = initial.object("PlayActionParams");
     double fade = 0;
     double probability = 100;
     for (const BankProp& prop : bank_props(initial)) {
-        if (prop.name == "DelayTime") {
-            delay = union_int(prop.bits) / 1000.0;
-        } else if (prop.name == "TransitionTime") {
+        if (prop.name == "TransitionTime") {
             fade = union_int(prop.bits) / 1000.0;
         } else if (prop.name == "Probability") {
             probability = prop.value;
         }
     }
     for (const BankRange& range : bank_ranges(initial)) {
-        if (range.name == "DelayTime") {
-            delay += uniform(union_int(range.min_bits), union_int(range.max_bits)) / 1000.0;
-        } else if (range.name == "TransitionTime") {
+        if (range.name == "TransitionTime") {
             fade += uniform(union_int(range.min_bits), union_int(range.max_bits)) / 1000.0;
         }
+    }
+    if (action.root().version() <= 56) {
+        fade = (params.number_or("TTime", 0) +
+                uniform(params.number_or("TTimeMin", 0), params.number_or("TTimeMax", 0))) / 1000.0;
     }
     if (probability < 100 && uniform(0, 100) >= probability) {
         return std::nullopt;
     }
     const auto* target = hierarchy_.target(action);
     const std::size_t from = pick_.voices.size();
-    const auto end = target ? walk(*target, depth + 1, at + std::max(delay, 0.0)) : std::nullopt;
-    const NodeView params = initial.object("PlayActionParams");
-    fade_in(from, fade, static_cast<CurveShape>(NodeView(params.field("byBitVector")).integer_or("eFadeCurve", 4)));
+    const auto end = target ? walk(*target, depth + 1, at) : std::nullopt;
+    fade_in(from, std::max(fade, 0.0),
+            static_cast<CurveShape>(NodeView(params.field("byBitVector")).integer_or("eFadeCurve", 4)));
     return end;
 }
 
@@ -457,9 +749,11 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
                                  uniform(params.number_or("Pitch.min", 0), params.number_or("Pitch.max", 0));
             voice.filters.lowpass.amount += params.number_or("LPF", 0);
             if (object == &sound) {
-                const auto loops = initial_values(sound).integer_or("Loop", 1);
+                const NodeView initial = initial_values(sound);
+                const auto loops = loop_count(initial.integer_or("Loop", 1), initial.integer_or("LoopMod.min", 0),
+                                              initial.integer_or("LoopMod.max", 0));
                 voice.infinite = loops == 0;
-                voice.plays = static_cast<int>(std::max<std::int64_t>(1, loops));
+                voice.plays = std::max(1, loops);
             }
         }
         for (const BankProp& prop : bank_props(params)) {
@@ -483,6 +777,8 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
                 voice.volume_db += uniform(range.min, range.max);
             } else if (range.name == "Pitch") {
                 voice.pitch_cents += uniform(range.min, range.max);
+            } else if (range.name == "Loop" && object == &sound && !voice.infinite) {
+                voice.plays = loop_count(voice.plays, union_int(range.min_bits), union_int(range.max_bits));
             }
         }
     }
@@ -654,7 +950,7 @@ void Picker::apply_states(const NodeView& chunk, Voice& voice, bool bus) {
 // go by the time: from the value the history starts with, each change over
 // its transition time, on music at the sync point of the group.
 void Picker::apply_state_changes() {
-    if (!follows_changes()) {
+    if (!follows_changes() && event_state_changes_.empty()) {
         return;
     }
     for (Voice& voice : pick_.voices) {
@@ -671,18 +967,28 @@ void Picker::apply_state_changes(Voice& voice) {
             continue;
         }
         for (const StateGroupUse& group : read_state_chunk(chunk).groups) {
-            add_state_curve(*object, group, volume_param, voice.start, voice.volume_db, voice.volume);
+            if (!follows_changes() && !event_state_changes_.contains(group.group_id)) {
+                continue;
+            }
+            add_state_curve(*object, group, volume_param, voice.start, voice.volume_db, voice.volume,
+                            !follows_changes());
             add_state_curve(*object, group, pitch_param, voice.start, voice.pitch_cents, voice.pitch, true);
         }
     }
     if (voice.sound) {
         for (const wwiser::Object* bus : output_buses(*voice.sound)) {
             for (const StateGroupUse& group : read_state_chunk(initial_values(*bus).object("StateChunk")).groups) {
-                add_state_curve(*bus, group, bus_volume_param, voice.start, voice.volume_db, voice.volume);
+                if (!follows_changes() && !event_state_changes_.contains(group.group_id)) {
+                    continue;
+                }
+                add_state_curve(*bus, group, bus_volume_param, voice.start, voice.volume_db, voice.volume,
+                                !follows_changes());
                 auto& lowpass = voice.filters.lowpass;
                 auto& highpass = voice.filters.highpass;
-                add_state_curve(*bus, group, lowpass_param, voice.start, lowpass.amount, lowpass.states);
-                add_state_curve(*bus, group, highpass_param, voice.start, highpass.amount, highpass.states);
+                add_state_curve(*bus, group, lowpass_param, voice.start, lowpass.amount, lowpass.states,
+                                !follows_changes());
+                add_state_curve(*bus, group, highpass_param, voice.start, highpass.amount, highpass.states,
+                                !follows_changes());
             }
         }
     }

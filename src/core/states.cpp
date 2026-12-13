@@ -101,10 +101,10 @@ StateChunk read_state_chunk(const NodeView& chunk) {
             }
             StateGroupUse group{group_id, sync ? sync->int_value() : 0, sync, {}};
             for (const NodeView& state : chunk.list("pStates").items()) {
-                group.states.push_back({state.integer_or("ulStateID", 0),
-                                        state.integer_or("ulStateInstanceID", 0),
-                                        {},
-                                        params ? params : owner});
+                // Pre-v53 independent states need the object's ordinary value
+                // (NodeInitialParams or BusInitialParams) as their base.
+                group.states.push_back({state.integer_or("ulStateID", 0), state.integer_or("ulStateInstanceID", 0),
+                                        {}, params ? params : owner});
             }
             out.groups.push_back(std::move(group));
         }
@@ -157,7 +157,16 @@ std::optional<std::vector<StateValue>> state_values(const StateAssignment& state
     if (state.values_id == 0) {
         return state.values;
     }
+    // Prefer the state definition in the owner's bank when IDs are duplicated.
+    // Otherwise Hierarchy::object finds it in any loaded bank.
     const wwiser::Object* object = hierarchy.object(state.values_id);
+    if (state.legacy_params) {
+        if (const auto* near = state.legacy_params.node()->parent()) {
+            if (near->kind() == wwiser::NodeKind::Object) {
+                object = hierarchy.object(state.values_id, *static_cast<const wwiser::Object*>(near));
+            }
+        }
+    }
     if (!object || object->name() != "CAkState") {
         return std::nullopt;
     }
@@ -165,8 +174,8 @@ std::optional<std::vector<StateValue>> state_values(const StateAssignment& state
     for (StateValue& value : values) {
         if (value.independent) {
             const std::string name = value.param == "LFE" ? "LFEVolume" : value.param;
-            value.base_value =
-                state.legacy_params.number_or(value.param, state.legacy_params.number_or(name + "Main", 0));
+            value.base_value = state.legacy_params.number_or(
+                value.param, state.legacy_params.number_or(name + "Main", 0));
         }
     }
     return values;

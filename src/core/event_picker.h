@@ -36,6 +36,16 @@ constexpr double kTimeTolerance = 1e-3;  // of a play: the .wem and the bank dif
 constexpr double kUnknownLength = 1.0;   // seconds, a .wem without a length in its header
 constexpr double kSilenceDb = -200;
 
+struct ScheduledAction {
+    const wwiser::Object* action = nullptr;
+    double at = 0;
+};
+
+struct PausedVoice {
+    Voice voice;
+    double paused_at = 0;
+};
+
 // AkGroupType of a Switch container.
 constexpr std::int64_t kStateGroup = 1;
 // AkValueMeaning of SetGameParameter.
@@ -155,7 +165,16 @@ private:
     static std::optional<double> later(std::optional<double> a, std::optional<double> b);
     double uniform(double min, double max);
     std::optional<double> run_action(const wwiser::Object& action, int depth, double at);
-    bool set_value(const wwiser::Object& action);
+    std::vector<ScheduledAction> schedule_actions(const wwiser::Object& event, double at);
+    double sample_action_delay(const wwiser::Object& action);
+    void control_action(const wwiser::Object& action, double at);
+    bool action_targets_voice(const wwiser::Object& action, const Voice& voice) const;
+    double seek_position(const Voice& voice, double requested, bool nearest_marker) const;
+    bool set_value(const wwiser::Object& action, double at);
+    void update_playing_state(std::int64_t group, double at, std::optional<std::int64_t> before,
+                              std::optional<std::int64_t> after);
+    void update_playing_parameter(std::int64_t id, double at, double before, double after);
+    void apply_parameter_change(Voice& voice, std::int64_t id, double at, double before, double after);
     double default_parameter(std::int64_t id) const;
     double parameter(std::int64_t id) const;
     double use_parameter(std::int64_t id, const Curve& curve);
@@ -209,6 +228,7 @@ private:
     void play_endless(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
     void play_playlist_segment(const wwiser::Object& container, const PlaylistItem& item, int depth, PlaylistRun& run);
     int loop_count(const PlaylistItem& item);
+    int loop_count(std::int64_t base, std::int64_t min, std::int64_t max);
     std::vector<const PlaylistItem*> playlist_children(const PlaylistItem& group, const PlaylistItem* first);
     double last_change() const;
 
@@ -264,6 +284,9 @@ private:
     std::vector<PickStep> unplayable_steps_;
     std::unordered_map<int, std::size_t> step_at_;
     std::optional<LoopRegion> continuous_loop_;
+    std::vector<PausedVoice> paused_;
+    std::unordered_map<std::int64_t, std::vector<GroupChange>> event_state_changes_;
+    std::unordered_map<std::int64_t, std::optional<std::int64_t>> initial_event_states_;
 };
 
 }  // namespace wq::pick_detail
