@@ -21,7 +21,7 @@ int usage() {
                  "  WaveQuenchCLI fnv --id <DEC or HEX> [--prefix <text>] [--suffix <text>]\n"
                  "                 [--min-length 0..12] [--max-length 0..12] [--alphabet <chars>]\n"
                  "                 [--no-heuristic] [--wqn <file>] [--bases-only]\n"
-                 "  WaveQuenchCLI property <files...> --id <object> [--list | --set Name=Value] [-o <folder>]\n"
+                 "  WaveQuenchCLI property <files...> --id <object> [--list [--verbose] | --get Name | --set Name=Value | --add Name=Value | --reset Name | --remove Name] [-o <folder>]\n"
                  "  WaveQuenchCLI rtpc|state <files...> --id <object> --list\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
@@ -173,8 +173,15 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.fnv_bases_only = true;
         } else if (arg == "--list") {
             options.list = true;
+        } else if (arg == "--verbose" && options.command == "property") {
+            options.verbose = true;
+        } else if (arg == "--get" && options.command == "property" && has_value) {
+            options.gets.push_back(path_to_utf8(args[++i]));
         } else if (arg == "--dry-run") {
             options.dry_run = true;
+        } else if (options.command == "property" && has_value &&
+                   (arg == "--set" || arg == "--add" || arg == "--reset" || arg == "--remove")) {
+            options.property_edits.emplace_back(arg, path_to_utf8(args[++i]));
         } else if (arg == "--set" && has_value) {
             options.settings.push_back(path_to_utf8(args[++i]));
         } else if (arg == "-o" && has_value) {

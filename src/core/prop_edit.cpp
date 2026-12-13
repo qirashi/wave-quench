@@ -7,6 +7,7 @@
 #include <wwiser/defs.h>
 #include <wwiser/errors.h>
 #include <wwiser/format.h>
+#include <wwiser/finder.h>
 
 #include <cmath>
 #include <format>
@@ -74,6 +75,22 @@ std::unique_ptr<wwiser::Root> with_property(const wwiser::Root& bank, std::int64
                                             const wwiser::FieldValue& value) {
     return with_bundle_edit(bank, id, name, value_bundle, [&value](wwiser::Object& bundle, std::int64_t prop) {
         wwiser::set_prop(bundle, prop, value);
+    });
+}
+
+std::unique_ptr<wwiser::Root> without_property(const wwiser::Root& bank, std::int64_t id, std::string_view name) {
+    return with_bundle_edit(bank, id, name, value_bundle, [](wwiser::Object& bundle, std::int64_t prop) {
+        for (auto* child : bundle.children()) {
+            if (child->kind() != wwiser::NodeKind::List || child->name() != "pProps") continue;
+            for (auto* item : child->children()) {
+                const auto* field = wwiser::find_field(*item, "pID");
+                if (field && field->int_value() == prop) {
+                    bundle.root().remove_node(*item);
+                    return;
+                }
+            }
+        }
+        throw wwiser::Error("property is not stored");
     });
 }
 

@@ -262,6 +262,9 @@ private:
                 }
                 workspace_.add_property(container, record.property, *record.value);
                 break;
+            case RecordKind::PropRemoved:
+                workspace_.remove_property(container, record.property);
+                break;
             case RecordKind::RangeAdded:
                 if (!record.value || !record.other_value) {
                     throw Skip{ApplyReason::FieldMissing};

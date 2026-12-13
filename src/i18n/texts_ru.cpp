@@ -720,6 +720,7 @@ constexpr Entry kRussian[] = {
     {Text::ChangesPathMoved, "Дерево решений %1: путь %2 перенесён на %3"},
     {Text::ChangesPathRemoved, "Дерево решений %1: путь %2 удалён"},
     {Text::ChangesPropAdded, "%1: добавлено свойство «%2» = %3"},
+    {Text::ChangesPropRemoved, "%1: удалено свойство %2"},
     {Text::ChangesRangeAdded, "%1: добавлен разброс свойства «%2» от %3 до %4"},
     {Text::ChangesPointAdded, "%1: добавлена точка кривой, x = %2"},
     {Text::ChangesPointRemoved, "%1: удалена точка %2 кривой"},

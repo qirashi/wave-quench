@@ -279,6 +279,7 @@ public:
     // A property of the object's settings the bank leaves out, added with
     // `value` (core/prop_edit.h): `name` as property_table.h has it.
     void add_property(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& value);
+    void remove_property(const wwiser::Object& object, std::string_view name);
     // The randomizer range of a property the bank leaves out, from `min` to `max`.
     void add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
                             const wwiser::FieldValue& max);

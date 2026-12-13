@@ -720,6 +720,7 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesPathMoved, "Decision tree of %1: path %2 moved to %3"},
     {Text::ChangesPathRemoved, "Decision tree of %1: path %2 removed"},
     {Text::ChangesPropAdded, "%1: property %2 = %3 added"},
+    {Text::ChangesPropRemoved, "%1: property %2 removed"},
     {Text::ChangesRangeAdded, "%1: range of %2 from %3 to %4 added"},
     {Text::ChangesPointAdded, "%1: a curve point at x = %2 added"},
     {Text::ChangesPointRemoved, "%1: point %2 of a curve removed"},

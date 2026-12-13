@@ -107,6 +107,7 @@ constexpr std::array kRecordKinds{
     EnumName<RecordKind>{RecordKind::PathMoved, "path_moved"},
     EnumName<RecordKind>{RecordKind::PathRemoved, "path_removed"},
     EnumName<RecordKind>{RecordKind::PropAdded, "prop_added"},
+    EnumName<RecordKind>{RecordKind::PropRemoved, "prop_removed"},
     EnumName<RecordKind>{RecordKind::RangeAdded, "range_added"},
     EnumName<RecordKind>{RecordKind::PointAdded, "point_added"},
     EnumName<RecordKind>{RecordKind::PointRemoved, "point_removed"},

@@ -1,6 +1,7 @@
 #include "commands.h"
 #include "common.h"
 #include "core/object_params.h"
+#include "core/prop_edit.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -12,11 +13,83 @@
 #include <charconv>
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <set>
 
 namespace wq::cli {
 
+namespace {
+
+std::int64_t integer_value(std::string_view text) {
+    std::int64_t value = 0;
+    const bool hex = text.starts_with("0x") || text.starts_with("0X");
+    const auto* end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data() + (hex ? 2 : 0), end, value, hex ? 16 : 10);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) throw wwiser::Error("invalid integer value");
+    return value;
+}
+
+wwiser::FieldValue property_value(const ObjectParam& p, std::string_view text) {
+    const auto& spec = p.info->edit;
+    if (spec.editor == Editor::Flag) {
+        if (text == "true" || text == "on" || text == "1") return spec.flag_on;
+        if (text == "false" || text == "off" || text == "0") return std::int64_t{0};
+        throw wwiser::Error("expected true/false or 1/0");
+    }
+    if (spec.editor == Editor::Choice) {
+        for (const auto& choice : spec.choices) if (choice.name == text) return choice.value;
+        const auto value = integer_value(text);
+        if (!spec.choice(value)) throw wwiser::Error("unknown choice; use --list --verbose");
+        return value;
+    }
+    if (spec.editor == Editor::Bus || spec.editor == Editor::AuxBus) {
+        const auto value = integer_value(text);
+        if (value < 0 || value > std::numeric_limits<std::uint32_t>::max()) throw wwiser::Error("invalid bus ID");
+        return value;
+    }
+    double value = 0;
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, value);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(value))
+        throw wwiser::Error("invalid numeric value");
+    if (spec.range && !spec.range->contains(value)) throw wwiser::Error("value outside range");
+    if (p.info->integer) {
+        if (std::trunc(value) != value || value < -9223372036854775808.0 || value >= 9223372036854775808.0)
+            throw wwiser::Error("expected integer value");
+        return static_cast<std::int64_t>(value);
+    }
+    return value;
+}
+
+void print_param(const ObjectParam& p, bool verbose) {
+    std::cout << p.name << "=";
+    if (p.value) std::cout << wwiser::python_str(p.value.value());
+    else if (p.fallback) std::cout << *p.fallback << " (default)";
+    if (verbose && p.info) {
+        const auto& spec = p.info->edit;
+        const char* type = "number";
+        switch (spec.editor) {
+            case Editor::Number: type = p.info->integer ? "integer" : "number"; break;
+            case Editor::Flag: type = "flag"; break;
+            case Editor::Choice: type = "choice"; break;
+            case Editor::Bus: type = "bus"; break;
+            case Editor::AuxBus: type = "aux-bus"; break;
+        }
+        std::cout << " [" << type << "; " << (p.value ? "stored" : "default");
+        if (spec.range) std::cout << "; range=" << spec.range->min << ".." << spec.range->max;
+        if (p.fallback) std::cout << "; default=" << *p.fallback;
+        if (p.nth) std::cout << "; index=" << p.nth;
+        if (spec.editor == Editor::Flag) std::cout << "; false=0,true=" << spec.flag_on;
+        for (const auto& choice : spec.choices) std::cout << "; " << choice.value << "=" << choice.name;
+        std::cout << "]";
+    } else if (verbose) std::cout << " [unknown; read-only]";
+    std::cout << '\n';
+}
+
+}  // namespace
+
 int properties(wq::Workspace& workspace, const Options& options) {
-    if (!options.id || (!options.list && options.settings.empty())) return usage();
+    if (!options.id || (!options.list && options.settings.empty() && options.property_edits.empty() && options.gets.empty())) return usage();
     const auto object = [&]() -> const wwiser::Object& {
         const auto* found = workspace.hierarchy().object(*options.id);
         if (!found) throw wwiser::Error("object not loaded");
@@ -41,33 +114,65 @@ int properties(wq::Workspace& workspace, const Options& options) {
         }
         return 0;
     }
-    if (!options.settings.empty() && options.output.empty() && !options.dry_run) return usage();
-    for (const auto& setting : options.settings) {
+    if (!options.property_edits.empty() && options.output.empty() && !options.dry_run) return usage();
+    for (const auto& [operation, setting] : options.property_edits) {
+        if (operation == "--reset" || operation == "--remove") {
+            const auto params = object_params(object(), setting);
+            if (params.size() != 1 || !params.front().info) throw wwiser::Error("unknown or ambiguous property");
+            const auto& p = params.front();
+            if (!p.property || !value_bundle(object())) throw wwiser::Error("not an optional bundle property");
+            if (operation == "--remove") {
+                if (!p.value) throw wwiser::Error("property is not stored");
+                workspace.remove_property(object(), setting);
+                std::cout << setting << " removed\n";
+            } else {
+                if (!p.fallback) throw wwiser::Error("no known default");
+                const auto value = wq::property_value(*p.info, *p.fallback);
+                if (p.value) workspace.set_field(p.value, value);
+                std::cout << setting << "=" << wwiser::python_str(value) << " (reset)\n";
+            }
+            continue;
+        }
         const auto eq = setting.find('=');
         if (eq == std::string::npos) throw wwiser::Error("expected Name=Value");
         const auto name = setting.substr(0, eq);
-        double value = 0;
-        const auto end = setting.data() + setting.size();
-        const auto parsed = std::from_chars(setting.data() + eq + 1, end, value);
-        if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(value))
-            throw wwiser::Error("invalid numeric value");
         const auto params = object_params(object(), name);
         if (params.size() != 1 || !params.front().info) throw wwiser::Error("unknown or ambiguous property");
         const auto& p = params.front();
-        if (p.info->edit.editor != Editor::Number) throw wwiser::Error("only numeric properties supported");
-        if (p.info->edit.range && !p.info->edit.range->contains(value)) throw wwiser::Error("value outside range");
+        if (operation == "--add" && p.value) throw wwiser::Error("property already stored");
+        const auto value = property_value(p, std::string_view(setting).substr(eq + 1));
+        const auto editor = p.info->edit.editor;
+        if (editor == Editor::Bus || editor == Editor::AuxBus) {
+            const auto id = std::get<std::int64_t>(value);
+            if (id) {
+                const auto* bus = workspace.hierarchy().object(id);
+                if (!bus || !wwiser::Hierarchy::is_bus(*bus) ||
+                    (editor == Editor::AuxBus && bus->name() != "CAkAuxBus"))
+                    throw wwiser::Error("target bus not loaded or wrong type; load Init.bnk too");
+                std::set<std::int64_t> seen{*options.id};
+                auto next = id;
+                while (next) {
+                    if (!seen.insert(next).second) throw wwiser::Error("routing cycle");
+                    const auto* node = workspace.hierarchy().object(next);
+                    if (!node) break;
+                    const auto parents = object_params(*node, "OverrideBusId");
+                    if (parents.size() != 1 || !parents.front().value) break;
+                    next = integer_value(wwiser::python_str(parents.front().value.value()));
+                }
+            }
+        }
         if (p.value) workspace.set_field(p.value, value);
         else if (p.property && p.fallback) workspace.add_property(object(), name, value);
         else throw wwiser::Error("property cannot be added");
-        std::cout << name << "=" << value << '\n';
+        std::cout << name << "=" << wwiser::python_str(value) << '\n';
     }
-    if (options.list) for (const auto& p : object_params(object())) {
-        std::cout << p.name << "=";
-        if (p.value) std::cout << wwiser::python_str(p.value.value());
-        else if (p.fallback) std::cout << *p.fallback << " (default)";
-        std::cout << '\n';
+    for (const auto& name : options.gets) {
+        const auto params = object_params(object(), name);
+        if (params.empty()) throw wwiser::Error("unknown property");
+        for (const auto& p : params) print_param(p, options.verbose);
     }
-    return options.settings.empty() || options.dry_run ? 0 : save_changes(workspace, options);
+    if (options.list) for (const auto& p : object_params(object())) print_param(p, options.verbose);
+    return options.property_edits.empty() || options.dry_run ? 0 : save_changes(workspace, options);
 }
 
 }  // namespace wq::cli

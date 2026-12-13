@@ -193,6 +193,9 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
             return tx(Text::ChangesPropAdded)
                 .arg(named_id(workspace.names(), change.container), param_label(change.field_name),
                      qs(wwiser::python_str(change.value)));
+        case wq::StructureEdit::PropRemoved:
+            return tx(Text::ChangesPropRemoved)
+                .arg(named_id(workspace.names(), change.container), param_label(change.field_name));
         case wq::StructureEdit::RangeAdded:
             return tx(Text::ChangesRangeAdded)
                 .arg(named_id(workspace.names(), change.container), param_label(change.field_name),

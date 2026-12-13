@@ -50,6 +50,7 @@ enum class RecordKind : std::uint8_t {
     PathMoved,
     PathRemoved,
     PropAdded,
+    PropRemoved,
     RangeAdded,
     PointAdded,
     PointRemoved,

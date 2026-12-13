@@ -91,6 +91,7 @@ enum class StructureEdit : std::uint8_t {
     PathMoved,        // the leaf at `from_keys` of the tree of `container` moved to `keys`
     PathRemoved,      // the leaf at `keys` of the tree of `container` removed
     PropAdded,        // the property `field_name` the bank left out set to `value` in `container`
+    PropRemoved,
     RangeAdded,       // the randomizer range `value` to `other_value` of the property `field_name` of `container`
     PointAdded,       // a point (X `value`, stored Y `other_value`) before point `index` of the curve counted at `path`
     PointRemoved,     // point `index` of the curve counted at `path` removed

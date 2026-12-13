@@ -149,6 +149,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         {StructureEdit::PathMoved, RecordKind::PathMoved},
         {StructureEdit::PathRemoved, RecordKind::PathRemoved},
         {StructureEdit::PropAdded, RecordKind::PropAdded},
+        {StructureEdit::PropRemoved, RecordKind::PropRemoved},
         {StructureEdit::RangeAdded, RecordKind::RangeAdded},
         {StructureEdit::PointAdded, RecordKind::PointAdded},
         {StructureEdit::PointRemoved, RecordKind::PointRemoved},
@@ -172,6 +173,9 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         case StructureEdit::PropAdded:
             record.property = change.field_name;
             record.value = change.value;
+            break;
+        case StructureEdit::PropRemoved:
+            record.property = change.field_name;
             break;
         case StructureEdit::RangeAdded:
             record.property = change.field_name;

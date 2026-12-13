@@ -303,6 +303,16 @@ void Workspace::add_property(const wwiser::Object& object, std::string_view name
                                     wwiser::python_str(value), id));
 }
 
+void Workspace::remove_property(const wwiser::Object& object, std::string_view name) {
+    const auto bank = bank_of(object);
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    Change change;
+    change.structure = StructureEdit::PropRemoved;
+    change.container = id;
+    change.field_name = std::string(name);
+    replace_bank(bank, without_property(*banks_[bank].root, id, name), std::move(change));
+}
+
 void Workspace::add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
                                    const wwiser::FieldValue& max) {
     const auto bank = bank_of(object);

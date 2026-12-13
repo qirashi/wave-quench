@@ -681,6 +681,7 @@ enum class Text : std::uint16_t {
     ChangesPathMoved,
     ChangesPathRemoved,
     ChangesPropAdded,
+    ChangesPropRemoved,
     ChangesRangeAdded,
     ChangesPointAdded,
     ChangesPointRemoved,

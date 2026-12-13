@@ -32,6 +32,8 @@ std::optional<std::int64_t> property_id(const wwiser::Object& object, std::strin
 std::unique_ptr<wwiser::Root> with_property(const wwiser::Root& bank, std::int64_t id, std::string_view name,
                                             const wwiser::FieldValue& value);
 
+std::unique_ptr<wwiser::Root> without_property(const wwiser::Root& bank, std::int64_t id, std::string_view name);
+
 // The bank with the randomizer range of the property `name` of the object
 // `id` set from `min` to `max` (offsets from its value). Throws as
 // with_property().

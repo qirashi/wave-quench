@@ -13,8 +13,11 @@ namespace wq::cli {
 struct Options {
     std::string command;
     bool list = false;
+    bool verbose = false;
+    std::vector<std::string> gets;
     bool dry_run = false;
     std::vector<std::string> settings;
+    std::vector<std::pair<std::string, std::string>> property_edits;
     std::string fnv_prefix;
     std::string fnv_suffix;
     std::string fnv_alphabet = "abcdefghijklmnopqrstuvwxyz0123456789_";
