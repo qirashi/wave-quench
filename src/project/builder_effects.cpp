@@ -68,7 +68,6 @@ std::string_view fade_curve(CurveShape shape) noexcept {
 }
 
 constexpr std::int64_t kBusVolume = 5;  // AkPropID
-constexpr std::int64_t kConvolutionReverb = 0x007F0003;
 
 bool exportable(const Effect& effect) {
     const PluginLayout* plugin = effect_layout(effect.fx_id);

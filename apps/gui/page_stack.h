@@ -30,7 +30,7 @@ public:
 
     void add(const QString& title, QWidget* page);
     // Made when its tab is first shown.
-    void add(const QString& title, std::function<QWidget*()> make);
+    void add(const QString& title, std::function<QWidget*()> make, const QString& key = {});
     // A view kept between selections (the bank fields): its tab at the right
     // end, the page not deleted by clear().
     void add_kept(const QString& title, QWidget* page);
@@ -42,6 +42,7 @@ public:
     int current() const;
     int count() const noexcept { return static_cast<int>(pages_.size()); }
     QString title(int index) const;
+    QString key(int index) const;
     // nullptr for a page not made yet.
     QWidget* page(int index) const;
     QWidget* current_page() const;
@@ -57,6 +58,7 @@ private:
         QWidget* widget = nullptr;  // a stand-in until made
         std::function<QWidget*()> make;
         bool kept = false;
+        QString key;
     };
 
     void add_page(const QString& title, Page page, bool aside);

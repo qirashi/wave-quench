@@ -51,6 +51,8 @@ set(WWISER_BUILD_TESTS ${WAVEQUENCH_BUILD_TESTS} CACHE BOOL "" FORCE)
 set(WWISER_INSTALL OFF CACHE BOOL "" FORCE)
 if(WAVEQUENCH_BUILD_TESTS)
     enable_testing()
+    set(WWISER_TESTDATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019"
+        CACHE PATH "Banks and reference dumps for regression tests")
     add_subdirectory(external/wwiserlib)
 else()
     add_subdirectory(external/wwiserlib EXCLUDE_FROM_ALL)
@@ -363,6 +365,7 @@ add_executable(wavequench_cli
     apps/cli/main.cpp
     apps/cli/options.cpp
     apps/cli/options.h
+    apps/cli/properties.cpp
     apps/cli/project.cpp
     apps/cli/replace.cpp
     apps/cli/variant.cpp

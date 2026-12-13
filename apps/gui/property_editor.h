@@ -16,6 +16,10 @@
 #include <string_view>
 #include <vector>
 
+namespace wq {
+struct ObjectParam;
+}
+
 class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
@@ -48,6 +52,8 @@ public:
 
 signals:
     void navigate(const Target& target);
+    void play_requested(const Target& target);
+    void impulse_requested(const wwiser::Object& effect, std::int64_t media);
 
 private:
     QWidget* make_header();
@@ -76,7 +82,11 @@ private:
     void add_music_rows(Inspector& page, const wwiser::Object& object);
     // property_editor_params.cpp
     QWidget* params_page(const wwiser::Object& object);
-    QWidget* game_sync_page(const wwiser::Object& object);
+    QWidget* compact_params_page(const wwiser::Object& object);
+    void add_compact_param(Inspector& page, const wwiser::Object& object, const wq::ObjectParam& param);
+    void add_param_pages(const wwiser::Object& object);
+    enum class SyncPage { Rtpc, States };
+    QWidget* game_sync_page(const wwiser::Object& object, SyncPage page);
     QWidget* plugin_page(const wwiser::Object& fx);
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
     // The curves of the rows added, for the graph.
@@ -111,10 +121,12 @@ private:
     void add_variant_rows(Inspector& page, const wwiser::Object& container);
     QWidget* weight_editor(const wwiser::Object& container, const wwiser::Object& variant,
                            const wq::PlaylistWeight& weight, double total);
-    void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Root& bank);
+    void add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Object& object);
+    QWidget* effect_link(const wwiser::Object& effect);
     void add_field_row(Inspector& page, const QString& label, const wwiser::Object& object, std::string_view name);
     QWidget* field_editor(const wwiser::FieldRef& field);
     QWidget* link(const wwiser::Object& object);
+    QWidget* playable_link(const wwiser::Object& object, QWidget* contents = nullptr);
     // `bank`: the one it is shown from (Target::of_media).
     QWidget* media_link(std::int64_t id, const wwiser::Root* bank);
     QWidget* bank_link(const wwiser::Root& bank);

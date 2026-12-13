@@ -21,6 +21,8 @@ int usage() {
                  "  WaveQuenchCLI fnv --id <DEC or HEX> [--prefix <text>] [--suffix <text>]\n"
                  "                 [--min-length 0..12] [--max-length 0..12] [--alphabet <chars>]\n"
                  "                 [--no-heuristic] [--wqn <file>] [--bases-only]\n"
+                 "  WaveQuenchCLI property <files...> --id <object> [--list | --set Name=Value] [-o <folder>]\n"
+                 "  WaveQuenchCLI rtpc|state <files...> --id <object> --list\n"
                  "  WaveQuenchCLI info    <files...>\n"
                  "  WaveQuenchCLI events  <files...>\n"
                  "  WaveQuenchCLI check-streamed <banks, packages or folders...> [--linked]\n"
@@ -169,6 +171,12 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.fnv_no_heuristic = true;
         } else if (options.command == "fnv" && arg == "--bases-only") {
             options.fnv_bases_only = true;
+        } else if (arg == "--list") {
+            options.list = true;
+        } else if (arg == "--dry-run") {
+            options.dry_run = true;
+        } else if (arg == "--set" && has_value) {
+            options.settings.push_back(path_to_utf8(args[++i]));
         } else if (arg == "-o" && has_value) {
             options.output = args[++i];
         } else if (arg == "--wem" && has_value) {

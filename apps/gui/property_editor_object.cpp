@@ -34,6 +34,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QPushButton>
+#include <QToolButton>
 #include <QTreeWidget>
 
 #include <algorithm>
@@ -47,6 +48,19 @@ namespace wq::gui {
 namespace {
 
 constexpr int kTargetRole = Qt::UserRole + 1;  // the object of a row, as quintptr
+constexpr std::int64_t kMatrixReverb = 0x00730003;
+constexpr std::int64_t kRoomVerb = 0x00760003;
+
+QToolButton* play_button(Text text, QWidget* parent) {
+    auto* button = new QToolButton(parent);
+    button->setObjectName(QStringLiteral("propertyIcon"));
+    button->setIcon(icons::get(QStringLiteral("play")));
+    button->setAutoRaise(true);
+    button->setFixedSize(20, 20);
+    button->setAccessibleName(tx(text));
+    button->setToolTip(tx(text));
+    return button;
+}
 
 // The property items (AkPropBundle) of an object, depth first.
 void collect_props(const wwiser::Node& node, std::vector<const wwiser::Object*>& out) {
@@ -140,22 +154,14 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
         pages_->add(tx(Text::PropsTabPlugin), [this, &object] { return plugin_page(object); });
     }
     if (wq::has_object_params(object)) {
-        pages_->add(tx(Text::PropsGeneral), params_page(object));
-        auto* page = add_inspector_page(tx(Text::PropsTabObject));
-        add_object_rows(*page, object);
-        add_kind_rows(*page, object);
-        add_music_rows(*page, object);
-        if (!media.empty()) {
-            add_media_rows(*page, media, object.root());
-        }
-        pages_->add(tx(Text::PropsTabGameSync), [this, &object] { return game_sync_page(object); });
+        add_param_pages(object);
     } else {
         auto* page = add_general_page();
         add_object_rows(*page, object);
         add_props(*page, object);
         add_kind_rows(*page, object);
         if (!media.empty()) {
-            add_media_rows(*page, media, object.root());
+            add_media_rows(*page, media, object);
         }
     }
     if (object.name() == "CAkMusicSwitchCntr" || object.name() == "CAkMusicRanSeqCntr") {
@@ -173,8 +179,8 @@ void PropertyEditor::show_object(const wwiser::Object& object) {
             pages_->add(tx(Text::PropsTabReportSwitches), [this, &object] { return report_switches_page(object); });
         }
     }
-    add_fields_page(object);
     pages_->add(tx(Text::CommonUsedIn), [this, &object] { return used_in_page({&object}); });
+    add_fields_page(object);
 }
 
 void PropertyEditor::add_object_actions(const wwiser::Object& object, const std::vector<std::int64_t>& media) {
@@ -315,8 +321,8 @@ void PropertyEditor::add_switch_rows(Inspector& page, const wwiser::Object& cont
         Qt::QueuedConnection);
     page.add_section(tx(Text::PropsSwitches));
     page.add_widget(list, true);
-    page.add_text(tx(Text::PropsTheSoundsOfOneSwitchPlay), QStringLiteral("hint"));
-    page.add_text(tx(Text::PropsSwitchDragHint), QStringLiteral("hint"));
+    page.add_hint(tx(Text::PropsTheSoundsOfOneSwitchPlay));
+    page.add_hint(tx(Text::PropsSwitchDragHint));
 }
 
 // The variants of a Random/Sequence container; in Random mode with their weights.
@@ -331,13 +337,13 @@ void PropertyEditor::add_variant_rows(Inspector& page, const wwiser::Object& con
     for (const auto* variant : wq::bank_children(container)) {
         const auto id = object_id(*variant).value_or(0);
         const auto weight = std::ranges::find(weights, id, &wq::PlaylistWeight::sound);
-        page.add_row(child_label(*variant),
-                     weight != weights.end() ? weight_editor(container, *variant, *weight, total) : link(*variant));
+        auto* weighted = weight != weights.end() ? weight_editor(container, *variant, *weight, total) : nullptr;
+        page.add_row(child_label(*variant), playable_link(*variant, weighted));
     }
     if (!weights.empty()) {
-        page.add_text(tx(Text::PropsWeightsHint), QStringLiteral("hint"));
+        page.add_hint(tx(Text::PropsWeightsHint));
     }
-    page.add_text(tx(Text::PropsAddYourOwnSoundsWithAdd), QStringLiteral("hint"));
+    page.add_hint(tx(Text::PropsAddYourOwnSoundsWithAdd));
 }
 
 // The variant's link, its weight to edit and its share of the plays.
@@ -444,7 +450,7 @@ void PropertyEditor::add_kind_rows(Inspector& page, const wwiser::Object& object
             page.add_row(child_label(*child), link(*child));
         }
         add_field_row(page, tx(Text::PropsCrossfadeLayers), object, "ulNumLayers");
-        page.add_text(tx(Text::PropsAllSoundsOfABlendContainer), QStringLiteral("hint"));
+        page.add_hint(tx(Text::PropsAllSoundsOfABlendContainer));
     } else if (kind == "CAkSound") {
         // the codec and storage are in the General table
         page.add_section(tx(Text::PropsSource));
@@ -484,7 +490,8 @@ void PropertyEditor::add_music_rows(Inspector& page, const wwiser::Object& objec
     add_field_row(page, tx(Text::PropsTransitionRules), object, "numRules");
 }
 
-void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media, const wwiser::Root& bank) {
+void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int64_t>& media,
+                                    const wwiser::Object& object) {
     const auto& workspace = session_.workspace();
     const auto changed = std::ranges::count_if(media, [&](std::int64_t id) { return workspace.media_changed(id); });
     const auto loaded =
@@ -499,8 +506,67 @@ void PropertyEditor::add_media_rows(Inspector& page, const std::vector<std::int6
         page.add_row(tx(Text::PropsReplaced), QString::number(changed));
     }
     if (media.size() == 1) {
-        page.add_row(tx(Text::CommonFile), media_link(media.front(), &bank));
+        page.add_row(tx(Text::CommonFile), playable_link(object, media_link(media.front(), &object.root())));
     }
+}
+
+QWidget* PropertyEditor::playable_link(const wwiser::Object& object, QWidget* contents) {
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(contents ? contents : link(object), 1);
+    auto* play = play_button(Text::PropsPlayMedia, row);
+    const auto& workspace = session_.workspace();
+    const auto sources = workspace.hierarchy().media(object);
+    play->setEnabled(std::ranges::any_of(sources, [&workspace](const wwiser::MediaRef& source) {
+        return workspace.preferred_copy(source.source_id).has_value();
+    }));
+    if (!play->isEnabled()) {
+        play->setToolTip(tx(Text::PropsNotFoundInTheOpenFiles));
+    }
+    connect(play, &QToolButton::clicked, this, [this, &object] { emit play_requested(Target::of_object(object)); });
+    layout->addWidget(play);
+    return row;
+}
+
+QWidget* PropertyEditor::effect_link(const wwiser::Object& object) {
+    const auto effect = wq::read_effect(object);
+    const bool convolution = effect.fx_id == wq::kConvolutionReverb;
+    if (!convolution && effect.fx_id != kRoomVerb && effect.fx_id != kMatrixReverb) {
+        return link(object);
+    }
+
+    QString unavailable;
+    std::int64_t media = 0;
+    if (!convolution) {
+        unavailable = tx(Text::PropsReverbNeedsPlugin);
+    } else if (effect.media.size() != 1 || effect.media.front() == 0) {
+        unavailable = tx(Text::PropsReverbNeedsImpulse);
+    } else {
+        media = effect.media.front();
+        const auto copy = session_.workspace().preferred_copy(media);
+        if (!copy || copy->prefetch) {
+            unavailable = tx(Text::TransportImpulseMissing).arg(media);
+        }
+    }
+
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(link(object), 1);
+    if (!unavailable.isEmpty()) {
+        auto* status = new QLabel(tx(Text::PropsReverbPreviewUnavailable), row);
+        status->setObjectName(QStringLiteral("muted"));
+        status->setToolTip(unavailable);
+        status->setAccessibleDescription(unavailable);
+        layout->addWidget(status);
+        return row;
+    }
+    auto* play = play_button(Text::PropsPlayImpulse, row);
+    connect(play, &QToolButton::clicked, this,
+            [this, &object, media] { emit impulse_requested(object, media); });
+    layout->addWidget(play);
+    return row;
 }
 
 void PropertyEditor::add_field_row(Inspector& page, const QString& label, const wwiser::Object& object,

@@ -62,6 +62,7 @@ public:
     // Space in the lists: plays it from the start, or stops it if it's the
     // one playing.
     void play(const Target& target);
+    void play_impulse(const wwiser::Object& effect, std::int64_t media);
     // Space in the panel and elsewhere in the window: stops the sound
     // playing, else plays the chosen one from the start.
     void stop_or_play();

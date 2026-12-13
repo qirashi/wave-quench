@@ -318,6 +318,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(events_, &EventsList::play_requested, this, play);
     connect(search_, &SearchView::play_requested, this, play);
     connect(contents_, &ContentsView::play_requested, this, play);
+    connect(properties_, &PropertyEditor::play_requested, this, play);
+    connect(properties_, &PropertyEditor::impulse_requested, player_, &Transport::play_impulse);
 
     // After the title bar: the caption has to be gone before the geometry comes back.
     if (!restoreGeometry(settings().value(kGeometryKey).toByteArray())) {

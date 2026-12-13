@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <optional>
 
 // A table of values under group titles, as FMOD shows the properties of a
 // sound: the name, then values in columns. A cell with a field of the bank
@@ -78,6 +79,9 @@ private:
     std::deque<wq::ValueSpec> specs_;    // the same
     std::deque<MissingProperty> missing_;
 };
+
+QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, const wq::ValueSpec* spec,
+                              std::optional<MissingProperty> missing, QWidget* parent);
 
 // The name of an id or the meaning of an enum ("Random" of "0x00 [Random]");
 // empty if the value has none.

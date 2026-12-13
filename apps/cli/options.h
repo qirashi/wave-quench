@@ -12,6 +12,9 @@ namespace wq::cli {
 // The command and its options, as the command line gives them.
 struct Options {
     std::string command;
+    bool list = false;
+    bool dry_run = false;
+    std::vector<std::string> settings;
     std::string fnv_prefix;
     std::string fnv_suffix;
     std::string fnv_alphabet = "abcdefghijklmnopqrstuvwxyz0123456789_";

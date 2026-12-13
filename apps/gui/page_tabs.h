@@ -5,7 +5,7 @@
 #include <vector>
 
 class QButtonGroup;
-class QHBoxLayout;
+class QResizeEvent;
 class QToolButton;
 
 // The tabs of the Property Editor: pills in a row, one of them current, drawn
@@ -33,10 +33,14 @@ signals:
     void chosen(int index);
 
 private:
-    QHBoxLayout* layout_ = nullptr;
+    void resizeEvent(QResizeEvent* event) override;
+    void reflow();
+    struct Tab {
+        QToolButton* button;
+        bool aside;
+    };
     QButtonGroup* group_ = nullptr;
-    std::vector<QToolButton*> buttons_;
-    int main_count_ = 0;  // tabs before the space, those set aside come after it
+    std::vector<Tab> buttons_;
 };
 
 }  // namespace wq::gui

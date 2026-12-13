@@ -52,7 +52,7 @@ PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(pare
     layout->addWidget(make_header());
     layout->addWidget(pages_, 1);
 
-    connect(pages_, &PageStack::chosen, this, [this](int index) { chosen_tab_ = pages_->title(index); });
+    connect(pages_, &PageStack::chosen, this, [this](int index) { chosen_tab_ = pages_->key(index); });
     connect(fields_, &FieldsView::navigate, this, [this](const wwiser::Object* object) {
         if (object) {
             emit navigate(Target::of_object(*object));
@@ -187,7 +187,7 @@ void PropertyEditor::show_target(const Target& target) {
     // The tab the user chose stays chosen when the next thing has it too.
     int current = 0;
     for (int i = 0; i < pages_->count(); ++i) {
-        if (pages_->title(i) == chosen_tab_) {
+        if (pages_->key(i) == chosen_tab_) {
             current = i;
         }
     }
@@ -241,7 +241,7 @@ void PropertyEditor::show_empty(const QString& text) {
     }
     auto* page = add_general_page();
     page->set_columns(1);
-    page->add_text(text, QStringLiteral("hint"));
+    page->add_hint(text);
 }
 
 QWidget* PropertyEditor::link(const wwiser::Object& object) {

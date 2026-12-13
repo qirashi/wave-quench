@@ -19,6 +19,8 @@
 
 namespace wq {
 
+inline constexpr std::int64_t kConvolutionReverb = 0x007F0003;
+
 struct EffectSlot {
     std::int64_t index = 0;
     std::int64_t fx_id = 0;  // the CAkFxShareSet or CAkFxCustom

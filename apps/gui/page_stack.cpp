@@ -32,8 +32,8 @@ void PageStack::add(const QString& title, QWidget* page) {
     add_page(title, {page, {}, false}, false);
 }
 
-void PageStack::add(const QString& title, std::function<QWidget*()> make) {
-    add_page(title, {new QWidget(stack_), std::move(make), false}, false);
+void PageStack::add(const QString& title, std::function<QWidget*()> make, const QString& key) {
+    add_page(title, {new QWidget(stack_), std::move(make), false, key}, false);
 }
 
 void PageStack::add_kept(const QString& title, QWidget* page) {
@@ -121,6 +121,14 @@ int PageStack::current() const {
 
 QString PageStack::title(int index) const {
     return tabs_->text(index);
+}
+
+QString PageStack::key(int index) const {
+    if (index < 0 || index >= count()) {
+        return {};
+    }
+    const auto& key = pages_[static_cast<std::size_t>(index)].key;
+    return key.isEmpty() ? title(index) : key;
 }
 
 QWidget* PageStack::page(int index) const {

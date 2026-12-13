@@ -7,8 +7,11 @@
 #include "session.h"
 #include "style.h"
 
+#include "audio/convolution_ir.h"
+#include "audio/decoder.h"
 #include "audio/live_mix.h"
 #include "audio/riff_loop.h"
+#include "audio/wav_file.h"
 #include "core/event_reports.h"
 #include "core/field_path.h"
 #include "icons/icons.h"
@@ -401,6 +404,56 @@ void Transport::play(const Target& target) {
         }
     }
     stop_or_play();
+}
+
+void Transport::play_impulse(const wwiser::Object& effect, std::int64_t media) {
+    const auto key = QStringLiteral("impulse:%1:%2:%3")
+                         .arg(qs(bank_key(effect.root())))
+                         .arg(object_id(effect).value_or(0))
+                         .arg(media);
+    if (playback_.is_current(key)) {
+        playback_.stop();
+        return;
+    }
+
+    const auto& workspace = session_.workspace();
+    const auto copies = workspace.locate_media(media);
+    const auto local = std::ranges::find_if(copies, [&](const wq::MediaLocation& copy) {
+        return !copy.prefetch && copy.file.kind == wq::FileKind::Bank &&
+               workspace.banks()[copy.file.index].root.get() == &effect.root();
+    });
+    const auto copy = local != copies.end() ? std::optional(*local) : workspace.preferred_copy(media);
+    if (!copy || copy->prefetch) {
+        session_.log(wwiser::LogLevel::Warning, tx(Text::TransportImpulseMissing).arg(media));
+        return;
+    }
+
+    Choice choice;
+    choice.title = object_title(effect);
+    choice.subtitle = tx(Text::TransportImpulseResponse).arg(media);
+    choice.sound.key = key;
+    choice.sound.name = QStringLiteral("%1.wav").arg(media);
+    choice.sound.any_thread = true;
+    try {
+        choice.sound.make = [bytes = workspace.media_bytes(*copy),
+                             error = tx(Text::TransportImpulseInvalid).arg(media).toStdString(),
+                             name = choice.sound.name.toStdString()](std::optional<std::stop_token>) {
+            auto response = wq::audio::decode_convolution_ir(bytes);
+            if (!response) {
+                throw std::runtime_error(error);
+            }
+            if (response->channels > 2) {
+                *response = wq::audio::with_channels(*response, response->ambisonic ? 1 : 2);
+            }
+            return std::make_unique<wq::audio::Decoder>(wq::audio::wav_file(*response, wq::audio::WavSample::Float32),
+                                                        name);
+        };
+    } catch (const std::exception& e) {
+        session_.log(wwiser::LogLevel::Warning, qs(e.what()));
+        return;
+    }
+    set_choice(std::move(choice));
+    play_from_start();
 }
 
 // The same variants with the new game values. What plays goes on from the

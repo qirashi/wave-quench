@@ -1,16 +1,23 @@
 #include "property_editor.h"
 
 #include "blocks.h"
+#include "bus_picker.h"
 #include "curve_graph.h"
 #include "gui_text.h"
+#include "inspector.h"
 #include "object_kinds.h"
+#include "page_stack.h"
 #include "param_names.h"
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
 #include "value_table.h"
 
+#include "icons/icons.h"
+
+#include "core/bank_view.h"
 #include "core/effects.h"
+#include "core/music.h"
 #include "core/object_params.h"
 #include "core/rtpc.h"
 #include "core/states.h"
@@ -18,18 +25,77 @@
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 
+#include <QHBoxLayout>
 #include <QStringList>
+#include <QToolButton>
+#include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
-// The tables of an audio object or a bus: its settings by group (General)
-// and what states and game parameters change in it (Game sync).
-
 namespace wq::gui {
+
+namespace {
+
+enum class ParamCategory { General, Positioning, Conversion, Effects, Optimization, Count };
+
+ParamCategory category_of(const wq::ObjectParam& param) {
+    using Group = wq::ParamGroup;
+    switch (param.group) {
+        case Group::Conversion:
+        case Group::Streaming: return ParamCategory::Conversion;
+        case Group::Positioning: return ParamCategory::Positioning;
+        case Group::Optimization: return ParamCategory::Optimization;
+        case Group::Routing:
+            if (param.name == "bIsOverrideParentFX" || param.name == "uNumFx" || param.name.starts_with("Bypass")) {
+                return ParamCategory::Effects;
+            }
+            break;
+        default: break;
+    }
+    return ParamCategory::General;
+}
+
+QString parameter_label(const wq::ObjectParam& param) {
+    const auto label = param_label(param.name);
+    if (param.nth == 0) {
+        return label;
+    }
+    return label.contains(QLatin1String("%1")) ? label.arg(param.nth)
+                                               : QStringLiteral("%1 %2").arg(label).arg(param.nth);
+}
+
+void add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& session, const wwiser::Object& object,
+                     const wq::ObjectParam& param) {
+    auto* row = table.add_row(group, parameter_label(param), qs(param.name));
+    if (param.value) {
+        table.set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
+        if (param.property && session.workspace().property_added(object, param.info ? param.info->name : param.name)) {
+            row->setForeground(1, colors::modified());
+        }
+    } else if (param.fallback && param.info) {
+        table.set_missing_property(row, 1, object, *param.info, *param.fallback);
+    }
+    if (param.min && param.max) {
+        table.set_field(row, 2, *param.min);
+        table.set_field(row, 3, *param.max);
+        if (session.workspace().property_added(object, param.info ? param.info->name : param.name,
+                                               wq::StructureEdit::RangeAdded)) {
+            row->setForeground(2, colors::modified());
+            row->setForeground(3, colors::modified());
+        }
+    } else if (param.property && param.info && param.info->ranged) {
+        table.set_missing_property(row, 2, object, *param.info, 0, MissingPart::RangeMin);
+        table.set_missing_property(row, 3, object, *param.info, 0, MissingPart::RangeMax);
+    }
+}
+
+}  // namespace
 
 QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
     auto* table = new ValueTable(session_,
@@ -43,36 +109,219 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
             group = table->add_group(group_title(param.group));
             current = param.group;
         }
-        QString label = param_label(param.name);
-        if (param.nth > 0) {
-            label = label.contains(QLatin1String("%1")) ? label.arg(param.nth)
-                                                        : QStringLiteral("%1 %2").arg(label).arg(param.nth);
-        }
-        auto* row = table->add_row(group, label, qs(param.name));
-        if (param.value) {
-            table->set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
-            if (param.property &&
-                session_.workspace().property_added(object, param.info ? param.info->name : param.name)) {
-                row->setForeground(1, colors::modified());
-            }
-        } else if (param.fallback && param.info) {
-            table->set_missing_property(row, 1, object, *param.info, *param.fallback);
-        }
-        if (param.min && param.max) {
-            table->set_field(row, 2, *param.min);
-            table->set_field(row, 3, *param.max);
-            if (session_.workspace().property_added(object, param.info ? param.info->name : param.name,
-                                                    wq::StructureEdit::RangeAdded)) {
-                row->setForeground(2, colors::modified());
-                row->setForeground(3, colors::modified());
-            }
-        } else if (param.property && param.info && param.info->ranged) {
-            table->set_missing_property(row, 2, object, *param.info, 0, MissingPart::RangeMin);
-            table->set_missing_property(row, 3, object, *param.info, 0, MissingPart::RangeMax);
-        }
+        add_table_param(*table, group, session_, object, param);
     }
     table->finish();
     return list_block(table, this);
+}
+
+void PropertyEditor::add_param_pages(const wwiser::Object& object) {
+    pages_->add(tx(Text::PropsGeneral), [this, &object] { return compact_params_page(object); });
+    pages_->add(tx(Text::PropsTabTable), [this, &object] { return params_page(object); });
+
+    const auto rtpcs = wq::read_rtpcs(wq::NodeView(wwiser::find_object(object, "InitialRTPC")));
+    const auto states = wq::read_state_chunk(wq::NodeView(wwiser::find_object(object, "StateChunk")));
+    const auto rtpc_title = tx(Text::PropsTabRtpc);
+    const auto states_title = tx(Text::PropsTabStates);
+    pages_->add(
+        QStringLiteral("%1 (%2)").arg(rtpc_title).arg(rtpcs.size()),
+        [this, &object] { return game_sync_page(object, SyncPage::Rtpc); }, rtpc_title);
+    pages_->add(
+        QStringLiteral("%1 (%2)").arg(states_title).arg(states.groups.size()),
+        [this, &object] { return game_sync_page(object, SyncPage::States); }, states_title);
+}
+
+namespace {
+
+struct BusRoute {
+    std::int64_t id;
+    const wwiser::Object* bus;
+    const wwiser::Object* inherited_from;
+};
+
+BusRoute bus_route(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object, const wq::ObjectParam& param) {
+    auto id = param.value.int_value();
+    const wwiser::Object* source = nullptr;
+    if (id == 0 && param.name == "OverrideBusId" && !wwiser::Hierarchy::is_bus(object)) {
+        std::unordered_set<const wwiser::Object*> visited{&object};
+        for (auto* parent = hierarchy.parent(object); parent && visited.insert(parent).second;
+             parent = hierarchy.parent(*parent)) {
+            id = wq::node_base(*parent).integer_or("OverrideBusId", 0);
+            if (id != 0) {
+                source = parent;
+                break;
+            }
+        }
+    }
+    const auto* bus = id ? hierarchy.object(id, source ? *source : object) : nullptr;
+    return {id, bus && wwiser::Hierarchy::is_bus(*bus) ? bus : nullptr, source};
+}
+
+void add_range_editors(QVBoxLayout& layout, QHBoxLayout& line, Session& session, const wwiser::Object& object,
+                       const wq::ObjectParam& param) {
+    const bool can_add_range = param.property && param.info && param.info->ranged;
+    if (!(param.min && param.max) && !can_add_range) {
+        return;
+    }
+    auto* row = layout.parentWidget();
+    auto* toggle = new QToolButton(row);
+    toggle->setObjectName(QStringLiteral("rangeToggle"));
+    toggle->setIcon(icons::get(QStringLiteral("chevron-down")));
+    toggle->setFixedSize(20, 20);
+    const auto hint = tx(Text::PropsColumnRandomFrom) + QStringLiteral(" / ") + tx(Text::PropsColumnRandomTo);
+    toggle->setToolTip(hint);
+    toggle->setAccessibleName(hint);
+    toggle->setCheckable(true);
+    toggle->setAutoRaise(true);
+    line.addWidget(toggle);
+
+    auto* bounds = new QWidget(row);
+    auto* range = new QHBoxLayout(bounds);
+    range->setContentsMargins(0, 0, 0, 0);
+    const auto add_bound = [&](const wwiser::Field* bound, MissingPart part, Text name) {
+        const auto missing =
+            can_add_range ? std::optional(MissingProperty{&object, param.info, 0, part}) : std::nullopt;
+        auto* editor = compact_value_editor(session, bound ? wwiser::FieldRef(*bound) : wwiser::FieldRef{}, nullptr,
+                                            missing, bounds);
+        editor->setAccessibleName(tx(name));
+        editor->setToolTip(tx(name));
+        range->addWidget(editor);
+    };
+    add_bound(param.min, MissingPart::RangeMin, Text::PropsColumnRandomFrom);
+    add_bound(param.max, MissingPart::RangeMax, Text::PropsColumnRandomTo);
+    layout.addWidget(bounds);
+    bounds->hide();
+    QObject::connect(toggle, &QToolButton::toggled, bounds, [bounds, toggle](bool open) {
+        toggle->setIcon(icons::get(open ? QStringLiteral("chevron-up") : QStringLiteral("chevron-down")));
+        bounds->setVisible(open);
+    });
+}
+
+}  // namespace
+
+void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& object, const wq::ObjectParam& param) {
+    const auto label = parameter_label(param);
+    auto* row = new QWidget(&page);
+    auto* layout = new QVBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto* line = new QHBoxLayout;
+    layout->addLayout(line);
+
+    const auto* spec = param.info ? &param.info->edit : nullptr;
+    std::optional<MissingProperty> missing;
+    if (!param.value && param.fallback && param.info) {
+        missing = MissingProperty{&object, param.info, *param.fallback};
+    }
+    auto* editor = compact_value_editor(session_, param.value, spec, missing, row);
+    editor->setAccessibleName(label);
+    line->addWidget(editor, 1);
+    if (missing) {
+        editor->setToolTip(tx(Text::PropsDefault));
+        editor->setProperty("defaultValue", true);
+    }
+    if (auto* picker = qobject_cast<BusPicker*>(editor)) {
+        picker->setObjectName(QStringLiteral("propertyBus"));
+        const auto& workspace = session_.workspace();
+        const auto route = bus_route(workspace.hierarchy(), object, param);
+        if (route.bus) {
+            picker->setItemText(0, object_title(*route.bus));
+            picker->setItemIcon(0, object_icon(*route.bus));
+        } else {
+            const auto icon = spec->editor == wq::Editor::AuxBus ? QStringLiteral("aux-bus") : QStringLiteral("bus");
+            picker->setItemIcon(0, icons::get(icon, route.id ? colors::action() : colors::muted()));
+            if (route.id) {
+                picker->setItemText(0, named_id(workspace.names(), route.id));
+            }
+        }
+        picker->setProperty("defaultValue", route.inherited_from || !route.id);
+        if (route.inherited_from) {
+            picker->setToolTip(QStringLiteral("%1 ? %2 ? #%3")
+                                   .arg(tx(Text::PropsInheritedValue), object_title(*route.inherited_from))
+                                   .arg(route.id));
+        } else {
+            picker->setToolTip(picker->currentText());
+        }
+        if (route.bus) {
+            auto* jump = new QToolButton(row);
+            jump->setText(QStringLiteral("↗"));
+            jump->setAutoRaise(true);
+            jump->setObjectName(QStringLiteral("propertyIcon"));
+            jump->setFixedSize(20, 20);
+            const auto open = tx(Text::CommonOpenNamed).arg(object_kind_text(*route.bus));
+            jump->setToolTip(open);
+            jump->setAccessibleName(open);
+            connect(jump, &QToolButton::clicked, this,
+                    [this, bus = route.bus] { emit navigate(Target::of_object(*bus)); });
+            line->addWidget(jump);
+        }
+    }
+
+    add_range_editors(*layout, *line, session_, object, param);
+    page.add_row(label, row);
+}
+
+QWidget* PropertyEditor::compact_params_page(const wwiser::Object& object) {
+    auto* page = new Inspector(this);
+    page->setMinimumWidth(0);
+    const auto params = wq::object_params(object);
+    std::array<std::vector<const wq::ObjectParam*>, static_cast<std::size_t>(ParamCategory::Count)> categories;
+    for (const auto& param : params) {
+        categories[static_cast<std::size_t>(category_of(param))].push_back(&param);
+    }
+    const auto add_cards = [&](ParamCategory category) {
+        std::optional<wq::ParamGroup> group;
+        for (const auto* param : categories[static_cast<std::size_t>(category)]) {
+            if (param->group != group) {
+                page->add_section(group_title(param->group));
+                group = param->group;
+            }
+            add_compact_param(*page, object, *param);
+        }
+    };
+
+    page->add_band(tx(Text::PropsBandAudio), QStringLiteral("audio"));
+    add_cards(ParamCategory::General);
+    add_cards(ParamCategory::Positioning);
+
+    page->add_band(tx(Text::PropsBandMedia), QStringLiteral("media"));
+    const auto& hierarchy = session_.workspace().hierarchy();
+    const auto media = media_ids(hierarchy, object);
+    if (!media.empty()) {
+        add_media_rows(*page, media, object);
+    }
+    add_cards(ParamCategory::Conversion);
+
+    page->add_band(tx(Text::PropsBandPlayback), QStringLiteral("playback"));
+    if (object.name() != "CAkSound") {
+        add_kind_rows(*page, object);
+    }
+    add_music_rows(*page, object);
+    const auto fx = wwiser::Hierarchy::is_bus(object) ? wq::initial_values(object).object("BusInitialFxParams")
+                                                     : wq::node_base(object).object("NodeInitialFxParams");
+    const auto chain = wq::read_effect_chain(fx);
+    const auto& effect_params = categories[static_cast<std::size_t>(ParamCategory::Effects)];
+    if (!chain.effects.empty() || !effect_params.empty()) {
+        page->add_section(tx(Text::PropsTabEffects));
+        for (const auto* param : effect_params) {
+            add_compact_param(*page, object, *param);
+        }
+        for (const auto& effect : chain.effects) {
+            const auto* target = hierarchy.object(effect.fx_id, object);
+            const auto label = QString::number(effect.index + 1);
+            if (target) {
+                page->add_row(label, effect_link(*target));
+            } else {
+                page->add_row(label, named_id(session_.workspace().names(), effect.fx_id), true);
+            }
+        }
+    }
+
+    page->add_band(tx(Text::ParamsGroupOptimization), QStringLiteral("optimization"));
+    add_cards(ParamCategory::Optimization);
+    add_object_rows(*page, object);
+    page->finish();
+    return page;
 }
 
 // The parameters of the plugin of an effect object, under the groups of the
@@ -108,14 +357,18 @@ QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
     return list_block(table, this);
 }
 
-QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object) {
-    auto* table =
-        new ValueTable(session_, {tx(Text::PropsColumnName), tx(Text::PropsProperty), tx(Text::PropsColumnValue)},
-                       QStringLiteral("game-sync-table"), this);
-    add_state_rows(*table, object);
-    auto curves = add_rtpc_rows(*table, object);
+QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object, SyncPage page) {
+    auto* table = new ValueTable(
+        session_, {tx(Text::PropsColumnName), tx(Text::PropsProperty), tx(Text::PropsColumnValue)},
+        page == SyncPage::States ? QStringLiteral("states-table") : QStringLiteral("game-sync-table"), this);
+    std::vector<CurveEntry> curves;
+    if (page == SyncPage::States) {
+        add_state_rows(*table, object);
+    } else {
+        curves = add_rtpc_rows(*table, object);
+    }
     if (table->topLevelItemCount() == 0) {
-        auto* row = table->add_row(nullptr, tx(Text::PropsNoGameSync));
+        auto* row = table->add_row(nullptr, tx(page == SyncPage::States ? Text::PropsNoStates : Text::PropsNoRtpc));
         row->setFirstColumnSpanned(true);
     }
     table->finish();

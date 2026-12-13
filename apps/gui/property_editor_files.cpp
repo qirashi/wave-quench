@@ -90,10 +90,10 @@ void PropertyEditor::show_media(const Target& target) {
     if (!owners.empty()) {
         page->add_section(tx(Text::PropsPlayedBy));
         for (const auto* owner : owners) {
-            page->add_row(qs(owner->root().filename()), link(*owner));
+            page->add_row(qs(owner->root().filename()), playable_link(*owner));
         }
     }
-    page->add_text(tx(Text::PropsToReplaceItJustDropA), QStringLiteral("hint"));
+    page->add_hint(tx(Text::PropsToReplaceItJustDropA));
     pages_->add(tx(Text::CommonUsedIn), [this, owners] { return used_in_page(owners); });
 }
 
@@ -173,13 +173,13 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
         page->add_text(tx(Text::PropsThereAreUnsavedChanges), QStringLiteral("warning"));
     }
     if (home) {
-        page->add_text(tx(Text::PropsBankOnlyInPackage), QStringLiteral("hint"));
+        page->add_hint(tx(Text::PropsBankOnlyInPackage));
     } else if (const auto packages = workspace.bank_packages(index); !packages.empty()) {
         page->add_section(tx(Text::PropsCopyInAPackage));
         for (const auto package : packages) {
             page->add_row(tx(Text::PropsPackage), package_link(package.index));
         }
-        page->add_text(tx(Text::PropsTheGameMayLoadTheBank), QStringLiteral("hint"));
+        page->add_hint(tx(Text::PropsTheGameMayLoadTheBank));
     }
 
     std::map<Category, std::size_t> counts;
@@ -210,7 +210,7 @@ void PropertyEditor::show_category(const Target& target) {
     page->add_row(tx(Text::PropsObjects), QString::number(total));
     page->add_row(tx(Text::PropsTopLevel),
                   QString::number(top_objects(hierarchy, *target.bank, target.category).size()));
-    page->add_text(tx(Text::PropsObjectsInContents), QStringLiteral("hint"));
+    page->add_hint(tx(Text::PropsObjectsInContents));
 }
 
 void PropertyEditor::show_package(std::size_t package) {
@@ -278,7 +278,7 @@ void PropertyEditor::show_entry(const Target& target) {
             page->add_section(file.in_package ? tx(Text::PropsBankInPackage) : tx(Text::PropsBankCopy));
             page->add_row(tx(Text::CommonBank), bank_link(*file.root));
             if (file.in_package) {
-                page->add_text(tx(Text::PropsBankOnlyInPackage), QStringLiteral("hint"));
+                page->add_hint(tx(Text::PropsBankOnlyInPackage));
             } else {
                 page->add_text(workspace.packed_copy_changed(target.package, entry)
                                    ? tx(Text::PropsTheBankIsChangedTheCopy)
@@ -287,7 +287,7 @@ void PropertyEditor::show_entry(const Target& target) {
             }
         } else {
             page->add_section(tx(Text::PropsBankInPackage));
-            page->add_text(tx(Text::PropsBankNotOpen), QStringLiteral("hint"));
+            page->add_hint(tx(Text::PropsBankNotOpen));
         }
     }
     if (sound) {
@@ -301,7 +301,7 @@ void PropertyEditor::show_entry(const Target& target) {
         if (!owners.empty()) {
             page->add_section(tx(Text::PropsPlayedBy));
             for (const auto* owner : owners) {
-                page->add_row(qs(owner->root().filename()), link(*owner));
+                page->add_row(qs(owner->root().filename()), playable_link(*owner));
             }
         }
         pages_->add(tx(Text::CommonUsedIn), [this, owners] { return used_in_page(owners); });

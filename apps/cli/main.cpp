@@ -34,13 +34,17 @@ int run(Options& options) {
     if (options.command != "info" && options.command != "events" && options.command != "extract" &&
         options.command != "replace" && options.command != "variant" && options.command != "encode" &&
         options.command != "dump" && options.command != "wav" && options.command != "project" &&
-        options.command != "check-streamed") {
+        options.command != "check-streamed" && options.command != "property" &&
+        options.command != "rtpc" && options.command != "state") {
         return usage();
     }
     auto workspace = open_workspace(options);
     if (workspace.empty()) {
         std::cerr << "nothing loaded\n";
         return 1;
+    }
+    if (options.command == "property" || options.command == "rtpc" || options.command == "state") {
+        return properties(workspace, options);
     }
     if (options.command == "info") {
         return info(workspace);

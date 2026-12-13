@@ -16,19 +16,44 @@
 #include <wwiser/hierarchy.h>
 #include <wwiser/value.h>
 
+#include <QAbstractItemView>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
+#include <QScreen>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTimer>
+#include <QWheelEvent>
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <variant>
 
 namespace wq::gui {
 namespace {
+
+class FullChoiceCombo final : public QComboBox {
+public:
+    using QComboBox::QComboBox;
+
+    void showPopup() override {
+        int wanted = width();
+        for (int i = 0; i < count(); ++i) {
+            wanted = std::max(wanted, fontMetrics().horizontalAdvance(itemText(i)) + 48);
+        }
+        view()->setTextElideMode(Qt::ElideNone);
+        view()->setMinimumWidth(std::min(wanted, screen()->availableGeometry().width()));
+        QComboBox::showPopup();
+    }
+
+    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
+};
 
 constexpr int kFieldRole = Qt::UserRole + 10;    // the field of a cell, as quintptr
 constexpr int kSpecRole = Qt::UserRole + 11;     // its wq::ValueSpec, as quintptr; a number if none
@@ -57,8 +82,15 @@ const wwiser::Object* loaded_object(const wq::Workspace& workspace, const wwiser
     return nullptr;
 }
 
-// The property added with `value` once the event that set it is over: the
-// edit parses the bank again and builds the views anew, this table too.
+bool can_add(const MissingProperty& missing) {
+    if (!missing.object || !missing.info) {
+        return false;
+    }
+    const auto& object = *missing.object;
+    const auto* bundle = missing.part == MissingPart::Value ? wq::value_bundle(object) : wq::range_bundle(object);
+    return bundle && wq::property_id(object, missing.info->name).has_value();
+}
+
 // The values a missing cell allows: the property's range, or for a bound
 // of the randomizer range an offset below or above the value, as far as
 // the property's range is wide.
@@ -71,18 +103,19 @@ std::optional<wq::ValueRange> missing_range(const MissingProperty& missing) {
     return missing.part == MissingPart::RangeMin ? wq::ValueRange{-span, 0} : wq::ValueRange{0, span};
 }
 
-void add_missing(Session& session, const MissingProperty& missing, double value) {
+bool add_missing(Session& session, const MissingProperty& missing, double value) {
     const wq::PropertyInfo& info = *missing.info;
     if (value == missing.fallback) {
-        return;
+        return false;
     }
     if (const auto range = missing_range(missing); range && !range->contains(value)) {
         session.log(wwiser::LogLevel::Warning,
                     tx(Text::FieldEditOutOfRange)
                         .arg(qs(info.name), QString::number(value, 'g', 7), QString::number(range->min, 'g', 7),
                              QString::number(range->max, 'g', 7)));
-        return;
+        return false;
     }
+    // The edit reparses the bank, so wait for the editor signal to return.
     const wwiser::Root* bank = &missing.object->root();
     const auto id = wwiser::Hierarchy::id(*missing.object).value_or(0);
     const auto stored = wq::property_value(info, value);
@@ -102,6 +135,23 @@ void add_missing(Session& session, const MissingProperty& missing, double value)
                                (void)session.add_property_range(*object, name, none, stored);
                            }
                        });
+    return true;
+}
+
+bool apply_missing_text(Session& session, const MissingProperty& missing, const QString& text) {
+    if (text.trimmed() == QString::number(missing.fallback, 'g', 7)) {
+        return false;
+    }
+    bool ok = false;
+    const double value = text.trimmed().toDouble(&ok);
+    if (!ok || !std::isfinite(value)) {
+        session.log(wwiser::LogLevel::Warning,
+                    tx(Text::FieldEditDoesntFitType)
+                        .arg(qs(missing.info->name), text,
+                             missing.info->stored_as_integer() ? QStringLiteral("s32") : QStringLiteral("f32")));
+        return false;
+    }
+    return add_missing(session, missing, value);
 }
 
 // The target of a cell from its roles; `data` gives the role's value.
@@ -154,17 +204,30 @@ Text edit_hint(wq::Editor editor) {
     return editor == wq::Editor::Choice ? Text::ParamsDoubleClickToChoose : Text::ParamsDoubleClickToEdit;
 }
 
-// The HIRC object a field is in.
-const wwiser::Object* owner_object(const wwiser::Node& field) {
-    for (const wwiser::Node* node = field.parent(); node; node = node->parent()) {
-        if (node->kind() == wwiser::NodeKind::Object) {
-            const auto& object = static_cast<const wwiser::Object&>(*node);
-            if (wwiser::Hierarchy::id(object)) {
-                return &object;
-            }
+QComboBox* choice_editor(QWidget* parent, qlonglong current, const wq::ValueSpec& spec, const wwiser::FieldRef& field,
+                         bool show_numbers) {
+    auto* combo = new FullChoiceCombo(parent);
+    const auto* part = field ? field.part() : nullptr;
+    for (const auto& choice : spec.choices) {
+        if (part && (choice.value < 0 || (choice.value & part->mask) != choice.value)) {
+            continue;
         }
+        const auto name = choice_name(choice);
+        const auto label = show_numbers ? QStringLiteral("%1 (%2)").arg(name).arg(choice.value) : name;
+        combo->addItem(label, qlonglong{choice.value});
     }
-    return nullptr;
+    if (combo->findData(current) < 0) {
+        combo->addItem(QString::number(current), current);
+    }
+    combo->setCurrentIndex(combo->findData(current));
+    return combo;
+}
+
+void populate_bus_picker(BusPicker& picker, const Session& session, const wwiser::FieldRef& field, wq::Editor editor,
+                         qlonglong current) {
+    const auto& workspace = session.workspace();
+    picker.set_buses(workspace.hierarchy(), editor, wq::field_owner(field.field()), current,
+                     named_id(workspace.names(), current));
 }
 
 // A flag of the bank shown as a check box: yes or no.
@@ -190,7 +253,7 @@ public:
             return bus_editor(parent, target, spec.editor);
         }
         if (spec.editor == wq::Editor::Choice) {
-            return choice_editor(parent, target, spec);
+            return open_list(choice_editor(parent, int_value(target), spec, target.field, true));
         }
         auto* editor = new QLineEdit(parent);
         editor->setFont(mono_font());
@@ -231,7 +294,7 @@ private:
             return nullptr;
         }
         if (spec.editor == wq::Editor::Choice) {
-            return choice_editor(parent, static_cast<qlonglong>(missing.fallback), spec);
+            return open_list(choice_editor(parent, static_cast<qlonglong>(missing.fallback), spec, {}, true));
         }
         auto* editor = new QLineEdit(parent);
         editor->setFont(mono_font());
@@ -243,28 +306,15 @@ private:
             add_missing(session_, missing, static_cast<double>(combo->currentData().toLongLong()));
             return;
         }
-        auto* line = qobject_cast<QLineEdit*>(editor);
-        if (!line || line->text().trimmed() == QString::number(missing.fallback, 'g', 7)) {
-            return;
+        if (auto* line = qobject_cast<QLineEdit*>(editor)) {
+            apply_missing_text(session_, missing, line->text());
         }
-        bool ok = false;
-        const double value = line->text().trimmed().toDouble(&ok);
-        if (!ok) {
-            session_.log(wwiser::LogLevel::Warning,
-                         tx(Text::FieldEditDoesntFitType)
-                             .arg(qs(missing.info->name), line->text(),
-                                  missing.info->stored_as_integer() ? QStringLiteral("s32") : QStringLiteral("f32")));
-            return;
-        }
-        add_missing(session_, missing, value);
     }
 
     QWidget* bus_editor(QWidget* parent, const EditTarget& target, wq::Editor editor) const {
         const auto current = int_value(target);
-        const auto& workspace = session_.workspace();
         auto* picker = new BusPicker(parent);
-        picker->set_buses(workspace.hierarchy(), editor, owner_object(target.field.field()), current,
-                          named_id(workspace.names(), current));
+        populate_bus_picker(*picker, session_, target.field, editor, current);
         auto* self = const_cast<FieldDelegate*>(this);
         connect(
             picker, &BusPicker::popup_closed, self,
@@ -281,40 +331,8 @@ private:
         return picker;
     }
 
-    // The named values, the current one chosen; a value without a name stays
-    // in the list as its number.
-    QWidget* choice_editor(QWidget* parent, const EditTarget& target, const wq::ValueSpec& spec) const {
-        auto* combo = new QComboBox(parent);
-        const auto current = int_value(target);
-        const auto* part = target.field.part();
-        for (const wq::Choice& choice : spec.choices) {
-            if (part && (choice.value < 0 || (choice.value & part->mask) != choice.value)) {
-                continue;
-            }
-            combo->addItem(QStringLiteral("%1 (%2)").arg(choice_name(choice)).arg(choice.value),
-                           qlonglong{choice.value});
-        }
-        if (combo->findData(current) < 0) {
-            combo->addItem(QString::number(current), qlonglong{current});
-        }
-        return open_list(combo, current);
-    }
-
-    QWidget* choice_editor(QWidget* parent, qlonglong current, const wq::ValueSpec& spec) const {
-        auto* combo = new QComboBox(parent);
-        for (const wq::Choice& choice : spec.choices) {
-            combo->addItem(QStringLiteral("%1 (%2)").arg(choice_name(choice)).arg(choice.value),
-                           qlonglong{choice.value});
-        }
-        if (combo->findData(current) < 0) {
-            combo->addItem(QString::number(current), current);
-        }
-        return open_list(combo, current);
-    }
-
     // The list opened on the current value; a pick is written at once.
-    QWidget* open_list(QComboBox* combo, qlonglong current) const {
-        combo->setCurrentIndex(combo->findData(current));
+    QWidget* open_list(QComboBox* combo) const {
         auto* self = const_cast<FieldDelegate*>(this);
         connect(combo, &QComboBox::activated, self, [self, combo] {
             emit self->commitData(combo);
@@ -328,6 +346,92 @@ private:
 };
 
 }  // namespace
+
+QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, const wq::ValueSpec* spec,
+                              std::optional<MissingProperty> missing, QWidget* parent) {
+    const auto& edit = spec ? *spec : kNumber;
+    const bool writable = field ? editable(field) && field.name() != "StreamType" : missing && can_add(*missing);
+    if (!writable) {
+        QString text;
+        if (field) {
+            text = value_text(field, spec);
+        } else if (missing) {
+            text = number_text(missing->fallback, spec);
+        }
+        auto* label = new QLabel(text, parent);
+        label->setWordWrap(true);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        return label;
+    }
+
+    const auto commit = [&session, field, missing, range = edit.range](const QString& text) {
+        return field ? apply_text(session, field, text, range) : apply_missing_text(session, *missing, text);
+    };
+    if (field && is_bus(edit.editor)) {
+        auto* picker = new BusPicker(parent);
+        const qlonglong current = wwiser::as_int(field.value()).value_or(0);
+        const auto title = current ? named_id(session.workspace().names(), current) : tx(Text::BusPickerNone);
+        picker->addItem(title, current);
+        picker->setToolTip(title);
+        QObject::connect(
+            picker, &BusPicker::popup_opening, picker,
+            [&session, picker, field, editor = edit.editor, current] {
+                const auto title = picker->currentText();
+                const auto icon = picker->itemIcon(0);
+                const auto hint = picker->toolTip();
+                populate_bus_picker(*picker, session, field, editor, current);
+                picker->setItemText(0, title);
+                picker->setItemIcon(0, icon);
+                picker->setToolTip(hint);
+            },
+            Qt::SingleShotConnection);
+        QObject::connect(picker, &BusPicker::popup_closed, picker, [picker, commit, current](bool picked) {
+            const auto id = picker->bus();
+            if (picked && id && *id != current) {
+                QTimer::singleShot(0, picker, [picker, commit, id = *id] {
+                    if (picker->isVisible()) {
+                        commit(QString::number(id));
+                    }
+                });
+            }
+        });
+        return picker;
+    }
+    if (edit.editor == wq::Editor::Flag) {
+        auto* check = new QCheckBox(parent);
+        check->setChecked(field ? wwiser::as_int(field.value()).value_or(0) != 0 : missing->fallback != 0);
+        QObject::connect(check, &QCheckBox::toggled, check, [check, commit, on = edit.flag_on](bool checked) {
+            if (!commit(QString::number(checked ? on : 0))) {
+                const QSignalBlocker blocker(check);
+                check->setChecked(!checked);
+            }
+        });
+        return check;
+    }
+    if (edit.editor == wq::Editor::Choice && !edit.choices.empty()) {
+        const qlonglong value =
+            field ? wwiser::as_int(field.value()).value_or(0) : static_cast<qlonglong>(missing->fallback);
+        auto* combo = choice_editor(parent, value, edit, field, false);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(6);
+        combo->setToolTip(combo->currentText());
+        QObject::connect(combo, &QComboBox::currentTextChanged, combo, &QWidget::setToolTip);
+        QObject::connect(combo, &QComboBox::activated, combo, [combo, commit, value] {
+            const auto chosen = combo->currentData().toLongLong();
+            if (chosen != value && !commit(QString::number(chosen))) {
+                combo->setCurrentIndex(combo->findData(value));
+            }
+        });
+        return combo;
+    }
+    const auto current = field ? edit_text(field.value()) : QString::number(missing->fallback, 'g', 7);
+    auto* line = new QLineEdit(current, parent);
+    line->setMinimumWidth(48);
+    line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    line->setToolTip(field ? field_meaning(field) : QString());
+    QObject::connect(line, &QLineEdit::returnPressed, line, [line, commit] { commit(line->text()); });
+    return line;
+}
 
 QString field_meaning(const wwiser::FieldRef& field) {
     if (const auto name = wq::id_name(field); !name.empty()) {
@@ -452,16 +556,17 @@ void ValueTable::set_curve_y(QTreeWidgetItem* row, int column, const wwiser::Fie
 void ValueTable::set_missing_property(QTreeWidgetItem* row, int column, const wwiser::Object& object,
                                       const wq::PropertyInfo& info, double fallback, MissingPart part) {
     const wq::ValueSpec& spec = info.edit;
+    const MissingProperty property{&object, &info, fallback, part};
     const bool value = part == MissingPart::Value;
     row->setForeground(column, colors::muted());
-    if (!(value ? wq::value_bundle(object) : wq::range_bundle(object)) || !wq::property_id(object, info.name)) {
+    if (!can_add(property)) {
         row->setText(column, number_text(fallback, &spec));
         row->setToolTip(column, tx(value ? Text::PropsNotInBankFixed : Text::PropsRangeNotInBankFixed));
         return;
     }
     QString tip = tx(value ? Text::PropsNotInBankDefault : Text::PropsRangeNotInBank);
     // The data first: setting the check box below calls toggle_flag().
-    const MissingProperty& missing = missing_.emplace_back(MissingProperty{&object, &info, fallback, part});
+    const MissingProperty& missing = missing_.emplace_back(property);
     row->setData(column, kMissingRole, QVariant::fromValue(reinterpret_cast<quintptr>(&missing)));
     if (spec.editor == wq::Editor::Flag) {
         row->setFlags(row->flags() | Qt::ItemIsUserCheckable);

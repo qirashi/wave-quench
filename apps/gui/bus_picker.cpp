@@ -77,7 +77,7 @@ void BusPicker::set_buses(const wwiser::Hierarchy& hierarchy, wq::Editor editor,
 
     if (current) {
         // A field can be cleared or still refer to a bus from a closed bank.
-        buses_.insert(buses_.begin(), {0, 0, QStringLiteral("\u2014 (0)"), {}, true, {}});
+        buses_.insert(buses_.begin(), {0, 0, tx(Text::BusPickerNone) + QStringLiteral(" (0)"), {}, true, {}});
         if (*current != 0 && !seen.contains(*current)) {
             buses_.push_back({*current, 0, current_title, {}, true, {}});
         }
@@ -277,7 +277,9 @@ void BusPicker::pick(QTreeWidgetItem* item) {
     if (id.isValid()) {
         const auto bus = std::ranges::find(buses_, id.toLongLong(), &Bus::id);
         if (bus != buses_.end()) {
-            display(*bus);
+            if (this->bus() != bus->id) {
+                display(*bus);
+            }
             picked_ = true;
             hidePopup();
         }

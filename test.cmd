@@ -6,9 +6,9 @@ if /i "%~1"=="debug" set "CONFIG=Debug"
 if not "%~1"=="" if /i not "%~1"=="debug" if /i not "%~1"=="release" goto :usage
 if not "%~3"=="" goto :usage
 if not "%~2"=="" set "WQ_TESTDATA=%~f2"
-if not defined WQ_TESTDATA set "WQ_TESTDATA=%~dp0external\wwiserlib\testdata"
+if not defined WQ_TESTDATA set "WQ_TESTDATA=%~dp0tests\fixtures\wwise2019"
 if not exist "%WQ_TESTDATA%\" (
-    echo [WARNING] No testdata directory; real-bank tests will be skipped.
+    echo [WARNING] No testdata directory; bank fixture tests will be skipped.
 )
 echo === Test data: "%WQ_TESTDATA%"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

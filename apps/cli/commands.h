@@ -8,6 +8,7 @@
 
 namespace wq::cli {
 
+int properties(wq::Workspace& workspace, const Options& options);
 int info(const wq::Workspace& workspace);
 int events(const wq::Workspace& workspace);
 int check_streamed(const wq::Workspace& workspace);
