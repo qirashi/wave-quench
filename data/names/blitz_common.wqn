@@ -159,9 +159,9 @@ Master Audio Bus
                 ext_armor_pierce
                 ext_armor_not_pierce
               02_internal_1p
-                hits_not_pierce_pc_int_ej2ipgx
-                hits_pc_int_hebhlyx
-                hits_pc_int_glleqbg
+                01_internal_main_1p
+                02_internal_fougass_1p
+                03_internal_ricochet_1p
             hits_pc_damage_signal_j09ydyd
             hits_pc_damage_signal_xlu0eai
           02_hit_3p
@@ -171,14 +171,14 @@ Master Audio Bus
           ENGINE_TRACKS_PC
             ENGINE_PC
               01_eng_main
-              engine_int_eo0bgqa
+              02_eng_sniper_mode_fx
               03_eng_damaged_fx
             TRACKS_PC
             SURFACE_PC
             TRANSMISSION_PC
-            roughness_w2e_6j7
-              roughness_ext_hidiw50
-              roughness_int_vad_gpc
+            suspension_pc
+              susp_ext
+              susp_int
           ENGINE_TRACKS_NPC
             ENGINE_NPC
             TRACKS_NPC
@@ -195,7 +195,7 @@ Master Audio Bus
               dmg_engine_fire_started
                 engine_fire_flame
                 engine_fire_alarm
-              tank_track_repaired_ziotdlk
+              dmg_tracks_repared
         ABILITY
           ABL_PC_ROCKET_ENGINE
           ABL_PC_ROCKET_REVERSE
@@ -230,6 +230,7 @@ Master Audio Bus
           ui_sniper_mode
           ui_point_capture
           ui_base_capture_timer
+          ui_battle_time_end_timer
           UI_CHAT_QUICK_COMMANDS
         UI_MENU
       HANGAR
@@ -237,20 +238,23 @@ Master Audio Bus
         tut_2021_plane_intro
         tape_recorder
         hangar_avadscj7
-          hangar_aofn2bt
+          main_signal
           hangar_at06d1j8
+        ev_9may_2026_let
         hangar_an1phff9
+        ambient_loginscreen
         aux_hng_gen_reverb
       AUX_inside_tank
     MUSIC
       MUSIC_HANGAR
         music_main_hng
         music_event_hng
+          music_event_hng_ssn
         MUSIC_EVENT_SPECIAL
           hangar_rev
         music_loginscreen
         music_result_screen_menu
-        # группа над инструментами (ID 3029024230) не найдена
+        music_event_hng_interactive
           01_harp
           02_hoir
           03_piano
@@ -277,6 +281,9 @@ Master Audio Bus
     AUX_inside_tank_VO
 Motion Factory Bus
 
+# Имя для поиска в других версиях Blitz.
+02_eng_sniper_mode
+
 [Effects]
 Brick_Wall_Minus_1dB_Peak_Fast_Release
 Brick_Wall_Minus_6dB_Peak_Fast_Release
@@ -287,6 +294,7 @@ Plate_Large
 
 [Audio Devices]
 System
+System_01
 No_Output
 Default_Motion_Device
 

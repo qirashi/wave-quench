@@ -61,13 +61,11 @@ Before 0.5, these databases used the `.wwnames` extension. Wave Quench copies pe
 | File | Contents | Source |
 |---|---|---|
 | `wwnames.wqn` | General Wwise dictionary, 481 names | [`wwnames.db3` from the wwiser release](https://github.com/bnnm/wwiser/releases/tag/v20241210), converted with a hash check for each name |
-| `wotb_events.wqn` | WoT Blitz (Wargaming) events grouped by bank | `SoundbanksInfo.json` from the current release and 11.4 |
-| `tb_events.wqn` | Tanks Blitz (Lesta) events grouped by bank | `SoundbanksInfo.json` from the current release and versions 9.5–26.6 |
+| `blitz_events.wqn` | Tanks Blitz (Lesta) and WoT Blitz (Wargaming) events grouped by bank | `SoundbanksInfo.json` from the current releases of both games, Tanks Blitz 9.5–26.6, and WoT Blitz 11.4 |
 | `blitz_common.wqn` | Shared non-event names including switches and values, states, Game Parameters, buses, effect ShareSets, output devices, and banks | A Tanks Blitz Wwise project with names, reports from both games, mod projects for standard Wwise effects and devices, strings in `tanksblitz.exe` and `wotblitz.exe` for states and parameters, and checked bus guesses from event and nearby bus names |
 | `wot_events.wqn` | World of Tanks and Mir Tankov events grouped by bank | WoT 1.26.0 and 2.4.1 mod templates (wot.wwise), game files from WoT 2.4.1 and Mir Tankov 1.44 (`res/packages/*.pkg`) |
-| `wot_common.wqn` | Shared non-event names including switches and values, states, Game Parameters, Triggers, the bus tree, effect ShareSets, output devices, Acoustic Textures, voice languages, and banks | The same templates and game files, plus bank filenames. Template factory Wwise effects (`Factory …`) are included only when present in Mir Tankov banks. |
+| `wot_common.wqn` | Shared non-event names including switches and values, states, Game Parameters, Triggers, the bus tree, effect ShareSets, output devices, Acoustic Textures, voice languages (including special WoT voice packs), and banks | The same templates and game files, plus bank filenames. Template factory Wwise effects (`Factory …`) are included only when present in Mir Tankov banks. Special voice pack names were verified against `dwLanguageID` in WoT 2.4.2.1 banks (v150). |
 | `languages.wqn` | General voice language names, Wwise names, package and ISO 639 codes, and regional forms such as `Polish_pl_PL` | Standard lists, game package codes, and heuristic variants. Regional names verified against banks are marked separately. |
-| `wot_languages.wqn` | WoT blogger and special voice pack languages | Names verified against `dwLanguageID` in WoT 2.4.2.1 banks (v150) |
 
 The event databases cover cases where a game removes `SoundbanksInfo.json` and provide names for older banks. Releases 9.5–12.6 are assigned to Tanks Blitz because they share the build path (`D:\ba\...`) used by 26.6 and their events are closer to TB. The library's `testdata/wotb` banks are also Tanks Blitz. Their events match the current TB release exactly.
 

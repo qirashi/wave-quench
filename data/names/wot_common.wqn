@@ -4,11 +4,12 @@
 # Из шаблонов проекта Wwise для модов WoT 1.26.0 и 2.4.1 (wot.wwise) и из
 # файлов игр WoT 2.4.1 и «Мира танков» 1.44: слово из файла игры взято,
 # только если его хеш стоит в банке в поле для этого вида имён.
+# Имена озвучек также сверены по папкам банков WoT EU 2.4.2.1.
 # Отступ — значения группы или вложенные шины.
 @name     World of Tanks + Мир танков
 @name:en  World of Tanks + Mir Tankov
 @title    Переключатели, состояния, параметры, шины, эффекты, банки
-@title:en Switches, states, parameters, buses, effects, banks
+@title:en Switches, states, parameters, buses, effects, voice languages, banks
 
 [Switches]
 SWITCH_int_reflectTail
@@ -815,6 +816,7 @@ Master Audio Bus
       Menu_guide
     010_vo_com
       010_vo_com_female
+      010_vo_hangar
       010_vo_frontline
       010_vo_events
         010_vo_events_hangar
@@ -856,6 +858,7 @@ Master Audio Bus
     011_vo_ibc
     012_vo_ob
     016_vo_ob_hangar
+    010_vo_hangar_events
     012_vo_story_mode
     AUX_reverb_abilities_gui
   LOBBY_AMBIENTS
@@ -913,6 +916,7 @@ Master Audio Bus
     Lobby_music_garage
       Lobby_music_garage_default
         AUX_multiband_dist_football
+        aux_reverb_hangar_music
       Lobby_music_garage_frontline
       Lobby_music_garage_ranked
       Lobby_music_garage_bootcamp
@@ -1151,6 +1155,8 @@ bp21_en_us_tankmen_6
 bp21_en_us_tankmen_7
 bp21_en_us_tankmen_8
 bp21_en_us_tankmen_9
+BP21_en_US_tankmen_13
+BP21_en_US_tankmen_14
 bph2_en_us_tankmen_1
 bph2_en_us_tankmen_3
 bph4_en_us_tankmen_1
@@ -1230,6 +1236,61 @@ wt24_en_us_dakillzor
 wt24_en_us_ermelinda
 wt24_en_us_skill4ltu
 wt24_en_us_vonkrieger
+
+# Специальные озвучки WoT 2.4.2.1 (v150), сверенные с dwLanguageID
+BB21_en_US_CabbageMechanic
+BB21_en_US_Circon
+BB21_en_US_Cmdr_AF
+BB21_en_US_Conan
+BB21_en_US_Dakillzor
+BB21_en_US_Orzanel
+BB21_en_US_TragicLoss
+BB21_ja_JP_LF_kame
+BB21_ko_KR_Summer_Cola
+BB21_pl_PL_NewMulti2k
+BB21_ru_RU_Amway
+BB21_ru_RU_EviL_GrannY
+BB21_ru_RU_Inspirer
+BB21_ru_RU_KorbenDallas
+BB21_ru_RU_LeBwa
+BB21_ru_RU_Near_You
+BB21_ru_RU_Vspishka
+BB21_ru_RU_Yusha
+Blogger_de_DE_HandOfBlood
+Blogger_de_DE_Mailand
+Blogger_en_GB_QuickyBaby
+Blogger_en_US_AwesomeEpicGuys
+Blogger_en_US_DezGamez
+Blogger_en_US_Skill4ltu
+Blogger_en_US_Skill4ltu_23
+Blogger_en_US_TalktomeGoose
+Blogger_pl_PL_Cygan
+Blogger_ru_RU_amway
+Blogger_ru_RU_Korben
+Blogger_ru_RU_Levsha
+Blogger_ru_RU_Yusha
+Custom_en_US_Baroness
+Custom_en_US_Cobra
+Custom_en_US_Cover_Girl
+Custom_en_US_Duke
+Custom_en_US_sabaton
+Custom_en_US_sabaton_v2
+Custom_it_IT_buffon
+Custom_ja_JP_gup_alice
+Custom_ja_JP_gup_crew
+Custom_ja_JP_gup_crew_24
+Custom_ja_JP_gup_crew_25
+Custom_ja_JP_gup_crew_25_hippo
+Custom_ja_JP_gup_crew_25_hippo_cn
+Custom_ja_JP_gup_darjeeling
+Custom_ja_JP_gup_erika
+Custom_ja_JP_gup_erwin
+Custom_ja_JP_gup_erwin_cn
+Custom_ja_JP_gup_kei
+Custom_ja_JP_gup_miho
+Custom_ja_JP_gup_mika
+Custom_ja_JP_gup_nakajima
+YHA_zh_CN
 
 [Banks]
 # Имена файлов банков обеих игр

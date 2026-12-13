@@ -1,6 +1,8 @@
 # События World of Tanks и «Мира танков»: из шаблонов проекта Wwise для
 # модов WoT 1.26.0 и 2.4.1 (wot.wwise) и из файлов игр WoT 2.4.1 и
 # «Мира танков» 1.44 (слово взято, если его хеш — ID события в банках).
+# Дополнено именами из полей fxEvent и infEvent файлов sound_notifications.xml,
+# сверенными с ID событий в банках WoT EU 2.4.2.1 и «Мира танков» RU 1.44.0.0.
 # Секция — банк, где событие есть (сначала WoT); в конце — события
 # шаблонов, которых нет ни в одном банке.
 @name     World of Tanks + Мир танков
@@ -220,6 +222,10 @@ gui_abl_tda_stop
 gui_abl_tda_stop_utility
 gui_abl_wd_ready
 gun_rld_115_152mm
+
+[ability]
+ability_start_button
+ability_stop_button
 
 [account_dashboard]
 ev_acc_dashboard_exit
@@ -1043,6 +1049,7 @@ vo_bc_hangar_tank_investigated
 vo_bc_hangar_team
 
 [bootcamp_voiceover]
+vo_bc_capture_base
 vo_bc_defeat
 vo_bc_destroy_all_enemies
 vo_bc_detect_enemy_vehicles
@@ -1442,7 +1449,22 @@ stereo_trumpet_stop
 surveying_devices_destroyed
 
 [death_camera]
+dc_amb_start
+dc_amb_stop
+dc_fc_ui_speed_change
+dc_fc_ui_start_to_follow
+dc_fc_ui_stop_to_follow
+dc_fc_ui_tank_focus
+dc_simulated_scene_enter
+dc_simulated_scene_exit
+dc_trajectory_ray
+dc_transition_end
+dc_transition_start
+dc_ui_exit
+dc_ui_marker
 dc_ui_marker_add_info
+dc_ui_pause_enter
+dc_ui_pause_exit
 
 [destructible_objects]
 dstrct_air_craft_down
@@ -1587,6 +1609,8 @@ vehicleControl_pausePC_resumeNPC
 
 [epic_battle]
 capture_flag
+eb_2_min
+eb_5_min
 eb_ability_artillery_firing
 eb_ability_inspiration_apply
 EB_ABILITY_MINEFIELD_HITS_TARGET
@@ -1597,23 +1621,44 @@ EB_ABILITY_STEALTH_STOP
 EB_ACHIEVED_RANK
 eb_ambient_progress_page_enter
 eb_ambient_progress_page_exit
+eb_artillery_fire
+eb_attackers_capture_zone
+eb_enemy_sighted_for_team
 eb_expl_destruction_huge
 eb_expl_destruction_medium
 eb_flipping_slides
+eb_global_message
 EB_LEVEL_REACHED
 eb_level_reached_maximum
+eb_overtime_count_down
+eb_overtime_count_down_stop
 eb_overtime_start
+eb_player_in_closed_zone
+eb_recovery_activated
+eb_recovery_canceled
+eb_recovery_successful
 eb_reserve_activation
 eb_reserves_stack
+eb_tank_focus
+eb_tank_focus_click
 EB_TIME_OVER
 eb_ui_button_battle_press
 EB_UI_CANNON_DESTRUCTION_DISAPPEARANCE
 eb_ui_cannon_destruction_emergence
+eb_ui_expl_pc
+eb_ui_rank_up_inbattle_disappearance
+eb_ui_rank_up_inbattle_emergence
 eb_ui_repair_point
+eb_zone_capture
 plane_not_gun_yak_3_02
 tabb
 
 [epic_battle_voiceover]
+vo_eb_activation_airship_object
+vo_eb_activation_dot_object
+vo_eb_activation_flamethrower_object
+vo_eb_activation_rszo_object
+vo_eb_activity_zone_airship_object
 vo_eb_all_destroyed_attackers
 vo_eb_all_lost_defenders
 vo_eb_allied_general_enters
@@ -1628,6 +1673,7 @@ vo_eb_last_zone_attackers
 vo_eb_last_zone_attackers_other
 vo_eb_last_zone_defenders
 vo_eb_last_zone_defenders_other
+vo_eb_new_task_ready
 vo_eb_no_time_attackers
 vo_eb_no_time_defenders
 vo_eb_objective_destroyed_allies_1
@@ -1653,6 +1699,10 @@ vo_eb_objective_under_attack_defenders_5
 vo_eb_overtime_attackers
 vo_eb_overtime_defenders
 vo_eb_promotion_received
+vo_eb_reserve_improving
+vo_eb_reserve_repair
+vo_eb_reserve_stealth
+vo_eb_reserve_unlock
 vo_eb_retreat_successful
 vo_eb_start_attackers
 vo_eb_start_defenders
@@ -1661,7 +1711,13 @@ vo_eb_support_airstrike
 vo_eb_support_artillery
 vo_eb_support_general
 vo_eb_support_inspire
+vo_eb_support_minefield
 vo_eb_support_smoke_screen
+vo_eb_task_available_again
+vo_eb_task_completed
+vo_eb_task_not_available
+vo_eb_unlock_tier_9_tanks
+vo_eb_zone_airship_object
 vo_eb_zone_captured_ally_other_A
 vo_eb_zone_captured_ally_other_B
 vo_eb_zone_captured_ally_other_C
@@ -1920,6 +1976,15 @@ space_day_video_2026_pause
 space_day_video_2026_resume
 space_day_video_2026_start
 space_day_video_2026_stop
+
+[ev_cosmic_vo_gameplay]
+ev_cosmic_vo_gameplay_booster_spawn
+ev_cosmic_vo_gameplay_enemy_destroyed
+ev_cosmic_vo_gameplay_finish_battle_first_place
+ev_cosmic_vo_gameplay_finish_battle_other_place
+ev_cosmic_vo_gameplay_scan_prepare
+ev_cosmic_vo_gameplay_scan_prepare_final
+ev_cosmic_vo_gameplay_start_battle
 
 [ev_fep_hangar]
 ev_fep_card_change
@@ -2837,6 +2902,12 @@ ev_mapbox_exit
 ev_mapbox_progressbar_start
 ev_mapbox_progressbar_stop
 
+[maps_training_gameplay]
+mt_adding_time
+mt_combat_marker
+mt_navi_marker
+mt_notification
+
 [maps_training_hangar]
 mt_anim_scenario_complete
 mt_map_choice_enter
@@ -2845,10 +2916,18 @@ mt_mode_enter
 mt_mode_exit
 
 [maps_training_voiceover]
+vo_mt_adding_time
+vo_mt_entry_combat_marker
+vo_mt_first_combat_marker
+vo_mt_first_navi_marker_first_battle
+vo_mt_first_navi_marker_next_battle
 vo_mt_leave_active_marker
+vo_mt_loading_first_battle
+vo_mt_loading_next_battle
 vo_mt_multiple_hits
 vo_mt_next_combat_marker
 vo_mt_no_marker
+vo_mt_remaining_time
 vo_mt_targets_not_damaged
 
 [mechanisms]
@@ -3037,6 +3116,12 @@ music_lost_city_loading_screen
 music_lost_city_result_defeat
 music_lost_city_result_drawn
 music_lost_city_result_win
+music_lost_paradise_dron_intensive
+music_lost_paradise_dron_relaxed
+music_lost_paradise_loading_screen
+music_lost_paradise_result_defeat
+music_lost_paradise_result_drawn
+music_lost_paradise_result_win
 music_malinovka_dron_intensive
 music_malinovka_dron_relaxed
 music_malinovka_loading_screen
@@ -3278,6 +3363,9 @@ ob_main_tips_activity_start
 ob_music_int_01
 ob_music_int_02
 ob_music_int_03
+ob_music_pause
+ob_music_resume
+ob_music_start
 ob_music_stop
 
 [onboarding_voiceover]
@@ -3890,6 +3978,13 @@ ue_stop_all_voices_except_combat_music
 ue_stop_loadscreen_music
 
 [vo_context_hints]
+vo_contextHints_04_00
+vo_contextHints_04_01
+vo_contextHints_04_02
+vo_contextHints_04_03
+vo_contextHints_04_08
+vo_contextHints_04_09
+vo_contextHints_04_14
 vo_contextHints_04_15
 
 [voiceover]

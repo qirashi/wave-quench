@@ -64,7 +64,7 @@ int usage() {
                  "          also in the bank if the copied sound keeps one there);\n"
                  "          --drop-references: removed sounds leave actions, events and other lists;\n"
                  "          --weight: the share of plays of a sound in Random mode, 0.001..100 as in Wwise\n"
-                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/wotb_events.wqn\n"
+                 "--wqn <file.wqn>: a name base (may repeat), e.g. WaveQuench/names/blitz_events.wqn\n"
                  "--xorpad <file>: use this shared bank-header key\n"
                  "--recover-xorpad: try recovering a BKHD key from an encrypted bank\n"
                  "--bank-version <number>: restrict --recover-xorpad to this Wwise bank version\n"

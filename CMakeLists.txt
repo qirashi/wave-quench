@@ -379,9 +379,14 @@ install(TARGETS wavequench_cli RUNTIME DESTINATION ".")
 
 # Ship the bundled name bases next to the executables, in the build folder too.
 set(WAVEQUENCH_NAMES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/names")
+set(WAVEQUENCH_RETIRED_NAME_BASES tb_events.wqn wotb_events.wqn wot_languages.wqn)
 function(wavequench_add_data target)
+    set(names_dir "$<TARGET_FILE_DIR:${target}>/WaveQuench/names")
+    set(retired_bases ${WAVEQUENCH_RETIRED_NAME_BASES})
+    list(TRANSFORM retired_bases PREPEND "${names_dir}/")
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_NAMES_DIR}" "$<TARGET_FILE_DIR:${target}>/WaveQuench/names"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_NAMES_DIR}" "${names_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f ${retired_bases}
         VERBATIM)
 endfunction()
 wavequench_add_data(wavequench_cli)
@@ -389,6 +394,9 @@ if(WAVEQUENCH_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 install(DIRECTORY "${WAVEQUENCH_NAMES_DIR}/" DESTINATION "WaveQuench/names" FILES_MATCHING PATTERN "*.wqn")
+foreach(retired_base IN LISTS WAVEQUENCH_RETIRED_NAME_BASES)
+    install(CODE "file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/WaveQuench/names/${retired_base}\")")
+endforeach()
 
 if(NOT WAVEQUENCH_BUILD_GUI)
     return()
