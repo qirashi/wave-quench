@@ -94,11 +94,15 @@ Pcm with_channels(const Pcm& pcm, int channels) {
     if (pcm.channels == channels) {
         return pcm;
     }
+    if (pcm.ambisonic && !full_ambisonic_order(channels)) {
+        throw std::invalid_argument("Ambisonic channel conversion needs a complete destination order");
+    }
     Pcm out{channels, pcm.sample_rate, {}, pcm.loop, pcm.markers};
+    out.ambisonic = pcm.ambisonic;
     out.samples.reserve(pcm.frames() * static_cast<std::size_t>(channels));
     for (std::size_t f = 0; f < pcm.frames(); ++f) {
         const float* frame = pcm.samples.data() + f * static_cast<std::size_t>(pcm.channels);
-        if (channels == 1) {
+        if (channels == 1 && !pcm.ambisonic) {
             out.samples.push_back(average(frame, 0, 1, pcm.channels));
         } else if (channels == 2 && pcm.channels == 1) {
             out.samples.insert(out.samples.end(), 2, frame[0]);
@@ -132,6 +136,8 @@ Pcm resampled(const Pcm& pcm, int sample_rate) {
     const auto channels = static_cast<std::size_t>(pcm.channels);
 
     Pcm out{pcm.channels, sample_rate, std::vector<float>(static_cast<std::size_t>(out_frames) * channels)};
+    out.channel_mask = pcm.channel_mask;
+    out.ambisonic = pcm.ambisonic;
     if (pcm.loop) {
         const PcmLoop loop{frame_at_rate(pcm.loop->start, pcm.sample_rate, sample_rate),
                            frame_at_rate(pcm.loop->end, pcm.sample_rate, sample_rate)};

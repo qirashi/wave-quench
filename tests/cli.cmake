@@ -1,0 +1,18 @@
+file(MAKE_DIRECTORY "${WORK}")
+function(run expected)
+    execute_process(COMMAND "${CLI}" ${ARGN} WORKING_DIRECTORY "${WORK}"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT "${result}" STREQUAL "${expected}")
+        message(FATAL_ERROR "${ARGN}: expected ${expected}, got ${result}\n${output}\n${error}")
+    endif()
+    set(output "${output}" PARENT_SCOPE)
+endfunction()
+
+run(0 fnv test)
+if(NOT output MATCHES "3157003241|0xBC2C0BE9|0xbc2c0be9")
+    message(FATAL_ERROR "Unexpected FNV result: ${output}")
+endif()
+run(1 info "${WORK}/missing.bnk")
+run(1 dump "${WORK}/missing.bnk" -o "${WORK}/missing.xml")
+run(1 apply "${WORK}/missing.wqmod" -o "${WORK}/mod")
+run(1 wav "${WORK}/missing.bnk" --id 123 -o "${WORK}/missing.wav")

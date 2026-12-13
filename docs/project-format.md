@@ -174,7 +174,7 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2023.1 --no-audio -o wwise-project
 - **Convolution Reverb, McDSP ML1, McDSP FutzBox, iZotope Trash Multiband Distortion.** Раскладку подтвердил проект, где у каждого свойства своё значение (Wwise 2019.2.14, 14.11.2026):
   - Convolution (56 байт): PreDelay, FrontRearDelay, StereoWidth, InputCenterLevel, InputLFELevel, InputStereoWidth, FrontLevel, RearLevel, CenterLevel, LFELevel, DryLevel, WetLevel, AlgoTypeSelect (uint32), InputThreshold. Все значения в игре — по умолчанию.
   - ML1 (20 байт) и Trash MBD (152 байта): порядок — по номерам свойств, Type и Mode — uint32.
-  - При экспорте импульсный отклик Convolution Reverb восстанавливается из банка, сохраняется в `Originals/Plugins` как моно или стерео WAV и привязывается к эффекту. Поддерживается общая папка `Originals`. Если отклик отсутствует или его формат не поддерживается, экспорт сохраняет параметры эффекта и выводит предупреждение.
+  - При экспорте импульсный отклик Convolution Reverb восстанавливается из банка, сохраняется как WAV в `Originals/Plugins` и привязывается к эффекту. [Формат медиа, порядок каналов и результаты проверки](convolution-reverb.md).
 
 ## Действия
 

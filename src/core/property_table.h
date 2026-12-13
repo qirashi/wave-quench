@@ -31,7 +31,7 @@ enum class ParamGroup : std::uint8_t {
 // Type of a property in the project (.wwu). Real32: properties of plugins
 // (Silence length, Vorbis quality); String: names (custom cues of music
 // transitions).
-enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64, String };
+enum class PropType : std::uint8_t { Bool, Int16, Int32, Uint32, Real32, Real64, String, Int64 };
 
 // Kind of object a default belongs to: some defaults differ for buses.
 enum class PropOwner : std::uint8_t { Audio, Bus };

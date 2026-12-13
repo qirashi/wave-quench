@@ -15,7 +15,7 @@ A Windows editor for creating game audio mods from Wwise sound banks (`.bnk`), p
 
 ## Running on Windows
 
-Extract `WaveQuench-Release-Portable` and launch `WaveQuench.exe` or `WaveQuenchCLI.exe`. The standalone `WaveQuench-Release-Portable-CLI` package contains only the command-line application and its dependencies. Both portable packages include the MSVC runtime DLLs.
+Extract `WaveQuench-Release-Portable` and launch `WaveQuench.exe` or `WaveQuenchCLI.exe`. The standalone `WaveQuench-Release-Portable-CLI` package contains only the command-line application and its dependencies. Both portable packages include the MSVC runtime.
 
 ## Building
 
@@ -35,7 +35,7 @@ build.cmd
 | 4 | `build.cmd portable` | `WaveQuench-Release-Portable/` |
 | 5 | `build.cmd portable cli` | `WaveQuench-Release-Portable-CLI/` |
 
-Local modes update their output folders in place and use the MSVC runtime installed on the development machine. Portable modes recreate their package folder and include the Release runtime DLLs. Adding `cli` builds only the command-line tool and requires no Qt.
+Local modes update their output folders in place and use the MSVC runtime installed on the development machine. Portable modes recreate their package folder and include the Release runtime. Adding `cli` builds only the command-line tool and requires no Qt.
 
 The Release variants share the compilation cache in `build/release/`. Debug uses `build/debug/`. Removing an output folder only causes it to be repackaged on the next run. Compilation reuses up-to-date objects from its cache.
 
@@ -70,7 +70,7 @@ Banks with encrypted headers may require `xorpad.bin`. The GUI can load or recov
 - Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
 - The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.en.md) for version-specific details.
 - Wwise exports can use one [shared Originals folder](docs/project-format.en.md#shared-originals-folder-for-add-ons) across add-ons.
-- Wwise export recovers supported mono and stereo Convolution Reverb impulse responses. See [effects and limitations](docs/project-format.en.md#effects).
+- Wwise export recovers Convolution Reverb impulse responses, including surround and Ambisonic layouts verified in Wwise 2019.2. See [format coverage and limits](docs/convolution-reverb.en.md).
 
 ## Command-line examples
 

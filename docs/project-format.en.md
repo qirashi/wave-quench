@@ -157,7 +157,7 @@ These are details of the `.wproj` and `.wwu` formats found while implementing ba
 - Layouts for **Convolution Reverb, McDSP ML1, McDSP FutzBox, and iZotope Trash Multiband Distortion** were confirmed using distinct values for each property in Wwise 2019.2.14 on 14 November 2026:
   - Convolution (56 bytes): PreDelay, FrontRearDelay, StereoWidth, InputCenterLevel, InputLFELevel, InputStereoWidth, FrontLevel, RearLevel, CenterLevel, LFELevel, DryLevel, WetLevel, AlgoTypeSelect (uint32), InputThreshold. The game used defaults for every value.
   - ML1 (20 bytes) and Trash MBD (152 bytes) follow property-number order. Type and Mode are uint32.
-  - Project export recovers the Convolution Reverb impulse response from the bank, saves it as a mono or stereo WAV in `Originals/Plugins`, and links it to the effect. Shared `Originals` folders are supported. If the response is missing or its format is unsupported, the export preserves the effect settings and reports a warning.
+  - Project export recovers the Convolution Reverb impulse response from the bank and links its WAV in `Originals/Plugins` to the effect. See [media layout, channel mapping, and verification](convolution-reverb.en.md).
 
 ## Actions
 

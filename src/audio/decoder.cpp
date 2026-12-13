@@ -145,6 +145,8 @@ Decoder::Decoder(std::vector<std::uint8_t> data, std::string name) : library_(st
     config.force_sfmt = LIBVGMSTREAM_SFMT_FLOAT;
     libvgmstream_setup(library_->handle, &config);
 
+    wav_channels_ = prepare_wav_decode(data);
+
     // vgmstream doesn't give files of 4 KB or less to FFmpeg (FLAC, MP3...).
     // Zeros after the end make them big enough; decoding stops at the end of
     // the stream.
@@ -207,6 +209,10 @@ Pcm decode_all(Decoder& decoder) {
     decoder.seek(0);
     while (const auto frames = decoder.read(buffer)) {
         pcm.samples.insert(pcm.samples.end(), buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(frames * channels));
+    }
+    pcm.channel_mask = decoder.wav_channels_.mask;
+    if (decoder.wav_channels_.fuma) {
+        unpack_fuma(pcm);
     }
     return pcm;
 }

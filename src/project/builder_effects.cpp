@@ -250,6 +250,32 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
         out.set("IRConvolutionThreshold", PropType::Real32, -144.0);
         out.set("IRLevelAutomate", PropType::Bool, false);
         const auto& response = *job->recovered;
+        const auto channels = static_cast<std::int64_t>(response.channels);
+        if (response.ambisonic) {
+            // The low 32 bits store AkChannelConfig, the high 32 bits select FuMa.
+            out.set("ChannelConfigOverride", PropType::Int64, (std::int64_t{2} << 32) | 0x200 | channels);
+        } else if (response.channel_mask) {
+            const auto mask = static_cast<std::int64_t>(*response.channel_mask);
+            out.set("ChannelConfigOverride", PropType::Int64, (mask << 12) | (mask ? 0x100 : 0) | channels);
+        }
+        if (response.convolution) {
+            const auto [size, type] = *response.convolution;
+            if (options_.version == ProjectVersion::Wwise2019_2) {
+                if (size >= 128 && size <= 4096) {
+                    out.set("SoundEngineBlockSizeDefault", PropType::Int32, std::int64_t{size});
+                }
+            } else {
+                if (size == 256 || size == 512 || size == 1024 || size == 2048) {
+                    out.set("SoundEngineBlockSize", PropType::Int32, std::int64_t{size});
+                }
+                if (type == 0) {
+                    out.set("FullPrecisionMedia", PropType::Bool, true);
+                }
+            }
+        }
+        if (response.sample_rate >= 24000 && response.sample_rate <= 48000 && response.sample_rate != 48000) {
+            out.set("SoundEngineSampleRateDefault", PropType::Int32, std::int64_t{response.sample_rate});
+        }
         out.set("IRConvolutionStop", PropType::Real64, static_cast<double>(response.frames()) / response.sample_rate);
         auto& source = out.inner("ChildrenList").add("PluginMediaSource");
         source.attr("Name", name).attr("ID", Guid::from_key(std::format("ir:{}:{}", out.id().text(), name)).text());

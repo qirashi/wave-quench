@@ -15,6 +15,7 @@ std::string_view type_name(PropType type) noexcept {
         case PropType::Bool: return "bool";
         case PropType::Int16: return "int16";
         case PropType::Int32: return "int32";
+        case PropType::Int64: return "int64";
         case PropType::Uint32: return "Uint32";
         case PropType::Real32: return "Real32";
         case PropType::Real64: return "Real64";

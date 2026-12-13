@@ -1,0 +1,348 @@
+﻿#include "audio/convolution_ir.h"
+#include "audio/decoder.h"
+#include "audio/riff.h"
+#include "audio/wav_file.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <complex>
+#include <limits>
+#include <numbers>
+#include <numeric>
+
+using namespace wq::audio;
+
+namespace {
+
+constexpr unsigned kBlock = 32;
+constexpr unsigned kFft = 2 * kBlock;
+
+void put(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value, unsigned width) {
+    for (unsigned i = 0; i < width; ++i) {
+        bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
+}
+
+unsigned storage_width(unsigned type) {
+    return type == 1 || type == 2 ? 2 : 4;
+}
+
+std::size_t payload_offset(unsigned type, std::size_t partitions) {
+    return type == 1 ? ((128 + 4 * partitions + 127) / 128) * 128 : ((48 + 2 * partitions + 15) / 16) * 16;
+}
+
+std::vector<std::uint8_t> ir_header(unsigned type, std::uint32_t config, unsigned generated,
+                                    std::span<const unsigned> bins) {
+    const unsigned total = std::accumulate(bins.begin(), bins.end(), 0u);
+    std::vector<std::uint8_t> media(payload_offset(type, bins.size()) +
+                                    2 * storage_width(type) * (config & 255) * total);
+    put(media, 0, kBlock, 2);
+    put(media, 2, type, 2);
+    put(media, 4, kFft, 4);
+    put(media, 8, 48000, 4);
+    put(media, 12, config, 4);
+    put(media, 16, generated, 4);
+    put(media, 28, static_cast<std::uint32_t>(bins.size()), 4);
+    put(media, 32, std::max(total, 2u), 4);
+    put(media, 36, std::max(*std::ranges::max_element(bins), type == 1 ? 32u : 2u), 2);
+    for (std::size_t i = 0; i < bins.size(); ++i) {
+        if (type == 1) {
+            put(media, 128 + 4 * i, 4 * bins[i], 2);
+            put(media, 130 + 4 * i, 4 * bins[i], 2);
+        } else {
+            put(media, 48 + 2 * i, bins[i], 2);
+        }
+    }
+    return media;
+}
+
+std::uint32_t encode(float value, unsigned type) {
+    const auto bits = std::bit_cast<std::uint32_t>(value);
+    if (type == 2) {
+        return bits >> 16;
+    }
+    if (type != 1) {
+        return bits;
+    }
+    const auto sign = (bits >> 16) & 0x8000;
+    const auto magnitude = std::abs(value);
+    if (magnitude < 0x1p-14f) {
+        return sign | static_cast<unsigned>(std::nearbyint(std::ldexp(magnitude, 24)));
+    }
+    int exponent = 0;
+    const auto significand = std::frexp(magnitude, &exponent);
+    return sign |
+           (static_cast<unsigned>(exponent + 13) << 10) + static_cast<unsigned>(std::nearbyint(significand * 2048));
+}
+
+std::vector<std::uint8_t> make_ir(unsigned type, std::uint32_t config,
+                                  const std::vector<std::vector<float>>& wwise_channels) {
+    const bool overlap_save = type == 0 || type == 3;
+    const auto data_blocks = wwise_channels.front().size() / kBlock;
+    const auto unpadded = data_blocks + overlap_save;
+    const auto partitions = type == 3 ? std::max(unpadded, std::size_t{10}) : unpadded;
+    const std::vector<unsigned> bins(partitions, kBlock);
+    auto media = ir_header(type, config, static_cast<unsigned>(partitions), bins);
+    const auto width = storage_width(type);
+    auto offset = payload_offset(type, partitions);
+    // Evaluate the forward DFT directly from time samples, independently of the decoder's FFT.
+    for (const auto& channel : wwise_channels) {
+        for (std::size_t block = 0; block < partitions; ++block) {
+            for (unsigned bin = 0; bin < kBlock; ++bin) {
+                std::complex<double> coefficient{};
+                for (unsigned frame = 0; frame < kFft; ++frame) {
+                    const auto source =
+                        static_cast<std::ptrdiff_t>(block * kBlock + frame) - (overlap_save ? kBlock : 0);
+                    if (source < 0 || static_cast<std::size_t>(source) >= channel.size() ||
+                        (!overlap_save && frame >= kBlock)) {
+                        continue;
+                    }
+                    const auto angle = -2 * std::numbers::pi * bin * frame / kFft;
+                    coefficient += static_cast<double>(channel[source]) * std::polar(1.0, angle);
+                }
+                put(media, offset, encode(static_cast<float>(coefficient.real()), type), width);
+                put(media, offset + width, encode(static_cast<float>(coefficient.imag()), type), width);
+                offset += 2 * width;
+            }
+        }
+    }
+    REQUIRE(offset == media.size());
+    return media;
+}
+
+}  // namespace
+
+TEST_CASE("PCM resampling retains layout and timing and channel conversion resets layout") {
+    Pcm pcm{3, 48000, std::vector<float>(480 * 3, 0.25f)};
+    pcm.channel_mask = 0xb;
+    pcm.loop = PcmLoop{48, 240};
+    pcm.markers.push_back({96, 1, "cue"});
+    const auto down = resampled(pcm, 24000);
+    REQUIRE(down.frames() == 240);
+    CHECK(down.channel_mask == 0xb);
+    CHECK(down.samples[1] == 0.25f);
+    REQUIRE(down.loop);
+    CHECK(down.loop->start == 24);
+    CHECK(down.loop->end == 120);
+    REQUIRE(down.markers.size() == 1);
+    CHECK(down.markers[0].frame == 48);
+
+    const auto stereo = with_channels(down, 2);
+    CHECK_FALSE(stereo.channel_mask);
+    CHECK(stereo.frames() == 240);
+    CHECK(stereo.samples[1] == 0.25f);
+}
+
+TEST_CASE("Convolution reconstructs gain and phase across partitions for all four types") {
+    std::vector<std::vector<float>> source(2, std::vector<float>(2 * kBlock));
+    for (unsigned c = 0; c < source.size(); ++c) {
+        for (const auto i : {2u + 4 * c, kBlock - 2, kBlock + 2 + 4 * c}) {
+            source[c][i] = source[c][i + 1] = i == kBlock - 2 ? -0.5f : 0.25f;
+        }
+        // A quadrature component wholly within the second block, with zero Nyquist.
+        for (unsigned i = kBlock; i < 2 * kBlock; ++i) {
+            source[c][i] += static_cast<float>(0.0625 * std::sin(2 * std::numbers::pi * (i + c) / 8));
+        }
+    }
+    for (const unsigned type : {0, 1, 2, 3}) {
+        CAPTURE(type);
+        const auto pcm = decode_convolution_ir(make_ir(type, 0x3102, source));
+        REQUIRE(pcm);
+        REQUIRE(pcm->convolution);
+        CHECK(pcm->convolution->block_size == kBlock);
+        CHECK(pcm->convolution->media_type == type);
+        REQUIRE(pcm->frames() == (type == 3 ? 10 : 2) * kBlock);
+        for (std::size_t i = 0; i < pcm->frames(); ++i) {
+            for (std::size_t c = 0; c < source.size(); ++c) {
+                const auto expected = i < source[c].size() ? source[c][i] : 0.0f;
+                CHECK(pcm->samples[2 * i + c] == Catch::Approx(expected).margin(type == 2 ? 0.003 : 0.0004));
+            }
+        }
+    }
+}
+
+TEST_CASE("Convolution silence and spectral pruning retain the stored timeline") {
+    const std::vector<unsigned> zeroes(12, 0);
+    for (const unsigned type : {0, 1, 2, 3}) {
+        CAPTURE(type);
+        const auto pcm = decode_convolution_ir(ir_header(type, 0x4101, 12, zeroes));
+        REQUIRE(pcm);
+        REQUIRE(pcm->frames() == (type == 0 ? 11 : 12) * kBlock);
+        CHECK(std::ranges::all_of(pcm->samples, [](float value) { return value == 0; }));
+    }
+    const unsigned bins[] = {2, 0, 4};
+    auto media = ir_header(0, 0x4101, 5, bins);
+    put(media, payload_offset(0, 3), std::bit_cast<std::uint32_t>(1.0f), 4);
+    const auto pcm = decode_convolution_ir(media);
+    REQUIRE(pcm);
+    REQUIRE(pcm->frames() == 3 * kBlock);
+    CHECK(pcm->samples[0] == Catch::Approx(1.0 / kFft));
+    CHECK(pcm->samples[kBlock] == 0);
+
+    std::vector<unsigned> hardware_bins(10, 0);
+    hardware_bins.front() = 2;
+    const auto padded = decode_convolution_ir(ir_header(3, 0x4101, 15, hardware_bins));
+    REQUIRE(padded);
+    CHECK(padded->frames() == 10 * kBlock);
+}
+
+TEST_CASE("Convolution reconstructs a spectrum with the Nyquist bin missing") {
+    std::vector<std::vector<float>> source(1, std::vector<float>(kBlock));
+    source[0][7] = -0.5f;
+    const auto pcm = decode_convolution_ir(make_ir(0, 0x4101, source));
+    REQUIRE(pcm);
+    for (unsigned i = 0; i < kBlock; ++i) {
+        const double nyquist = (i % 2 == 0 ? 0.5 : -0.5) / kFft;
+        CHECK(pcm->samples[i] == Catch::Approx(source[0][i] - nyquist).margin(1e-7));
+    }
+}
+
+TEST_CASE("Convolution accepts a partition shorter than half its FFT") {
+    const unsigned bins[] = {32};
+    auto media = ir_header(2, 0x4101, 1, bins);
+    put(media, 0, 20, 2);
+    put(media, payload_offset(2, 1), encode(16.0f, 2), 2);
+    const auto pcm = decode_convolution_ir(media);
+    REQUIRE(pcm);
+    REQUIRE(pcm->frames() == 20);
+    CHECK(pcm->samples.back() == 0.25f);
+}
+
+TEST_CASE("Convolution rejects damaged tables and impossible dimensions") {
+    const unsigned bins[] = {32};
+    const auto valid = ir_header(1, 0x4101, 1, bins);
+    for (std::size_t n = 0; n < valid.size(); ++n) {
+        CHECK_FALSE(decode_convolution_ir(std::span(valid).first(n)));
+    }
+    REQUIRE(decode_convolution_ir(valid));
+    const auto corrupt = [&](unsigned offset, std::uint32_t value, unsigned width) {
+        auto media = valid;
+        put(media, offset, value, width);
+        return decode_convolution_ir(media);
+    };
+    CHECK_FALSE(corrupt(0, 0, 2));
+    CHECK_FALSE(corrupt(2, 4, 2));
+    CHECK_FALSE(corrupt(4, 0xffffffff, 4));
+    CHECK_FALSE(corrupt(8, 0, 4));
+    CHECK_FALSE(corrupt(12, 0x2204, 4));
+    CHECK_FALSE(corrupt(12, 0x4102, 4));
+    CHECK_FALSE(corrupt(28, 0xffffffff, 4));
+    CHECK_FALSE(corrupt(32, 0xffffffff, 4));
+    CHECK_FALSE(corrupt(36, 16, 2));
+    CHECK_FALSE(corrupt(130, 32, 2));
+    CHECK_FALSE(corrupt(256, 0x7e00, 2));
+    CHECK_FALSE(corrupt(258, 0xfc00, 2));
+    const auto subnormal = corrupt(256, 1, 2);
+    REQUIRE(subnormal);
+    CHECK(subnormal->samples.front() == 0x1p-30f);
+    auto too_large = ir_header(2, 255, 18000, std::vector<unsigned>(18000, 0));
+    CHECK_FALSE(decode_convolution_ir(too_large));
+
+    for (const unsigned type : {0, 2, 3}) {
+        auto media = ir_header(type, 0x4101, 1, bins);
+        auto tail = media;
+        tail.push_back(0);
+        CHECK_FALSE(decode_convolution_ir(tail));
+        const auto width = storage_width(type);
+        const auto infinity = std::bit_cast<std::uint32_t>(std::numeric_limits<float>::infinity());
+        put(media, payload_offset(type, 1), width == 2 ? infinity >> 16 : infinity, width);
+        CHECK_FALSE(decode_convolution_ir(media));
+    }
+}
+
+TEST_CASE("Multichannel convolution puts LFE in WAV order and preserves explicit masks") {
+    struct Layout {
+        unsigned channels;
+        unsigned mask;
+    };
+    const Layout layouts[] = {{1, 4},     {2, 3},     {3, 0xb},  {4, 0x33}, {5, 0x607},
+                              {6, 0x60f}, {8, 0x63f}, {6, 0x3f}, {4, 0},    {1, 8}};
+    for (const auto [channels, mask] : layouts) {
+        CAPTURE(channels, mask);
+        std::vector<std::vector<float>> source(channels, std::vector<float>(kBlock));
+        for (unsigned c = 0; c < channels; ++c) {
+            source[c][2 * c] = source[c][2 * c + 1] = 0.0625f * (c + 1);
+        }
+        const auto config = (mask << 12) | (mask == 0 ? 0 : 0x100) | channels;
+        const auto pcm = decode_convolution_ir(make_ir(2, config, source));
+        REQUIRE(pcm);
+        CHECK(pcm->channel_mask == mask);
+        const auto wav = wav_file(*pcm, WavSample::Float32);
+        const auto fmt = riff_chunk(wav, "fmt ");
+        REQUIRE(fmt);
+        REQUIRE(fmt->size() == 40);
+        CHECK(u16_at(*fmt, 0) == 0xfffe);
+        CHECK(u32_at(*fmt, 20) == mask);
+        const auto reread = decode_sound(wav, "ir.wav");
+        REQUIRE(reread.channels == channels);
+        REQUIRE(reread.frames() == kBlock);
+        CHECK(reread.channel_mask == mask);
+        for (unsigned c = 0; c < channels; ++c) {
+            const auto lfe = static_cast<unsigned>(std::popcount(mask & 7));
+            const auto wwise = (mask & 8) == 0 ? c : c == lfe ? channels - 1 : c > lfe ? c - 1 : c;
+            for (unsigned i = 0; i < kBlock; ++i) {
+                CHECK(reread.samples[i * channels + c] == Catch::Approx(source[wwise][i]).margin(0.003));
+            }
+        }
+    }
+}
+
+TEST_CASE("Ambisonic convolution round-trips FuMa WAV with order and normalization") {
+    for (const unsigned channels : {1, 4, 9, 16}) {
+        CAPTURE(channels);
+        std::vector<std::vector<float>> source(channels, std::vector<float>(kBlock));
+        for (unsigned c = 0; c < channels; ++c) {
+            source[c][2 * c] = source[c][2 * c + 1] = 0.03125f * (c + 1);
+        }
+        const auto pcm = decode_convolution_ir(make_ir(2, 0x200 | channels, source));
+        REQUIRE(pcm);
+        CHECK(pcm->ambisonic);
+        CHECK_FALSE(pcm->channel_mask);
+        CHECK(resampled(*pcm, 24000).ambisonic);
+        const auto order_zero = with_channels(*pcm, 1);
+        REQUIRE(order_zero.ambisonic);
+        CHECK(order_zero.samples.front() == pcm->samples.front());
+        CHECK_THROWS(with_channels(*pcm, 2));
+        const auto wav = wav_file(*pcm, WavSample::Float32);
+        const auto fmt = riff_chunk(wav, "fmt ");
+        REQUIRE(fmt);
+        REQUIRE(fmt->size() == 40);
+        CHECK(u32_at(*fmt, 20) == 0);
+        CHECK(u32_at(*fmt, 28) == 0x11d30721);
+        const auto data = riff_chunk(wav, "data");
+        REQUIRE(data);
+        CHECK(std::bit_cast<float>(u32_at(*data, 0)) == Catch::Approx(pcm->samples[0] / std::sqrt(2.0f)));
+        if (channels >= 4) {
+            const auto x_at = 6 * channels + 1;
+            CHECK(std::bit_cast<float>(u32_at(*data, 4 * x_at)) == Catch::Approx(pcm->samples[x_at + 2]));
+        }
+        const auto reread = decode_sound(wav, "ambisonic.wav");
+        REQUIRE(reread.ambisonic);
+        REQUIRE(reread.channels == channels);
+        REQUIRE(reread.samples.size() == pcm->samples.size());
+        for (std::size_t i = 0; i < pcm->samples.size(); ++i) {
+            CHECK(reread.samples[i] == Catch::Approx(pcm->samples[i]).margin(1e-6));
+        }
+    }
+}
+
+TEST_CASE("Ordinary PCM16 WAV retains its layout and clipping") {
+    const Pcm pcm{2, 48000, {0.25f, -0.5f, 1.1f, -1.1f}};
+    const auto wav = wav_file(pcm, WavSample::Pcm16);
+    const auto fmt = riff_chunk(wav, "fmt ");
+    REQUIRE(fmt);
+    REQUIRE(fmt->size() == 16);
+    CHECK(u16_at(*fmt, 0) == 1);
+    const auto reread = decode_sound(wav, "stereo.wav");
+    CHECK_FALSE(reread.ambisonic);
+    CHECK_FALSE(reread.channel_mask);
+    REQUIRE(reread.frames() == 2);
+    CHECK(reread.samples[0] == Catch::Approx(0.25).margin(0.0001));
+    CHECK(reread.samples[1] == Catch::Approx(-0.5).margin(0.0001));
+    CHECK(reread.samples[2] == Catch::Approx(1.0).margin(0.0001));
+    CHECK(reread.samples[3] == Catch::Approx(-1.0).margin(0.0001));
+}

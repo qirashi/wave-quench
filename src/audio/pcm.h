@@ -23,12 +23,24 @@ struct PcmMarker {
     std::string label;  // its "labl" in LIST adtl, as stored
 };
 
+struct ConvolutionFormat {
+    std::uint16_t block_size;
+    std::uint16_t media_type;
+};
+
+constexpr bool full_ambisonic_order(int channels) noexcept {
+    return channels == 1 || channels == 4 || channels == 9 || channels == 16;
+}
+
 struct Pcm {
     int channels = 0;
     int sample_rate = 0;
     std::vector<float> samples;  // interleaved
     std::optional<PcmLoop> loop;  // the source's own (the "smpl" of a WAV)
     std::vector<PcmMarker> markers;
+    std::optional<std::uint32_t> channel_mask;  // explicit WAV speaker mask, if known
+    bool ambisonic = false;                     // ACN/SN3D in memory
+    std::optional<ConvolutionFormat> convolution;
 
     std::size_t frames() const noexcept {
         return channels > 0 ? samples.size() / static_cast<std::size_t>(channels) : 0;
@@ -44,6 +56,7 @@ std::vector<PcmMarker> markers_within(std::vector<PcmMarker> markers, std::size_
 // The sound with `channels`: mono is the average of all channels, stereo
 // from mono repeats it, more channels to stereo put even ones left and odd
 // ones right; other counts keep the first channels and add silent ones.
+// Ambisonics keeps the matching ACN coefficients and requires a complete target order.
 Pcm with_channels(const Pcm& pcm, int channels);
 
 // The sound at `sample_rate`, with a windowed-sinc filter that keeps what

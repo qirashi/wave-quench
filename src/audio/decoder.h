@@ -2,6 +2,7 @@
 
 #include "audio/pcm.h"
 #include "audio/sound_source.h"
+#include "audio/wav_file.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -32,9 +33,12 @@ public:
     std::int64_t position() const noexcept override { return position_; }
 
 private:
+    friend Pcm decode_all(Decoder& decoder);
+
     struct Library;
     std::unique_ptr<Library> library_;
     StreamFormat format_;
+    WavChannels wav_channels_;
     std::int64_t position_ = 0;
     bool done_ = false;
 };

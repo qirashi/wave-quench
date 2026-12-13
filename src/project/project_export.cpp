@@ -124,7 +124,9 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
         std::vector<std::uint8_t> wav;
         bool decode_failed = false;
         if (job.recovered) {
-            wav = audio::wav_file(*job.recovered, audio::WavSample::Float32);
+            // Wwise 2019's conversion of an all-zero float IR can generate NaN coefficients.
+            const bool silent = std::ranges::all_of(job.recovered->samples, [](float sample) { return sample == 0; });
+            wav = audio::wav_file(*job.recovered, silent ? audio::WavSample::Pcm16 : audio::WavSample::Float32);
         } else if (job.copy) {
             try {
                 audio::Decoder decoder(workspace.media_bytes(*job.copy), std::format("{}.wem", job.media_id));
