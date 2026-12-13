@@ -3,12 +3,18 @@
 #include "core/node_text.h"
 #include "core/plugin_layouts.h"
 #include "core/strings.h"
+#include "project/curves.h"
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdint>
 #include <format>
 #include <iterator>
+#include <optional>
+#include <span>
 #include <stdexcept>
 
 // Effects (ShareSets in the Effects work unit, custom effects inside the
@@ -69,9 +75,135 @@ std::string_view fade_curve(CurveShape shape) noexcept {
 
 constexpr std::int64_t kBusVolume = 5;  // AkPropID
 
+// Reflect's fixed properties are followed by its own binary curve table.
+// Each v135 curve has a 6-byte header and 12-byte points
+// (X, transformed Y, interpolation). Only export whole,
+// validated curve tables: a truncated or unfamiliar one must not silently
+// turn into the Wwise factory curves.
+constexpr std::int64_t kReflect = 0x00AB0003;
+constexpr std::string_view kReflectCurveNames[] = {
+    "Diffraction Attenuation",
+    "Diffraction HPF",
+    "Diffraction LPF",
+    "Distance Attenuation (Emitter vs. Listener)",
+    "Distance Attenuation (Image Source vs. Listener)",
+    "Distance High-pass Filter (Image Source vs. Listener)",
+    "Distance Low-pass Filter (Image Source vs. Listener)",
+    "Distance Spread (Image Source vs. Listener)",
+};
+
+std::uint32_t reflect_word(std::span<const std::uint8_t> bytes, std::size_t offset) {
+    std::uint32_t word = 0;
+    for (unsigned index = 0; index != 4; ++index) {
+        word |= static_cast<std::uint32_t>(bytes[offset + index]) << (8 * index);
+    }
+    return word;
+}
+
+struct ReflectCurve {
+    std::size_t name_index = 0;
+    std::int64_t flags = 0;
+    Curve curve;
+};
+
+// Curve IDs are defined by the Reflect plugin and differ from its visual order.
+constexpr std::size_t kReflectNameById[] = {4, 3, 7, 6, 5, 0, 2, 1};
+constexpr CurveScaling kReflectScalingById[] = {
+    CurveScaling::DB,  CurveScaling::DB, CurveScaling::None, CurveScaling::Log,
+    CurveScaling::Log, CurveScaling::DB, CurveScaling::Log,  CurveScaling::Log,
+};
+
+// Prefer a simple authored value when it encodes to the exact float that the
+// bank stores. Inverting the dB/log conversion alone may print -2.9999995
+// for an authored -3 dB, whose re-encoding differs by one float ULP.
+double reflect_project_y(float stored, CurveScaling scaling) {
+    double y = stored;
+    if (scaling == CurveScaling::DB) {
+        y = stored == -1 ? -200 : stored < 0 ? 20 * std::log10(1 + stored) : -20 * std::log10(1 - stored);
+    } else if (scaling == CurveScaling::Log) {
+        y = std::pow(10, stored);
+    }
+    if (!std::isfinite(y)) {
+        return y;
+    }
+    const auto encodes = [scaling, stored](double candidate) {
+        double result = candidate;
+        if (scaling == CurveScaling::DB) {
+            result = candidate >= 0 ? 1 - std::pow(10, -candidate / 20) : std::pow(10, candidate / 20) - 1;
+        } else if (scaling == CurveScaling::Log) {
+            result = std::log10(candidate);
+        }
+        return static_cast<float>(result) == stored;
+    };
+    double factor = 1;
+    for (int decimals = 0; decimals <= 7; ++decimals, factor *= 10) {
+        const double rounded = std::round(y * factor) / factor;
+        if (std::abs(rounded - y) <= std::max(1e-5, std::abs(y) * 1e-6) && encodes(rounded)) {
+            return rounded;
+        }
+    }
+    return y;
+}
+
+std::optional<std::vector<ReflectCurve>> reflect_curves(std::span<const std::uint8_t> block) {
+    constexpr std::size_t kPrefix = 56;
+    if (block.size() < kPrefix + 2) {
+        return std::nullopt;
+    }
+    const auto u16 = [&block](std::size_t at) -> std::uint16_t {
+        return static_cast<std::uint16_t>(block[at]) | (static_cast<std::uint16_t>(block[at + 1]) << 8);
+    };
+    std::size_t at = kPrefix;
+    if (at + 2 > block.size()) {
+        return std::nullopt;
+    }
+    const auto count = u16(at);
+    at += 2;
+    if (count != std::size(kReflectCurveNames)) {
+        return std::nullopt;
+    }
+    std::vector<ReflectCurve> curves;
+    std::uint32_t found_ids = 0;
+    for (unsigned c = 0; c < count; ++c) {
+        if (at + 6 > block.size()) {
+            return std::nullopt;
+        }
+        const auto id = u16(at);
+        const auto reserved = u16(at + 2);
+        const auto points = u16(at + 4);
+        at += 6;
+        if (id >= std::size(kReflectCurveNames) || reserved != 0 || (found_ids & (1u << id)) != 0 || points < 2 ||
+            points > 4096 || points > (block.size() - at) / 12) {
+            return std::nullopt;
+        }
+        found_ids |= 1u << id;
+        ReflectCurve curve;
+        curve.name_index = kReflectNameById[id];
+        curve.curve.scaling = kReflectScalingById[id];
+        curve.flags = curve_flags(curve.curve.scaling, false);
+        for (std::uint32_t p = 0; p < points; ++p) {
+            const auto x = std::bit_cast<float>(reflect_word(block, at));
+            const auto y = std::bit_cast<float>(reflect_word(block, at + 4));
+            const auto shape = reflect_word(block, at + 8);
+            at += 12;
+            if (!std::isfinite(x) || !std::isfinite(y) || shape > 9) {
+                return std::nullopt;
+            }
+            const double project_y = reflect_project_y(y, curve.curve.scaling);
+            if (!std::isfinite(project_y)) {
+                return std::nullopt;
+            }
+            curve.curve.points.push_back({x, project_y, static_cast<CurveShape>(shape)});
+        }
+        curves.push_back(std::move(curve));
+    }
+    return at == block.size() ? std::optional(std::move(curves)) : std::nullopt;
+}
+
 bool exportable(const Effect& effect) {
     const PluginLayout* plugin = effect_layout(effect.fx_id);
-    return plugin != nullptr && decode_params(*plugin, effect.params).has_value();
+    return plugin != nullptr && decode_params(*plugin, effect.params).has_value() &&
+           (effect.fx_id != kReflect || reflect_curves(effect.params).has_value());
 }
 
 }  // namespace
@@ -158,7 +290,8 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     const Effect& effect = it->second;
     const PluginLayout* plugin = effect_layout(effect.fx_id);
     const auto values = plugin ? decode_params(*plugin, effect.params) : std::nullopt;
-    if (!values) {
+    const auto reflect = effect.fx_id == kReflect ? reflect_curves(effect.params) : std::nullopt;
+    if (!values || (effect.fx_id == kReflect && !reflect)) {
         note(Text::ExportPluginEffectsUnknown, plugin_label(effect.fx_id));
         return std::nullopt;
     }
@@ -183,6 +316,17 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     out.attr("PluginID", std::to_string(plugin->id.number));
     out.attr("PluginType", std::to_string(kPluginEffect));
     apply_plugin_values(effect, *plugin, *values, out);  // StateInfo comes before PluginData
+    if (reflect) {
+        XmlElement& list = out.section("PluginData").add("ReflectData").add("CurveList");
+        list.attr("Version", "4");
+        for (std::size_t i = 0; i < reflect->size(); ++i) {
+            const ReflectCurve& entry = (*reflect)[i];
+            const Guid curve_id = Guid::from_key(std::format("reflect:{}:{}", id, entry.name_index));
+            list.add("CurveInfo")
+                .attr("Name", std::string(kReflectCurveNames[entry.name_index]))
+                .add(curve_xml(entry.curve, "", entry.flags, curve_id));
+        }
+    }
     if (!effect.media.empty() && (effect.fx_id != kConvolutionReverb || !add_convolution_source(effect, out))) {
         note(Text::ExportImpulseNotCarried, plugin->name);
     }

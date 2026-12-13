@@ -61,6 +61,8 @@ inline constexpr std::int64_t kPluginEffect = 3;
 // How the layout was found.
 enum class LayoutSource : std::uint8_t {
     Built,    // built by the authoring tool
+    Prefix,   // fixed parameter prefix followed by plugin-owned variable-length data
+    MatrixReverb,  // 29-byte prefix plus 4/8/12/16 custom delay floats when enabled
     Unknown,  // the plugin is known by name only: its properties keep their defaults
 };
 
@@ -78,13 +80,17 @@ std::size_t params_size(const PluginLayout& plugin) noexcept;
 
 const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtpc_id) noexcept;
 
+// For variable layouts, the parameters actually present in a specific block.
+// Empty for an invalid block; fixed layouts return their declared parameters.
+std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block);
+
 struct PluginValue {
     const PluginParam* param;
     double value;  // a bool is 0 or 1 whatever its encoding
 };
 
-// Values of a parameter block; nullopt when the layout is unknown or the
-// block size isn't the plugin's.
+// Values of a parameter block; nullopt when the layout is unknown or the block
+// size is invalid (a Prefix layout may have trailing plugin data).
 std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
                                                       std::span<const std::uint8_t> block);
 

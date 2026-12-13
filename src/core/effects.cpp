@@ -37,12 +37,12 @@ wwiser::FieldType field_type(ParamEncoding encoding) noexcept {
 }
 
 // The values of a block kept as bytes, at their places in the table.
-std::vector<PluginField> block_values(const PluginLayout& plugin, const wwiser::Field& gap) {
+std::vector<PluginField> block_values(const std::vector<const PluginParam*>& params, const wwiser::Field& gap) {
     std::vector<PluginField> fields;
     std::size_t offset = 0;
-    for (const PluginParam& param : plugin.params) {
-        fields.push_back({&param, &gap, BlockValue{offset, field_type(param.encoding), param.name}});
-        offset += encoding_size(param.encoding);
+    for (const PluginParam* param : params) {
+        fields.push_back({param, &gap, BlockValue{offset, field_type(param->encoding), param->name}});
+        offset += encoding_size(param->encoding);
     }
     return fields;
 }
@@ -127,22 +127,23 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
     std::vector<const wwiser::Field*> fields;
     block_fields(*params.node(), fields);
     std::ranges::sort(fields, {}, [](const wwiser::Field* field) { return field->offset(); });
-    const auto& table = result.plugin->params;
+    const auto table = block_params(*result.plugin, wwiser::node_bytes(*params.node()));
+    if (table.empty()) {
+        return result;
+    }
     if (fields.size() == 1 && fields.front()->type() == wwiser::FieldType::Gap) {
-        if (fields.front()->size() == params_size(*result.plugin)) {
-            result.fields = block_values(*result.plugin, *fields.front());
-        }
+        result.fields = block_values(table, *fields.front());
         return result;
     }
     if (fields.size() != table.size()) {
         return result;
     }
     for (std::size_t i = 0; i < fields.size(); ++i) {
-        if (fields[i]->size() != encoding_size(table[i].encoding)) {
+        if (fields[i]->size() != encoding_size(table[i]->encoding)) {
             result.fields.clear();
             return result;
         }
-        result.fields.push_back({&table[i], fields[i], std::nullopt});
+        result.fields.push_back({table[i], fields[i], std::nullopt});
     }
     return result;
 }

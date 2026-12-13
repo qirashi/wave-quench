@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 
 namespace wq {
 namespace {
@@ -473,9 +474,8 @@ constexpr PluginParam kExpander[] = {
     {"ChannelLink", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6, "Channel Link", "", flag()},
 };
 
-// Matrix Reverb: 29 bytes with the default delay lengths. Custom
-// lengths add NumberOfDelays floats (DelayTime1…) after the mode; the game
-// has none, such a block isn't decoded.
+// Matrix Reverb: 29-byte prefix, plus one f32 DelayTime per enabled delay line
+// in custom mode. Verified with Wwise 2019.2.14 and 2023.1.4 banks.
 constexpr PluginParam kMatrixReverb[] = {
     {"ReverbTime", ParamKind::Real, ParamEncoding::F32, 4.0f, 0, "Reverb Time", "", number(0.1, 10)},
     {"HFRatio", ParamKind::Real, ParamEncoding::F32, 2.0f, 1, "HF Ratio", "", number(0.5, 10)},
@@ -487,6 +487,25 @@ constexpr PluginParam kMatrixReverb[] = {
     {"ProcessLFE", ParamKind::Bool, ParamEncoding::U8, 1.0f, 6, "Process LFE", "", flag()},
     {"DelayLengthsMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 7, "Delay Lengths Mode", "Delay Lengths",
      choice(kDelayLengthsModeChoices)},
+};
+
+constexpr PluginParam kMatrixDelayTimes[] = {
+    {"DelayTime1", ParamKind::Real, ParamEncoding::F32, 13.62f, -1, "Delay Time 1", "Delay Lengths", number(1, 35)},
+    {"DelayTime2", ParamKind::Real, ParamEncoding::F32, 15.66f, -1, "Delay Time 2", "Delay Lengths", number(1, 35)},
+    {"DelayTime3", ParamKind::Real, ParamEncoding::F32, 17.52f, -1, "Delay Time 3", "Delay Lengths", number(1, 35)},
+    {"DelayTime4", ParamKind::Real, ParamEncoding::F32, 19.02f, -1, "Delay Time 4", "Delay Lengths", number(1, 35)},
+    {"DelayTime5", ParamKind::Real, ParamEncoding::F32, 20.83f, -1, "Delay Time 5", "Delay Lengths", number(1, 35)},
+    {"DelayTime6", ParamKind::Real, ParamEncoding::F32, 22.60f, -1, "Delay Time 6", "Delay Lengths", number(1, 35)},
+    {"DelayTime7", ParamKind::Real, ParamEncoding::F32, 24.05f, -1, "Delay Time 7", "Delay Lengths", number(1, 35)},
+    {"DelayTime8", ParamKind::Real, ParamEncoding::F32, 24.78f, -1, "Delay Time 8", "Delay Lengths", number(1, 35)},
+    {"DelayTime9", ParamKind::Real, ParamEncoding::F32, 25.60f, -1, "Delay Time 9", "Delay Lengths", number(1, 35)},
+    {"DelayTime10", ParamKind::Real, ParamEncoding::F32, 26.09f, -1, "Delay Time 10", "Delay Lengths", number(1, 35)},
+    {"DelayTime11", ParamKind::Real, ParamEncoding::F32, 26.55f, -1, "Delay Time 11", "Delay Lengths", number(1, 35)},
+    {"DelayTime12", ParamKind::Real, ParamEncoding::F32, 26.91f, -1, "Delay Time 12", "Delay Lengths", number(1, 35)},
+    {"DelayTime13", ParamKind::Real, ParamEncoding::F32, 28.04f, -1, "Delay Time 13", "Delay Lengths", number(1, 35)},
+    {"DelayTime14", ParamKind::Real, ParamEncoding::F32, 29.09f, -1, "Delay Time 14", "Delay Lengths", number(1, 35)},
+    {"DelayTime15", ParamKind::Real, ParamEncoding::F32, 29.90f, -1, "Delay Time 15", "Delay Lengths", number(1, 35)},
+    {"DelayTime16", ParamKind::Real, ParamEncoding::F32, 30.86f, -1, "Delay Time 16", "Delay Lengths", number(1, 35)},
 };
 
 // Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
@@ -852,6 +871,41 @@ constexpr PluginParam kAudioInput[] = {
     {"AudioInputGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1, "Gain", "Audio Input", number(-96.3, 0)},
 };
 
+// Wwise Reflect v2019.2: 56-byte fixed prefix, followed by variable-length
+// attenuation/filter curves. Confirmed against an authoring-generated v135 bank.
+constexpr Choice kReflectSmoothingChoices[] = {{0, "IIR"}, {1, "FIR"}};
+constexpr Choice kReflectThresholdChoices[] = {{0, "Continuous"}, {1, "Step"}};
+constexpr Choice kReflectOutputChoices[] = {
+    {0, "Parent Bus"},        {16641, "Mono"},         {12546, "Stereo"},        {28931, "3.0"},
+    {6304004, "4.0"},         {6353158, "5.1"},        {6549768, "7.1"},         {90239240, "5.1.2"},
+    {90435850, "7.1.2"},      {761524492, "7.1.4"},    {516, "Ambisonics 1st"},  {521, "Ambisonics 2nd"},
+    {528, "Ambisonics 3rd"},  {761327882, "Auro 9.1"}, {769716491, "Auro 10.1"}, {803270924, "Auro 11.1"},
+    {803467534, "Auro 13.1"}, {33025, "LFE"},
+};
+constexpr PluginParam kReflect2019[] = {
+    {"SpeedOfSound", ParamKind::Real, ParamEncoding::F32, 345.0f, 0, "Speed of Sound", "Reflect",
+     number(0.001, 2147483648.0)},
+    {"CenterPerc", ParamKind::Real, ParamEncoding::F32, 100.0f, 1, "Center Ratio", "Reflect", number(0, 100)},
+    {"MaxReflections", ParamKind::Real, ParamEncoding::F32, 0.0f, 2, "Max Reflections", "Reflect", number(0, 1024)},
+    {"Dry", ParamKind::Real, ParamEncoding::F32, -96.0f, 3, "Dry", "Reflect", number(-96, 24)},
+    {"Wet", ParamKind::Real, ParamEncoding::F32, 0.0f, 4, "Output Level", "Reflect", number(-96, 24)},
+    {"MaxDistance", ParamKind::Real, ParamEncoding::F32, 1000.0f, 5, "Max Distance", "Reflect",
+     number(1, 2147483648.0)},
+    {"BaseTextureFrequency", ParamKind::Real, ParamEncoding::F32, 250.0f, 6, "Base Texture Frequency", "Reflect",
+     number(20, 1000)},
+    {"FadeOutNbFrames", ParamKind::Int, ParamEncoding::I32, 3.0f, 7, "Fade-out Frames", "Reflect", number(1, 100)},
+    {"ParamFilterCutoff", ParamKind::Real, ParamEncoding::F32, 0.5f, 8, "Distance Smoothing", "Reflect", number(0, 1)},
+    {"ParamFilterType", ParamKind::Int, ParamEncoding::I32, 0.0f, 9, "Smoothing Type", "Reflect",
+     choice(kReflectSmoothingChoices)},
+    {"PitchThreshold", ParamKind::Real, ParamEncoding::F32, 2400.0f, 10, "Pitch Threshold", "Reflect", number(0, 9600)},
+    {"DistanceThreshold", ParamKind::Real, ParamEncoding::F32, 0.0f, 11, "Distance Threshold", "Reflect",
+     number(0, 2147483648.0)},
+    {"ThresholdMode", ParamKind::Int, ParamEncoding::I32, 0.0f, 12, "Threshold Mode", "Reflect",
+     choice(kReflectThresholdChoices)},
+    {"OutputChannelConfig", ParamKind::Int, ParamEncoding::I32, 0.0f, 13, "Output Config", "Reflect",
+     choice(kReflectOutputChoices)},
+};
+
 constexpr std::int64_t kMcDsp = 256;
 constexpr std::int64_t kIZotope = 259;
 
@@ -861,7 +915,7 @@ constexpr PluginLayout kPlugins[] = {
     {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor},
     {{109, 0, kPluginEffect}, "Wwise Expander", kExpander},
     {{110, 0, kPluginEffect}, "Wwise Peak Limiter", kPeakLimiter},
-    {{115, 0, kPluginEffect}, "Wwise Matrix Reverb", kMatrixReverb},
+    {{115, 0, kPluginEffect}, "Wwise Matrix Reverb", kMatrixReverb, LayoutSource::MatrixReverb},
     {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
     {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
     {{126, 0, kPluginEffect}, "Wwise Guitar Distortion", kGuitarDistortion},
@@ -872,6 +926,7 @@ constexpr PluginLayout kPlugins[] = {
     {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
     {{138, 0, kPluginEffect}, "Wwise Harmonizer", kHarmonizer},
     {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
+    {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix},
     {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1},
     {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox},
     {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion},
@@ -934,16 +989,97 @@ const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtp
     return found == plugin.params.end() ? nullptr : &*found;
 }
 
-std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
-                                                      std::span<const std::uint8_t> block) {
-    if (plugin.source == LayoutSource::Unknown || block.size() != params_size(plugin)) {
+// Wwise Reflect v135 stores a fixed 56-byte prefix followed by eight curves.
+// The v150 plugin has different parameter IDs and a different binary prefix;
+// verify the complete curve signature before presenting editable 2019 fields.
+bool reflect_2019_block(std::span<const std::uint8_t> block) {
+    constexpr std::size_t kPrefix = 56;
+    if (block.size() < kPrefix + 2) {
+        return false;
+    }
+    const auto word16 = [&block](std::size_t offset) {
+        return static_cast<unsigned>(block[offset]) | (static_cast<unsigned>(block[offset + 1]) << 8);
+    };
+    if (word16(kPrefix) != 8) {
+        return false;
+    }
+    std::size_t at = kPrefix + 2;
+    unsigned seen_ids = 0;
+    for (unsigned index = 0; index != 8; ++index) {
+        if (at + 6 > block.size()) {
+            return false;
+        }
+        const unsigned id = word16(at);
+        const unsigned reserved = word16(at + 2);
+        const unsigned count = word16(at + 4);
+        at += 6;
+        if (id >= 8 || reserved != 0 || (seen_ids & (1u << id)) != 0 || count < 2 || count > (block.size() - at) / 12) {
+            return false;
+        }
+        seen_ids |= 1u << id;
+        for (unsigned point = 0; point < count; ++point) {
+            if (!std::isfinite(read_value(ParamEncoding::F32, block.subspan(at))) ||
+                !std::isfinite(read_value(ParamEncoding::F32, block.subspan(at + 4))) ||
+                read_value(ParamEncoding::U32, block.subspan(at + 8)) > 9) {
+                return false;
+            }
+            at += 12;
+        }
+    }
+    return seen_ids == 0xFF && at == block.size();
+}
+
+std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block) {
+    std::vector<const PluginParam*> params;
+    const std::size_t fixed_size = params_size(plugin);
+    if (plugin.source == LayoutSource::Unknown || block.size() < fixed_size) {
+        return params;
+    }
+    if (plugin.source == LayoutSource::Prefix && plugin.id.number == 171 && plugin.id.company == 0 &&
+        !reflect_2019_block(block)) {
+        return {};
+    }
+    std::size_t expected_size = fixed_size;
+    std::size_t extra_count = 0;
+    if (plugin.source == LayoutSource::MatrixReverb) {
+        // Offsets: NumberOfDelays at byte 8, DelayLengthsMode at byte 25.
+        // Require an exact size so a corrupt/unsupported block is never
+        // mistaken for a different number of custom delays.
+        const auto delays = static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(8)));
+        const auto mode = static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(25)));
+        if (mode == 1) {
+            if (delays != 4 && delays != 8 && delays != 12 && delays != 16) {
+                return {};
+            }
+            extra_count = delays;
+            expected_size += extra_count * sizeof(float);
+        } else if (mode != 0) {
+            return {};
+        }
+    }
+    if (plugin.source != LayoutSource::Prefix && block.size() != expected_size) {
+        return {};
+    }
+    params.reserve(plugin.params.size() + extra_count);
+    for (const PluginParam& param : plugin.params) {
+        params.push_back(&param);
+    }
+    for (std::size_t i = 0; i < extra_count; ++i) {
+        params.push_back(&kMatrixDelayTimes[i]);
+    }
+    return params;
+}
+
+std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin, std::span<const std::uint8_t> block) {
+    const auto params = block_params(plugin, block);
+    if (params.empty()) {
         return std::nullopt;
     }
     std::vector<PluginValue> values;
     std::size_t offset = 0;
-    for (const PluginParam& param : plugin.params) {
-        values.push_back({&param, read_value(param.encoding, block.subspan(offset))});
-        offset += encoding_size(param.encoding);
+    for (const PluginParam* param : params) {
+        values.push_back({param, read_value(param->encoding, block.subspan(offset))});
+        offset += encoding_size(param->encoding);
     }
     return values;
 }
