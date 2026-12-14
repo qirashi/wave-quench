@@ -58,10 +58,8 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegion>
 #include <QScopedValueRollback>
 #include <QSettings>
 #include <QStackedWidget>
@@ -96,15 +94,18 @@ constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 constexpr int kLayoutVersion = 4;
 enum ExportDockPage { ChangesPage, ProblemsPage };
 
-void update_dock_mask(QDockWidget& dock) {
-    if (!dock.isFloating()) {
-        dock.clearMask();
-        return;
+class CardDock final : public QDockWidget {
+public:
+    explicit CardDock(QWidget* parent) : QDockWidget(parent) { setAttribute(Qt::WA_TranslucentBackground); }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        // The card's title and body paint the rounded border on the transparent window.
+        if (!isFloating()) {
+            QDockWidget::paintEvent(event);
+        }
     }
-    QPainterPath shape;
-    shape.addRoundedRect(QRectF(dock.rect()), 8, 8);
-    dock.setMask(QRegion(shape.toFillPolygon().toPolygon()));
-}
+};
 
 bool breadcrumbs_visible() {
     return settings().value(kBreadcrumbsKey, true).toBool();
@@ -811,7 +812,7 @@ void MainWindow::update_problems() {
 
 QDockWidget* MainWindow::add_dock(const QString& name, Text title, const QString& icon, QWidget* content,
                                   QList<QWidget*> title_widgets) {
-    auto* dock = localized(new QDockWidget(this), title, &QWidget::setWindowTitle);
+    auto* dock = localized(new CardDock(this), title, &QWidget::setWindowTitle);
     dock->setObjectName(name);
     dock->setWindowIcon(icons::get(icon));
     dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
@@ -824,7 +825,6 @@ QDockWidget* MainWindow::add_dock(const QString& name, Text title, const QString
     title_widgets.append(close_button(dock));
     dock->setTitleBarWidget(card_head(title_widgets, dock));
     dock->setWidget(card_body(content, dock));
-    connect(dock, &QDockWidget::topLevelChanged, dock, [dock] { update_dock_mask(*dock); });
     return dock;
 }
 
@@ -1408,11 +1408,6 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
                 navigate_history(button == Qt::BackButton ? -1 : 1);
             }
             return true;
-        }
-    }
-    if (event->type() == QEvent::Resize || event->type() == QEvent::Show) {
-        if (auto* dock = qobject_cast<QDockWidget*>(watched); dock && dock->parent() == this && dock->isFloating()) {
-            update_dock_mask(*dock);
         }
     }
     if (layout_timer_ && watched->parent() == this &&
