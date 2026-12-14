@@ -40,8 +40,7 @@ public:
     void refresh_language();
 
     const Target* target(const QModelIndex& index) const;
-    // The row of an object, its parents added on the way; invalid if absent.
-    QModelIndex index_of(const wwiser::Object& object);
+    QModelIndex index_of(const Target& target);
     // The open files a row stands for: a bank, a package, every file of a
     // folder, the loose .wem; none for the rows inside a file.
     std::vector<wq::FileRef> files(const QModelIndex& index) const;
@@ -80,6 +79,9 @@ private:
     void populate(Item& item) const;
     Item* item(const QModelIndex& index) const;
     QModelIndex index_of(const Item& item) const;
+    // The object's parents are added on the way; invalid if absent.
+    QModelIndex index_of(const wwiser::Object& object);
+    Item* find_file_row(Item& parent, const Target& target) const;
     bool changed(const Item& item) const;
     void refresh_files(const Item& parent);
     void refresh_branch(Item& parent);

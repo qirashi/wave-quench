@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 
 // What is selected in the window: the property editor shows it, the contents
 // its children. Pointers stay valid until the files change (Session::files_changed).
@@ -41,6 +42,15 @@ struct Target {
     std::size_t package = 0;
     wwiser::PackageTable table = wwiser::PackageTable::Sounds;
     std::optional<wwiser::PackageEntry> entry;
+
+    bool operator==(const Target& other) const {
+        const auto key = [](const wwiser::PackageEntry& e) {
+            return std::tuple(e.table, e.id, e.language_id, e.offset);
+        };
+        return kind == other.kind && title == other.title && bank == other.bank && category == other.category &&
+               object == other.object && media == other.media && package == other.package && table == other.table &&
+               entry.has_value() == other.entry.has_value() && (!entry || key(*entry) == key(*other.entry));
+    }
 
     static Target of_object(const wwiser::Object& object) {
         Target target;

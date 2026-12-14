@@ -8,6 +8,7 @@
 #include "explorer_filter.h"
 #include "explorer_model.h"
 #include "gui_text.h"
+#include "item_view.h"
 #include "session.h"
 
 #include "icons/icons.h"
@@ -233,8 +234,8 @@ void ExplorerView::expand_folders(const QModelIndex& parent) {
     }
 }
 
-void ExplorerView::reveal(const wwiser::Object& object) {
-    const QModelIndex source = model_->index_of(object);
+void ExplorerView::reveal(const Target& target) {
+    const auto source = model_->index_of(target);
     if (!source.isValid()) {
         return;
     }
@@ -245,13 +246,7 @@ void ExplorerView::reveal(const wwiser::Object& object) {
     if (!filter_->text().isEmpty()) {
         filter_->clear();
     }
-    const QModelIndex index = proxy_->mapFromSource(source);
-    const QSignalBlocker block(tree_->selectionModel());
-    for (QModelIndex up = index.parent(); up.isValid(); up = up.parent()) {
-        tree_->expand(up);
-    }
-    tree_->setCurrentIndex(index);
-    tree_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    reveal_row(*tree_, proxy_->mapFromSource(source), QAbstractItemView::PositionAtCenter);
 }
 
 }  // namespace wq::gui

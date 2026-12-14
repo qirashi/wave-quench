@@ -37,11 +37,12 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
-#include <QDir>
 #include <QDialog>
+#include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -53,9 +54,9 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QProcess>
-#include <QEventLoop>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSettings>
@@ -311,6 +312,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(search_, &SearchView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(contents_, &ContentsView::selected, this, [this](const Target& t) { select(t, Origin::Contents); });
     connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
+    connect(properties_, &PropertyEditor::history_requested, this, &MainWindow::navigate_history);
     connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(changes_, &ChangesView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
     const auto play = [this](const Target& t) { player_->play(t); };
@@ -327,10 +329,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
     restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
     watch_layout();
+    qApp->installEventFilter(this);
     files_changed();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+    qApp->removeEventFilter(this);
+}
 
 // ---------------------------------------------------------------- menus and bars
 
@@ -384,6 +389,19 @@ void MainWindow::create_actions() {
     connect(dump_action_, &QAction::triggered, this,
             [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
+    back_action_ = new QAction(icons::get(QStringLiteral("chevron-left")), tx(Text::MainNavigateBack), this);
+    back_action_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
+    back_action_->setAutoRepeat(false);
+    set_button_tip(back_action_);
+    connect(back_action_, &QAction::triggered, this, [this] { navigate_history(-1); });
+
+    forward_action_ = new QAction(icons::get(QStringLiteral("chevron-right")), tx(Text::MainNavigateForward), this);
+    forward_action_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
+    forward_action_->setAutoRepeat(false);
+    set_button_tip(forward_action_);
+    connect(forward_action_, &QAction::triggered, this, [this] { navigate_history(1); });
+    addActions({back_action_, forward_action_});
+
     undo_action_ = new QAction(icons::get(QStringLiteral("undo")), tx(Text::MainUndo), this);
     undo_action_->setShortcuts(QKeySequence::Undo);
     set_button_tip(undo_action_);
@@ -424,7 +442,7 @@ void MainWindow::create_actions() {
     // They work from anywhere in the window, menus closed or not.
     addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, save_as_action_,
                 close_selected_action_, extract_action_, undo_action_, redo_action_, batch_replace_action_,
-                find_action_, field_search_action_});
+                find_action_, field_search_action_, back_action_, forward_action_});
 }
 
 // File, Edit, View, Tools, Settings, Help.
@@ -534,6 +552,8 @@ void MainWindow::create_view_menu(QMenuBar* menu_bar) {
     }
     menu->addSeparator();
     menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::default_layout);
+    menu->addSeparator();
+    menu->addActions({back_action_, forward_action_});
 }
 
 QMenu* MainWindow::createPopupMenu() {
@@ -802,8 +822,8 @@ void MainWindow::create_docks() {
     explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
     events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
     search_dock_ = add_dock(QStringLiteral("search"), tx(Text::SearchTitle), QStringLiteral("search"), search_);
-    properties_dock_ =
-        add_dock(QStringLiteral("properties"), tx(Text::MainPropertyEditor), QStringLiteral("object"), properties_);
+    properties_dock_ = add_dock(QStringLiteral("properties"), tx(Text::MainPropertyEditor), QStringLiteral("object"),
+                                properties_, properties_->title_widgets(back_action_, forward_action_));
     contents_dock_ = add_dock(QStringLiteral("contents"), tx(Text::ContentsContents), QStringLiteral("folder"),
                               contents_, contents_->title_widgets());
     export_dock_ = add_export_dock();
@@ -828,13 +848,12 @@ void MainWindow::watch_layout() {
     connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
     const auto changed = [this] { layout_timer_->start(); };
     for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
-        dock->installEventFilter(this);  // floating: moved and resized on its own
+        // Floating dock geometry is watched by the application event filter.
         connect(dock, &QDockWidget::dockLocationChanged, this, changed);
         connect(dock, &QDockWidget::topLevelChanged, this, changed);
         connect(dock, &QDockWidget::visibilityChanged, this, changed);
     }
     for (auto* toolbar : {toolbar_, voice_toolbar_}) {
-        toolbar->installEventFilter(this);
         connect(toolbar, &QToolBar::topLevelChanged, this, changed);
         connect(toolbar, &QToolBar::orientationChanged, this, changed);
         connect(toolbar, &QToolBar::visibilityChanged, this, changed);
@@ -899,8 +918,75 @@ void MainWindow::select(const Target& target, Origin origin) {
     }
     player_->choose(target);
     if (origin == Origin::Link && target.kind == Target::Kind::Object) {
-        explorer_->reveal(*target.object);
+        explorer_->reveal(target);
     }
+    remember_navigation(target);
+}
+
+void MainWindow::remember_navigation(const Target& target) {
+    if (target.kind == Target::Kind::None) {
+        return;
+    }
+    const NavigationEntry entry{target,           contents_->target(), selection_origin_,
+                                contents_origin_, contents_event_,     properties_->navigation_title()};
+    if (!navigation_.empty() && navigation_[navigation_index_] == entry) {
+        navigation_[navigation_index_].title = entry.title;
+        return;
+    }
+    if (!navigation_.empty()) {
+        navigation_.resize(navigation_index_ + 1);
+    }
+    navigation_.push_back(entry);
+    constexpr std::size_t limit = 200;
+    if (navigation_.size() > limit) {
+        navigation_.erase(navigation_.begin());
+    }
+    navigation_index_ = navigation_.size() - 1;
+    update_navigation_actions();
+}
+
+void MainWindow::navigate_history(int step) {
+    const auto index = static_cast<std::int64_t>(navigation_index_) + step;
+    if (selecting_ || properties_->switching() || session_->busy() || step == 0 || index < 0 ||
+        index >= static_cast<std::int64_t>(navigation_.size())) {
+        return;
+    }
+    const QScopedValueRollback guard(selecting_, true);
+    navigation_index_ = static_cast<std::size_t>(index);
+    const auto& entry = navigation_[navigation_index_];
+    if (contents_->target() != entry.contents) {
+        contents_->show_target(entry.contents);
+    }
+    contents_origin_ = entry.contents_origin;
+    contents_event_ = entry.contents_event;
+    selection_origin_ = entry.origin;
+    properties_->show_target(entry.target);
+    player_->choose(entry.target);
+    switch (entry.origin) {
+        case Origin::Explorer: explorer_->reveal(entry.target); break;
+        case Origin::Contents: contents_->reveal(entry.target); break;
+        case Origin::Events: events_->reveal(*entry.target.object); break;
+        case Origin::Link:
+            if (entry.target.kind == Target::Kind::Object) {
+                explorer_->reveal(entry.target);
+            }
+            break;
+    }
+    update_navigation_actions();
+}
+
+void MainWindow::update_navigation_actions() {
+    const bool ready = !session_->busy() && !navigation_.empty();
+    back_action_->setEnabled(ready && navigation_index_ > 0);
+    forward_action_->setEnabled(ready && navigation_index_ + 1 < navigation_.size());
+    QStringList titles;
+    if (!navigation_.empty()) {
+        titles.reserve(static_cast<qsizetype>(navigation_index_));
+        for (std::size_t i = 0; i < navigation_index_; ++i) {
+            titles.push_back(navigation_[i].title);
+        }
+    }
+    properties_->set_breadcrumbs(std::move(titles), ready);
 }
 
 // ---------------------------------------------------------------- files
@@ -1022,6 +1108,9 @@ void MainWindow::save_as() {
 }
 
 void MainWindow::files_changed() {
+    navigation_.clear();
+    navigation_index_ = 0;
+    const QScopedValueRollback guard(selecting_, true);
     selection_origin_ = Origin::Explorer;
     contents_origin_ = Origin::Explorer;
     contents_event_ = nullptr;
@@ -1039,6 +1128,8 @@ void MainWindow::files_changed() {
 }
 
 void MainWindow::voice_language_changed() {
+    navigation_.clear();
+    navigation_index_ = 0;
     const QScopedValueRollback guard(selecting_, true);
     const auto* old_event = contents_origin_ == Origin::Events ? contents_event_ : nullptr;
     explorer_->refresh_language();
@@ -1066,6 +1157,7 @@ void MainWindow::voice_language_changed() {
     update_status();
     update_actions();
     update_voice_language();
+    remember_navigation(properties_->target());
 }
 
 // After a structure edit: the object (in its new tree) shown everywhere.
@@ -1076,6 +1168,7 @@ void MainWindow::focus(std::int64_t id) {
 }
 
 void MainWindow::content_changed() {
+    const QScopedValueRollback guard(selecting_, true);
     explorer_->refresh();
     events_->refresh();
     search_->refresh();
@@ -1148,6 +1241,7 @@ void MainWindow::update_actions() {
     xorpad_label_->setVisible(xorpad && !xorpad->empty());
     undo_action_->setEnabled(!busy && session_->workspace().can_undo());
     redo_action_->setEnabled(!busy && session_->workspace().can_redo());
+    update_navigation_actions();
 }
 
 void MainWindow::update_title() {
@@ -1225,7 +1319,31 @@ bool MainWindow::event(QEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    if (layout_timer_ && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
+    if (event->type() == QEvent::KeyPress) {
+        const auto* widget = qobject_cast<const QWidget*>(watched);
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (widget && in_window(*widget, *this) && key->modifiers() == Qt::AltModifier &&
+            (key->key() == Qt::Key_Left || key->key() == Qt::Key_Right)) {
+            if (!key->isAutoRepeat()) {
+                navigate_history(key->key() == Qt::Key_Left ? -1 : 1);
+            }
+            return true;
+        }
+    }
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease ||
+        event->type() == QEvent::MouseButtonDblClick) {
+        const auto* widget = qobject_cast<const QWidget*>(watched);
+        const auto button = static_cast<QMouseEvent*>(event)->button();
+        if (widget && in_window(*widget, *this) && (button == Qt::BackButton || button == Qt::ForwardButton)) {
+            if (event->type() != QEvent::MouseButtonRelease) {
+                navigate_history(button == Qt::BackButton ? -1 : 1);
+            }
+            return true;
+        }
+    }
+    if (layout_timer_ && watched->parent() == this &&
+        (qobject_cast<QDockWidget*>(watched) || qobject_cast<QToolBar*>(watched)) &&
+        (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
         layout_timer_->start();
     }
     return QMainWindow::eventFilter(watched, event);

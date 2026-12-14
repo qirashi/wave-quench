@@ -7,6 +7,7 @@
 #include "core/variants.h"
 
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <cstdint>
@@ -20,6 +21,7 @@ namespace wq {
 struct ObjectParam;
 }
 
+class QAction;
 class QAbstractScrollArea;
 class QHBoxLayout;
 class QLabel;
@@ -44,6 +46,11 @@ public:
     explicit PropertyEditor(Session& session, QWidget* parent = nullptr);
 
     void show_target(const Target& target);
+    const Target& target() const { return target_; }
+    QList<QWidget*> title_widgets(QAction* back, QAction* forward);
+    void set_breadcrumbs_visible(bool visible);
+    QString navigation_title() const;
+    void set_breadcrumbs(QStringList titles, bool enabled);
     void rebuild();  // files changed: nothing selected
     void refresh();  // edits: the same thing again
     // The pages are being switched: a selection made meanwhile was set off
@@ -51,6 +58,7 @@ public:
     bool switching() const;
 
 signals:
+    void history_requested(int step);
     void navigate(const Target& target);
     void play_requested(const Target& target);
     void impulse_requested(const wwiser::Object& effect, std::int64_t media);
@@ -58,6 +66,9 @@ signals:
 private:
     QWidget* make_header();
     void reset();
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void render_breadcrumbs();
+
     void set_header(const QIcon& icon, const QString& title, const QString& subtitle);
     // " · language ru" for a bank of a voice language, else empty.
     QString language_suffix(const wwiser::Root& bank) const;
@@ -138,6 +149,10 @@ private:
 
     Session& session_;
     Target target_;
+    QStringList breadcrumb_titles_;
+    bool breadcrumbs_enabled_ = false;
+    QLabel* breadcrumbs_ = nullptr;
+
     QLabel* icon_ = nullptr;
     QLabel* title_ = nullptr;
     QLabel* subtitle_ = nullptr;

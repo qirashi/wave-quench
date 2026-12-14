@@ -145,6 +145,8 @@ enum class Text : std::uint16_t {
     MainOpenSoundFolderTip,
     MainOpenSoundFolderTitle,
     MainPropertyEditor,
+    MainNavigateBack,
+    MainNavigateForward,
     MainRedo,
     MainRestartLater,
     MainRestartNow,

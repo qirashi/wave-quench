@@ -480,6 +480,7 @@ qt_add_executable(wavequench WIN32
     apps/gui/input_place.h
     apps/gui/inspector.cpp
     apps/gui/inspector.h
+    apps/gui/item_view.h
     apps/gui/layout_memory.cpp
     apps/gui/layout_memory.h
     apps/gui/log_view.cpp

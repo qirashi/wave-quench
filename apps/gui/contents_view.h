@@ -8,6 +8,7 @@
 #include <optional>
 
 class QAbstractItemModel;
+class QAbstractItemView;
 class QLabel;
 class QMenu;
 class QModelIndex;
@@ -38,6 +39,8 @@ public:
 
     QList<QWidget*> title_widgets();
     void show_target(const Target& target);
+    void reveal(const Target& target);
+    const Target& target() const { return target_; }
     void rebuild();  // files changed: the old rows are gone
     void refresh();  // edits
     void refresh_language();
@@ -52,6 +55,7 @@ private:
     QTreeView* make_tree();
     QTableView* make_table(QAbstractItemModel* model);
     std::optional<Target> row_target(const QModelIndex& index) const;
+    QAbstractItemView* current_view() const;
     QModelIndex current_index() const;
     void row_clicked(const QModelIndex& index);
     void context_menu(const QPoint& position);

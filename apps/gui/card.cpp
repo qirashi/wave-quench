@@ -32,9 +32,11 @@ QFrame* card_head(const QList<QWidget*>& widgets, QWidget* parent) {
     bool stretched = false;
     for (QWidget* widget : widgets) {
         if (widget) {
-            layout->addWidget(widget);
-        } else if (!stretched) {
-            layout->addStretch();
+            const bool expanding = widget->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding;
+            layout->addWidget(widget, expanding ? 3 : 0);
+            stretched = stretched || expanding;
+        } else {
+            layout->addStretch(1);
             stretched = true;
         }
     }

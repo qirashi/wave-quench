@@ -6,6 +6,7 @@
 #include "card.h"
 #include "fnv_dialog.h"
 #include "gui_text.h"
+#include "item_view.h"
 #include "layout_memory.h"
 #include "media_actions.h"
 #include "media_list_model.h"
@@ -210,13 +211,29 @@ QTableView* ContentsView::make_table(QAbstractItemModel* model) {
     return table;
 }
 
-QModelIndex ContentsView::current_index() const {
-    switch (pages_->currentIndex()) {
-        case TreePage: return tree_->currentIndex();
-        case MediaPage: return media_table_->currentIndex();
-        case PackagePage: return package_table_->currentIndex();
-        default: return {};
+void ContentsView::reveal(const Target& target) {
+    if (auto* view = current_view()) {
+        const auto index = find_row(*view->model(), [&](const QModelIndex& row) { return row_target(row) == target; });
+        if (view == tree_) {
+            reveal_row(*tree_, index);
+        } else {
+            reveal_row(*view, index);
+        }
     }
+}
+
+QAbstractItemView* ContentsView::current_view() const {
+    switch (pages_->currentIndex()) {
+        case TreePage: return tree_;
+        case MediaPage: return media_table_;
+        case PackagePage: return package_table_;
+        default: return nullptr;
+    }
+}
+
+QModelIndex ContentsView::current_index() const {
+    const auto* view = current_view();
+    return view ? view->currentIndex() : QModelIndex();
 }
 
 std::optional<Target> ContentsView::row_target(const QModelIndex& index) const {

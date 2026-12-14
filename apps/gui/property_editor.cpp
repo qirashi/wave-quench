@@ -2,6 +2,7 @@
 
 #include "add_sounds_dialog.h"
 #include "blocks.h"
+#include "card.h"
 #include "field_edit.h"
 #include "fields_view.h"
 #include "focus.h"
@@ -21,12 +22,17 @@
 #include <wwiser/hierarchy.h>
 
 #include <QAbstractScrollArea>
+#include <QEvent>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include <utility>
 
 namespace wq::gui {
 namespace {
@@ -49,6 +55,21 @@ PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(pare
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
+    breadcrumbs_ = new QLabel(this);
+    breadcrumbs_->setTextFormat(Qt::RichText);
+    breadcrumbs_->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    breadcrumbs_->setWordWrap(false);
+    breadcrumbs_->setContentsMargins(0, 0, 0, 0);
+    breadcrumbs_->installEventFilter(this);
+    breadcrumbs_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    breadcrumbs_->setMinimumWidth(1);
+    connect(breadcrumbs_, &QLabel::linkActivated, this, [this](const QString& href) {
+        bool ok = false;
+        const int distance = href.toInt(&ok);
+        if (ok && breadcrumbs_enabled_ && distance > 0 && distance <= breadcrumb_titles_.size()) {
+            emit history_requested(-distance);
+        }
+    });
     layout->addWidget(make_header());
     layout->addWidget(pages_, 1);
 
@@ -197,6 +218,75 @@ void PropertyEditor::show_target(const Target& target) {
             page->finish();
         }
     }
+}
+
+QList<QWidget*> PropertyEditor::title_widgets(QAction* back, QAction* forward) {
+    auto* navigation = new QWidget(this);
+    auto* row = new QHBoxLayout(navigation);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(0);
+    for (auto* action : {back, forward}) {
+        auto* button = new QToolButton(navigation);
+        button->setDefaultAction(action);
+        button->setAutoRaise(true);
+        button->setIconSize(QSize(12, 12));
+        button->setFixedSize(18, 18);
+        button->setFocusPolicy(Qt::NoFocus);
+        row->addWidget(button);
+    }
+    return {card_title(tx(Text::MainPropertyEditor), this), navigation, breadcrumbs_, nullptr};
+}
+
+bool PropertyEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == breadcrumbs_ && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange)) {
+        render_breadcrumbs();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void PropertyEditor::set_breadcrumbs_visible(bool visible) {
+    breadcrumbs_->setVisible(visible);
+}
+
+QString PropertyEditor::navigation_title() const {
+    return title_->text();
+}
+
+void PropertyEditor::set_breadcrumbs(QStringList titles, bool enabled) {
+    if (breadcrumb_titles_ == titles && breadcrumbs_enabled_ == enabled) {
+        return;
+    }
+    breadcrumb_titles_ = std::move(titles);
+    breadcrumbs_enabled_ = enabled;
+    render_breadcrumbs();
+}
+
+void PropertyEditor::render_breadcrumbs() {
+    QStringList parts;
+    const QFontMetrics metrics(breadcrumbs_->font());
+    const int count = static_cast<int>(breadcrumb_titles_.size());
+    const int available = qMax(0, breadcrumbs_->width() - 4);
+    constexpr int separator = 22;
+    int first = count;
+    int used = 0;
+    while (first > 0) {
+        const int width = qMin(metrics.horizontalAdvance(breadcrumb_titles_[first - 1]), 160);
+        const int cost = width + (first == count ? 0 : separator);
+        if (first != count && used + cost > available)
+            break;
+        used += cost;
+        --first;
+    }
+    const int visible = count - first;
+    const int budget = qMax(0, (available - separator * qMax(0, visible - 1)) / qMax(1, visible));
+    for (int i = first; i < count; ++i) {
+        const auto name = metrics.elidedText(breadcrumb_titles_[i], Qt::ElideMiddle, budget).toHtmlEscaped();
+        const auto step = count - i;
+        parts.push_back(breadcrumbs_enabled_
+                            ? QStringLiteral("<a style=\"text-decoration:none\" href=\"%1\">%2</a>").arg(step).arg(name)
+                            : name);
+    }
+    breadcrumbs_->setText(parts.join(QStringLiteral("&nbsp; &#92; &nbsp;")));
 }
 
 void PropertyEditor::rebuild() {

@@ -150,6 +150,8 @@ constexpr Entry kRussian[] = {
      "Закрыть текущие файлы и открыть все банки, пакеты и .wem из папки игры или мода и её подпапок."},
     {Text::MainOpenSoundFolderTitle, "Папка со звуком"},
     {Text::MainPropertyEditor, "Свойства"},
+    {Text::MainNavigateBack, "Назад"},
+    {Text::MainNavigateForward, "Вперёд"},
     {Text::MainRedo, "&Повторить"},
     {Text::MainRestartLater, "Позже"},
     {Text::MainRestartNow, "Перезапустить"},

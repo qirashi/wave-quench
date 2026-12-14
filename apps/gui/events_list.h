@@ -37,6 +37,7 @@ public:
     explicit EventsList(Session& session, QWidget* parent = nullptr);
     ~EventsList() override;
 
+    void reveal(const wwiser::Object& object);
     void rebuild();
     void refresh();
     void refresh_language();

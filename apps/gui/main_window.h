@@ -8,6 +8,8 @@
 #include <QMainWindow>
 #include <QPointer>
 
+#include <vector>
+
 class QAction;
 class QComboBox;
 class QDockWidget;
@@ -91,6 +93,23 @@ private:
     void watch_layout();
     void save_layout();
     void select(const Target& target, Origin origin);
+    struct NavigationEntry {
+        Target target;
+        Target contents;
+        Origin origin;
+        Origin contents_origin;
+        const wwiser::Object* contents_event;
+        QString title;
+        bool operator==(const NavigationEntry& other) const {
+            return target == other.target && contents == other.contents && origin == other.origin &&
+                   contents_origin == other.contents_origin && contents_event == other.contents_event;
+        }
+    };
+    void remember_navigation(const Target& target);
+    void navigate_history(int step);
+    void update_navigation_actions();
+    std::vector<NavigationEntry> navigation_;
+    std::size_t navigation_index_ = 0;
     void files_changed();
     void voice_language_changed();
     void content_changed();
@@ -167,6 +186,8 @@ private:
     QAction* close_all_action_ = nullptr;
     QAction* extract_action_ = nullptr;
     QAction* batch_replace_action_ = nullptr;
+    QAction* back_action_ = nullptr;
+    QAction* forward_action_ = nullptr;
     QAction* undo_action_ = nullptr;
     QAction* redo_action_ = nullptr;
     QAction* find_action_ = nullptr;

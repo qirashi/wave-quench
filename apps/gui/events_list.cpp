@@ -5,6 +5,7 @@
 #include "buttons.h"
 #include "gui_text.h"
 #include "input_place.h"
+#include "item_view.h"
 #include "object_kinds.h"
 #include "qt_text.h"
 #include "session.h"
@@ -370,6 +371,10 @@ QToolButton* EventsList::make_filter_button() {
 void EventsList::choose_grouping() {
     settings().setValue(kGroupingKey, chosen(*group_));
     rebuild();
+}
+
+void EventsList::reveal(const wwiser::Object& object) {
+    reveal_row(*tree_, find_row(*filter_, [&](const QModelIndex& index) { return event_of(index) == &object; }));
 }
 
 const wwiser::Object* EventsList::event_at(const QModelIndex& index) const {

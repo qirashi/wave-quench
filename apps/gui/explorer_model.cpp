@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <array>
-#include <functional>
 #include <map>
 #include <utility>
 
@@ -279,34 +278,45 @@ QModelIndex ExplorerModel::index_of(const Item& item) const {
     return &item == root_.get() ? QModelIndex() : createIndex(item.row, 0, const_cast<Item*>(&item));
 }
 
+ExplorerModel::Item* ExplorerModel::find_file_row(Item& parent, const Target& target) const {
+    for (const auto& child : parent.children) {
+        if (child->target == target) {
+            return child.get();
+        }
+        const auto kind = child->target.kind;
+        if (kind == Target::Kind::Folder || kind == Target::Kind::Bank || kind == Target::Kind::Package) {
+            if (auto* found = find_file_row(*child, target)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+QModelIndex ExplorerModel::index_of(const Target& target) {
+    if (target.kind == Target::Kind::Object) {
+        return index_of(*target.object);
+    }
+    const auto* found = find_file_row(*root_, target);
+    return found ? index_of(*found) : QModelIndex();
+}
+
 QModelIndex ExplorerModel::index_of(const wwiser::Object& object) {
     const auto& hierarchy = session_.workspace().hierarchy();
-    const auto category = object_category(object);
     // The chain from the top of the category down to the object.
     std::vector<const wwiser::Object*> chain{&object};
     while (!is_top(hierarchy, *chain.back())) {
         chain.push_back(hierarchy.parent(*chain.back()));
     }
     // The category row of the object's bank, in a folder or not.
-    Item* group = nullptr;
-    const std::function<void(Item&)> find = [&](Item& entry) {
-        for (auto& child : entry.children) {
-            if (group) {
-                return;
-            }
-            const auto& target = child->target;
-            if (target.kind == Target::Kind::Category && target.bank == &object.root() && target.category == category) {
-                group = child.get();
-            } else if (target.kind == Target::Kind::Folder || target.kind == Target::Kind::Bank) {
-                find(*child);
-            }
-        }
-    };
-    find(*root_);
-    if (!group) {
+    Target category;
+    category.kind = Target::Kind::Category;
+    category.bank = &object.root();
+    category.category = object_category(object);
+    Item* current = find_file_row(*root_, category);
+    if (!current) {
         return {};
     }
-    Item* current = group;
     for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
         populate(*current);
         Item* next = nullptr;

@@ -33,7 +33,7 @@ public:
     void refresh();
     void refresh_language();
     // Shows the object in the tree, opening its parents.
-    void reveal(const wwiser::Object& object);
+    void reveal(const Target& target);
     // The files of the selected rows; those with unsaved changes stay open
     // and are told about.
     void close_selected();

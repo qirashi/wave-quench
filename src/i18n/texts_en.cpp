@@ -152,6 +152,8 @@ constexpr Entry kEnglish[] = {
      "subfolders."},
     {Text::MainOpenSoundFolderTitle, "Sound folder"},
     {Text::MainPropertyEditor, "Properties"},
+    {Text::MainNavigateBack, "Back"},
+    {Text::MainNavigateForward, "Forward"},
     {Text::MainRedo, "&Redo"},
     {Text::MainRestartLater, "Later"},
     {Text::MainRestartNow, "Restart"},
