@@ -57,7 +57,13 @@ QString value_text(const wwiser::FieldRef& field) {
 
 }  // namespace
 
-FieldsModel::FieldsModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
+FieldsModel::FieldsModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {
+    bind_ui_text(this, [this] {
+        const int columns = columnCount({});
+        if (columns > 0)
+            emit headerDataChanged(Qt::Horizontal, 0, columns - 1);
+    });
+}
 
 void FieldsModel::set_root(const wwiser::Node* root) {
     beginResetModel();

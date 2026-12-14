@@ -131,7 +131,7 @@ FieldsView::FieldsView(Session& session, QWidget* parent) : QWidget(parent), ses
 QWidget* FieldsView::make_header() {
     auto* bar = new QWidget(this);
     search_ = new QLineEdit(bar);
-    search_->setPlaceholderText(tx(Text::FieldsFindAFieldValueOrName));
+    localized(search_, Text::FieldsFindAFieldValueOrName, &QLineEdit::setPlaceholderText);
     search_->setClearButtonEnabled(true);
     search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
     found_ = new QLabel(bar);
@@ -268,7 +268,7 @@ QComboBox* FieldsView::value_list(const wwiser::FieldRef& field, const wwiser::L
     for (const auto& entry : names.entries()) {
         list->addItem(QStringLiteral("%1 (%2)").arg(qs(entry.text)).arg(entry.key), QString::number(entry.key));
     }
-    list->setPlaceholderText(tx(Text::FieldsNotInTheList));
+    localized(list, Text::FieldsNotInTheList, &QComboBox::setPlaceholderText);
     list->setCurrentIndex(list->findData(edit_text(field.value())));
     connect(list, &QComboBox::activated, this,
             [this, field, list](int index) { apply_text(session_, field, list->itemData(index).toString()); });
@@ -315,9 +315,10 @@ void FieldsView::show_field(const wwiser::FieldRef& field) {
         auto* editor = new QWidget;
         auto* input = new QLineEdit(edit_text(field.value()), editor);
         input->setFont(mono_font());
-        auto* apply_button = new QPushButton(tx(Text::FieldsApply), editor);
+        auto* apply_button = localized(new QPushButton(editor), Text::FieldsApply);
         apply_button->setDefault(true);
-        auto* reset_button = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::FieldsReset), editor);
+        auto* reset_button =
+            localized(new QPushButton(icons::get(QStringLiteral("undo")), QString(), editor), Text::FieldsReset);
         reset_button->setEnabled(change != nullptr);
         auto* row = new QHBoxLayout(editor);
         row->setContentsMargins(0, 0, 0, 0);

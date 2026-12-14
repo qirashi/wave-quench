@@ -125,7 +125,7 @@ QColor text() {
 }
 
 QColor muted() {
-    return mix(QApplication::palette().color(QPalette::Window), text(), 150);
+    return mix(QApplication::palette().color(QPalette::Window), text(), theme().dark ? 150 : 185);
 }
 
 QColor modified() {

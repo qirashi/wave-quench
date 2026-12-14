@@ -84,13 +84,13 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     list_->setSelectionMode(QAbstractItemView::NoSelection);
     list_->setSpacing(1);
 
-    auto* add = new QPushButton(tx(Text::NameBasesAdd), this);
-    add->setToolTip(tx(Text::NameBasesCopyWqnFilesToTheFolder));
-    auto* open = new QPushButton(tx(Text::CommonOpenFolder), this);
+    auto* add = localized(new QPushButton(this), Text::NameBasesAdd);
+    localized(add, Text::NameBasesCopyWqnFilesToTheFolder, &QWidget::setToolTip);
+    auto* open = localized(new QPushButton(this), Text::CommonOpenFolder);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
-    auto* apply = new QPushButton(tx(Text::FieldsApply), this);
-    apply->setToolTip(tx(Text::NameBasesApplyHint));
-    auto* close = new QPushButton(tx(Text::CommonClose), this);
+    auto* apply = localized(new QPushButton(this), Text::FieldsApply);
+    localized(apply, Text::NameBasesApplyHint, &QWidget::setToolTip);
+    auto* close = localized(new QPushButton(this), Text::CommonClose);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(add);
     buttons->addWidget(open);

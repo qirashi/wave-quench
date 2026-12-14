@@ -195,7 +195,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     replacement_ = segment(tx(Text::CommonReplacement), this);
     original_ = segment(tx(Text::CommonOriginal), this);
     replacement_->setChecked(true);
-    replacement_->setToolTip(tx(Text::TransportTheReplacedSoundPlaysFromThe));
+    localized(replacement_, Text::TransportTheReplacedSoundPlaysFromThe, &QWidget::setToolTip);
     QFrame* versions = segmented({replacement_, original_}, this);
 
     auto* options = new QHBoxLayout;

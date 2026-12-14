@@ -36,6 +36,8 @@ namespace wq::icons {
 QIcon get(const QString& name);
 // The same in a color of its own (kinds of objects); disabled ones still fade.
 QIcon get(const QString& name, const QColor& color);
+// Resolve a palette-dependent color when painting the icon.
+QIcon get(const QString& name, QColor (*color)());
 
 // The icon of a kind of file: "library" for banks, "package", "logo" for .wem.
 inline QString file_icon(int kind) {

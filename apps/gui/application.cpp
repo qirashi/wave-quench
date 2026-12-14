@@ -12,6 +12,7 @@
 #include <QGridLayout>
 #include <QIcon>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTimer>
@@ -57,10 +58,22 @@ void request_color_scheme(const QString& chosen) {
                                                                                          : Qt::ColorScheme::Unknown);
 }
 
+void apply_preferred_color_scheme(const QString& chosen) {
+    const bool dark =
+        chosen == QLatin1StringView("dark") ||
+        (chosen != QLatin1StringView("light") && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    apply_color_scheme(dark, true);
+}
+
 // Ours are in src/i18n; Qt's own texts (standard buttons, menus of text
 // fields) are English, its Russian ones come with the program. The
 // translator lives as long as the application, its parent.
 void install_qt_texts(QApplication& app) {
+    static QPointer<QTranslator> installed;
+    if (installed) {
+        QCoreApplication::removeTranslator(installed);
+        delete installed.data();
+    }
     if (ui_language() != Language::Russian) {
         return;
     }
@@ -71,7 +84,8 @@ void install_qt_texts(QApplication& app) {
         return;
     }
     translator->setParent(&app);
-    QCoreApplication::installTranslator(translator.release());
+    installed = translator.release();
+    QCoreApplication::installTranslator(installed);
 }
 
 }  // namespace
@@ -90,15 +104,10 @@ void initialize_application(QApplication& app) {
     install_style(app);
     // Qt may tell of the request only later, so it isn't asked what's chosen. It
     // resets the palette when the scheme changes, so ours goes back on afterwards.
-    const QString chosen = theme();
-    request_color_scheme(chosen);
-    apply_color_scheme(
-        chosen == QLatin1StringView("dark") || (chosen != QLatin1StringView("light") &&
-                                                QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark),
-        true);
-    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme scheme) {
-        QTimer::singleShot(0, qApp, [scheme] { apply_color_scheme(scheme == Qt::ColorScheme::Dark, true); });
-    });
+    request_color_scheme(theme());
+    apply_preferred_color_scheme(theme());
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app,
+                     [] { QTimer::singleShot(0, qApp, [] { apply_preferred_color_scheme(theme()); }); });
 
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/icon/WaveQuench.ico")));
 }
@@ -116,15 +125,28 @@ void set_theme(const QString& theme) {
     settings().setValue(kThemeKey, theme);
     settings().sync();
     request_color_scheme(theme);
+    apply_preferred_color_scheme(theme);
 }
 
 QString language() {
     return settings().value(kLanguageKey).toString();
 }
 
-void set_language(const QString& language) {
+bool set_language(const QString& language) {
+    if (language == wq::gui::language()) {
+        return false;
+    }
+    const Language previous = ui_language();
     settings().setValue(kLanguageKey, language);
     settings().sync();
+    const Language next = chosen_language(language);
+    if (next == previous) {
+        return false;
+    }
+    set_ui_language(next);
+    install_qt_texts(*qApp);
+    refresh_ui_texts();
+    return true;
 }
 
 void show_about(QWidget* parent) {

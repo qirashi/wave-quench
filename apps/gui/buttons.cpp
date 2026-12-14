@@ -153,20 +153,20 @@ void show_filter_on(QToolButton* button, bool on) {
     button->setToolTip(tx(on ? Text::ButtonsFiltersOn : Text::ButtonsFilters));
 }
 
-QActionGroup* add_choices(QMenu& menu, const QString& title, std::initializer_list<QString> texts) {
+QActionGroup* add_choices(QMenu& menu, Text title, std::initializer_list<Text> texts) {
     // A title of its own: the style sheet draws a section as a bare line.
     if (!menu.isEmpty()) {
         menu.addSeparator();
     }
-    QAction* heading = menu.addAction(title);
+    auto* heading = localized(menu.addAction(QString()), title);
     heading->setEnabled(false);
     QFont font = heading->font();
     font.setBold(true);
     heading->setFont(font);
     auto* group = new QActionGroup(&menu);
     group->setExclusive(true);
-    for (const QString& text : texts) {
-        QAction* action = menu.addAction(text);
+    for (const Text key : texts) {
+        auto* action = localized(menu.addAction(QString()), key);
         action->setCheckable(true);
         group->addAction(action);
     }

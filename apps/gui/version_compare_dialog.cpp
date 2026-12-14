@@ -124,7 +124,7 @@ void show_version_compare(QWidget* parent) {
     const auto folder = [&](Text label) {
         auto* row = new QWidget(&dialog);
         auto* line = new QLineEdit(row);
-        auto* browse = new QPushButton(tx(Text::CompareBrowse), row);
+        auto* browse = localized(new QPushButton(row), Text::CompareBrowse);
         auto* h = new QHBoxLayout(row);
         h->setContentsMargins(0, 0, 0, 0);
         h->addWidget(line, 1);
@@ -149,7 +149,7 @@ void show_version_compare(QWidget* parent) {
         });
     }
     auto* actions = new QHBoxLayout;
-    auto* start = new QPushButton(tx(Text::CompareStart), &dialog);
+    auto* start = localized(new QPushButton(&dialog), Text::CompareStart);
     actions->addWidget(start, 1);
 
     layout->addLayout(actions);
@@ -178,14 +178,14 @@ void show_version_compare(QWidget* parent) {
     layout->addWidget(tabs);
     auto* filters = new QHBoxLayout;
     auto* search = new QLineEdit(&dialog);
-    search->setPlaceholderText(tx(Text::CompareSearch));
+    localized(search, Text::CompareSearch, &QLineEdit::setPlaceholderText);
     auto* filter = new QComboBox(&dialog);
     for (auto label : {Text::CompareAll, Text::CompareAdded, Text::CompareRemoved, Text::CompareModified})
         filter->addItem(tx(label));
     filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     filter->setMinimumWidth(filter->sizeHint().width() + 24);
-    auto* changed_only = new QCheckBox(tx(Text::ExplorerChangedFiles), &dialog);
-    auto* auto_fields = new QCheckBox(tx(Text::CompareAutoFields), &dialog);
+    auto* changed_only = localized(new QCheckBox(&dialog), Text::ExplorerChangedFiles);
+    auto* auto_fields = localized(new QCheckBox(&dialog), Text::CompareAutoFields);
     filters->addWidget(auto_fields);
     changed_only->hide();
     filters->addWidget(search, 1);
@@ -195,8 +195,8 @@ void show_version_compare(QWidget* parent) {
     auto* collapse = new QToolButton(&dialog);
     expand->setIcon(icons::get(QStringLiteral("chevron-down")));
     collapse->setIcon(icons::get(QStringLiteral("chevron-up")));
-    expand->setToolTip(tx(Text::ButtonsExpandAllRows));
-    collapse->setToolTip(tx(Text::ButtonsCollapseAllRows));
+    localized(expand, Text::ButtonsExpandAllRows, &QWidget::setToolTip);
+    localized(collapse, Text::ButtonsCollapseAllRows, &QWidget::setToolTip);
     for (auto* button : {expand, collapse}) {
         button->setAutoRaise(true);
         button->setCursor(Qt::PointingHandCursor);
@@ -207,9 +207,11 @@ void show_version_compare(QWidget* parent) {
     auto* tree = new QTreeWidget(&dialog);
     tree->setRootIsDecorated(false);
     tree->setUniformRowHeights(true);
-    tree->setHeaderLabels({tx(Text::CompareState), tx(Text::CompareType), QStringLiteral("ID"),
-                           tx(Text::CompareFile), tx(Text::CompareLanguage),
-                           tx(Text::CompareSizeOld), tx(Text::CompareSizeNew)});
+    bind_ui_text(tree, [tree] {
+        tree->setHeaderLabels({tx(Text::CompareState), tx(Text::CompareType), QStringLiteral("ID"),
+                               tx(Text::CompareFile), tx(Text::CompareLanguage), tx(Text::CompareSizeOld),
+                               tx(Text::CompareSizeNew)});
+    });
     tree->header()->setStretchLastSection(false);
     tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     tree->header()->setSectionResizeMode(3, QHeaderView::Stretch);
@@ -222,8 +224,12 @@ void show_version_compare(QWidget* parent) {
     auto* hierarchy = new QSplitter(Qt::Horizontal, &dialog);
     auto* old_tree = new QTreeWidget(hierarchy);
     auto* new_tree = new QTreeWidget(hierarchy);
-    old_tree->setHeaderLabels({tx(Text::CompareOld), QStringLiteral("ID"), tx(Text::CompareState)});
-    new_tree->setHeaderLabels({tx(Text::CompareNew), QStringLiteral("ID"), tx(Text::CompareState)});
+    bind_ui_text(old_tree, [old_tree] {
+        old_tree->setHeaderLabels({tx(Text::CompareOld), QStringLiteral("ID"), tx(Text::CompareState)});
+    });
+    bind_ui_text(new_tree, [new_tree] {
+        new_tree->setHeaderLabels({tx(Text::CompareNew), QStringLiteral("ID"), tx(Text::CompareState)});
+    });
     for (auto* view : {old_tree, new_tree}) {
         view->setUniformRowHeights(true);
         view->setItemDelegate(new CompareDelegate(view));
@@ -232,19 +238,21 @@ void show_version_compare(QWidget* parent) {
     results_layout->addWidget(hierarchy, 1);
     hierarchy->hide();
     auto* details = new QSplitter(Qt::Vertical, &dialog);
-    auto* field_button = new QPushButton(tx(Text::CompareFields), details);
+    auto* field_button = localized(new QPushButton(details), Text::CompareFields);
     details->addWidget(field_button);
     auto* playback = new QWidget(details);
     auto* playback_layout = new QHBoxLayout(playback);
     playback_layout->setContentsMargins(0, 0, 0, 0);
-    auto* play_old = new QPushButton(tx(Text::CompareOld), playback);
-    auto* play_new = new QPushButton(tx(Text::CompareNew), playback);
-    auto* play_stop = new QPushButton(tx(Text::CommonStop), playback);
+    auto* play_old = localized(new QPushButton(playback), Text::CompareOld);
+    auto* play_new = localized(new QPushButton(playback), Text::CompareNew);
+    auto* play_stop = localized(new QPushButton(playback), Text::CommonStop);
     for (auto* button : {play_old, play_new, play_stop}) playback_layout->addWidget(button);
     details->addWidget(playback);
     playback->hide();
     auto* fields = new QTreeWidget(details);
-    fields->setHeaderLabels({tx(Text::CommonName), tx(Text::CompareOld), tx(Text::CompareNew)});
+    bind_ui_text(fields, [fields] {
+        fields->setHeaderLabels({tx(Text::CommonName), tx(Text::CompareOld), tx(Text::CompareNew)});
+    });
     fields->setUniformRowHeights(true);
     fields->setItemDelegate(new CompareDelegate(fields));
     fields->header()->setSectionResizeMode(QHeaderView::Interactive);

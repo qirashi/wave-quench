@@ -351,19 +351,19 @@ QWidget* ChangesView::make_options() {
     auto* panel = new QWidget(this);
 
     target_ = new QComboBox(panel);
-    target_->addItem(tx(Text::ChangesToAModFolder));
-    target_->addItem(tx(Text::ChangesOverTheOriginalsBakNextTo));
+    add_localized_item(*target_, Text::ChangesToAModFolder);
+    add_localized_item(*target_, Text::ChangesOverTheOriginalsBakNextTo);
 
     folder_ = new QLineEdit(panel);
-    folder_->setPlaceholderText(tx(Text::ChangesModFolder));
+    localized(folder_, Text::ChangesModFolder, &QLineEdit::setPlaceholderText);
     browse_ = new QPushButton(icons::get(QStringLiteral("open")), QString(), panel);
-    browse_->setToolTip(tx(Text::ChangesSelectFolder));
+    localized(browse_, Text::ChangesSelectFolder, &QWidget::setToolTip);
     auto* folder_row = new QHBoxLayout();
     folder_row->addWidget(folder_, 1);
     folder_row->addWidget(browse_);
 
-    keep_structure_ = new QCheckBox(tx(Text::ChangesKeepTheGamesFolderStructure), panel);
-    verify_ = new QCheckBox(tx(Text::ChangesReloadTheFilesAfterWriting), panel);
+    keep_structure_ = localized(new QCheckBox(panel), Text::ChangesKeepTheGamesFolderStructure);
+    verify_ = localized(new QCheckBox(panel), Text::ChangesReloadTheFilesAfterWriting);
     export_ = new QPushButton(icons::get(QStringLiteral("extract")), QString(), panel);
     export_->setDefault(true);
     export_->setObjectName(QStringLiteral("primaryButton"));
@@ -371,7 +371,7 @@ QWidget* ChangesView::make_options() {
     export_->setSizePolicy(QSizePolicy::Ignored, export_->sizePolicy().verticalPolicy());
 
     // Folded: the button says where the files go, a click shows the options.
-    target_group_ = new QGroupBox(tx(Text::ChangesWhereToExport), panel);
+    target_group_ = localized(new QGroupBox(panel), Text::ChangesWhereToExport, &QGroupBox::setTitle);
     target_group_->hide();
     auto* target_layout = new QVBoxLayout(target_group_);
     target_layout->setContentsMargins(10, 0, 10, 8);
@@ -513,7 +513,8 @@ void ChangesView::fill_changes() {
             item->setText(0, change_text(workspace, changes[i]));
             item->setToolTip(0, qs(changes[i].source));
             item->setData(0, kChangeRole, QVariant::fromValue(i));
-            auto* revert = new QPushButton(icons::get(QStringLiteral("undo")), tx(Text::ChangesRevert));
+            auto* revert =
+                localized(new QPushButton(icons::get(QStringLiteral("undo")), QString()), Text::ChangesRevert);
             connect_revert(revert, i);
             changes_->setItemWidget(item, 1, revert);
         }

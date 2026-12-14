@@ -11,7 +11,13 @@
 
 namespace wq::gui {
 
-MediaListModel::MediaListModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {}
+MediaListModel::MediaListModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {
+    bind_ui_text(this, [this] {
+        const int columns = columnCount({});
+        if (columns > 0)
+            emit headerDataChanged(Qt::Horizontal, 0, columns - 1);
+    });
+}
 
 void MediaListModel::set_media(std::vector<wq::MediaLocation> media) {
     beginResetModel();

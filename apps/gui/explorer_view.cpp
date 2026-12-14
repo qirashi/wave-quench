@@ -36,7 +36,7 @@ const QString kScopeKey = QStringLiteral("explorer/search");
 
 ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     filter_ = new QLineEdit(this);
-    filter_->setPlaceholderText(tx(Text::CommonFilterByNameOrID));
+    localized(filter_, Text::CommonFilterByNameOrID, &QLineEdit::setPlaceholderText);
     filter_->setClearButtonEnabled(true);
     filter_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
     make_tree();
@@ -57,9 +57,9 @@ ExplorerView::ExplorerView(Session& session, QWidget* parent) : QWidget(parent),
 
 QToolButton* ExplorerView::make_filter_button() {
     auto* menu = new QMenu(this);
-    show_ = add_choices(*menu, tx(Text::EventsListShow), {tx(Text::ExplorerAllFiles), tx(Text::ExplorerChangedFiles)});
-    scope_ = add_choices(*menu, tx(Text::ExplorerSearchIn),
-                         {tx(Text::ExplorerSearchEverywhere), tx(Text::ExplorerSearchFileNames)});
+    show_ = add_choices(*menu, Text::EventsListShow, {Text::ExplorerAllFiles, Text::ExplorerChangedFiles});
+    scope_ =
+        add_choices(*menu, Text::ExplorerSearchIn, {Text::ExplorerSearchEverywhere, Text::ExplorerSearchFileNames});
     choose(*scope_, settings().value(kScopeKey, 0).toInt());
     filters_ = filter_button(menu, this);
 

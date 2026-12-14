@@ -71,21 +71,25 @@ QWidget* page_of(QLayout* layout) {
 
 SearchView::SearchView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
     kind_ = new QComboBox(this);
-    kind_->addItems({tx(Text::SearchLoop), tx(Text::CommonBus), tx(Text::SearchStorage), tx(Text::SearchProperty)});
+    for (const Text key : {Text::SearchLoop, Text::CommonBus, Text::SearchStorage, Text::SearchProperty}) {
+        add_localized_item(*kind_, key);
+    }
     pages_ = new QStackedWidget(this);
     pages_->addWidget(make_loop_page());
     pages_->addWidget(make_bus_page());
     pages_->addWidget(make_storage_page());
     pages_->addWidget(make_property_page());
     pages_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    auto* find = new QPushButton(icons::get(QStringLiteral("search")), tx(Text::SearchFind), this);
+    auto* find = localized(new QPushButton(icons::get(QStringLiteral("search")), QString(), this), Text::SearchFind);
     count_ = new QLabel(this);
     count_->setObjectName(QStringLiteral("muted"));
     count_->setWordWrap(true);
 
     results_ = new QTreeWidget(this);
-    results_->setHeaderLabels({tx(Text::CommonName), tx(Text::PropsColumnValue), tx(Text::CommonType),
-                               tx(Text::CommonID), tx(Text::CommonBank)});
+    bind_ui_text(results_, [this] {
+        results_->setHeaderLabels({tx(Text::CommonName), tx(Text::PropsColumnValue), tx(Text::CommonType),
+                                   tx(Text::CommonID), tx(Text::CommonBank)});
+    });
     results_->setRootIsDecorated(false);
     results_->setUniformRowHeights(true);
     results_->setSortingEnabled(true);
@@ -126,7 +130,7 @@ SearchView::SearchView(Session& session, QWidget* parent) : QWidget(parent), ses
 }
 
 QWidget* SearchView::make_loop_page() {
-    auto* hint = new QLabel(tx(Text::SearchLoopHint));
+    auto* hint = localized(new QLabel(), Text::SearchLoopHint);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setWordWrap(true);
     auto* layout = new QVBoxLayout;
@@ -141,7 +145,7 @@ QWidget* SearchView::make_bus_page() {
             fill_buses();
         }
     });
-    inherited_ = new QCheckBox(tx(Text::SearchInherited));
+    inherited_ = localized(new QCheckBox(), Text::SearchInherited);
     auto* layout = new QVBoxLayout;
     layout->setSpacing(4);
     layout->addWidget(bus_);
@@ -151,9 +155,9 @@ QWidget* SearchView::make_bus_page() {
 
 QWidget* SearchView::make_storage_page() {
     storage_ = new QComboBox;
-    storage_->addItem(tx(Text::TreeWemStreamed), static_cast<int>(wwiser::MediaStorage::Streamed));
-    storage_->addItem(tx(Text::TreeWemPrefetch), static_cast<int>(wwiser::MediaStorage::Prefetch));
-    storage_->addItem(tx(Text::TreeWemInTheBank), static_cast<int>(wwiser::MediaStorage::Bank));
+    add_localized_item(*storage_, Text::TreeWemStreamed, static_cast<int>(wwiser::MediaStorage::Streamed));
+    add_localized_item(*storage_, Text::TreeWemPrefetch, static_cast<int>(wwiser::MediaStorage::Prefetch));
+    add_localized_item(*storage_, Text::TreeWemInTheBank, static_cast<int>(wwiser::MediaStorage::Bank));
     auto* layout = new QVBoxLayout;
     layout->addWidget(storage_);
     return page_of(layout);
@@ -189,7 +193,7 @@ QWidget* SearchView::make_property_page() {
         {tx(Text::SearchInBank), QStringLiteral("="), QStringLiteral("≠"), QStringLiteral(">"), QStringLiteral("<")});
     number_ = new QLineEdit;
     number_->setValidator(new NumberValidator(number_));
-    number_->setPlaceholderText(tx(Text::SearchNumber));
+    localized(number_, Text::SearchNumber, &QLineEdit::setPlaceholderText);
     number_->setEnabled(false);
     connect(compare_, &QComboBox::currentIndexChanged, number_, [this](int index) { number_->setEnabled(index != 0); });
 

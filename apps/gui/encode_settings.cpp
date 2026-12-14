@@ -95,16 +95,16 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
     quality_->setSingleStep(0.5);
     quality_->setDecimals(1);
     quality_->setValue(wq::audio::default_quality(SoundFormat::Ogg));
-    quality_->setToolTip(tx(Text::EncodeAsInOggencFrom1Smallest));
+    localized(quality_, Text::EncodeAsInOggencFrom1Smallest, &QWidget::setToolTip);
 
     wem_quality_ = new QSpinBox(this);
     wem_quality_->setRange(wq::audio::kMinWemQuality, wq::audio::kMaxWemQuality);
     wem_quality_->setValue(static_cast<int>(wq::audio::default_quality(SoundFormat::Wem)));
-    wem_quality_->setToolTip(tx(Text::EncodeWemQualityTip));
+    localized(wem_quality_, Text::EncodeWemQualityTip, &QWidget::setToolTip);
 
     mp3_ = new QComboBox(this);
     fill_mp3(mp3_);
-    mp3_->setToolTip(tx(Text::EncodeMp3BitrateTip));
+    localized(mp3_, Text::EncodeMp3BitrateTip, &QWidget::setToolTip);
 
     wem_like_row_ = wem_like_row();
 
@@ -117,14 +117,14 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
 
     layout_ = new QFormLayout(this);
     layout_->setContentsMargins(0, 0, 0, 0);
-    layout_->addRow(tx(Text::EncodeFormat), format_);
-    layout_->addRow(tx(Text::EncodeWemLike), wem_like_row_);
-    layout_->addRow(tx(Text::EncodeBitDepth), bits_);
-    layout_->addRow(tx(Text::EncodeQuality), quality_);
-    layout_->addRow(tx(Text::EncodeQuality), wem_quality_);
-    layout_->addRow(tx(Text::EncodeMp3Bitrate), mp3_);
-    layout_->addRow(tx(Text::EncodeSampleRate), rate_);
-    layout_->addRow(tx(Text::EncodeChannels), channels_);
+    add_localized_row(*layout_, Text::EncodeFormat, format_);
+    add_localized_row(*layout_, Text::EncodeWemLike, wem_like_row_);
+    add_localized_row(*layout_, Text::EncodeBitDepth, bits_);
+    add_localized_row(*layout_, Text::EncodeQuality, quality_);
+    add_localized_row(*layout_, Text::EncodeQuality, wem_quality_);
+    add_localized_row(*layout_, Text::EncodeMp3Bitrate, mp3_);
+    add_localized_row(*layout_, Text::EncodeSampleRate, rate_);
+    add_localized_row(*layout_, Text::EncodeChannels, channels_);
 
     restore();
     connect(format_, &QComboBox::currentIndexChanged, this, [this] { format_changed(); });
@@ -134,10 +134,10 @@ EncodeSettingsWidget::EncodeSettingsWidget(bool allow_wem, const QString& key, Q
 QWidget* EncodeSettingsWidget::wem_like_row() {
     auto* row = new QWidget(this);
     wem_like_ = new QLineEdit(row);
-    wem_like_->setPlaceholderText(tx(Text::EncodeWemLikePlaceholder));
+    localized(wem_like_, Text::EncodeWemLikePlaceholder, &QLineEdit::setPlaceholderText);
     wem_like_->setClearButtonEnabled(true);
-    wem_like_->setToolTip(tx(Text::EncodeWemLikeTip));
-    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
+    localized(wem_like_, Text::EncodeWemLikeTip, &QWidget::setToolTip);
+    auto* browse = localized(new QPushButton(row), Text::CommonBrowse);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(wem_like_, 1);

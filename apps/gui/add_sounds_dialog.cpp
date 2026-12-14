@@ -65,8 +65,8 @@ public:
         for (const QString& file : files) {
             add_file(file);
         }
-        auto* add = new QPushButton(tx(Text::AddSoundsAddFiles), this);
-        auto* remove = new QPushButton(tx(Text::AddSoundsRemove), this);
+        auto* add = localized(new QPushButton(this), Text::AddSoundsAddFiles);
+        auto* remove = localized(new QPushButton(this), Text::AddSoundsRemove);
         connect(add, &QPushButton::clicked, this, [this] {
             for (const QString& file : media_actions::choose_sounds(this, tx(Text::AddSoundsSoundsForTheContainer))) {
                 add_file(file);
@@ -84,9 +84,9 @@ public:
 
         auto* form = new QFormLayout;
         if (kind_ == wq::ContainerKind::Switch) {
-            form->addRow(tx(Text::AddSoundsSwitch), make_switches(container));
+            add_localized_row(*form, Text::AddSoundsSwitch, make_switches(container));
         }
-        form->addRow(tx(Text::AddSoundsWhereToStoreTheWem), make_storage(workspace, like));
+        add_localized_row(*form, Text::AddSoundsWhereToStoreTheWem, make_storage(workspace, like));
         storage_hint_ = muted({});
         update_storage_hint();
 
@@ -186,7 +186,7 @@ private:
             for (const int row : {1, 2}) {
                 storage_->setItemData(row, false, Qt::UserRole - 1);  // disabled
             }
-            storage_->setToolTip(tx(Text::AddSoundsOpenTheBanksPckToPut));
+            localized(storage_, Text::AddSoundsOpenTheBanksPckToPut, &QWidget::setToolTip);
         }
         connect(storage_, &QComboBox::currentIndexChanged, this, [this] { update_storage_hint(); });
         return storage_;

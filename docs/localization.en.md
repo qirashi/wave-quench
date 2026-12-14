@@ -47,7 +47,7 @@ The language appears automatically under **Settings → Language**.
 
 ## Changing the interface language
 
-`ui_language()` reads the setting at startup, and windows set their text when created. After a language selection, the program offers to restart and displays that prompt in the selected language. It reopens the same files after restarting and prompts about unsaved changes before closing.
+The interface language changes when you click Apply in Preferences. Use `localized()` for fixed labels and `bind_ui_text()` for labels computed from the current state.
 
 The system default uses Russian on Russian, Belarusian, and Kazakh Windows installations, and English elsewhere.
 

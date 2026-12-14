@@ -221,7 +221,7 @@ void PropertyEditor::add_music_path(const wwiser::Object& container) {
             plays->addItem(object_icon(*child), object_title(*child), QVariant::fromValue(static_cast<qlonglong>(*id)));
         }
     }
-    form->addRow(tx(Text::PropsMusicPlays), plays);
+    add_localized_row(*form, Text::PropsMusicPlays, plays);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

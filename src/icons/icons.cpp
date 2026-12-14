@@ -89,6 +89,8 @@ class PngIconEngine : public QIconEngine {
 public:
     explicit PngIconEngine(const QString& name, const QColor& color = {}) : name_(name), color_(color) {}
 
+    PngIconEngine(const QString& name, QColor (*color)()) : name_(name), dynamic_color_(color) {}
+
     void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
         const qreal dpr = painter->device() != nullptr ? painter->device()->devicePixelRatioF() : 1.0;
         painter->drawPixmap(rect, render(rect.size(), dpr, mode, state));
@@ -102,7 +104,7 @@ public:
         return render(size, scale, mode, state);
     }
 
-    QIconEngine* clone() const override { return new PngIconEngine(name_, color_); }
+    QIconEngine* clone() const override { return new PngIconEngine(*this); }
 
     QString key() const override { return QStringLiteral("wq-png"); }
 
@@ -113,8 +115,13 @@ private:
         const QPalette palette = QGuiApplication::palette();
         if (mode == QIcon::Disabled) {
             QColor color = palette.color(QPalette::Disabled, QPalette::ButtonText);
-            color.setAlphaF(color.alphaF() * 0.45f);
+            if (palette.color(QPalette::Window).lightnessF() < 0.5) {
+                color.setAlphaF(color.alphaF() * 0.45f);
+            }
             return color;
+        }
+        if (dynamic_color_) {
+            return dynamic_color_();
         }
         if (color_.isValid()) {
             return color_;
@@ -169,12 +176,17 @@ private:
     }
 
     QString name_;
+    QColor (*dynamic_color_)() = nullptr;
     QColor color_;  // none: the text color of the palette
 };
 }  // namespace
 
 QIcon get(const QString& name) {
     return QIcon(new PngIconEngine(name));
+}
+
+QIcon get(const QString& name, QColor (*color)()) {
+    return QIcon(new PngIconEngine(name, color));
 }
 
 QIcon get(const QString& name, const QColor& color) {

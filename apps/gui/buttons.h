@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n/texts.h"
+
 #include <initializer_list>
 
 class QActionGroup;
@@ -41,7 +43,7 @@ void show_filter_on(QToolButton* button, bool on);
 // A titled section of a menu with choices of one kind: one of them is checked
 // at a time, the first to begin with. The choice is the index of the checked
 // action in the group's actions().
-QActionGroup* add_choices(QMenu& menu, const QString& title, std::initializer_list<QString> texts);
+QActionGroup* add_choices(QMenu& menu, i18n::Text title, std::initializer_list<i18n::Text> texts);
 int chosen(const QActionGroup& group);
 void choose(QActionGroup& group, int index);
 

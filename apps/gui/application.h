@@ -26,10 +26,9 @@ QString theme();
 void set_theme(const QString& theme);
 
 // The interface language setting: a code of src/i18n/language.h ("ru", "en")
-// or empty for the system's (gui_text.h). It is read once at start: a change
-// takes effect after a restart.
+// or empty for the system's (gui_text.h).
 QString language();
-void set_language(const QString& language);
+bool set_language(const QString& language);  // true if the displayed language changed
 
 void show_about(QWidget* parent);
 

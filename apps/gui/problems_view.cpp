@@ -13,15 +13,15 @@
 namespace wq::gui {
 
 ProblemsView::ProblemsView(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
-    retry_ = new QPushButton(tx(Text::ProblemsRetry), this);
+    retry_ = localized(new QPushButton(this), Text::ProblemsRetry);
     auto* header = new QHBoxLayout;
     header->addStretch();
     header->addWidget(retry_);
 
-    empty_ = new QLabel(tx(Text::ProblemsEmpty), this);
+    empty_ = localized(new QLabel(this), Text::ProblemsEmpty);
     empty_->setAlignment(Qt::AlignCenter);
     list_ = new QTreeWidget(this);
-    list_->setHeaderLabels({tx(Text::CommonFile), tx(Text::ProblemsReason)});
+    bind_ui_text(list_, [this] { list_->setHeaderLabels({tx(Text::CommonFile), tx(Text::ProblemsReason)}); });
     list_->setRootIsDecorated(false);
     list_->setUniformRowHeights(true);
     list_->setColumnWidth(0, 170);

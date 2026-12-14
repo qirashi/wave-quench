@@ -89,12 +89,12 @@ std::vector<const wwiser::Object*> top_objects(const wwiser::Hierarchy& hierarch
 
 QIcon category_icon(Category category) {
     switch (category) {
-        case Category::Events: return icons::get(QStringLiteral("events"), colors::event());
-        case Category::Sounds: return icons::get(QStringLiteral("mixer"), colors::container());
-        case Category::Music: return icons::get(QStringLiteral("music"), colors::container());
-        case Category::Buses: return icons::get(QStringLiteral("bus"), colors::action());
-        case Category::Other: return icons::get(QStringLiteral("object"), colors::muted());
-        case Category::Actions: return icons::get(QStringLiteral("action"), colors::action());
+        case Category::Events: return icons::get(QStringLiteral("events"), colors::event);
+        case Category::Sounds: return icons::get(QStringLiteral("mixer"), colors::container);
+        case Category::Music: return icons::get(QStringLiteral("music"), colors::container);
+        case Category::Buses: return icons::get(QStringLiteral("bus"), colors::action);
+        case Category::Other: return icons::get(QStringLiteral("object"), colors::muted);
+        case Category::Actions: return icons::get(QStringLiteral("action"), colors::action);
     }
     return {};
 }
@@ -102,52 +102,52 @@ QIcon category_icon(Category category) {
 QIcon object_icon(const wwiser::Object& object) {
     const std::string_view name = object.name();
     if (wwiser::Hierarchy::is_event(object)) {
-        return icons::get(QStringLiteral("events"), colors::event());
+        return icons::get(QStringLiteral("events"), colors::event);
     }
     if (wwiser::Hierarchy::is_action(object)) {
-        return icons::get(QStringLiteral("action"), colors::action());
+        return icons::get(QStringLiteral("action"), colors::action);
     }
     if (name == "CAkSound"sv) {
-        return icons::get(QStringLiteral("sound"), colors::sound());
+        return icons::get(QStringLiteral("sound"), colors::sound);
     }
     if (name == "CAkMusicTrack"sv) {
-        return icons::get(QStringLiteral("music"), colors::sound());
+        return icons::get(QStringLiteral("music"), colors::sound);
     }
     if (name == "CAkMusicSegment"sv) {
-        return icons::get(QStringLiteral("music-segment"), colors::container());
+        return icons::get(QStringLiteral("music-segment"), colors::container);
     }
     if (name == "CAkMusicRanSeqCntr"sv) {
-        return icons::get(QStringLiteral("music-playlist"), colors::container());
+        return icons::get(QStringLiteral("music-playlist"), colors::container);
     }
     if (name == "CAkMusicSwitchCntr"sv) {
-        return icons::get(QStringLiteral("music-switch"), colors::container());
+        return icons::get(QStringLiteral("music-switch"), colors::container);
     }
     if (is_music(name)) {
-        return icons::get(QStringLiteral("music"), colors::container());
+        return icons::get(QStringLiteral("music"), colors::container);
     }
     if (name == "CAkRanSeqCntr"sv) {
         return icons::get(is_sequence(object) ? QStringLiteral("sequence") : QStringLiteral("random"),
-                          colors::container());
+                          colors::container);
     }
     if (name == "CAkSwitchCntr"sv) {
-        return icons::get(QStringLiteral("switch"), colors::container());
+        return icons::get(QStringLiteral("switch"), colors::container);
     }
     if (name == "CAkLayerCntr"sv) {
-        return icons::get(QStringLiteral("blend"), colors::container());
+        return icons::get(QStringLiteral("blend"), colors::container);
     }
     if (name == "CAkActorMixer"sv) {
-        return icons::get(QStringLiteral("mixer"), colors::container());
+        return icons::get(QStringLiteral("mixer"), colors::container);
     }
     if (name == "CAkAuxBus"sv) {
-        return icons::get(QStringLiteral("aux-bus"), colors::action());
+        return icons::get(QStringLiteral("aux-bus"), colors::action);
     }
     if (object_category(object) == Category::Buses) {
-        return icons::get(QStringLiteral("bus"), colors::action());
+        return icons::get(QStringLiteral("bus"), colors::action);
     }
     if (name == "CAkState"sv) {
-        return icons::get(QStringLiteral("state"), colors::muted());
+        return icons::get(QStringLiteral("state"), colors::muted);
     }
-    return icons::get(QStringLiteral("object"), colors::muted());
+    return icons::get(QStringLiteral("object"), colors::muted);
 }
 
 QString named_id(const wwiser::Names* names, std::int64_t id) {
@@ -277,7 +277,7 @@ QString bank_title(const wwiser::Root& bank) {
 }
 
 QIcon media_icon() {
-    return icons::get(QStringLiteral("wem"), colors::muted());
+    return icons::get(QStringLiteral("wem"), colors::muted);
 }
 
 QIcon bank_icon() {
@@ -285,7 +285,7 @@ QIcon bank_icon() {
 }
 
 QIcon folder_icon() {
-    return icons::get(QStringLiteral("folder"), colors::muted());
+    return icons::get(QStringLiteral("folder"), colors::muted);
 }
 
 QIcon package_icon() {

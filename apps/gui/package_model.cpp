@@ -11,7 +11,13 @@
 
 namespace wq::gui {
 
-PackageModel::PackageModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {}
+PackageModel::PackageModel(Session& session, QObject* parent) : QAbstractTableModel(parent), session_(session) {
+    bind_ui_text(this, [this] {
+        const int columns = columnCount({});
+        if (columns > 0)
+            emit headerDataChanged(Qt::Horizontal, 0, columns - 1);
+    });
+}
 
 void PackageModel::show(std::optional<std::size_t> package, wwiser::PackageTable table) {
     beginResetModel();

@@ -217,7 +217,7 @@ void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& ob
     editor->setAccessibleName(label);
     line->addWidget(editor, 1);
     if (missing) {
-        editor->setToolTip(tx(Text::PropsDefault));
+        localized(editor, Text::PropsDefault, &QWidget::setToolTip);
         editor->setProperty("defaultValue", true);
     }
     if (auto* picker = qobject_cast<BusPicker*>(editor)) {

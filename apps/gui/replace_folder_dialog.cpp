@@ -107,20 +107,22 @@ public:
         auto* where = new QLabel(QDir::toNativeSeparators(folder), this);
         where->setObjectName(QStringLiteral("sectionTitle"));
         where->setWordWrap(true);
-        auto* rules = new QLabel(tx(Text::ReplaceFolderAFileFindsItsWemBy), this);
+        auto* rules = localized(new QLabel(this), Text::ReplaceFolderAFileFindsItsWemBy);
         rules->setObjectName(QStringLiteral("muted"));
         rules->setWordWrap(true);
 
         tree_ = new QTreeWidget(this);
         tree_->setColumnCount(3);
-        tree_->setHeaderLabels(
-            {tx(Text::CommonFile), tx(Text::ReplaceFolderReplaces), tx(Text::ReplaceFolderCopiesOrReason)});
+        bind_ui_text(tree_, [this] {
+            tree_->setHeaderLabels(
+                {tx(Text::CommonFile), tx(Text::ReplaceFolderReplaces), tx(Text::ReplaceFolderCopiesOrReason)});
+        });
         tree_->setRootIsDecorated(true);
         tree_->setUniformRowHeights(true);
         tree_->header()->setStretchLastSection(true);
 
-        every_wem_ = new QCheckBox(tx(Text::ReplaceFolderIfAnEventOrSoundHas), this);
-        every_wem_->setToolTip(tx(Text::ReplaceFolderForExampleTheVariantsOfA));
+        every_wem_ = localized(new QCheckBox(this), Text::ReplaceFolderIfAnEventOrSoundHas);
+        localized(every_wem_, Text::ReplaceFolderForExampleTheVariantsOfA, &QWidget::setToolTip);
         every_wem_->setChecked(settings().value(kEveryWemKey, false).toBool());
 
         notes_ = new QLabel(this);

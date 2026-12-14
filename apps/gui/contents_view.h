@@ -39,6 +39,7 @@ public:
 
     QList<QWidget*> title_widgets();
     void show_target(const Target& target);
+    void update_title();
     void reveal(const Target& target);
     const Target& target() const { return target_; }
     void rebuild();  // files changed: the old rows are gone
@@ -64,6 +65,8 @@ private:
 
     Session& session_;
     Target target_;
+    std::size_t streamed_found_ = 0;
+    std::size_t streamed_total_ = 0;
     QLabel* title_ = nullptr;
     QToolButton* expand_ = nullptr;
     QToolButton* collapse_ = nullptr;

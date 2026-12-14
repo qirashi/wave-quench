@@ -48,7 +48,7 @@ ProgressWindow::ProgressWindow(const QString& title, const QString& text, QWidge
     content->addWidget(bar_);
     content->addWidget(busy_);
     if (stop_) {
-        stop_button_ = new QPushButton(tx(Text::CommonStop), this);
+        stop_button_ = localized(new QPushButton(this), Text::CommonStop);
         connect(stop_button_, &QPushButton::clicked, this, &ProgressWindow::request_stop);
         auto* buttons = new QHBoxLayout;
         buttons->addStretch();

@@ -234,7 +234,7 @@ QList<QWidget*> PropertyEditor::title_widgets(QAction* back, QAction* forward) {
         button->setFocusPolicy(Qt::NoFocus);
         row->addWidget(button);
     }
-    return {card_title(tx(Text::MainPropertyEditor), this), navigation, breadcrumbs_, nullptr};
+    return {localized(card_title(QString(), this), Text::MainPropertyEditor), navigation, breadcrumbs_, nullptr};
 }
 
 bool PropertyEditor::eventFilter(QObject* watched, QEvent* event) {

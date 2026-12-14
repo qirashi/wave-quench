@@ -59,7 +59,6 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
-#include <QProcess>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSettings>
@@ -175,19 +174,21 @@ QToolButton* close_button(QDockWidget* dock) {
     close->setIcon(icons::get(QStringLiteral("close-small")));
     close->setIconSize(QSize(12, 12));
     close->setAutoRaise(true);
-    close->setToolTip(tx(Text::MainCloseBringItBackFromThe));
+    localized(close, Text::MainCloseBringItBackFromThe, &QWidget::setToolTip);
     QObject::connect(close, &QToolButton::clicked, dock, &QDockWidget::close);
     return close;
 }
 
 // The buttons of the toolbar show only their icons: the tip names the command
 // and its keys before what it does.
-void set_button_tip(QAction* action, const QString& tip = {}) {
-    QString name = action->text();
-    name.remove(QLatin1Char('&')).remove(QChar(0x2026));
-    const QString keys = action->shortcut().toString(QKeySequence::NativeText);
-    const QString head = keys.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, keys);
-    action->setToolTip(tip.isEmpty() ? head : head + QLatin1Char('\n') + tip);
+void bind_button_tip(QAction* action, std::optional<Text> detail = {}) {
+    bind_ui_text(action, [action, detail] {
+        QString name = action->text();
+        name.remove(QLatin1Char('&')).remove(QChar(0x2026));
+        const QString keys = action->shortcut().toString(QKeySequence::NativeText);
+        const QString head = keys.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, keys);
+        action->setToolTip(detail ? head + QLatin1Char('\n') + tx(*detail) : head);
+    });
 }
 
 // A toolbar as long as its buttons. A docked bar comes back with the length
@@ -308,7 +309,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(session_, &Session::message, log_, &LogView::add);
     connect(session_, &Session::files_changed, this, &MainWindow::files_changed);
     connect(session_, &Session::voice_language_changed, this, &MainWindow::voice_language_changed);
-    connect(session_, &Session::content_changed, this, &MainWindow::content_changed);
+    connect(session_, &Session::content_changed, this, [this] { refresh_content(); });
     connect(session_, &Session::focus, this, &MainWindow::focus);
     connect(session_, &Session::busy_changed, this, &MainWindow::busy_changed);
     // asked after the load is done: the views first show what it opened
@@ -349,103 +350,120 @@ MainWindow::~MainWindow() {
 // ---------------------------------------------------------------- menus and bars
 
 void MainWindow::create_actions() {
-    open_folder_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenSoundFolder), this);
+    open_folder_action_ =
+        localized(new QAction(icons::get(QStringLiteral("open")), QString(), this), Text::MainOpenSoundFolder);
     open_folder_action_->setShortcut(QKeySequence::Open);
-    set_button_tip(open_folder_action_, tx(Text::MainOpenSoundFolderTip));
+    bind_button_tip(open_folder_action_, Text::MainOpenSoundFolderTip);
     connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_sound_folder);
 
-    add_banks_action_ = new QAction(icons::get(QStringLiteral("add-file")), tx(Text::MainAddBanks), this);
+    add_banks_action_ =
+        localized(new QAction(icons::get(QStringLiteral("add-file")), QString(), this), Text::MainAddBanks);
     add_banks_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    set_button_tip(add_banks_action_, tx(Text::MainAddBanksTip));
+    bind_button_tip(add_banks_action_, Text::MainAddBanksTip);
     connect(add_banks_action_, &QAction::triggered, this, &MainWindow::add_banks);
 
-    add_folders_action_ = new QAction(icons::get(QStringLiteral("open-folder")), tx(Text::MainAddFolders), this);
+    add_folders_action_ =
+        localized(new QAction(icons::get(QStringLiteral("open-folder")), QString(), this), Text::MainAddFolders);
     add_folders_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_O));
-    set_button_tip(add_folders_action_, tx(Text::MainAddFoldersTip));
+    bind_button_tip(add_folders_action_, Text::MainAddFoldersTip);
     connect(add_folders_action_, &QAction::triggered, this, &MainWindow::add_folders);
 
-    open_mod_project_action_ = new QAction(icons::get(QStringLiteral("open")), tx(Text::MainOpenModProject), this);
-    open_mod_project_action_->setToolTip(tx(Text::MainOpenModProjectTip));
+    open_mod_project_action_ =
+        localized(new QAction(icons::get(QStringLiteral("open")), QString(), this), Text::MainOpenModProject);
+    localized(open_mod_project_action_, Text::MainOpenModProjectTip, &QAction::setToolTip);
     connect(open_mod_project_action_, &QAction::triggered, this, &MainWindow::open_mod_project);
 
-    save_action_ = new QAction(icons::get(QStringLiteral("save")), tx(Text::MainSave), this);
+    save_action_ = localized(new QAction(icons::get(QStringLiteral("save")), QString(), this), Text::MainSave);
     save_action_->setShortcut(QKeySequence::Save);
-    set_button_tip(save_action_, tx(Text::MainSaveProjectTip));
+    bind_button_tip(save_action_, Text::MainSaveProjectTip);
     connect(save_action_, &QAction::triggered, this, &MainWindow::save);
 
-    save_as_action_ = new QAction(icons::get(QStringLiteral("save-as")), tx(Text::MainSaveProjectAs), this);
+    save_as_action_ =
+        localized(new QAction(icons::get(QStringLiteral("save-as")), QString(), this), Text::MainSaveProjectAs);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
     connect(save_as_action_, &QAction::triggered, this, &MainWindow::save_as);
 
-    close_selected_action_ = new QAction(icons::get(QStringLiteral("close")), tx(Text::MainCloseSelected), this);
+    close_selected_action_ =
+        localized(new QAction(icons::get(QStringLiteral("close")), QString(), this), Text::MainCloseSelected);
     close_selected_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
-    close_selected_action_->setToolTip(tx(Text::MainCloseSelectedTip));
+    localized(close_selected_action_, Text::MainCloseSelectedTip, &QAction::setToolTip);
     connect(close_selected_action_, &QAction::triggered, this, [this] { explorer_->close_selected(); });
 
-    close_all_action_ = new QAction(icons::get(QStringLiteral("close-all")), tx(Text::MainCloseAll), this);
+    close_all_action_ =
+        localized(new QAction(icons::get(QStringLiteral("close-all")), QString(), this), Text::MainCloseAll);
     connect(close_all_action_, &QAction::triggered, this, &MainWindow::close_all);
 
-    extract_action_ = new QAction(icons::get(QStringLiteral("extract")), tx(Text::MainExtractSounds), this);
+    extract_action_ =
+        localized(new QAction(icons::get(QStringLiteral("extract")), QString(), this), Text::MainExtractSounds);
     extract_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
-    extract_action_->setToolTip(tx(Text::MainAllSoundsOfTheOpenFiles));
+    localized(extract_action_, Text::MainAllSoundsOfTheOpenFiles, &QAction::setToolTip);
     connect(extract_action_, &QAction::triggered, this, [this] { media_actions::extract_everything(this, *session_); });
 
-    export_xorpad_action_ = new QAction(icons::get(QStringLiteral("save-as")), tx(Text::MainExportXorpad), this);
+    export_xorpad_action_ =
+        localized(new QAction(icons::get(QStringLiteral("save-as")), QString(), this), Text::MainExportXorpad);
     connect(export_xorpad_action_, &QAction::triggered, this, [this] { media_actions::export_xorpad(this, *session_); });
 
-    dump_action_ = new QAction(icons::get(QStringLiteral("dump")), tx(Text::MainXMLDump), this);
-    dump_action_->setToolTip(tx(Text::MainAllOpenBanksInTheWwiser));
+    dump_action_ = localized(new QAction(icons::get(QStringLiteral("dump")), QString(), this), Text::MainXMLDump);
+    localized(dump_action_, Text::MainAllOpenBanksInTheWwiser, &QAction::setToolTip);
     connect(dump_action_, &QAction::triggered, this,
             [this] { media_actions::dump_xml(this, *session_, session_->workspace().roots()); });
 
-    back_action_ = new QAction(icons::get(QStringLiteral("chevron-left")), tx(Text::MainNavigateBack), this);
+    back_action_ =
+        localized(new QAction(icons::get(QStringLiteral("chevron-left")), QString(), this), Text::MainNavigateBack);
     back_action_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
     back_action_->setAutoRepeat(false);
-    set_button_tip(back_action_);
+    bind_button_tip(back_action_);
     connect(back_action_, &QAction::triggered, this, [this] { navigate_history(-1); });
 
-    forward_action_ = new QAction(icons::get(QStringLiteral("chevron-right")), tx(Text::MainNavigateForward), this);
+    forward_action_ =
+        localized(new QAction(icons::get(QStringLiteral("chevron-right")), QString(), this), Text::MainNavigateForward);
     forward_action_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
     forward_action_->setAutoRepeat(false);
-    set_button_tip(forward_action_);
+    bind_button_tip(forward_action_);
     connect(forward_action_, &QAction::triggered, this, [this] { navigate_history(1); });
     addActions({back_action_, forward_action_});
 
-    undo_action_ = new QAction(icons::get(QStringLiteral("undo")), tx(Text::MainUndo), this);
+    undo_action_ = localized(new QAction(icons::get(QStringLiteral("undo")), QString(), this), Text::MainUndo);
     undo_action_->setShortcuts(QKeySequence::Undo);
-    set_button_tip(undo_action_);
+    bind_button_tip(undo_action_);
     connect(undo_action_, &QAction::triggered, session_, &Session::undo);
 
-    redo_action_ = new QAction(icons::get(QStringLiteral("redo")), tx(Text::MainRedo), this);
+    redo_action_ = localized(new QAction(icons::get(QStringLiteral("redo")), QString(), this), Text::MainRedo);
     redo_action_->setShortcuts(QKeySequence::Redo);  // Ctrl+Y, Ctrl+Shift+Z
-    set_button_tip(redo_action_);
+    bind_button_tip(redo_action_);
     connect(redo_action_, &QAction::triggered, session_, &Session::redo);
 
-    batch_replace_action_ = new QAction(icons::get(QStringLiteral("replace")), tx(Text::MainBatchReplace), this);
+    batch_replace_action_ =
+        localized(new QAction(icons::get(QStringLiteral("replace")), QString(), this), Text::MainBatchReplace);
     batch_replace_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
-    batch_replace_action_->setToolTip(tx(Text::MainBatchReplaceTip));
+    localized(batch_replace_action_, Text::MainBatchReplaceTip, &QAction::setToolTip);
     connect(batch_replace_action_, &QAction::triggered, this,
             [this] { media_actions::replace_from_folder(this, *session_); });
 
-    find_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::MainFindInExplorer), this);
+    find_action_ =
+        localized(new QAction(icons::get(QStringLiteral("search")), QString(), this), Text::MainFindInExplorer);
     find_action_->setShortcut(QKeySequence::Find);
     connect(find_action_, &QAction::triggered, this, &MainWindow::find_in_explorer);
 
-    field_search_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::MainFieldSearch), this);
+    field_search_action_ =
+        localized(new QAction(icons::get(QStringLiteral("search")), QString(), this), Text::MainFieldSearch);
     field_search_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
-    field_search_action_->setToolTip(tx(Text::MainFieldSearchTip));
+    localized(field_search_action_, Text::MainFieldSearchTip, &QAction::setToolTip);
     connect(field_search_action_, &QAction::triggered, this, &MainWindow::show_field_search);
 
-    converter_action_ = new QAction(icons::get(QStringLiteral("encode")), tx(Text::MainSoundConverter), this);
-    converter_action_->setToolTip(tx(Text::MainTheSoundsOfAFolderTo));
+    converter_action_ =
+        localized(new QAction(icons::get(QStringLiteral("encode")), QString(), this), Text::MainSoundConverter);
+    localized(converter_action_, Text::MainTheSoundsOfAFolderTo, &QAction::setToolTip);
     connect(converter_action_, &QAction::triggered, this, &MainWindow::show_converter);
 
-    event_search_action_ = new QAction(icons::get(QStringLiteral("search")), tx(Text::EventSearchMenu), this);
-    event_search_action_->setToolTip(tx(Text::EventSearchMenuTip));
+    event_search_action_ =
+        localized(new QAction(icons::get(QStringLiteral("search")), QString(), this), Text::EventSearchMenu);
+    localized(event_search_action_, Text::EventSearchMenuTip, &QAction::setToolTip);
     connect(event_search_action_, &QAction::triggered, this, &MainWindow::show_event_search);
 
-    name_bases_action_ = new QAction(icons::get(QStringLiteral("events")), tx(Text::MainNameBases), this);
-    name_bases_action_->setToolTip(tx(Text::MainWqnFilesNamesOfEventsSwitches));
+    name_bases_action_ =
+        localized(new QAction(icons::get(QStringLiteral("events")), QString(), this), Text::MainNameBases);
+    localized(name_bases_action_, Text::MainWqnFilesNamesOfEventsSwitches, &QAction::setToolTip);
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
     // They work from anywhere in the window, menus closed or not.
@@ -461,23 +479,29 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     create_view_menu(menu_bar);
 
     // Tools that work without the open files.
-    QMenu* tools_menu = menu_bar->addMenu(tx(Text::MainTools));
+    QMenu* tools_menu = localized(menu_bar->addMenu(QString()), Text::MainTools, &QMenu::setTitle);
     tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
-    tools_menu->addAction(icons::get(QStringLiteral("dump")), tx(Text::FnvTitle), this, [this] { show_fnv_dialog(this, *session_); });
-    tools_menu->addAction(icons::get(QStringLiteral("replace")), tx(Text::CompareTitle), this, [this] { show_version_compare(this); });
+    localized(tools_menu->addAction(icons::get(QStringLiteral("dump")), QString(), this,
+                                    [this] { show_fnv_dialog(this, *session_); }),
+              Text::FnvTitle);
+    localized(tools_menu->addAction(icons::get(QStringLiteral("replace")), QString(), this,
+                                    [this] { show_version_compare(this); }),
+              Text::CompareTitle);
 
     create_settings_menu(menu_bar);
 
-    QMenu* help_menu = menu_bar->addMenu(tx(Text::MainHelp));
-    help_menu->addAction(icons::get(QStringLiteral("info")), tx(Text::MainAbout), this, [this] { show_about(this); });
-    help_menu->addAction(icons::get(QStringLiteral("library")), tx(Text::MainAboutQt), qApp, &QApplication::aboutQt);
+    QMenu* help_menu = localized(menu_bar->addMenu(QString()), Text::MainHelp, &QMenu::setTitle);
+    localized(help_menu->addAction(icons::get(QStringLiteral("info")), QString(), this, [this] { show_about(this); }),
+              Text::MainAbout);
+    localized(help_menu->addAction(icons::get(QStringLiteral("library")), QString(), qApp, &QApplication::aboutQt),
+              Text::MainAboutQt);
 }
 
 // Opening: a whole sound folder in place of what is open, or banks and
 // folders added to it. Then saving, what is taken out, closing.
 void MainWindow::create_file_menu(QMenuBar* menu_bar) {
-    QMenu* menu = menu_bar->addMenu(tx(Text::MainFile));
+    QMenu* menu = localized(menu_bar->addMenu(QString()), Text::MainFile, &QMenu::setTitle);
     menu->addAction(open_folder_action_);
     menu->addAction(open_mod_project_action_);
     menu->addSeparator();
@@ -486,13 +510,16 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addSeparator();
     menu->addAction(save_action_);
     menu->addAction(save_as_action_);
-    QMenu* export_menu = menu->addMenu(icons::get(QStringLiteral("extract")), tx(Text::MainExport));
+    QMenu* export_menu =
+        localized(menu->addMenu(icons::get(QStringLiteral("extract")), QString()), Text::MainExport, &QMenu::setTitle);
     export_menu->addAction(extract_action_);
-    export_menu->addAction(icons::get(QStringLiteral("extract")), tx(Text::ProjectExtractOriginals), this,
-                           [this] { project_actions::extract_originals(this, *session_); });
-    auto* project = export_menu->addAction(icons::get(QStringLiteral("package")), tx(Text::MainExportProject), this,
-                                           [this] { project_actions::export_project(this, *session_); });
-    project->setToolTip(tx(Text::MainTheOpenBanksAndPackagesAs));
+    localized(export_menu->addAction(icons::get(QStringLiteral("extract")), QString(), this,
+                                     [this] { project_actions::extract_originals(this, *session_); }),
+              Text::ProjectExtractOriginals);
+    auto* project = localized(export_menu->addAction(icons::get(QStringLiteral("package")), QString(), this,
+                                                     [this] { project_actions::export_project(this, *session_); }),
+                              Text::MainExportProject);
+    localized(project, Text::MainTheOpenBanksAndPackagesAs, &QAction::setToolTip);
     export_menu->addSeparator();
     export_menu->addAction(export_xorpad_action_);
     export_menu->addAction(dump_action_);
@@ -500,12 +527,12 @@ void MainWindow::create_file_menu(QMenuBar* menu_bar) {
     menu->addAction(close_selected_action_);
     menu->addAction(close_all_action_);
     menu->addSeparator();
-    menu->addAction(icons::get(QStringLiteral("exit")), tx(Text::MainExit), this, &QWidget::close);
+    localized(menu->addAction(icons::get(QStringLiteral("exit")), QString(), this, &QWidget::close), Text::MainExit);
 }
 
 // Changes to the open files.
 void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
-    QMenu* menu = menu_bar->addMenu(tx(Text::MainEdit));
+    QMenu* menu = localized(menu_bar->addMenu(QString()), Text::MainEdit, &QMenu::setTitle);
     menu->addAction(undo_action_);
     menu->addAction(redo_action_);
     menu->addSeparator();
@@ -516,14 +543,14 @@ void MainWindow::create_edit_menu(QMenuBar* menu_bar) {
 }
 
 void MainWindow::create_voice_toolbar() {
-    voice_toolbar_ = new QToolBar(tx(Text::MainVoiceToolbar), this);
+    voice_toolbar_ = localized(new QToolBar(this), Text::MainVoiceToolbar, &QWidget::setWindowTitle);
     voice_toolbar_->setObjectName(QStringLiteral("voiceToolBar"));
     voice_toolbar_->setIconSize(toolbar_->iconSize());
     voice_picker_ = new VoiceLanguageCombo(voice_toolbar_);
     voice_picker_->setIconSize(voice_toolbar_->iconSize());
     voice_picker_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    voice_picker_->setToolTip(tx(Text::MainVoiceLanguageTip));
-    voice_picker_->setAccessibleName(tx(Text::MainVoiceToolbar));
+    localized(voice_picker_, Text::MainVoiceLanguageTip, &QWidget::setToolTip);
+    localized(voice_picker_, Text::MainVoiceToolbar, &QWidget::setAccessibleName);
     connect(voice_picker_, &QComboBox::textActivated, this, [this](const QString& name) {
         session_->set_voice_language(name);
         voice_picker_->setCurrentText(session_->voice_language());
@@ -549,7 +576,7 @@ void MainWindow::update_voice_language() {
 }
 
 void MainWindow::create_view_menu(QMenuBar* menu_bar) {
-    QMenu* menu = menu_bar->addMenu(tx(Text::MainView));
+    QMenu* menu = localized(menu_bar->addMenu(QString()), Text::MainView, &QMenu::setTitle);
     populate_view_menu(*menu);
     int number = Qt::Key_1;
     for (auto* action : menu->actions()) {
@@ -560,7 +587,8 @@ void MainWindow::create_view_menu(QMenuBar* menu_bar) {
         addAction(action);
     }
     menu->addSeparator();
-    menu->addAction(icons::get(QStringLiteral("fit")), tx(Text::MainDefaultLayout), this, &MainWindow::default_layout);
+    localized(menu->addAction(icons::get(QStringLiteral("fit")), QString(), this, &MainWindow::default_layout),
+              Text::MainDefaultLayout);
     menu->addSeparator();
     menu->addActions({back_action_, forward_action_});
 }
@@ -581,36 +609,36 @@ void MainWindow::populate_view_menu(QMenu& menu) const {
 }
 
 void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
-    QMenu* menu = menu_bar->addMenu(tx(Text::MainSettings));
-    menu->addAction(icons::get(QStringLiteral("settings")), tx(Text::MainPreferences), this,
-                    &MainWindow::show_preferences);
+    QMenu* menu = localized(menu_bar->addMenu(QString()), Text::MainSettings, &QMenu::setTitle);
+    localized(menu->addAction(icons::get(QStringLiteral("settings")), QString(), this, &MainWindow::show_preferences),
+              Text::MainPreferences);
     menu->addSeparator();
     menu->addAction(name_bases_action_);
 }
 
 void MainWindow::show_preferences() {
     QDialog dialog(this);
-    dialog.setWindowTitle(tx(Text::MainPreferences));
+    localized(&dialog, Text::MainPreferences, &QWidget::setWindowTitle);
     dialog.setWindowIcon(icons::get(QStringLiteral("settings")));
     auto* layout = new QVBoxLayout(&dialog);
     auto* appearance = new QFormLayout;
     auto* themes = new QComboBox(&dialog);
-    themes->addItem(tx(Text::MainSystem), QString());
-    themes->addItem(tx(Text::MainDark), QStringLiteral("dark"));
-    themes->addItem(tx(Text::MainLight), QStringLiteral("light"));
+    add_localized_item(*themes, Text::MainSystem, QString());
+    add_localized_item(*themes, Text::MainDark, QStringLiteral("dark"));
+    add_localized_item(*themes, Text::MainLight, QStringLiteral("light"));
     themes->setCurrentIndex(qMax(0, themes->findData(theme())));
-    appearance->addRow(tx(Text::MainTheme), themes);
+    add_localized_row(*appearance, Text::MainTheme, themes);
     auto* languages = new QComboBox(&dialog);
-    languages->addItem(tx(Text::MainSystem), QString());
+    add_localized_item(*languages, Text::MainSystem, QString());
     for (const Language item : wq::i18n::kLanguages) {
         languages->addItem(qs(wq::i18n::native_name(item)), qs(wq::i18n::code(item)));
     }
     languages->setCurrentIndex(qMax(0, languages->findData(language())));
-    appearance->addRow(tx(Text::MainLanguage), languages);
+    add_localized_row(*appearance, Text::MainLanguage, languages);
     layout->addLayout(appearance);
-    auto* navigation = new QGroupBox(tx(Text::PreferencesNavigation), &dialog);
+    auto* navigation = localized(new QGroupBox(&dialog), Text::PreferencesNavigation, &QGroupBox::setTitle);
     auto* options = new QVBoxLayout(navigation);
-    auto* breadcrumbs = new QCheckBox(tx(Text::PreferencesBreadcrumbs), navigation);
+    auto* breadcrumbs = localized(new QCheckBox(navigation), Text::PreferencesBreadcrumbs);
     breadcrumbs->setChecked(breadcrumbs_visible());
     options->addWidget(breadcrumbs);
     layout->addWidget(navigation);
@@ -637,36 +665,16 @@ void MainWindow::show_preferences() {
     dialog.exec();
 }
 
-// The texts are set as the windows are made, so a new language needs a new
-// start. The question is in the new language: it is the one chosen.
 void MainWindow::change_language(const QString& code) {
-    if (code == language()) {
+    const QScopedValueRollback guard(selecting_, true);
+    if (!set_language(code)) {
         return;
     }
-    set_language(code);
-    const Language next = chosen_language(code);
-    QMessageBox box(QMessageBox::Question, tx(next, Text::MainRestartTitle), tx(next, Text::MainRestartQuestion),
-                    QMessageBox::Yes | QMessageBox::No, this);
-    box.button(QMessageBox::Yes)->setText(tx(next, Text::MainRestartNow));
-    box.button(QMessageBox::No)->setText(tx(next, Text::MainRestartLater));
-    if (box.exec() == QMessageBox::Yes) {
-        restart();
-    }
-}
-
-// The open files are opened again; unsaved changes are asked about first.
-void MainWindow::restart() {
-    QStringList files;
-    for (const auto& file : session_->workspace().files()) {
-        files << qs(file);
-    }
-    if (!close()) {
-        return;
-    }
-    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), files)) {
-        QMessageBox::warning(nullptr, QGuiApplication::applicationDisplayName(),
-                             tx(Text::MainCouldntStartTheProgramAgainPlease));
-    }
+    refresh_content(true);
+    contents_->update_title();
+    update_busy();
+    update_problems();
+    update_voice_language();
 }
 
 // One window at a time; it stays open beside the main one.
@@ -712,7 +720,7 @@ void MainWindow::show_name_bases() {
 
 // Icons only; it is dragged to any side of the window or out of it.
 void MainWindow::create_toolbar() {
-    toolbar_ = new QToolBar(tx(Text::MainToolbar), this);
+    toolbar_ = localized(new QToolBar(this), Text::MainToolbar, &QWidget::setWindowTitle);
     toolbar_->setObjectName(QStringLiteral("mainToolBar"));
     toolbar_->setIconSize(QSize(18, 18));
     toolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -760,9 +768,9 @@ void MainWindow::create_status_bar() {
         }
     });
     coverage_ = new QLabel(bar);
-    coverage_->setToolTip(tx(Text::MainHowManyObjectsHaveNamesFiles));
+    localized(coverage_, Text::MainHowManyObjectsHaveNamesFiles, &QWidget::setToolTip);
     bar->addPermanentWidget(coverage_);
-    xorpad_label_ = new QLabel(tx(Text::SessionXorpadLoaded), bar);
+    xorpad_label_ = localized(new QLabel(bar), Text::SessionXorpadLoaded);
     xorpad_label_->hide();
     bar->addPermanentWidget(xorpad_label_);
 
@@ -770,33 +778,34 @@ void MainWindow::create_status_bar() {
     problems_->setAutoRaise(true);
     problems_->setIcon(icons::get(QStringLiteral("log")));
     problems_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    problems_->setToolTip(tx(Text::MainOpenProblems));
+    localized(problems_, Text::MainOpenProblems, &QWidget::setToolTip);
     bar->addPermanentWidget(problems_);
-    const auto show_problems = [this] {
-        const auto count = session_->load_problems().size();
-        problems_->setText(tx(Text::MainProblemsCount).arg(count));
-        problems_->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
-        problems_->setVisible(count > 0);
-        export_tabs_->setTabText(ProblemsPage,
-                                 count == 0 ? tx(Text::MainProblems) : tx(Text::MainProblemsCount).arg(count));
-        export_tabs_->setTabTextColor(ProblemsPage, count == 0 ? QColor() : colors::modified());
-    };
-    show_problems();
-    connect(session_, &Session::load_problems_changed, this, show_problems);
+    update_problems();
+    connect(session_, &Session::load_problems_changed, this, &MainWindow::update_problems);
     connect(problems_, &QToolButton::clicked, this, [this] { show_export_dock(ProblemsPage); });
+}
+
+void MainWindow::update_problems() {
+    const auto count = session_->load_problems().size();
+    const QString count_text = tx(Text::MainProblemsCount).arg(count);
+    problems_->setText(count_text);
+    problems_->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+    problems_->setVisible(count > 0);
+    export_tabs_->setTabText(ProblemsPage, count == 0 ? tx(Text::MainProblems) : count_text);
+    export_tabs_->setTabTextColor(ProblemsPage, count == 0 ? QColor() : colors::modified());
 }
 
 // ---------------------------------------------------------------- widgets
 
-QDockWidget* MainWindow::add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content,
+QDockWidget* MainWindow::add_dock(const QString& name, Text title, const QString& icon, QWidget* content,
                                   QList<QWidget*> title_widgets) {
-    auto* dock = new QDockWidget(title, this);
+    auto* dock = localized(new QDockWidget(this), title, &QWidget::setWindowTitle);
     dock->setObjectName(name);
     dock->setWindowIcon(icons::get(icon));
     dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
                       QDockWidget::DockWidgetFloatable);
     if (title_widgets.empty()) {
-        auto* label = card_title(title, dock);
+        auto* label = card_title(tx(title), dock);
         connect(dock, &QDockWidget::windowTitleChanged, label, &QLabel::setText);
         title_widgets = {label, nullptr};
     }
@@ -815,7 +824,8 @@ QDockWidget* MainWindow::add_export_dock() {
     auto* pages = new QStackedWidget(content);
     const auto add_page = [this, pages](QWidget* page, Text label, const QIcon& icon) {
         pages->addWidget(page);
-        export_tabs_->addTab(icon, tx(label));
+        const int index = export_tabs_->addTab(icon, tx(label));
+        bind_ui_text(export_tabs_, [this, index, label] { export_tabs_->setTabText(index, tx(label)); });
     };
     add_page(changes_, Text::MainChangesTab, icons::get(QStringLiteral("changes")));
     add_page(load_problems_, Text::MainProblems, {});
@@ -827,7 +837,7 @@ QDockWidget* MainWindow::add_export_dock() {
     layout->addWidget(export_tabs_);
     layout->addWidget(pages, 1);
     connect(export_tabs_, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
-    return add_dock(QStringLiteral("notes"), tx(Text::MainExportDock), QStringLiteral("changes"), content);
+    return add_dock(QStringLiteral("notes"), Text::MainExportDock, QStringLiteral("changes"), content);
 }
 
 void MainWindow::show_export_dock(int page) {
@@ -849,16 +859,16 @@ void MainWindow::create_docks() {
     qApp->installEventFilter(
         new KeyFilter([this](QObject* receiver, const QKeyEvent& key) { return space_plays(receiver, key); }, this));
 
-    explorer_dock_ = add_dock(QStringLiteral("explorer"), tx(Text::MainExplorer), QStringLiteral("tree"), explorer_);
-    events_dock_ = add_dock(QStringLiteral("events"), tx(Text::CommonEvents), QStringLiteral("events"), events_);
-    search_dock_ = add_dock(QStringLiteral("search"), tx(Text::SearchTitle), QStringLiteral("search"), search_);
-    properties_dock_ = add_dock(QStringLiteral("properties"), tx(Text::MainPropertyEditor), QStringLiteral("object"),
+    explorer_dock_ = add_dock(QStringLiteral("explorer"), Text::MainExplorer, QStringLiteral("tree"), explorer_);
+    events_dock_ = add_dock(QStringLiteral("events"), Text::CommonEvents, QStringLiteral("events"), events_);
+    search_dock_ = add_dock(QStringLiteral("search"), Text::SearchTitle, QStringLiteral("search"), search_);
+    properties_dock_ = add_dock(QStringLiteral("properties"), Text::MainPropertyEditor, QStringLiteral("object"),
                                 properties_, properties_->title_widgets(back_action_, forward_action_));
-    contents_dock_ = add_dock(QStringLiteral("contents"), tx(Text::ContentsContents), QStringLiteral("folder"),
-                              contents_, contents_->title_widgets());
+    contents_dock_ = add_dock(QStringLiteral("contents"), Text::ContentsContents, QStringLiteral("folder"), contents_,
+                              contents_->title_widgets());
     export_dock_ = add_export_dock();
     // "transport": the key of the saved layout
-    player_dock_ = add_dock(QStringLiteral("transport"), tx(Text::MainPlayer), QStringLiteral("play"), player_);
+    player_dock_ = add_dock(QStringLiteral("transport"), Text::MainPlayer, QStringLiteral("play"), player_);
 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
@@ -1197,10 +1207,15 @@ void MainWindow::focus(std::int64_t id) {
     }
 }
 
-void MainWindow::content_changed() {
+void MainWindow::refresh_content(bool language_changed) {
     const QScopedValueRollback guard(selecting_, true);
-    explorer_->refresh();
-    events_->refresh();
+    if (language_changed) {
+        explorer_->refresh_language();
+        events_->refresh_language();
+    } else {
+        explorer_->refresh();
+        events_->refresh();
+    }
     search_->refresh();
     contents_->refresh();
     properties_->refresh();
@@ -1333,6 +1348,17 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 // A resize, a move, the end of dragging a separator between the widgets.
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange && problems_) {
+        // Qt sends this as it installs the palette, before the style sheet is ready.
+        QTimer::singleShot(0, this, [this] {
+            refresh_content();
+            update_problems();
+        });
+    }
+}
+
 bool MainWindow::event(QEvent* event) {
     switch (event->type()) {
         case QEvent::Resize:

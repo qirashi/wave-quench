@@ -69,25 +69,27 @@ EventSearchDialog::EventSearchDialog(Session& session, const QString& folder, QW
 
     folder_edit_ = new QLineEdit(this);
     folder_edit_->setReadOnly(true);
-    auto* browse = new QPushButton(tx(Text::CommonBrowse), this);
+    auto* browse = localized(new QPushButton(this), Text::CommonBrowse);
     auto* folder_row = new QHBoxLayout;
-    folder_row->addWidget(new QLabel(tx(Text::EventSearchFolder), this));
+    folder_row->addWidget(localized(new QLabel(this), Text::EventSearchFolder));
     folder_row->addWidget(folder_edit_, 1);
     folder_row->addWidget(browse);
 
     query_ = new QLineEdit(this);
-    query_->setPlaceholderText(tx(Text::EventSearchPlaceholder));
+    localized(query_, Text::EventSearchPlaceholder, &QLineEdit::setPlaceholderText);
     query_->setClearButtonEnabled(true);
-    absent_ = new QCheckBox(tx(Text::EventSearchAbsent), this);
-    absent_->setToolTip(tx(Text::EventSearchAbsentTip));
+    absent_ = localized(new QCheckBox(this), Text::EventSearchAbsent);
+    localized(absent_, Text::EventSearchAbsentTip, &QWidget::setToolTip);
     auto* query_row = new QHBoxLayout;
     query_row->addWidget(query_, 1);
     query_row->addWidget(absent_);
 
     list_ = new QTreeWidget(this);
     list_->setColumnCount(Columns);
-    list_->setHeaderLabels(
-        {tx(Text::EventSearchEvent), tx(Text::CommonID), tx(Text::CommonBank), tx(Text::CommonLanguage)});
+    bind_ui_text(list_, [this] {
+        list_->setHeaderLabels(
+            {tx(Text::EventSearchEvent), tx(Text::CommonID), tx(Text::CommonBank), tx(Text::CommonLanguage)});
+    });
     list_->setRootIsDecorated(false);
     list_->setUniformRowHeights(true);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -98,10 +100,10 @@ EventSearchDialog::EventSearchDialog(Session& session, const QString& folder, QW
     }
 
     status_ = muted_label({}, this);
-    open_ = new QPushButton(tx(Text::EventSearchOpen), this);
-    open_->setToolTip(tx(Text::EventSearchOpenTip));
+    open_ = localized(new QPushButton(this), Text::EventSearchOpen);
+    localized(open_, Text::EventSearchOpenTip, &QWidget::setToolTip);
     open_->setEnabled(false);
-    auto* close = new QPushButton(tx(Text::CommonClose), this);
+    auto* close = localized(new QPushButton(this), Text::CommonClose);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(status_, 1);
     buttons->addWidget(open_);

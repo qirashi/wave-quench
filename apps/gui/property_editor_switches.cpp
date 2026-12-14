@@ -101,7 +101,7 @@ QWidget* PropertyEditor::switch_children_page(const wwiser::Object& container) {
 QWidget* PropertyEditor::report_switches_page(const wwiser::Object& event) {
     const auto& workspace = session_.workspace();
     auto* list = new QTreeWidget;
-    list->setHeaderLabels({tx(Text::PropsColumnValue), tx(Text::CommonFile)});
+    bind_ui_text(list, [list] { list->setHeaderLabels({tx(Text::PropsColumnValue), tx(Text::CommonFile)}); });
     list->setUniformRowHeights(true);
     list->header()->setStretchLastSection(true);
     list->setColumnWidth(0, 300);

@@ -118,7 +118,7 @@ void BusPicker::create_popup() {
     popup_ = new BusPopup(this);
     popup_->installEventFilter(this);
     search_ = new QLineEdit(popup_);
-    search_->setPlaceholderText(tx(Text::BusPickerSearch));
+    localized(search_, Text::BusPickerSearch, &QLineEdit::setPlaceholderText);
     search_->setAccessibleName(search_->placeholderText());
     search_->setClearButtonEnabled(true);
     search_->installEventFilter(this);

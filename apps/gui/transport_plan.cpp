@@ -220,8 +220,8 @@ QWidget* Transport::trigger_row(const TriggerUse& trigger) {
     auto* post = new QToolButton(row);
     post->setFont(small);
     post->setText(tx(Text::TransportTriggerPost));
-    row->setToolTip(tx(Text::TransportTriggerTip));
-    post->setToolTip(tx(Text::TransportTriggerTip));
+    localized(row, Text::TransportTriggerTip, &QWidget::setToolTip);
+    localized(post, Text::TransportTriggerTip, &QWidget::setToolTip);
     connect(post, &QToolButton::clicked, this, [this, id = trigger.id] { post_trigger(id); });
     layout->addWidget(label, 1);
     layout->addWidget(post);

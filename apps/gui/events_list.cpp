@@ -180,7 +180,7 @@ QString duration_text(const std::optional<wwiser::InfoDuration>& duration) {
 }
 
 QStandardItem* folder_item(const QString& title) {
-    return new QStandardItem(icons::get(QStringLiteral("folder"), colors::muted()), title);
+    return new QStandardItem(icons::get(QStringLiteral("folder"), colors::muted), title);
 }
 
 QStandardItem* bank_item(const wq::Workspace& workspace, std::size_t bank, const QString& title) {
@@ -317,7 +317,7 @@ EventsList::EventsList(Session& session, QWidget* parent) : QWidget(parent), ses
     tree_->header()->setStretchLastSection(false);
 
     search_ = new QLineEdit(this);
-    search_->setPlaceholderText(tx(Text::CommonFilterByNameOrID));
+    localized(search_, Text::CommonFilterByNameOrID, &QLineEdit::setPlaceholderText);
     search_->setClearButtonEnabled(true);
     search_->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
 
@@ -352,11 +352,11 @@ EventsList::~EventsList() = default;
 
 QToolButton* EventsList::make_filter_button() {
     auto* menu = new QMenu(this);
-    show_ = add_choices(*menu, tx(Text::EventsListShow),
-                        {tx(Text::EventsListAll), tx(Text::EventsListWithWem), tx(Text::EventsListWithReplacements)});
-    group_ = add_choices(*menu, tx(Text::EventsListGroup),
-                         {tx(Text::EventsListByWwiseFolders), tx(Text::EventsListByName), tx(Text::EventsListByBank),
-                          tx(Text::EventsListNoGroups)});
+    show_ = add_choices(*menu, Text::EventsListShow,
+                        {Text::EventsListAll, Text::EventsListWithWem, Text::EventsListWithReplacements});
+    group_ = add_choices(
+        *menu, Text::EventsListGroup,
+        {Text::EventsListByWwiseFolders, Text::EventsListByName, Text::EventsListByBank, Text::EventsListNoGroups});
     choose(*group_, settings().value(kGroupingKey, kDefaultGrouping).toInt());
     menu->addSeparator();
     count_ = menu->addAction(QString());

@@ -103,14 +103,14 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     }
 
     auto* form = new QFormLayout();
-    form->addRow(tx(Text::ProjectVersion), version);
-    auto* without_audio = new QCheckBox(tx(Text::ProjectExportWithoutAudio), &dialog);
+    add_localized_row(*form, Text::ProjectVersion, version);
+    auto* without_audio = localized(new QCheckBox(&dialog), Text::ProjectExportWithoutAudio);
     form->addRow(without_audio);
-    auto* shared_originals = new QCheckBox(tx(Text::ProjectExportSharedOriginals), &dialog);
+    auto* shared_originals = localized(new QCheckBox(&dialog), Text::ProjectExportSharedOriginals);
     form->addRow(shared_originals);
-    auto* object_paths = new QCheckBox(tx(Text::ProjectExportObjectPaths), &dialog);
+    auto* object_paths = localized(new QCheckBox(&dialog), Text::ProjectExportObjectPaths);
     form->addRow(object_paths);
-    auto* source_paths = new QCheckBox(tx(Text::ProjectExportSourcePaths), &dialog);
+    auto* source_paths = localized(new QCheckBox(&dialog), Text::ProjectExportSourcePaths);
     form->addRow(source_paths);
     QObject::connect(shared_originals, &QCheckBox::toggled, source_paths,
                      [source_paths](bool shared) { source_paths->setEnabled(!shared); });

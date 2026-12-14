@@ -231,7 +231,7 @@ void PropertyEditor::add_structure_actions(QMenu& menu, const wwiser::Object& ob
             Qt::QueuedConnection);
         if (!structure_actions::container_media(object).empty()) {
             auto* in_order = menu.addAction(icons::get(QStringLiteral("replace")), tx(Text::PropsReplaceInOrder));
-            in_order->setToolTip(tx(Text::PropsSeveralFilesInPlaceOfThe));
+            localized(in_order, Text::PropsSeveralFilesInPlaceOfThe, &QAction::setToolTip);
             connect(in_order, &QAction::triggered, this,
                     [this, &object] { structure_actions::replace_in_order(this, session_, object); });
         }
@@ -522,7 +522,7 @@ QWidget* PropertyEditor::playable_link(const wwiser::Object& object, QWidget* co
         return workspace.preferred_copy(source.source_id).has_value();
     }));
     if (!play->isEnabled()) {
-        play->setToolTip(tx(Text::PropsNotFoundInTheOpenFiles));
+        localized(play, Text::PropsNotFoundInTheOpenFiles, &QWidget::setToolTip);
     }
     connect(play, &QToolButton::clicked, this, [this, &object] { emit play_requested(Target::of_object(object)); });
     layout->addWidget(play);
@@ -555,7 +555,7 @@ QWidget* PropertyEditor::effect_link(const wwiser::Object& object) {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(link(object), 1);
     if (!unavailable.isEmpty()) {
-        auto* status = new QLabel(tx(Text::PropsReverbPreviewUnavailable), row);
+        auto* status = localized(new QLabel(row), Text::PropsReverbPreviewUnavailable);
         status->setObjectName(QStringLiteral("muted"));
         status->setToolTip(unavailable);
         status->setAccessibleDescription(unavailable);

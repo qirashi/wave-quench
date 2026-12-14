@@ -83,7 +83,7 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     up_ = new QToolButton(this);
     up_->setIcon(icons::get(QStringLiteral("up")));
     up_->setAutoRaise(true);
-    up_->setToolTip(tx(Text::ContentsToParent));
+    localized(up_, Text::ContentsToParent, &QWidget::setToolTip);
     connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
     title_ = card_title(QString(), this);
     expand_ = new QToolButton(this);
@@ -93,9 +93,9 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
         button->setCursor(Qt::PointingHandCursor);
     }
     expand_->setIcon(icons::get(QStringLiteral("chevron-down")));
-    expand_->setToolTip(tx(Text::ButtonsExpandAllRows));
+    localized(expand_, Text::ButtonsExpandAllRows, &QWidget::setToolTip);
     collapse_->setIcon(icons::get(QStringLiteral("chevron-up")));
-    collapse_->setToolTip(tx(Text::ButtonsCollapseAllRows));
+    localized(collapse_, Text::ButtonsCollapseAllRows, &QWidget::setToolTip);
     connect(expand_, &QToolButton::clicked, tree_, &QTreeView::expandAll);
     connect(collapse_, &QToolButton::clicked, tree_, &QTreeView::collapseAll);
 
@@ -128,7 +128,7 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
 }
 
 QList<QWidget*> ContentsView::title_widgets() {
-    auto* hint = new QLabel(tx(Text::ContentsSpaceToListenDoubleClickTo), this);
+    auto* hint = localized(new QLabel(this), Text::ContentsSpaceToListenDoubleClickTo);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
     return {up_, title_, nullptr, hint, expand_, collapse_};
@@ -289,17 +289,14 @@ void ContentsView::show_target(const Target& target) {
     }
     const auto& workspace = session_.workspace();
     target_ = target;
-    QString title;
     int page = EmptyPage;
     switch (target.kind) {
         case Target::Kind::Object: {
-            title = object_title(*target.object);
             tree_model_->set_roots(wq::event_children(workspace.hierarchy(), {target.object, std::nullopt}));
             page = TreePage;
             break;
         }
         case Target::Kind::Category: {
-            title = QStringLiteral("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
             std::vector<wq::EventNode> roots;
             for (const auto* object : top_objects(workspace.hierarchy(), *target.bank, target.category)) {
                 roots.push_back({object, std::nullopt});
@@ -310,7 +307,6 @@ void ContentsView::show_target(const Target& target) {
         }
         case Target::Kind::Bank:
         case Target::Kind::BankMedia: {
-            title = tx(Text::ContentsMediaWem).arg(qs(target.bank->filename()));
             const auto index = workspace.bank_index(*target.bank);
             media_model_->set_media(index ? workspace.file_media({wq::FileKind::Bank, *index})
                                           : std::vector<wq::MediaLocation>{});
@@ -333,13 +329,13 @@ void ContentsView::show_target(const Target& target) {
                 }
                 found += any ? 1 : 0;
             }
-            title = tx(Text::ContentsStreamedWemOfOpen).arg(qs(target.bank->filename())).arg(found).arg(ids.size());
+            streamed_found_ = found;
+            streamed_total_ = ids.size();
             media_model_->set_media(std::move(media));
             page = MediaPage;
             break;
         }
         case Target::Kind::LooseMedia: {
-            title = tx(Text::CommonLooseWem);
             std::vector<wq::MediaLocation> media;
             for (std::size_t i = 0; i < workspace.media_files().size(); ++i) {
                 const auto& file = workspace.media_files()[i];
@@ -352,7 +348,6 @@ void ContentsView::show_target(const Target& target) {
         case Target::Kind::Package:
         case Target::Kind::PackageTable: {
             const auto table = target.kind == Target::Kind::Package ? wwiser::PackageTable::Sounds : target.table;
-            title = qs(workspace.packages()[target.package].input.file.filename());
             package_model_->show(target.package, table);
             package_table_->sortByColumn(-1, Qt::AscendingOrder);
             page = PackagePage;
@@ -361,21 +356,47 @@ void ContentsView::show_target(const Target& target) {
         case Target::Kind::Media:
         case Target::Kind::PackageEntry: return;  // a row of the contents: they stay
         case Target::Kind::None:
-        case Target::Kind::Folder:
-            empty_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
-                                              : tx(Text::ContentsSelectABankCategoryOrObject));
-            title = target.kind == Target::Kind::Folder ? target.title : QString();
-            break;
+        case Target::Kind::Folder: break;
     }
     if (page == TreePage && tree_model_->rowCount() <= kExpandedRoots) {
         tree_->expandToDepth(3);  // down to the .wem of a sound under an action
     }
     pages_->setCurrentIndex(page);
-    title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
+    update_title();
     expand_->setVisible(page == TreePage);
     collapse_->setVisible(page == TreePage);
     up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
                     target.kind == Target::Kind::BankMedia || target.kind == Target::Kind::BankStreamed);
+}
+
+void ContentsView::update_title() {
+    const auto& workspace = session_.workspace();
+    const auto& target = target_;
+    QString title;
+    switch (target.kind) {
+        case Target::Kind::Object: title = object_title(*target.object); break;
+        case Target::Kind::Category:
+            title = QStringLiteral("%1 · %2").arg(category_title(target.category), qs(target.bank->filename()));
+            break;
+        case Target::Kind::Bank:
+        case Target::Kind::BankMedia: title = tx(Text::ContentsMediaWem).arg(qs(target.bank->filename())); break;
+        case Target::Kind::BankStreamed:
+            title = tx(Text::ContentsStreamedWemOfOpen)
+                        .arg(qs(target.bank->filename()))
+                        .arg(streamed_found_)
+                        .arg(streamed_total_);
+            break;
+        case Target::Kind::LooseMedia: title = tx(Text::CommonLooseWem); break;
+        case Target::Kind::Package:
+        case Target::Kind::PackageTable: title = qs(workspace.packages()[target.package].input.file.filename()); break;
+        case Target::Kind::Folder: title = target.title; break;
+        case Target::Kind::None:
+        case Target::Kind::Media:
+        case Target::Kind::PackageEntry: break;
+    }
+    empty_->setText(
+        tx(workspace.empty() ? Text::CommonOpenBanksPackagesOrTheGame : Text::ContentsSelectABankCategoryOrObject));
+    title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
 }
 
 void ContentsView::rebuild() {

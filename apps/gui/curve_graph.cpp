@@ -865,7 +865,7 @@ QWidget* curves_block(Session& session, ValueTable* table, std::vector<CurveEntr
 
     auto* panel = new QWidget(splitter);
     auto* graph = new CurveGraph(session, panel);
-    auto* hint = new QLabel(tx(Text::PropsCurveHint), panel);
+    auto* hint = localized(new QLabel(panel), Text::PropsCurveHint);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setWordWrap(true);
     auto* layout = new QVBoxLayout(panel);

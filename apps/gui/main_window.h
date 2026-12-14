@@ -61,6 +61,7 @@ public:
     QMenu* createPopupMenu() override;
 
 protected:
+    void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
@@ -86,7 +87,7 @@ private:
     void create_toolbar();
     void create_status_bar();
     void create_docks();
-    QDockWidget* add_dock(const QString& name, const QString& title, const QString& icon, QWidget* content,
+    QDockWidget* add_dock(const QString& name, i18n::Text title, const QString& icon, QWidget* content,
                           QList<QWidget*> title_widgets = {});
     QDockWidget* add_export_dock();
     void show_export_dock(int page);
@@ -113,10 +114,11 @@ private:
     std::size_t navigation_index_ = 0;
     void files_changed();
     void voice_language_changed();
-    void content_changed();
+    void refresh_content(bool language_changed = false);
     void focus(std::int64_t id);
     void busy_changed(bool busy);
     void update_busy();
+    void update_problems();
     void offer_linked_files(const wq::LinkedFiles& linked);
     void update_title();
     void update_status();
@@ -137,7 +139,6 @@ private:
     void create_voice_toolbar();
     void update_voice_language();
     void change_language(const QString& code);
-    void restart();
     void show_name_bases();
     void show_event_search();
     bool space_plays(QObject* receiver, const QKeyEvent& key);

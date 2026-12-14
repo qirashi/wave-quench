@@ -82,7 +82,7 @@ void Waveform::paintEvent(QPaintEvent*) {
 
     const QColor played = palette().color(QPalette::Accent);
     QColor rest = colors::muted();
-    rest.setAlpha(150);
+    rest.setAlpha(palette().color(QPalette::Window).lightnessF() < 0.5 ? 150 : 220);
     const qreal middle = height() / 2.0;
     const qreal reach = height() / 2.0 - 5;
     if (peaks_.empty()) {

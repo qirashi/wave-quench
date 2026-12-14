@@ -28,7 +28,7 @@ QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
     auto* row = new QWidget(dialog);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
+    auto* browse = localized(new QPushButton(row), Text::CommonBrowse);
     layout->addWidget(edit, 1);
     layout->addWidget(browse);
     QObject::connect(browse, &QPushButton::clicked, dialog, [dialog, edit] {
@@ -45,7 +45,7 @@ QComboBox* naming_combo(QWidget* parent) {
     auto* combo = new QComboBox(parent);
     combo->addItem(tx(Text::ExtractByID123456Wav), static_cast<int>(wq::audio::MediaNaming::Id));
     combo->addItem(tx(Text::ExtractReadableSoundOrEventName123456), static_cast<int>(wq::audio::MediaNaming::Readable));
-    combo->setToolTip(tx(Text::ExtractTheNameOfTheSoundOr));
+    localized(combo, Text::ExtractTheNameOfTheSoundOr, &QWidget::setToolTip);
     const int saved = settings().value(kNamingKey, static_cast<int>(wq::audio::MediaNaming::Readable)).toInt();
     combo->setCurrentIndex(std::max(0, combo->findData(saved)));
     return combo;
@@ -64,14 +64,14 @@ std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent
 
     auto* where = new QLabel(tx(Text::ExtractWhereToSounds).arg(count), &dialog);
     where->setObjectName(QStringLiteral("sectionTitle"));
-    auto* note = new QLabel(tx(Text::ExtractTheSoundsOfABankGo), &dialog);
+    auto* note = localized(new QLabel(&dialog), Text::ExtractTheSoundsOfABankGo);
     note->setObjectName(QStringLiteral("muted"));
     note->setWordWrap(true);
-    auto* how = new QLabel(tx(Text::ExtractFormatAndNames), &dialog);
+    auto* how = localized(new QLabel(&dialog), Text::ExtractFormatAndNames);
     how->setObjectName(QStringLiteral("sectionTitle"));
     auto* names_form = new QFormLayout;
     names_form->setContentsMargins(0, 0, 0, 0);
-    names_form->addRow(tx(Text::ExtractFileNames), naming);
+    add_localized_row(*names_form, Text::ExtractFileNames, naming);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tx(Text::ExtractExtract));

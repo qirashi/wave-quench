@@ -29,8 +29,8 @@ QColor level_color(wwiser::LogLevel level) {
 }  // namespace
 
 LogView::LogView(QWidget* parent) : QWidget(parent) {
-    only_problems_ = new QCheckBox(tx(Text::LogWarningsAndErrorsOnly), this);
-    auto* clear_button = new QPushButton(tx(Text::LogClear), this);
+    only_problems_ = localized(new QCheckBox(this), Text::LogWarningsAndErrorsOnly);
+    auto* clear_button = localized(new QPushButton(this), Text::LogClear);
 
     auto* controls = new QHBoxLayout();
     controls->addStretch();

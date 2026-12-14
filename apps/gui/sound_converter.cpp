@@ -62,10 +62,10 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     output_->setText(settings().value(kOutputKey).toString());
 
     auto* folders = new QFormLayout;
-    folders->addRow(tx(Text::ConverterFrom),
-                    folder_row(input_, QStringLiteral("converter-input"), tx(Text::ConverterFolderWithSounds)));
-    folders->addRow(tx(Text::ConverterTo),
-                    folder_row(output_, QStringLiteral("converter-output"), tx(Text::ConverterFolderForTheResult)));
+    add_localized_row(*folders, Text::ConverterFrom,
+                      folder_row(input_, QStringLiteral("converter-input"), tx(Text::ConverterFolderWithSounds)));
+    add_localized_row(*folders, Text::ConverterTo,
+                      folder_row(output_, QStringLiteral("converter-output"), tx(Text::ConverterFolderForTheResult)));
     auto* readable = new QLabel(tx(Text::ConverterRead).arg(extensions_text()), this);
     readable->setObjectName(QStringLiteral("muted"));
     readable->setWordWrap(true);
@@ -78,14 +78,14 @@ SoundConverter::SoundConverter(QWidget* parent) : QDialog(parent) {
     progress_->setValue(0);
     log_ = new QPlainTextEdit(this);
     log_->setReadOnly(true);
-    log_->setPlaceholderText(tx(Text::ConverterTheReportGoesHereHowMany));
+    localized(log_, Text::ConverterTheReportGoesHereHowMany, &QPlainTextEdit::setPlaceholderText);
 
-    start_ = new QPushButton(tx(Text::ConverterConvert), this);
+    start_ = localized(new QPushButton(this), Text::ConverterConvert);
     start_->setObjectName(QStringLiteral("primaryButton"));
     start_->setDefault(true);
-    stop_ = new QPushButton(tx(Text::CommonStop), this);
-    open_ = new QPushButton(tx(Text::ConverterOpenTheResultFolder), this);
-    auto* close = new QPushButton(tx(Text::CommonClose), this);
+    stop_ = localized(new QPushButton(this), Text::CommonStop);
+    open_ = localized(new QPushButton(this), Text::ConverterOpenTheResultFolder);
+    auto* close = localized(new QPushButton(this), Text::CommonClose);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(open_);
     buttons->addStretch();
@@ -133,7 +133,7 @@ QWidget* SoundConverter::folder_row(QLineEdit* edit, const QString& kind, const 
     auto* row = new QWidget(this);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* browse = new QPushButton(tx(Text::CommonBrowse), row);
+    auto* browse = localized(new QPushButton(row), Text::CommonBrowse);
     layout->addWidget(edit, 1);
     layout->addWidget(browse);
     connect(browse, &QPushButton::clicked, this, [this, edit, kind, title] {

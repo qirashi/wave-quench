@@ -39,7 +39,7 @@ QColor text_over(const QColor& background, const QColor& dark) {
 QPalette theme_palette(const QColor& window, bool dark, const QColor& highlight) {
     QPalette palette(window);
     const QColor text = dark ? QColor(0xF2, 0xF2, 0xF2) : QColor(Qt::black);
-    const QColor disabled_text = dark ? QColor(0x75, 0x75, 0x75) : QColor(0, 0, 0, 0x50);
+    const QColor disabled_text = dark ? QColor(0x75, 0x75, 0x75) : QColor(0x82, 0x82, 0x82);
 
     palette.setColor(QPalette::Window, window);
     palette.setColor(QPalette::WindowText, dark ? text : QColor(0x25, 0x25, 0x25));
@@ -231,6 +231,14 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
 // base-filled panels alike; one that can't be moved is all grey.
 QString slider_style(const QPalette& palette, const QColor& accent) {
     const QColor off_fill = palette.color(QPalette::Mid);
+    const QColor window = palette.color(QPalette::Window);
+    const bool dark = window.lightnessF() < 0.5;
+    const auto soften = [&window](const QColor& color, qreal weight) {
+        return QColor::fromRgbF(color.redF() * weight + window.redF() * (1 - weight),
+                                color.greenF() * weight + window.greenF() * (1 - weight),
+                                color.blueF() * weight + window.blueF() * (1 - weight));
+    };
+    const QColor fill = soften(accent, dark ? 0.85 : 0.65);
     const QColor off_handle = off_fill.lightnessF() < 0.5 ? off_fill.lighter(165) : off_fill.darker(135);
     return QStringLiteral(
                "QSlider:vertical { width: 22px; }\n"
@@ -246,7 +254,7 @@ QString slider_style(const QPalette& palette, const QColor& accent) {
                "QSlider::handle:vertical { height: 14px; margin: 0px -3px; }\n"
                "QSlider::handle:horizontal { width: 14px; margin: -3px 0px; }\n"
                "QSlider::handle:disabled { background: %3; }\n")
-        .arg(color_name(accent), color_name(off_fill), color_name(off_handle));
+        .arg(color_name(fill), color_name(off_fill), color_name(off_handle));
 }
 
 // The buttons of buttons.h: each answers the mouse over it and a press.

@@ -53,7 +53,13 @@ QString storage_text(wwiser::MediaStorage storage) {
 
 }  // namespace
 
-ObjectTreeModel::ObjectTreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {}
+ObjectTreeModel::ObjectTreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {
+    bind_ui_text(this, [this] {
+        const int columns = columnCount({});
+        if (columns > 0)
+            emit headerDataChanged(Qt::Horizontal, 0, columns - 1);
+    });
+}
 
 ObjectTreeModel::~ObjectTreeModel() = default;
 
