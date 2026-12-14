@@ -227,7 +227,7 @@ constexpr Entry kEnglish[] = {
 
     // Contents
     {Text::ContentsContents, "Contents"},
-    {Text::ContentsContentsOf, "Contents — %1"},
+    {Text::ContentsContentsOf, "Contents / %1"},
     {Text::ContentsExtractSelected, "Extract selected (%1)…"},
     {Text::ContentsExtractSound, "Extract sound…"},
     {Text::ContentsListenSpace, "Listen\tSpace"},
@@ -237,7 +237,7 @@ constexpr Entry kEnglish[] = {
     {Text::ContentsCopyId, "Copy ID"},
     {Text::ContentsMediaColumn, "Media"},
     {Text::ContentsSelectABankCategoryOrObject, "Select a bank, category or object in the Explorer"},
-    {Text::ContentsSpaceToListenDoubleClickTo, "Space: play. Double-click: open. Drop audio on a row or container."},
+    {Text::ContentsGraph, "Graph"},
     {Text::ContentsStreamedWemOfOpen, "Streamed .wem · %1 · %2 of %3 open"},
     {Text::ContentsToParent, "To parent"},
 

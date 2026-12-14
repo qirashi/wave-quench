@@ -1,4 +1,5 @@
 #include "transport.h"
+#include "blocks.h"
 #include "transport_parts.h"
 
 #include "application.h"
@@ -254,7 +255,8 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
         filter_plan();
     });
     plan_layout->addWidget(track);
-    plan_layout->addWidget(plan_, 1);
+    plan_->viewport()->setAutoFillBackground(false);
+    plan_layout->addWidget(block(plan_, QStringLiteral("playbackPlanBlock"), plan_panel_), 1);
     plan_panel_->setEnabled(false);
 
     layout_ = new QGridLayout(this);

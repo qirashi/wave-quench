@@ -225,7 +225,7 @@ constexpr Entry kRussian[] = {
 
     // Contents
     {Text::ContentsContents, "Содержимое"},
-    {Text::ContentsContentsOf, "Содержимое — %1"},
+    {Text::ContentsContentsOf, "Содержимое / %1"},
     {Text::ContentsExtractSelected, "Извлечь выбранные (%1)…"},
     {Text::ContentsExtractSound, "Извлечь звук…"},
     {Text::ContentsListenSpace, "Слушать\tПробел"},
@@ -235,8 +235,7 @@ constexpr Entry kRussian[] = {
     {Text::ContentsCopyId, "Копировать ID"},
     {Text::ContentsMediaColumn, "Медиа"},
     {Text::ContentsSelectABankCategoryOrObject, "Выберите банк, категорию или объект в проводнике"},
-    {Text::ContentsSpaceToListenDoubleClickTo,
-     "Пробел — слушать. Двойной щелчок — открыть. Звук можно перетащить на строку или контейнер."},
+    {Text::ContentsGraph, "Граф"},
     {Text::ContentsStreamedWemOfOpen, "Потоковые .wem · %1 · открыто %2 из %3"},
     {Text::ContentsToParent, "К родителю"},
 

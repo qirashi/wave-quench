@@ -158,9 +158,11 @@ QString block_style(const QColor& window, bool dark, const QColor& accent) {
                // border over the last button
                "QMainWindow > QToolBar { margin: 1px; }\n"
                "#titleBarCaption { background: %3; border: 1px solid %2; }\n"
-               "#listBlock, #textBlock { background: palette(base); border: 1px solid %2;"
+               "#listBlock, #textBlock, #graphBlock, #playbackPlanBlock { background: palette(base); border: 1px solid "
+               "%2;"
                " border-radius: 8px; }\n"
-               "#listBlock QAbstractItemView { background: transparent; border: none; }\n"
+               "#listBlock QAbstractItemView, #playbackPlanBlock QAbstractItemView, #graphBlock QGraphicsView"
+               " { background: transparent; border: none; }\n"
                "#listBlock QListWidget { padding: 3px 0px; }\n"
                "QHeaderView { background: transparent; border: none; }\n"
                "QHeaderView::section { background: transparent; color: %4; border: none;"

@@ -450,6 +450,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/changes_view.h
     apps/gui/curve_graph.cpp
     apps/gui/curve_graph.h
+    apps/gui/contents_graph.cpp
+    apps/gui/contents_graph.h
     apps/gui/contents_view.cpp
     apps/gui/fnv_dialog.cpp
     apps/gui/version_compare_dialog.cpp

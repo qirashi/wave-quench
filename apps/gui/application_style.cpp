@@ -72,6 +72,32 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
                 draw_tab_scroll_panel(option, painter);
                 return;
             }
+            if (qobject_cast<const QToolButton*>(widget) != nullptr) {
+                const bool enabled = option->state & State_Enabled;
+                const bool hovered = enabled && (option->state & State_MouseOver);
+                const bool pressed = enabled && (option->state & State_Sunken);
+                const bool checked = option->state & State_On;
+                const bool flat = option->state & State_AutoRaise;
+                if (flat && !hovered && !pressed && !checked) {
+                    return;
+                }
+                const auto colors = field_colors();
+                QColor fill = !enabled  ? colors.disabled_fill
+                              : pressed ? colors.pressed_fill
+                              : hovered ? colors.hovered_fill
+                                        : colors.fill;
+                if (checked && enabled) {
+                    const int alpha = pressed ? 102 : hovered ? 82 : 64;
+                    fill = mix(fill, theme().accent, alpha);
+                }
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(fill);
+                painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+                painter->restore();
+                return;
+            }
             break;
         case PE_IndicatorBranch: draw_branch(option, painter); return;
         // The menu of a tool button opens below it.

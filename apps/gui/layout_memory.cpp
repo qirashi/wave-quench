@@ -2,17 +2,19 @@
 
 #include "application.h"
 
+#include <QAbstractItemModel>
+#include <QAction>
 #include <QEvent>
 #include <QHeaderView>
-#include <QAbstractItemModel>
 #include <QMenu>
-#include <QAction>
+#include <QScopedValueRollback>
 #include <QSettings>
 #include <QSplitter>
 #include <QVariantList>
 #include <QWidget>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace wq::gui {
@@ -39,18 +41,21 @@ private:
     QString key_;
 };
 
-// The stretched last column takes what is left: its width isn't the user's.
-bool user_sized(const QHeaderView& header, int column) {
-    const bool stretched_last = header.stretchLastSection() && column == header.count() - 1;
-    return header.sectionResizeMode(column) == QHeaderView::Interactive && !stretched_last;
+int stretched_column(const QHeaderView& header) {
+    if (header.stretchLastSection()) {
+        for (int visual = header.count() - 1; visual >= 0; --visual) {
+            const int column = header.logicalIndex(visual);
+            if (!header.isSectionHidden(column)) {
+                return column;
+            }
+        }
+    }
+    return -1;
 }
 
-QVariantList column_widths(const QHeaderView& header) {
-    QVariantList widths;
-    for (int column = 0; column < header.count(); ++column) {
-        widths << (user_sized(header, column) ? header.sectionSize(column) : 0);
-    }
-    return widths;
+bool user_sized(const QHeaderView& header, int column, int stretched) {
+    return header.sectionResizeMode(column) == QHeaderView::Interactive && !header.isSectionHidden(column) &&
+           column != stretched;
 }
 
 }  // namespace
@@ -68,65 +73,68 @@ void remember_splitter(QSplitter* splitter, const QString& name) {
                      [splitter, key] { settings().setValue(key, splitter->saveState()); });
 }
 
-void remember_columns(QHeaderView* header, const QString& name) {
+void remember_columns(QHeaderView* header, const QString& name, bool visibility_menu) {
     const QString key = QStringLiteral("ui/columns/") + name;
     const QVariantList widths = settings().value(key).toList();
     const int count = std::min(static_cast<int>(widths.size()), header->count());
+    const int stretched = stretched_column(*header);
     for (int column = 0; column < count; ++column) {
         const int width = widths[column].toInt();
-        if (width > 0 && user_sized(*header, column)) {
+        if (width > 0 && user_sized(*header, column, stretched)) {
             header->resizeSection(column, width);
         }
     }
-    QObject::connect(header, &QHeaderView::sectionResized, header, [header, key](int column) {
-        if (user_sized(*header, column) && !header->property("changingColumnVisibility").toBool()) {
-            auto widths = column_widths(*header);
-            const auto previous = settings().value(key).toList();
-            for (int i = 0; i < widths.size() && i < previous.size(); ++i) {
-                if (header->isSectionHidden(i)) {
-                    widths[i] = previous[i];
-                }
-            }
-            settings().setValue(key, widths);
-        }
-    });
-}
-
-void column_visibility_menu(QHeaderView* header, const QString& name) {
-    const QString key = QStringLiteral("ui/hidden-columns/") + name;
-    {
-        header->setProperty("changingColumnVisibility", true);
-        for (const auto& value : settings().value(key).toList()) {
+    const QString hidden_key = QStringLiteral("ui/hidden-columns/") + name;
+    if (visibility_menu) {
+        for (const auto& value : settings().value(hidden_key).toList()) {
             const int column = value.toInt();
             if (column > 0 && column < header->count()) {
                 header->hideSection(column);
             }
         }
-        header->setProperty("changingColumnVisibility", false);
+    }
+    auto changing_visibility = std::make_shared<bool>(false);
+    QObject::connect(header, &QHeaderView::sectionResized, header, [header, key, changing_visibility](int column) {
+        const int stretched = stretched_column(*header);
+        if (*changing_visibility || !user_sized(*header, column, stretched)) {
+            return;
+        }
+        auto widths = settings().value(key).toList();
+        widths.resize(header->count());
+        for (int i = 0; i < header->count(); ++i) {
+            if (user_sized(*header, i, stretched)) {
+                widths[i] = header->sectionSize(i);
+            }
+        }
+        settings().setValue(key, widths);
+    });
+    if (!visibility_menu) {
+        return;
     }
     header->setContextMenuPolicy(Qt::CustomContextMenu);
-    QObject::connect(header, &QWidget::customContextMenuRequested, header, [header, key](const QPoint& pos) {
+    const auto show_menu = [header, hidden_key, changing_visibility](const QPoint& pos) {
         QMenu menu(header);
         for (int column = 0; column < header->count(); ++column) {
             auto* action = menu.addAction(header->model()->headerData(column, Qt::Horizontal).toString());
             action->setCheckable(true);
             action->setChecked(!header->isSectionHidden(column));
             action->setEnabled(column != 0);
-            QObject::connect(action, &QAction::toggled, header, [header, key, column](bool visible) {
-                header->setProperty("changingColumnVisibility", true);
+            const auto toggle = [header, hidden_key, changing_visibility, column](bool visible) {
+                const QScopedValueRollback changing(*changing_visibility, true);
                 header->setSectionHidden(column, !visible);
-                header->setProperty("changingColumnVisibility", false);
                 QVariantList hidden;
                 for (int i = 1; i < header->count(); ++i) {
                     if (header->isSectionHidden(i)) {
                         hidden << i;
                     }
                 }
-                settings().setValue(key, hidden);
-            });
+                settings().setValue(hidden_key, hidden);
+            };
+            QObject::connect(action, &QAction::toggled, header, toggle);
         }
         menu.exec(header->viewport()->mapToGlobal(pos));
-    });
+    };
+    QObject::connect(header, &QWidget::customContextMenuRequested, header, show_menu);
 }
 
 }  // namespace wq::gui

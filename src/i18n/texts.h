@@ -225,7 +225,7 @@ enum class Text : std::uint16_t {
     ContentsCopyId,
     ContentsMediaColumn,
     ContentsSelectABankCategoryOrObject,
-    ContentsSpaceToListenDoubleClickTo,
+    ContentsGraph,
     ContentsStreamedWemOfOpen,
     ContentsToParent,
 

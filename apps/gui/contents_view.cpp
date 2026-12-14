@@ -1,9 +1,9 @@
 #include "contents_view.h"
 
-#include <QScrollBar>
-
+#include "application.h"
 #include "blocks.h"
 #include "card.h"
+#include "contents_graph.h"
 #include "fnv_dialog.h"
 #include "gui_text.h"
 #include "item_view.h"
@@ -22,16 +22,19 @@
 
 #include <wwiser/hierarchy.h>
 
-#include <QCursor>
 #include <QApplication>
 #include <QClipboard>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
+#include <QScrollBar>
+#include <QSettings>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
+#include <QStyledItemDelegate>
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
@@ -42,6 +45,54 @@ namespace wq::gui {
 namespace {
 
 enum Page { EmptyPage, TreePage, MediaPage, PackagePage };
+enum TreeMode { ListMode, GraphMode };
+
+const auto kGraphSetting = QStringLiteral("ui/contentsGraph");
+
+class CompactContentsDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        auto size = QStyledItemDelegate::sizeHint(option, index);
+        size.setHeight(qMax(size.height(), option.fontMetrics.height() + 3));
+        return size;
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        if (index.column() != ObjectTreeModel::Name) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem row(option);
+        initStyleOption(&row, index);
+        const QString name = row.text;
+        const auto kind_index = index.siblingAtColumn(ObjectTreeModel::Kind);
+        const auto kind = QStringLiteral("(%1)").arg(kind_index.data().toString());
+        row.text.clear();
+        const auto* style = row.widget ? row.widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &row, painter, row.widget);
+        QRect text = style->subElementRect(QStyle::SE_ItemViewItemText, &row, row.widget);
+        text.adjust(2, 0, -6, 0);
+        const bool selected = row.state & QStyle::State_Selected;
+        const auto foreground =
+            selected ? row.palette.color(QPalette::HighlightedText) : row.palette.color(QPalette::Text);
+        painter->save();
+        painter->setClipRect(text);
+        painter->setFont(row.font);
+        painter->setPen(foreground);
+        const int kind_width = qMin(70, text.width() / 2);
+        const int name_width = qMin(row.fontMetrics.horizontalAdvance(name), qMax(0, text.width() - kind_width));
+        painter->drawText(text, Qt::AlignVCenter | Qt::AlignLeft,
+                          row.fontMetrics.elidedText(name, Qt::ElideMiddle, name_width));
+        text.setLeft(text.left() + name_width + 12);
+        const auto kind_color = kind_index.data(Qt::ForegroundRole).value<QColor>();
+        painter->setPen(!selected && kind_color.isValid() ? kind_color : foreground);
+        painter->drawText(text, Qt::AlignVCenter | Qt::AlignLeft,
+                          row.fontMetrics.elidedText(kind, Qt::ElideRight, qMax(0, text.width())));
+        painter->restore();
+    }
+};
 
 constexpr int kExpandedRoots = 24;  // more rows than that stay closed
 
@@ -62,18 +113,20 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
 
     pages_ = new QStackedWidget(this);
     pages_->addWidget(empty_);
-    pages_->addWidget(list_block(make_tree(), pages_));
+    tree_page_ = new QStackedWidget(pages_);
+    tree_page_->addWidget(list_block(make_tree(), tree_page_));
+    graph_ = new ContentsGraph(tree_page_);
+    tree_page_->addWidget(block(graph_, QStringLiteral("graphBlock"), tree_page_));
+    pages_->addWidget(tree_page_);
     media_table_ = make_table(media_model_);
     media_table_->setColumnWidth(MediaListModel::Id, 170);
     media_table_->setColumnWidth(MediaListModel::Size, 100);
     media_table_->setColumnWidth(MediaListModel::Location, 200);
     media_table_->setColumnWidth(MediaListModel::UsedBy, 200);
-    remember_columns(media_table_->horizontalHeader(), QStringLiteral("contents-media"));
-    column_visibility_menu(media_table_->horizontalHeader(), QStringLiteral("contents-media"));
+    remember_columns(media_table_->horizontalHeader(), QStringLiteral("contents-media"), true);
     pages_->addWidget(list_block(media_table_, pages_));
     package_table_ = make_table(package_proxy_);
-    remember_columns(package_table_->horizontalHeader(), QStringLiteral("contents-package"));
-    column_visibility_menu(package_table_->horizontalHeader(), QStringLiteral("contents-package"));
+    remember_columns(package_table_->horizontalHeader(), QStringLiteral("contents-package"), true);
     pages_->addWidget(list_block(package_table_, pages_));
 
     auto* layout = new QVBoxLayout(this);
@@ -81,23 +134,71 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     layout->addWidget(pages_);
 
     up_ = new QToolButton(this);
-    up_->setIcon(icons::get(QStringLiteral("up")));
+    up_->setIcon(icons::get(QStringLiteral("chevron-left")));
     up_->setAutoRaise(true);
     localized(up_, Text::ContentsToParent, &QWidget::setToolTip);
     connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
     title_ = card_title(QString(), this);
-    expand_ = new QToolButton(this);
-    collapse_ = new QToolButton(this);
-    for (auto* button : {expand_, collapse_}) {
-        button->setAutoRaise(true);
-        button->setCursor(Qt::PointingHandCursor);
-    }
-    expand_->setIcon(icons::get(QStringLiteral("chevron-down")));
-    localized(expand_, Text::ButtonsExpandAllRows, &QWidget::setToolTip);
-    collapse_->setIcon(icons::get(QStringLiteral("chevron-up")));
-    localized(collapse_, Text::ButtonsCollapseAllRows, &QWidget::setToolTip);
-    connect(expand_, &QToolButton::clicked, tree_, &QTreeView::expandAll);
-    connect(collapse_, &QToolButton::clicked, tree_, &QTreeView::collapseAll);
+    expand_ = new QToolButton(tree_->header()->viewport());
+    expand_->setFixedSize(18, 18);
+    expand_->setIconSize(QSize(12, 12));
+    const auto position_expand = [this] {
+        expand_->move(qMax(0, tree_->header()->viewport()->width() - expand_->width() - 2), 1);
+    };
+    connect(tree_->header(), &QHeaderView::geometriesChanged, expand_, position_expand);
+    position_expand();
+    expand_->raise();
+    expand_->setAutoRaise(true);
+    expand_->setCursor(Qt::PointingHandCursor);
+    const auto update_expand = [this] {
+        expand_->setIcon(icons::get(all_expanded_ ? QStringLiteral("chevron-up") : QStringLiteral("chevron-down")));
+        expand_->setToolTip(tx(all_expanded_ ? Text::ButtonsCollapseAllRows : Text::ButtonsExpandAllRows));
+    };
+    bind_ui_text(expand_, update_expand);
+    connect(expand_, &QToolButton::clicked, this, [this, update_expand] {
+        all_expanded_ = !all_expanded_;
+        if (all_expanded_)
+            tree_->expandAll();
+        else
+            tree_->collapseAll();
+        update_expand();
+    });
+    graph_button_ = new QToolButton(this);
+    graph_button_->setAutoRaise(true);
+    graph_button_->setCheckable(true);
+    graph_button_->setIcon(icons::get(QStringLiteral("tree")));
+    localized(graph_button_, Text::ContentsGraph);
+    graph_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    graph_button_->setChecked(settings().value(kGraphSetting, false).toBool());
+    tree_page_->setCurrentIndex(graph_button_->isChecked() ? GraphMode : ListMode);
+    connect(graph_button_, &QToolButton::toggled, this, [this](bool graph) {
+        settings().setValue(kGraphSetting, graph);
+        tree_page_->setCurrentIndex(graph ? GraphMode : ListMode);
+        update_graph();
+    });
+    details_ = new QLabel(this);
+    details_->setObjectName(QStringLiteral("muted"));
+    details_->setTextFormat(Qt::PlainText);
+    details_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(details_);
+    connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& index) {
+        update_details(index);
+        graph_->select_index(index);
+    });
+    connect(graph_, &ContentsGraph::clicked, this, [this](const QModelIndex& index) {
+        if (index.isValid()) {
+            reveal_row(*tree_, index);
+        } else {
+            tree_->selectionModel()->clear();
+        }
+    });
+    connect(graph_, &ContentsGraph::activated, this, &ContentsView::activate_row);
+    connect(graph_, &ContentsGraph::menu_requested, this, &ContentsView::context_menu);
+    add_play_shortcut(*graph_);
+    connect(tree_model_, &QAbstractItemModel::modelReset, this, [this, update_expand] {
+        all_expanded_ = false;
+        update_expand();
+    });
 
     connect(media_model_, &MediaListModel::media_dropped, this, [this](std::int64_t id, const QString& file) {
         media_actions::replace_with(this, session_, id, file, media_actions::shown_in(session_, target_.bank));
@@ -128,10 +229,9 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
 }
 
 QList<QWidget*> ContentsView::title_widgets() {
-    auto* hint = localized(new QLabel(this), Text::ContentsSpaceToListenDoubleClickTo);
-    hint->setObjectName(QStringLiteral("muted"));
-    hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // cut, not widening the window
-    return {up_, title_, nullptr, hint, expand_, collapse_};
+    title_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    title_->setTextFormat(Qt::PlainText);
+    return {up_, title_, nullptr, graph_button_};
 }
 
 QTreeView* ContentsView::make_tree() {
@@ -147,28 +247,24 @@ QTreeView* ContentsView::make_tree() {
     tree_->setDragDropOverwriteMode(true);
     tree_->setDropIndicatorShown(true);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    tree_->setHeaderHidden(false);
+    tree_->header()->setFixedHeight(20);
+    tree_->header()->setStyleSheet(
+        QStringLiteral("QHeaderView::section { padding: 0px 4px; }"
+                       "QHeaderView::section:last { padding-right: 22px; }"));
+    for (int column = 1; column < tree_model_->columnCount({}); ++column) {
+        tree_->setColumnHidden(column, column != ObjectTreeModel::Media);
+    }
     tree_->header()->setStretchLastSection(true);
-    tree_->setColumnWidth(ObjectTreeModel::Name, 280);
-    tree_->setColumnWidth(ObjectTreeModel::Kind, 150);
-    tree_->setColumnWidth(ObjectTreeModel::Id, 95);
-    tree_->setColumnWidth(ObjectTreeModel::Media, 170);
-    tree_->setColumnWidth(ObjectTreeModel::Size, 90);
-    remember_columns(tree_->header(), QStringLiteral("contents-objects"));
-    column_visibility_menu(tree_->header(), QStringLiteral("contents-objects"));
+    tree_->setItemDelegate(new CompactContentsDelegate(tree_));
+    tree_->setIndentation(14);
+    tree_->setColumnWidth(ObjectTreeModel::Name, 420);
 
     connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
-    connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
-        if (const auto target = row_target(index)) {
-            emit target->kind == Target::Kind::Object ? opened(*target) : play_requested(*target);
-        }
-    });
-    connect(tree_, &QWidget::customContextMenuRequested, this, &ContentsView::context_menu);
-    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), tree_, nullptr, nullptr, Qt::WidgetShortcut);
-    connect(play, &QShortcut::activated, this, [this] {
-        if (const auto target = row_target(current_index())) {
-            emit play_requested(*target);
-        }
-    });
+    connect(tree_, &QTreeView::doubleClicked, this, &ContentsView::activate_row);
+    connect(tree_, &QWidget::customContextMenuRequested, this,
+            [this](const QPoint& pos) { context_menu(tree_->indexAt(pos), tree_->viewport()->mapToGlobal(pos)); });
+    add_play_shortcut(*tree_);
     return tree_;
 }
 
@@ -192,23 +288,35 @@ QTableView* ContentsView::make_table(QAbstractItemModel* model) {
     table->setColumnWidth(1, 220);
 
     connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this, &ContentsView::row_clicked);
-    connect(table, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
-        if (const auto target = row_target(index)) {
-            if (target->kind == Target::Kind::PackageEntry && target->table == wwiser::PackageTable::Banks) {
-                open_bank(*target);
-            } else {
-                emit play_requested(*target);
-            }
-        }
+    connect(table, &QTableView::doubleClicked, this, &ContentsView::activate_row);
+    connect(table, &QWidget::customContextMenuRequested, this, [this, table](const QPoint& pos) {
+        context_menu(table->indexAt(pos), table->viewport()->mapToGlobal(pos));
     });
-    connect(table, &QWidget::customContextMenuRequested, this, &ContentsView::context_menu);
-    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), table, nullptr, nullptr, Qt::WidgetShortcut);
+    add_play_shortcut(*table);
+    return table;
+}
+
+void ContentsView::add_play_shortcut(QWidget& view) {
+    auto* play = new QShortcut(QKeySequence(Qt::Key_Space), &view, nullptr, nullptr, Qt::WidgetShortcut);
     connect(play, &QShortcut::activated, this, [this] {
         if (const auto target = row_target(current_index())) {
             emit play_requested(*target);
         }
     });
-    return table;
+}
+
+void ContentsView::activate_row(const QModelIndex& index) {
+    const auto target = row_target(index);
+    if (!target) {
+        return;
+    }
+    if (target->kind == Target::Kind::Object) {
+        emit opened(*target);
+    } else if (target->kind == Target::Kind::PackageEntry && target->table == wwiser::PackageTable::Banks) {
+        open_bank(*target);
+    } else {
+        emit play_requested(*target);
+    }
 }
 
 void ContentsView::reveal(const Target& target) {
@@ -281,6 +389,17 @@ void ContentsView::row_clicked(const QModelIndex& index) {
     if (const auto target = row_target(index)) {
         emit selected(*target);
     }
+}
+
+void ContentsView::update_details(const QModelIndex& index) {
+    QStringList parts;
+    for (int col : {ObjectTreeModel::Bank, ObjectTreeModel::Id, ObjectTreeModel::Size}) {
+        const auto value = index.siblingAtColumn(col).data().toString();
+        if (!value.isEmpty()) {
+            parts << value;
+        }
+    }
+    details_->setText(parts.join(QStringLiteral("  |  ")));
 }
 
 void ContentsView::show_target(const Target& target) {
@@ -363,8 +482,11 @@ void ContentsView::show_target(const Target& target) {
     }
     pages_->setCurrentIndex(page);
     update_title();
-    expand_->setVisible(page == TreePage);
-    collapse_->setVisible(page == TreePage);
+    graph_button_->setVisible(page == TreePage);
+    details_->setVisible(page == TreePage);
+    update_details(page == TreePage ? tree_->currentIndex() : QModelIndex());
+    update_graph();
+
     up_->setVisible(target.kind == Target::Kind::Object || target.kind == Target::Kind::Category ||
                     target.kind == Target::Kind::BankMedia || target.kind == Target::Kind::BankStreamed);
 }
@@ -406,8 +528,17 @@ void ContentsView::rebuild() {
     show_target(Target{});
 }
 
+void ContentsView::update_graph() {
+    const bool tree_page = pages_->currentIndex() == TreePage;
+    const bool graph_visible = tree_page && graph_button_->isChecked();
+    expand_->setVisible(tree_page && !graph_visible);
+    graph_->show_model(graph_visible ? tree_model_ : nullptr, tree_->currentIndex());
+}
+
 void ContentsView::refresh() {
     tree_model_->refresh();
+    update_details(pages_->currentIndex() == TreePage ? tree_->currentIndex() : QModelIndex());
+    graph_->refresh();
     media_model_->refresh();
     package_model_->refresh();
 }
@@ -465,13 +596,11 @@ void ContentsView::add_structure_actions(QMenu& menu, const wwiser::Object& obje
     }
 }
 
-void ContentsView::context_menu(const QPoint& position) {
-    auto* view = qobject_cast<QAbstractItemView*>(sender());
-    const auto target = view ? row_target(view->indexAt(position)) : std::nullopt;
+void ContentsView::context_menu(const QModelIndex& index, const QPoint& global_pos) {
+    const auto target = row_target(index);
     if (!target) {
         return;
     }
-    const QModelIndex index = view->indexAt(position);
     QMenu menu(this);
     QString target_id;
     if (target->kind == Target::Kind::Object) {
@@ -571,7 +700,7 @@ void ContentsView::context_menu(const QPoint& position) {
                        [this, package, entries] { media_actions::extract_entries(this, session_, package, entries); });
     }
     if (!menu.isEmpty()) {
-        menu.exec(view->viewport()->mapToGlobal(position));
+        menu.exec(global_pos);
     }
 }
 

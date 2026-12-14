@@ -30,6 +30,7 @@
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QComboBox>
+#include <QGraphicsView>
 #include <QLayout>
 #include <QMenu>
 #include <QScrollBar>
@@ -115,6 +116,8 @@ bool StyleFilter::smooth_wheel(QObject* object, QWheelEvent* wheel) {
             return false;
         }
     }
+    if (qobject_cast<QGraphicsView*>(area))
+        return false;
     // Views scrolling item by item would only animate between whole rows.
     if (auto* view = qobject_cast<QAbstractItemView*>(area);
         view != nullptr && view->verticalScrollMode() != QAbstractItemView::ScrollPerPixel) {

@@ -26,6 +26,7 @@ class QTreeView;
 
 namespace wq::gui {
 
+class ContentsGraph;
 class MediaListModel;
 class ObjectTreeModel;
 class PackageModel;
@@ -59,9 +60,13 @@ private:
     QAbstractItemView* current_view() const;
     QModelIndex current_index() const;
     void row_clicked(const QModelIndex& index);
-    void context_menu(const QPoint& position);
+    void update_details(const QModelIndex& index);
+    void activate_row(const QModelIndex& index);
+    void add_play_shortcut(QWidget& view);
+    void context_menu(const QModelIndex& index, const QPoint& global_pos);
     void add_structure_actions(QMenu& menu, const wwiser::Object& object);
     void go_up();
+    void update_graph();
 
     Session& session_;
     Target target_;
@@ -69,7 +74,11 @@ private:
     std::size_t streamed_total_ = 0;
     QLabel* title_ = nullptr;
     QToolButton* expand_ = nullptr;
-    QToolButton* collapse_ = nullptr;
+    bool all_expanded_ = false;
+    QToolButton* graph_button_ = nullptr;
+    ContentsGraph* graph_ = nullptr;
+    QStackedWidget* tree_page_ = nullptr;
+    QLabel* details_ = nullptr;
     QToolButton* up_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     QLabel* empty_ = nullptr;
