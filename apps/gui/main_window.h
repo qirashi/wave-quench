@@ -82,6 +82,7 @@ private:
     void create_view_menu(QMenuBar* menu_bar);
     void populate_view_menu(QMenu& menu) const;
     void create_settings_menu(QMenuBar* menu_bar);
+    void show_preferences();
     void create_toolbar();
     void create_status_bar();
     void create_docks();
@@ -133,7 +134,6 @@ private:
     void save();
     void save_as();
     void show_converter();
-    void create_language_menu(QMenu* settings_menu);
     void create_voice_toolbar();
     void update_voice_language();
     void change_language(const QString& code);

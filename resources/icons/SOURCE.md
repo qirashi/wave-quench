@@ -58,6 +58,7 @@ to `licenses/codicons.txt` at install.
 | `save` | `save` |
 | `save-as` | `save-as` |
 | `search` | `search` |
+| `settings` | `settings-gear` |
 | `theme` | `color-mode` |
 | `undo` | `discard` |
 | `up` | `arrow-up` |

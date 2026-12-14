@@ -33,11 +33,12 @@
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
 #include <QAction>
-#include <QActionGroup>
 #include <QApplication>
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
@@ -45,6 +46,8 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -86,10 +89,15 @@ const QString kSoundFolder = QStringLiteral("sound");
 const QString kModProjectFolder = QStringLiteral("mod-project");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
+const QString kBreadcrumbsKey = QStringLiteral("ui/navigationBreadcrumbs");
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
 constexpr int kLayoutVersion = 4;
 enum ExportDockPage { ChangesPage, ProblemsPage };
+
+bool breadcrumbs_visible() {
+    return settings().value(kBreadcrumbsKey, true).toBool();
+}
 
 std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool replacing,
                                                        const Session::RecoverXorpad& recover, Session& session) {
@@ -292,6 +300,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     create_voice_toolbar();
 
     create_docks();
+    properties_->set_breadcrumbs_visible(breadcrumbs_visible());
     create_menus(menu_bar);
     install_title_bar(this, menu_bar);
     create_status_bar();
@@ -573,38 +582,59 @@ void MainWindow::populate_view_menu(QMenu& menu) const {
 
 void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
     QMenu* menu = menu_bar->addMenu(tx(Text::MainSettings));
-    QMenu* theme_menu = menu->addMenu(icons::get(QStringLiteral("theme")), tx(Text::MainTheme));
-    auto* themes = new QActionGroup(this);
-    const std::pair<QString, QString> kThemes[] = {{QString(), tx(Text::MainSystem)},
-                                                   {QStringLiteral("dark"), tx(Text::MainDark)},
-                                                   {QStringLiteral("light"), tx(Text::MainLight)}};
-    for (const auto& [code, name] : kThemes) {
-        QAction* action = theme_menu->addAction(name);
-        action->setCheckable(true);
-        action->setChecked(code == theme());
-        themes->addAction(action);
-        connect(action, &QAction::triggered, this, [code] { set_theme(code); });
-    }
-    create_language_menu(menu);
+    menu->addAction(icons::get(QStringLiteral("settings")), tx(Text::MainPreferences), this,
+                    &MainWindow::show_preferences);
     menu->addSeparator();
     menu->addAction(name_bases_action_);
 }
 
-// The languages by their own names, so that one is found whatever is shown.
-void MainWindow::create_language_menu(QMenu* settings_menu) {
-    QMenu* menu = settings_menu->addMenu(icons::get(QStringLiteral("language")), tx(Text::MainLanguage));
-    auto* group = new QActionGroup(this);
-    std::vector<std::pair<QString, QString>> choices = {{QString(), tx(Text::MainSystem)}};
-    for (const Language language : wq::i18n::kLanguages) {
-        choices.emplace_back(qs(wq::i18n::code(language)), qs(wq::i18n::native_name(language)));
+void MainWindow::show_preferences() {
+    QDialog dialog(this);
+    dialog.setWindowTitle(tx(Text::MainPreferences));
+    dialog.setWindowIcon(icons::get(QStringLiteral("settings")));
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* appearance = new QFormLayout;
+    auto* themes = new QComboBox(&dialog);
+    themes->addItem(tx(Text::MainSystem), QString());
+    themes->addItem(tx(Text::MainDark), QStringLiteral("dark"));
+    themes->addItem(tx(Text::MainLight), QStringLiteral("light"));
+    themes->setCurrentIndex(qMax(0, themes->findData(theme())));
+    appearance->addRow(tx(Text::MainTheme), themes);
+    auto* languages = new QComboBox(&dialog);
+    languages->addItem(tx(Text::MainSystem), QString());
+    for (const Language item : wq::i18n::kLanguages) {
+        languages->addItem(qs(wq::i18n::native_name(item)), qs(wq::i18n::code(item)));
     }
-    for (const auto& [code, name] : choices) {
-        QAction* action = menu->addAction(name);
-        action->setCheckable(true);
-        action->setChecked(code == language());
-        group->addAction(action);
-        connect(action, &QAction::triggered, this, [this, code] { change_language(code); });
-    }
+    languages->setCurrentIndex(qMax(0, languages->findData(language())));
+    appearance->addRow(tx(Text::MainLanguage), languages);
+    layout->addLayout(appearance);
+    auto* navigation = new QGroupBox(tx(Text::PreferencesNavigation), &dialog);
+    auto* options = new QVBoxLayout(navigation);
+    auto* breadcrumbs = new QCheckBox(tx(Text::PreferencesBreadcrumbs), navigation);
+    breadcrumbs->setChecked(breadcrumbs_visible());
+    options->addWidget(breadcrumbs);
+    layout->addWidget(navigation);
+    layout->addStretch();
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Apply | QDialogButtonBox::Cancel, &dialog);
+
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(440, 210);
+    connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog,
+            [this, breadcrumbs, themes, languages] {
+                const bool show_breadcrumbs = breadcrumbs->isChecked();
+                if (show_breadcrumbs != breadcrumbs_visible()) {
+                    settings().setValue(kBreadcrumbsKey, show_breadcrumbs);
+                    settings().sync();
+                    properties_->set_breadcrumbs_visible(show_breadcrumbs);
+                }
+                const auto selected_theme = themes->currentData().toString();
+                if (selected_theme != theme()) {
+                    set_theme(selected_theme);
+                }
+                change_language(languages->currentData().toString());
+            });
+    dialog.exec();
 }
 
 // The texts are set as the windows are made, so a new language needs a new
