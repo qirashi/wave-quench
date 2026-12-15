@@ -3,6 +3,7 @@
 #include "gui_text.h"
 #include "name_base_store.h"
 #include "style.h"
+#include "title_bar.h"
 #include "version.h"
 
 #include <QApplication>
@@ -102,6 +103,7 @@ void initialize_application(QApplication& app) {
     install_qt_texts(app);
 
     install_style(app);
+    install_dialog_title_bars(app);
     // Qt may tell of the request only later, so it isn't asked what's chosen. It
     // resets the palette when the scheme changes, so ours goes back on afterwards.
     request_color_scheme(theme());

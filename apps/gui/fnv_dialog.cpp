@@ -809,7 +809,7 @@ void show_fnv_dialog(QWidget* parent, Session& session, const QString& initial) 
     QObject::connect(load, &QPushButton::clicked, batch, [=] {
         if (!parts->currentItem())
             return;
-        const auto path = QFileDialog::getOpenFileName(batch);
+        const auto path = QFileDialog::getOpenFileName(batch, tx(Text::FnvBatchLoad));
         if (path.isEmpty())
             return;
         QFile file(path);
@@ -840,7 +840,8 @@ void show_fnv_dialog(QWidget* parent, Session& session, const QString& initial) 
     QObject::connect(batch_mode, &QComboBox::currentIndexChanged, batch, update_summary);
     QObject::connect(separator, &QComboBox::currentIndexChanged, batch, update_summary);
     QObject::connect(scheme_save, &QPushButton::clicked, batch, [=] {
-        const auto path = QFileDialog::getSaveFileName(batch, {}, {}, QStringLiteral("JSON (*.json)"));
+        const auto path =
+            QFileDialog::getSaveFileName(batch, tx(Text::FnvSchemeSave), {}, QStringLiteral("JSON (*.json)"));
         if (path.isEmpty())
             return;
         QJsonArray rows;
@@ -858,7 +859,8 @@ void show_fnv_dialog(QWidget* parent, Session& session, const QString& initial) 
             QMessageBox::warning(batch, tx(Text::FnvTitle), tx(Text::FnvFileError));
     });
     QObject::connect(scheme_load, &QPushButton::clicked, batch, [=] {
-        const auto path = QFileDialog::getOpenFileName(batch, {}, {}, QStringLiteral("JSON (*.json)"));
+        const auto path =
+            QFileDialog::getOpenFileName(batch, tx(Text::FnvSchemeLoad), {}, QStringLiteral("JSON (*.json)"));
         if (path.isEmpty())
             return;
         QFile file(path);

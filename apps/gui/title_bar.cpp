@@ -27,10 +27,13 @@
 #include <QApplication>
 #include <QDialog>
 #include <QEvent>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLayout>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QToolButton>
 #include <QWindow>
 
@@ -42,10 +45,13 @@
 namespace wq::gui {
 namespace {
 constexpr int kBarHeight = 30;
+const auto kTitleBarName = QStringLiteral("titleBar");
 constexpr int kButtonWidth = 46;
 constexpr int kIconSize = 24;
 constexpr int kCaptionHeight = 22;
 constexpr int kCaptionGap = 16;
+constexpr int kDialogCaptionGap = 8;
+constexpr int kMaxCaptionMinimumWidth = 280;
 const char* const kTitleLeadProperty = "titleLead";
 
 // Segoe Fluent Icons / Segoe MDL2 Assets glyphs.
@@ -72,12 +78,13 @@ const auto kStyleSheet = QStringLiteral(
 
 class TitleBar : public QObject, public QAbstractNativeEventFilter {
 public:
-    TitleBar(QWidget* window, QMenuBar* menu_bar) : QObject(window), window_(window), menu_bar_(menu_bar) {
+    TitleBar(QWidget* window, QMenuBar* menu_bar)
+        : QObject(window), window_(window), menu_bar_(menu_bar), is_dialog_(qobject_cast<QDialog*>(window) != nullptr) {
         // A main window has its bar in place of the menu bar, a dialog in its layout.
         auto* main_window = qobject_cast<QMainWindow*>(window);
 
         bar_ = new QWidget(window);
-        bar_->setObjectName(QStringLiteral("titleBar"));
+        bar_->setObjectName(kTitleBarName);
         bar_->setFixedHeight(kBarHeight);
         bar_->setAutoFillBackground(true);
         bar_->setBackgroundRole(QPalette::Window);
@@ -159,6 +166,8 @@ protected:
                 case QEvent::WinIdChange:
                     if (window_->internalWinId() != 0) {
                         bind_native_window();
+                    } else {
+                        hwnd_ = nullptr;
                     }
                     break;
                 case QEvent::WindowIconChange:
@@ -203,7 +212,7 @@ public:
 
         // The top frame went away with the caption, so its strip is cut out
         // of the client area.
-        if (!::IsZoomed(hwnd_) && !window_->isFullScreen()) {
+        if ((normal_style_ & WS_THICKFRAME) && !::IsZoomed(hwnd_) && !window_->isFullScreen()) {
             const int border = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, ::GetDpiForWindow(hwnd_));
             if (point.y < border) {
                 RECT client = {};
@@ -246,41 +255,91 @@ private:
 
     void update_icon() { icon_->setPixmap(window_->windowIcon().pixmap(kIconSize, kIconSize)); }
 
-    void update_caption() { place_caption(); }
-
-    // What stands in the title after its lead, with the lead before it in gray.
-    QString caption_text(const QString& name) const {
-        const QString lead = window_->property(kTitleLeadProperty).toString();
-        if (lead.isEmpty()) {
-            return name.toHtmlEscaped();
+    QString caption_title() const {
+        QString title = window_->windowTitle();
+        const auto app_name = QGuiApplication::applicationDisplayName();
+        if (app_name.isEmpty()) {
+            return title;
         }
-        return QStringLiteral("<span style=\"color: #8c8c8c\">%1</span>&nbsp;%2")
-            .arg(lead.toHtmlEscaped(), name.toHtmlEscaped());
+
+        const auto unsaved_marker = QStringLiteral("  •");
+        const bool unsaved = title.endsWith(unsaved_marker);
+        if (unsaved) {
+            title.chop(unsaved_marker.size());
+        }
+        if (title == app_name) {
+            title.clear();
+        } else {
+            for (const auto& separator : {QStringLiteral(" — "), QStringLiteral(" - ")}) {
+                const auto suffix = separator + app_name;
+                if (title.endsWith(suffix)) {
+                    title.chop(suffix.size());
+                    break;
+                }
+            }
+        }
+        if (unsaved) {
+            title += title.isEmpty() ? unsaved_marker.trimmed() : unsaved_marker;
+        }
+        return title;
     }
 
-    // In the middle of the bar, or as close to it as the icon, the menus and the
-    // buttons let it be. The title of a dialog names a file and may be any length:
-    // it's cut in the middle to fit, so that the extension stays.
+    void update_caption() {
+        if (is_dialog_) {
+            const QString title = caption_title();
+            caption_->setText(title.toHtmlEscaped());
+            const int caption_width = title.isEmpty() ? 0 : caption_->sizeHint().width();
+            const int bar_width = icon_->sizeHint().width() + buttons_->sizeHint().width() + 2 * kDialogCaptionGap;
+            const int wanted = std::min({kMaxCaptionMinimumWidth, bar_width + caption_width, window_->maximumWidth()});
+            if (wanted > window_->minimumWidth()) {
+                window_->setMinimumWidth(wanted);
+            }
+        }
+        place_caption();
+    }
+
+    // Center the caption between the controls when the full bar has no room.
+    // Elide long dialog titles in the middle to keep file extensions visible.
     void place_caption() {
         const int left_edge = menu_bar_ != nullptr ? menu_bar_->geometry().right() : icon_->geometry().right();
-        const QString lead = window_->property(kTitleLeadProperty).toString();
-        const QString name = window_->windowTitle().mid(lead.isEmpty() ? 0 : lead.size() + 1);
+        const int gap = is_dialog_ ? kDialogCaptionGap : kCaptionGap;
+        const QString title = caption_title();
+        QString lead = window_->property(kTitleLeadProperty).toString();
+        QString name = title;
+        if (!lead.isEmpty() && title.startsWith(lead + QLatin1Char(' '))) {
+            name = title.mid(lead.size() + 1);
+        } else {
+            lead.clear();
+        }
+        const auto caption_text = [&](const QString& text) {
+            if (lead.isEmpty()) {
+                return text.toHtmlEscaped();
+            }
+            return QStringLiteral("<span style=\"color: #8c8c8c\">%1</span>&nbsp;%2")
+                .arg(lead.toHtmlEscaped(), text.toHtmlEscaped());
+        };
         caption_->setText(caption_text(name));
-        const int excess = caption_->sizeHint().width() - (buttons_->geometry().left() - left_edge - 2 * kCaptionGap);
-        if (excess > 0 && qobject_cast<QDialog*>(window_) != nullptr) {
+        const int available = buttons_->geometry().left() - left_edge - 2 * gap;
+        const int excess = caption_->sizeHint().width() - available;
+        caption_->setToolTip(excess > 0 ? title.toHtmlEscaped() : QString());
+        if (excess > 0 && is_dialog_) {
             const QFontMetrics metrics = caption_->fontMetrics();
-            caption_->setText(caption_text(
-                metrics.elidedText(name, Qt::ElideMiddle, std::max(0, metrics.horizontalAdvance(name) - excess))));
+            const int length = std::max(0, metrics.horizontalAdvance(name) - excess);
+            caption_->setText(caption_text(metrics.elidedText(name, Qt::ElideMiddle, length)));
         }
         const QSize size(caption_->sizeHint().width(), kCaptionHeight);
-        const int right_edge = buttons_->geometry().left() - kCaptionGap;
+        const int right_edge = buttons_->geometry().left() - gap;
         const int left =
-            std::max(std::min((bar_->width() - size.width()) / 2, right_edge - size.width()), left_edge + kCaptionGap);
+            std::max(std::min((bar_->width() - size.width()) / 2, right_edge - size.width()), left_edge + gap);
         caption_->setGeometry(QRect(QPoint(left, (bar_->height() - size.height()) / 2), size));
-        caption_->setVisible(left + size.width() <= right_edge);
+        caption_->setVisible(!name.isEmpty() && left + size.width() <= right_edge);
     }
 
     void bind_native_window() {
+        if (!window_->windowHandle() ||
+            !window_->windowHandle()->nativeInterface<QNativeInterface::Private::QWindowsWindow>()) {
+            return;
+        }
         hwnd_ = reinterpret_cast<HWND>(window_->internalWinId());
         normal_style_ = static_cast<DWORD>(::GetWindowLongPtrW(hwnd_, GWL_STYLE));
         normal_ex_style_ = static_cast<DWORD>(::GetWindowLongPtrW(hwnd_, GWL_EXSTYLE));
@@ -329,6 +388,7 @@ private:
 
     QWidget* window_;
     QMenuBar* menu_bar_;
+    bool is_dialog_;
     QWidget* bar_ = nullptr;
     QLabel* icon_ = nullptr;
     QLabel* caption_ = nullptr;
@@ -340,10 +400,52 @@ private:
     DWORD normal_ex_style_ = 0;
     QMetaObject::Connection screen_changed_;
 };
+// The layout menu bar sits above its contents and their margins, including on
+// Qt-owned layouts such as QMessageBox.
+class DialogTitleBars : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject*, QEvent*) override;
+};
+
+bool DialogTitleBars::eventFilter(QObject* object, QEvent* event) {
+    if (event->type() != QEvent::Polish && event->type() != QEvent::Show) {
+        return false;
+    }
+    auto* dialog = qobject_cast<QDialog*>(object);
+    if (!dialog || !dialog->isWindow() || dialog->windowFlags().testFlag(Qt::FramelessWindowHint) ||
+        qobject_cast<QFileDialog*>(dialog)) {
+        return false;
+    }
+    if (event->type() == QEvent::Polish) {
+        if (auto* message = qobject_cast<QMessageBox*>(dialog)) {
+            message->setOption(QMessageBox::Option::DontUseNativeDialog);
+        }
+    }
+    auto* layout = dialog->layout();
+    if (!layout) {
+        return false;
+    }
+    auto* bar = dialog->findChild<QWidget*>(kTitleBarName, Qt::FindDirectChildrenOnly);
+    if (!bar) {
+        layout->setMenuBar(install_title_bar(dialog));
+    } else if (layout->menuBar() != bar && layout->indexOf(bar) < 0) {
+        // QMessageBox may rebuild its grid when the buttons or text change.
+        layout->setMenuBar(bar);
+    }
+    return false;
+}
+
 }  // namespace
 
 void install_title_bar(QMainWindow* window, QMenuBar* menu_bar) {
     new TitleBar(window, menu_bar);
+}
+
+void install_dialog_title_bars(QApplication& app) {
+    app.installEventFilter(new DialogTitleBars(&app));
 }
 
 QWidget* install_title_bar(QDialog* dialog) {

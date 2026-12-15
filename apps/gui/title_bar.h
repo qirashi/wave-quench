@@ -22,12 +22,16 @@
 
 #pragma once
 
+class QApplication;
 class QDialog;
 class QMainWindow;
 class QMenuBar;
 class QWidget;
 
 namespace wq::gui {
+// Use the shared title bar for top-level Qt dialogs, including standard dialogs.
+void install_dialog_title_bars(QApplication& app);
+
 // Replaces the system caption of the window with a title bar of its own: the
 // window icon and the menu bar (if any) on the left, the title in the middle
 // and the window buttons on the right. The system frame stays around the other sides, so the window
