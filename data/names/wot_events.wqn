@@ -3,6 +3,8 @@
 # «Мира танков» 1.44 (слово взято, если его хеш — ID события в банках).
 # Дополнено именами из полей fxEvent и infEvent файлов sound_notifications.xml,
 # сверенными с ID событий в банках WoT EU 2.4.2.1 и «Мира танков» RU 1.44.0.0.
+# Дополнено совпадениями FNV-1, сверенными со звуковыми константами игры
+# или с действиями и содержимым событий в банках.
 # Секция — банк, где событие есть (сначала WoT); в конце — события
 # шаблонов, которых нет ни в одном банке.
 @name     World of Tanks + Мир танков
@@ -1220,6 +1222,7 @@ cons_ammo_roll_plus
 cons_ammo_single_minus
 cons_ammo_single_plus
 cons_consumables_mount
+cons_enter
 cons_equipment_bonus
 cons_equipment_filter_off
 cons_equipment_filter_on_firepower
@@ -1232,6 +1235,7 @@ cons_equipment_slot_mobility
 cons_equipment_slot_stealth
 cons_equipment_slot_survivability
 cons_equipment_swipe
+cons_exit
 cons_instructions_combat_course
 cons_instructions_equip_not_suitable
 cons_instructions_firefighters
@@ -1285,6 +1289,8 @@ CREW_SETTING_UP_MAJOR_PERK
 CREW_TANK_CLICK
 CREW_UNLOCK_MAJOR_PERK_START
 CREW_UNLOCK_MAJOR_PERK_STOP
+hangar_crew_enter
+hangar_crew_exit
 
 [custom_elements]
 Cus_113_Historical_M129_shots
@@ -1508,6 +1514,7 @@ dstrct_metal_vehicle
 dstrct_missile_loop
 dstrct_plane_blenheim
 dstrct_plane_bomber
+dstrct_plane_falling
 dstrct_plane_jet_fighter
 dstrct_plane_mustang
 dstrct_rocket_loop
@@ -1523,6 +1530,7 @@ dstrct_train_main
 dstrct_train_movement
 dstrct_train_steam
 dstrct_transition
+dstrct_water_loop
 dstrct_watersplash_large
 dstrct_wood_destroy
 dstrct_wood_stress
@@ -1614,6 +1622,7 @@ eb_5_min
 eb_ability_artillery_firing
 eb_ability_inspiration_apply
 EB_ABILITY_MINEFIELD_HITS_TARGET
+eb_ability_minefield_zone
 eb_ability_minefield_zone_timer_end
 eb_ability_ready_to_use
 EB_ABILITY_RENOVATION_COMPLETED
@@ -1650,6 +1659,7 @@ eb_ui_rank_up_inbattle_disappearance
 eb_ui_rank_up_inbattle_emergence
 eb_ui_repair_point
 eb_zone_capture
+gui_progress_bar
 plane_not_gun_yak_3_02
 tabb
 
@@ -1759,10 +1769,24 @@ vo_flt_repair
 
 [ev_battle_royale_2019_gameplay]
 br_airdrop
+br_defeat
+br_enemy_killed
+br_engine_damaged
+br_engine_destroyed
+br_gun_damaged
+br_gun_destroyed
 BR_LEVEL_PROGRESSION_OFF
 BR_LEVEL_PROGRESSION_ON
+br_levelup
 BR_perk_kamikaze_distance_timer
+br_radio_damaged
 br_respawn
+br_silence
+br_start_battle
+br_timer
+br_widget_off
+br_widget_on
+br_win
 ev_amb_map_250_open_space_ZoneEnter
 ev_amb_map_250_open_space_ZoneExit
 ev_battle_royale_2020_amb_cistern
@@ -3357,6 +3381,7 @@ obj_generative
 
 [onboarding_gameplay]
 ob_main_last_enemy_killed
+ob_main_tips_activity
 ob_main_tips_activity_start
 
 [onboarding_music]
@@ -3504,7 +3529,12 @@ pet_system_dog_wag_the_tail
 
 [Personal_missions]
 pm3_lbz_vid_T11_MouseKonig
+pm_ambient
+pm_exit
+pm_lobby_enter
+pm_lobby_exit
 pm_lobby_lights_on
+pm_music
 vid_pm_intro
 vid_pm_o08
 vid_pm_o08_s01
@@ -3755,6 +3785,7 @@ silver_hunt_exchange_mid
 silver_hunt_exit
 
 [story_mode_lobby]
+sm_lobby_enter
 sm_lobby_exit
 
 [story_mode_special]
@@ -3904,6 +3935,7 @@ tasks_holiday_enter
 tasks_holiday_exit
 
 [tournaments]
+tournaments_enter
 tournaments_exit
 
 [treads_npc]

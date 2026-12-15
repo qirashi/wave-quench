@@ -432,9 +432,15 @@ STATE_ext_abl_pillbox_engine_damage
   STATE_ext_abl_concentration_on
   STATE_ext_abl_pillbox_engine_damage_off
   STATE_ext_abl_pillbox_engine_damage_on
-  STATE_hangar_personalMissions_03
   STATE_hangar_place_tasks_battle_matters
   STATE_hangar_place_tasks_preview
+
+# Группы из звуковых констант игры, сверенные с Init.bnk.
+STATE_BR_gameplay
+STATE_hangar_personalMissions
+  STATE_hangar_personalMissions_03
+STATE_rank_ambient
+STATE_rank_level
   STATE_rank_level_05
 
 [Game Parameters]
