@@ -36,6 +36,7 @@ to `licenses/codicons.txt` at install.
 | `changes` | `edit` |
 | `close` | `close` |
 | `close-all` | `close-all` |
+| `copy` | `copy` |
 | `delete` | `trash` |
 | `dump` | `file-code` |
 | `encode` | `music` |
@@ -62,6 +63,7 @@ to `licenses/codicons.txt` at install.
 | `theme` | `color-mode` |
 | `undo` | `discard` |
 | `up` | `arrow-up` |
+| `down` | `arrow-up`, vertically mirrored |
 
 ## Our own
 
