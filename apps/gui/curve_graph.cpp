@@ -570,7 +570,7 @@ void CurveGraph::draw_grid(QPainter& painter) const {
                      y_name_);
 }
 
-// Each segment by the shape of its first point; the ends hold to the edges.
+// Draw the segment shapes in the property units shown on the Y axis.
 void CurveGraph::draw_curve(QPainter& painter, int curve) const {
     const GraphCurve& graph = curves_[curve];
     const auto points =
@@ -585,10 +585,10 @@ void CurveGraph::draw_curve(QPainter& painter, int curve) const {
         const auto& to = points[i + 1];
         if (from.shape == wq::CurveShape::Constant) {
             path.lineTo(to_screen(to.x, from.y));
-        } else {
+        } else if (from.shape != wq::CurveShape::Linear) {
             for (int step = 1; step < kSegmentSteps; ++step) {
                 const double t = static_cast<double>(step) / kSegmentSteps;
-                const double y = wq::curve_segment_value(from, to, t, graph.curve.scaling, graph.curve.bank_version);
+                const double y = wq::curve_segment_value(from, to, t, wq::CurveScaling::None, graph.curve.bank_version);
                 path.lineTo(to_screen(std::lerp(from.x, to.x, t), y));
             }
         }
@@ -697,7 +697,14 @@ void CurveGraph::draw_parameter(QPainter& painter) const {
     QString text = QString::number(*parameter_value_, 'g', 5);
     if (active_ >= 0 && !curves_[active_].curve.points.empty()) {
         const GraphCurve& graph = curves_[active_];
-        const double y = wq::rtpc_curve_value(graph.curve, *x);
+        const wq::Curve* plotted = &graph.curve;
+        wq::Curve preview;
+        if (drag_) {
+            preview.points = dragged_points(graph.curve, drag_->point, drag_->x, drag_->y);
+            preview.bank_version = graph.curve.bank_version;
+            plotted = &preview;
+        }
+        const double y = wq::curve_value(*plotted, *x);
         painter.setPen(QPen(curve_color(active_), 1.5));
         painter.setBrush(palette().color(QPalette::Base));
         painter.drawEllipse(to_screen(*x, y), kPointRadius - 1, kPointRadius - 1);
