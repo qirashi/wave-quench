@@ -37,6 +37,7 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -53,6 +54,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -111,21 +113,126 @@ bool breadcrumbs_visible() {
     return settings().value(kBreadcrumbsKey, true).toBool();
 }
 
+enum class XorpadSource { Cancel, Library, File, Recover };
+
+struct XorpadSelection {
+    XorpadSource source = XorpadSource::Cancel;
+    QString file;
+    QString folder;
+};
+
+const QString kLastXorpadFolder = QStringLiteral("ui/lastXorpadFolder");
+const QString kXorpadPickerSize = QStringLiteral("ui/xorpadPickerSize");
+
+XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
+    XorpadSelection selection;
+    QDialog box(parent);
+    box.setWindowTitle(tx(Text::XorpadPickerTitle));
+    box.resize(settings().value(kXorpadPickerSize, QSize(600, 400)).toSize());
+    auto* layout = new QVBoxLayout(&box);
+    auto* question =
+        new QLabel(tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion), &box);
+    question->setWordWrap(true);
+    layout->addWidget(question);
+
+    auto* filter = new QLineEdit(&box);
+    filter->setPlaceholderText(tx(Text::XorpadFilterLibrary));
+    layout->addWidget(filter);
+    auto* keys = new QListWidget(&box);
+    layout->addWidget(keys, 1);
+    const auto root = QDir(QApplication::applicationDirPath()).filePath(QStringLiteral("WaveQuench/xorpads"));
+    const auto previous = settings().value(kLastXorpadFolder).toString();
+    const auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+    for (const auto& dir : dirs) {
+        const QFileInfo key(QDir(dir.absoluteFilePath()).filePath(QStringLiteral("xorpad.bin")));
+        if (!key.isFile() || !key.isReadable() || key.size() == 0) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(icons::get(QStringLiteral("folder")), dir.fileName(), keys);
+        item->setData(Qt::UserRole, key.absoluteFilePath());
+        if (item->text() == previous) {
+            keys->setCurrentItem(item);
+        }
+    }
+    if (keys->count() == 0) {
+        filter->setEnabled(false);
+        layout->addWidget(new QLabel(tx(Text::XorpadEmptyLibrary), &box));
+    }
+
+    auto* sources = new QHBoxLayout;
+    auto* open = new QPushButton(tx(Text::SessionChooseXorpad), &box);
+    auto* recover = new QPushButton(tx(Text::SessionRecoverXorpad), &box);
+    sources->addWidget(open);
+    sources->addWidget(recover);
+    layout->addLayout(sources);
+    auto* hint = new QLabel(tx(Text::SessionXorpadRecoveryHint), &box);
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: %1").arg(colors::muted().name()));
+    layout->addWidget(hint);
+
+    auto* footer = new QHBoxLayout;
+    auto* help = new QPushButton(icons::get(QStringLiteral("info")), tx(Text::SessionXorpadHelp), &box);
+    help->setFlat(true);
+    QObject::connect(help, &QPushButton::clicked, &box, [] {
+        const auto url = QStringLiteral("https://github.com/qirashi/wave-quench/blob/main/docs/xorpad%1.md")
+                             .arg(ui_language() == Language::Russian ? QString() : QStringLiteral(".en"));
+        QDesktopServices::openUrl(QUrl(url));
+    });
+    footer->addWidget(help);
+    footer->addStretch();
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &box);
+    auto* apply = buttons->addButton(tx(Text::XorpadApplyKey), QDialogButtonBox::AcceptRole);
+    apply->setDefault(true);
+    footer->addWidget(buttons);
+    layout->addLayout(footer);
+
+    const auto update_selection = [keys, apply] {
+        const auto* item = keys->currentItem();
+        apply->setEnabled(item && !item->isHidden());
+    };
+    QObject::connect(keys, &QListWidget::currentItemChanged, &box, update_selection);
+    QObject::connect(filter, &QLineEdit::textChanged, &box, [keys, update_selection](const QString& text) {
+        for (int i = 0; i < keys->count(); ++i) {
+            auto* item = keys->item(i);
+            item->setHidden(!item->text().contains(text, Qt::CaseInsensitive));
+        }
+        update_selection();
+    });
+    const auto select_local = [&box, &selection](const QListWidgetItem* item) {
+        if (item && !item->isHidden()) {
+            selection = {XorpadSource::Library, item->data(Qt::UserRole).toString(), item->text()};
+            box.accept();
+        }
+    };
+    QObject::connect(keys, &QListWidget::itemDoubleClicked, &box, select_local);
+    QObject::connect(apply, &QPushButton::clicked, &box, [keys, select_local] { select_local(keys->currentItem()); });
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &box, &QDialog::reject);
+    QObject::connect(open, &QPushButton::clicked, &box, [&box, &selection] {
+        selection.source = XorpadSource::File;
+        box.accept();
+    });
+    QObject::connect(recover, &QPushButton::clicked, &box, [&box, &selection] {
+        selection.source = XorpadSource::Recover;
+        box.accept();
+    });
+    update_selection();
+    if (filter->isEnabled()) {
+        filter->setFocus();
+    }
+    box.exec();
+    settings().setValue(kXorpadPickerSize, box.size());
+    return selection;
+}
+
 std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool replacing,
                                                        const Session::RecoverXorpad& recover, Session& session) {
     const auto title = tx(Text::SessionChooseXorpad);
-    const auto message = tx(replacing ? Text::SessionReplaceXorpadQuestion : Text::SessionChooseXorpadQuestion);
-    const auto help_url = QStringLiteral("https://github.com/qirashi/wave-quench/blob/main/docs/xorpad%1.md")
-                              .arg(ui_language() == Language::Russian ? QString() : QStringLiteral(".en"));
     for (;;) {
-        QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Cancel, parent);
-        box.setInformativeText(QStringLiteral("<p style=\"color: %1\">%2</p><a href=\"%3\">%4</a>")
-                                   .arg(colors::muted().name(), tx(Text::SessionXorpadRecoveryHint).toHtmlEscaped(),
-                                        help_url, tx(Text::SessionXorpadHelp).toHtmlEscaped()));
-        const auto* open = box.addButton(tx(Text::SessionChooseXorpad), QMessageBox::AcceptRole);
-        const auto* recover_button = box.addButton(tx(Text::SessionRecoverXorpad), QMessageBox::ActionRole);
-        box.exec();
-        if (box.clickedButton() == recover_button) {
+        const auto selection = pick_xorpad(parent, replacing);
+        if (selection.source == XorpadSource::Cancel) {
+            return std::nullopt;
+        }
+        if (selection.source == XorpadSource::Recover) {
             auto* status = parent->statusBar();
             status->showMessage(tx(Text::SessionRecoveringXorpad));
             QEventLoop loop;
@@ -162,10 +269,9 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
             }
             continue;
         }
-        if (box.clickedButton() != open) {
-            return std::nullopt;
-        }
-        const auto file = QFileDialog::getOpenFileName(parent, title, {}, tx(Text::SessionXorpadFiles));
+        const auto file = selection.source == XorpadSource::Library
+                              ? selection.file
+                              : QFileDialog::getOpenFileName(parent, title, {}, tx(Text::SessionXorpadFiles));
         if (file.isEmpty()) {
             return std::nullopt;
         }
@@ -173,6 +279,9 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
             if (auto key = wq::read_bytes(to_path(file)); !key.empty()) {
                 session.log(wwiser::LogLevel::Info,
                             tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(file)));
+                if (selection.source == XorpadSource::Library) {
+                    settings().setValue(kLastXorpadFolder, selection.folder);
+                }
                 return key;
             }
         } catch (const std::exception&) {

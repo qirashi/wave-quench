@@ -572,6 +572,12 @@ target_compile_definitions(wavequench PRIVATE
 wavequench_add_version_info(wavequench "Wave Quench")
 wavequench_add_codec_dlls(wavequench)
 wavequench_add_data(wavequench)
+set(WAVEQUENCH_XORPADS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/xorpads")
+add_custom_command(TARGET wavequench POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_XORPADS_DIR}" "$<TARGET_FILE_DIR:wavequench>/WaveQuench/xorpads"
+    VERBATIM)
+install(DIRECTORY "${WAVEQUENCH_XORPADS_DIR}/" DESTINATION "WaveQuench/xorpads"
+    FILES_MATCHING PATTERN "xorpad.bin")
 if(WIN32)
     # open_dialogs.cpp: the system open window (IFileOpenDialog).
     target_link_libraries(wavequench PRIVATE ole32 shell32 uuid)

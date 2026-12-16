@@ -7,7 +7,7 @@ Some Wwise banks require `xorpad.bin` to read their encrypted `BKHD` headers. Wa
 ## When a key is needed
 
 - When you open a sound folder, Wave Quench looks for `xorpad.bin` in the selected folder and then in its immediate parent.
-- A mod project can store the key in its `.wqmod` file. If a bank requires a key when you open or add files, the GUI offers to load a file or recover the key. Wave Quench retries loading with that key and keeps it for the session.
+- A mod project can store the key in its `.wqmod` file. If a bank requires a key when you open or add files, the GUI offers to select a bundled key, load a file, or recover the key. Wave Quench retries loading with that key and keeps it for the session.
 - In the CLI, supply a known key with `--xorpad <file>` or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, specify `--bank-version <number>`. The GUI offers a version selection dialog.
 
 ```bat

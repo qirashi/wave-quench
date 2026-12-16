@@ -855,6 +855,10 @@ constexpr Entry kEnglish[] = {
      "Save or revert these files’ changes in Export → Changes before closing."},
     {Text::SessionWithErrors, ", failed %1"},
     {Text::SessionMissingXorpad, "Couldn’t read the encrypted header. Retry with a compatible xorpad.bin."},
+    {Text::XorpadPickerTitle, "Select XOR key"},
+    {Text::XorpadFilterLibrary, "Filter by folder name..."},
+    {Text::XorpadEmptyLibrary, "No local keys found."},
+    {Text::XorpadApplyKey, "Apply key"},
     {Text::SessionChooseXorpad, "Open xorpad.bin"},
     {Text::SessionChooseXorpadQuestion, "Some banks need xorpad.bin. Load it for this project and retry?"},
     {Text::SessionReplaceXorpadQuestion, "The current xorpad.bin couldn’t open some banks. Try another key?"},
@@ -862,9 +866,8 @@ constexpr Entry kEnglish[] = {
     {Text::SessionXorpadNotRead, "Could not read a key from %1."},
     {Text::SessionRecoverXorpad, "Recover xorpad.bin"},
     {Text::SessionXorpadRecoveryHint,
-     "A recovered xorpad.bin is not guaranteed to be accurate: even if a bank opens, its ID, language or flags "
-     "may be incorrect. For more accurate recovery, load additional banks using the same key, preferably Init.bnk "
-     "and banks from different language folders. Use the original xorpad.bin whenever possible."},
+     "Recovered keys may give incorrect bank IDs, languages or flags. For better accuracy, "
+     "load Init.bnk and banks from different language folders using the same key. Prefer the original xorpad.bin."},
     {Text::SessionXorpadLoaded, "[xorpad.bin loaded]"},
     {Text::SessionXorpadLoadedFrom, "xorpad.bin loaded from %1"},
     {Text::SessionXorpadHelp, "More about xorpad.bin…"},

@@ -1158,6 +1158,10 @@ enum class Text : std::uint16_t {
     ExportOriginalsMissing,
 
     SessionMissingXorpad,
+    XorpadPickerTitle,
+    XorpadFilterLibrary,
+    XorpadEmptyLibrary,
+    XorpadApplyKey,
     SessionChooseXorpad,
     SessionChooseXorpadQuestion,
     SessionReplaceXorpadQuestion,

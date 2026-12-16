@@ -852,6 +852,10 @@ constexpr Entry kRussian[] = {
     {Text::SessionWithErrors, ", с ошибкой %1"},
     {Text::SessionMissingXorpad,
      "Не удалось прочитать зашифрованный заголовок. Повторите загрузку с подходящим xorpad.bin."},
+    {Text::XorpadPickerTitle, "Выбор XOR-ключа"},
+    {Text::XorpadFilterLibrary, "Фильтр по названию папки..."},
+    {Text::XorpadEmptyLibrary, "Локальные ключи не найдены."},
+    {Text::XorpadApplyKey, "Применить ключ"},
     {Text::SessionChooseXorpad, "Открыть xorpad.bin"},
     {Text::SessionChooseXorpadQuestion,
      "Для некоторых банков нужен xorpad.bin. Загрузить ключ для проекта и повторить попытку?"},
@@ -861,9 +865,8 @@ constexpr Entry kRussian[] = {
     {Text::SessionXorpadNotRead, "Не удалось прочитать ключ из %1."},
     {Text::SessionRecoverXorpad, "Подобрать xorpad.bin"},
     {Text::SessionXorpadRecoveryHint,
-     "Подобранный xorpad.bin не гарантирует точность: даже если банк открылся, его ID, язык или флаги могут быть "
-     "неверными. Для более точного подбора загрузите дополнительные банки с тем же ключом, желательно Init.bnk "
-     "и банки из разных языковых папок. По возможности используйте оригинальный xorpad.bin."},
+     "Подобранный ключ может давать неверные ID, языки и флаги банков. Для точности загрузите Init.bnk и банки из "
+     "разных языковых папок с тем же ключом. Предпочтителен оригинальный xorpad.bin."},
     {Text::SessionXorpadLoaded, "[xorpad.bin загружен]"},
     {Text::SessionXorpadLoadedFrom, "xorpad.bin загружен из %1"},
     {Text::SessionXorpadHelp, "Подробнее про xorpad.bin…"},
