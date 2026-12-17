@@ -15,10 +15,12 @@
 #include "session.h"
 #include "structure_actions.h"
 #include "style.h"
+#include "welcome_page.h"
 
 #include "core/bank_view.h"
 #include "icons/icons.h"
 
+#include <wwiser/bank_edit.h>
 #include <wwiser/hierarchy.h>
 
 #include <QAbstractScrollArea>
@@ -32,6 +34,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <set>
 #include <utility>
 
 namespace wq::gui {
@@ -47,8 +50,11 @@ QPushButton* flat_link(const QIcon& icon, const QString& text) {
 
 }  // namespace
 
-PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(parent), session_(session) {
+PropertyEditor::PropertyEditor(Session& session, const QList<QAction*>& welcome_actions, QWidget* parent)
+    : QWidget(parent), session_(session) {
     pages_ = new PageStack(this);
+    welcome_ = make_welcome_page(welcome_actions, pages_);
+    welcome_->hide();
     fields_ = new FieldsView(session_, this);
     fields_->hide();
 
@@ -70,7 +76,8 @@ PropertyEditor::PropertyEditor(Session& session, QWidget* parent) : QWidget(pare
             emit history_requested(-distance);
         }
     });
-    layout->addWidget(make_header());
+    header_ = make_header();
+    layout->addWidget(header_);
     layout->addWidget(pages_, 1);
 
     connect(pages_, &PageStack::chosen, this, [this](int index) { chosen_tab_ = pages_->key(index); });
@@ -185,10 +192,14 @@ void PropertyEditor::show_target(const Target& target) {
         return;
     }
     reset();
+    header_->setVisible(target.kind != Target::Kind::None || !session_.workspace().empty());
     switch (target.kind) {
         case Target::Kind::None:
-            show_empty(session_.workspace().empty() ? tx(Text::PropsOpenBanksBnkPackagesPckOr)
-                                                    : tx(Text::PropsSelectABankEventOrObject));
+            if (session_.workspace().empty()) {
+                pages_->add_kept(QString(), welcome_);
+            } else {
+                show_session_overview();
+            }
             break;
         case Target::Kind::Folder:
             set_header(icons::get(QStringLiteral("folder")), target.title, tx(Text::PropsFolder));
@@ -323,6 +334,44 @@ QAbstractScrollArea* PropertyEditor::current_scroll() const {
         return area;
     }
     return page ? page->findChild<QAbstractScrollArea*>() : nullptr;
+}
+
+void PropertyEditor::show_session_overview() {
+    set_header(icons::get(QStringLiteral("info")), tx(Text::WelcomeSession), QString());
+    const auto& workspace = session_.workspace();
+    auto* page = add_general_page();
+    page->set_columns(2);
+    std::size_t media = 0;
+    std::set<unsigned> versions;
+    for (const auto& bank : workspace.banks()) {
+        versions.insert(bank.root->version());
+        media += wwiser::bank_media(*bank.root).size();
+    }
+    page->add_row(tx(Text::WelcomeBankCount), QString::number(workspace.banks().size()));
+    page->add_row(tx(Text::WelcomePackageCount), QString::number(workspace.packages().size()));
+    page->add_row(tx(Text::CommonEvents), QString::number(workspace.hierarchy().events().size()));
+    page->add_row(tx(Text::WelcomeBankMediaCount), QString::number(media));
+    page->add_row(tx(Text::CommonLooseWem), QString::number(workspace.media_files().size()));
+    page->add_section(tx(Text::CommonStatus));
+    QStringList version_names;
+    for (const auto version : versions) {
+        version_names << QString::number(version);
+    }
+    page->add_row(tx(Text::WelcomeBankVersions),
+                  version_names.empty() ? QStringLiteral("\u2014") : version_names.join(QStringLiteral(", ")));
+    const auto coverage = workspace.coverage();
+    const QString names =
+        coverage.total == 0
+            ? QStringLiteral("\u2014")
+            : QStringLiteral("%1 / %2 (%3%)")
+                  .arg(coverage.named)
+                  .arg(coverage.total)
+                  .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1);
+    page->add_row(tx(Text::WelcomeNameCoverage), names);
+    const auto& key = workspace.bank_options().xorpad;
+    page->add_row(tx(Text::WelcomeXorpad),
+                  tx(key && !key->empty() ? Text::WelcomeXorpadLoaded : Text::WelcomeXorpadMissing));
+    page->add_hint(tx(Text::PropsSelectABankEventOrObject));
 }
 
 void PropertyEditor::show_empty(const QString& text) {

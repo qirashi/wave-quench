@@ -29,6 +29,7 @@ namespace wq::gui {
 class ContentsGraph;
 class MediaListModel;
 class ObjectTreeModel;
+class RecentPage;
 class PackageModel;
 class Session;
 
@@ -41,6 +42,7 @@ public:
     QList<QWidget*> title_widgets();
     void show_target(const Target& target);
     void update_title();
+    void update_recent();
     void reveal(const Target& target);
     const Target& target() const { return target_; }
     void rebuild();  // files changed: the old rows are gone
@@ -51,6 +53,7 @@ signals:
     void selected(const Target& target);
     void opened(const Target& target);
     void play_requested(const Target& target);
+    void recent_requested(const QString& path);
 
 private:
     void open_bank(const Target& entry);
@@ -82,6 +85,7 @@ private:
     QToolButton* up_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     QLabel* empty_ = nullptr;
+    RecentPage* recent_ = nullptr;
     QTreeView* tree_ = nullptr;
     ObjectTreeModel* tree_model_ = nullptr;
     QTableView* media_table_ = nullptr;

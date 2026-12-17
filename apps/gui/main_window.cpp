@@ -7,9 +7,8 @@
 #include "contents_view.h"
 #include "event_search_dialog.h"
 #include "events_list.h"
-#include "fnv_dialog.h"
-#include "version_compare_dialog.h"
 #include "explorer_view.h"
+#include "fnv_dialog.h"
 #include "gui_text.h"
 #include "log_view.h"
 #include "media_actions.h"
@@ -26,6 +25,8 @@
 #include "style.h"
 #include "title_bar.h"
 #include "transport.h"
+#include "version_compare_dialog.h"
+#include "welcome_page.h"
 
 #include "core/files.h"
 #include "icons/icons.h"
@@ -480,7 +481,7 @@ void MainWindow::create_actions() {
         localized(new QAction(icons::get(QStringLiteral("open")), QString(), this), Text::MainOpenSoundFolder);
     open_folder_action_->setShortcut(QKeySequence::Open);
     bind_button_tip(open_folder_action_, Text::MainOpenSoundFolderTip);
-    connect(open_folder_action_, &QAction::triggered, this, &MainWindow::open_sound_folder);
+    connect(open_folder_action_, &QAction::triggered, this, QOverload<>::of(&MainWindow::open_sound_folder));
 
     add_banks_action_ =
         localized(new QAction(icons::get(QStringLiteral("add-file")), QString(), this), Text::MainAddBanks);
@@ -797,6 +798,7 @@ void MainWindow::change_language(const QString& code) {
         return;
     }
     refresh_content(true);
+    update();
     contents_->update_title();
     update_busy();
     update_problems();
@@ -976,8 +978,9 @@ void MainWindow::create_docks() {
     explorer_ = new ExplorerView(*session_, this);
     events_ = new EventsList(*session_, this);
     search_ = new SearchView(*session_, this);
-    properties_ = new PropertyEditor(*session_, this);
+    properties_ = new PropertyEditor(*session_, {open_folder_action_, add_banks_action_, add_folders_action_}, this);
     contents_ = new ContentsView(*session_, this);
+    connect(contents_, &ContentsView::recent_requested, this, &MainWindow::open_recent);
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
     load_problems_ = new ProblemsView(*session_, this);
@@ -1011,7 +1014,10 @@ void MainWindow::watch_layout() {
     layout_timer_->setSingleShot(true);
     layout_timer_->setInterval(500);
     connect(layout_timer_, &QTimer::timeout, this, &MainWindow::save_layout);
-    const auto changed = [this] { layout_timer_->start(); };
+    const auto changed = [this] {
+        layout_timer_->start();
+        update();
+    };
     for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
         // Floating dock geometry is watched by the application event filter.
         connect(dock, &QDockWidget::dockLocationChanged, this, changed);
@@ -1171,6 +1177,9 @@ void MainWindow::open(const QStringList& paths) {
     QStringList files;
     QString mod_project;
     for (const QString& path : paths) {
+        if (path.isEmpty()) {
+            continue;
+        }
         if (is_mod_project(path)) {
             if (mod_project.isEmpty()) {
                 mod_project = path;
@@ -1188,16 +1197,51 @@ void MainWindow::open(const QStringList& paths) {
 }
 
 // The game's or a mod's sound folder in place of what is open.
-        if (path.isEmpty()) {
-            continue;
-        }
 void MainWindow::open_sound_folder() {
     const QString folder = choose_folder(this, tx(Text::MainOpenSoundFolderTitle), last_folder(kSoundFolder));
-    if (folder.isEmpty() || !close_all()) {
+    open_sound_folder(folder);
+}
+
+void MainWindow::open_sound_folder(const QString& folder) {
+    if (folder.isEmpty() || session_->busy() || !close_all()) {
         return;
     }
     remember_folder(kSoundFolder, folder);
     session_->open_project(folder);
+    opening_project_ = session_->busy();
+}
+
+void MainWindow::open_recent(const QString& path) {
+    if (session_->busy()) {
+        return;
+    }
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        forget_recent_path(path);
+        contents_->update_recent();
+        QMessageBox message(QMessageBox::Information, tx(Text::WelcomeRecent),
+                            tx(Text::WelcomeMissingPath).arg(QDir::toNativeSeparators(path)), QMessageBox::Ok, this);
+        message.setTextFormat(Qt::PlainText);
+        message.exec();
+        return;
+    }
+    if (info.isDir()) {
+        open_sound_folder(path);
+    } else {
+        open_mod_project_file(path);
+    }
+}
+
+void MainWindow::remember_current_project() {
+    if (session_->busy() || session_->workspace().empty()) {
+        return;
+    }
+    const auto& project = session_->mod_project_file();
+    const auto& folder = session_->project_folder();
+    if (!project.empty() || !folder.empty()) {
+        remember_recent_path(qs(project.empty() ? folder : project));
+        contents_->update_recent();
+    }
 }
 
 void MainWindow::add_banks() {
@@ -1242,8 +1286,12 @@ void MainWindow::open_mod_project_file(const QString& file) {
     if (!may_drop_edits(Text::MainCloseAllTool, Text::MainThereAreUnsavedChangesCloseWithout)) {
         return;
     }
+    const bool was_busy = session_->busy();
     remember_folder(kModProjectFolder, QFileInfo(file).absolutePath());
     session_->open_mod_project(file);
+    if (!was_busy) {
+        opening_project_ = session_->busy();
+    }
 }
 
 void MainWindow::find_in_explorer() {
@@ -1265,7 +1313,7 @@ void MainWindow::save() {
         save_as();
         return;
     }
-    session_->save_mod_project(qs(file), changes_->export_options());
+    save_project_file(qs(file));
 }
 
 void MainWindow::save_as() {
@@ -1280,7 +1328,13 @@ void MainWindow::save_as() {
         file += qs(wq::kModProjectExtension);
     }
     remember_folder(kModProjectFolder, QFileInfo(file).absolutePath());
-    session_->save_mod_project(file, changes_->export_options());
+    save_project_file(file);
+}
+
+void MainWindow::save_project_file(const QString& file) {
+    if (!session_->save_mod_project(file, changes_->export_options())) {
+        remember_current_project();
+    }
 }
 
 void MainWindow::files_changed() {
@@ -1361,7 +1415,11 @@ void MainWindow::refresh_content(bool language_changed) {
     update_actions();
 }
 
-void MainWindow::busy_changed(bool) {
+void MainWindow::busy_changed(bool busy) {
+    if (!busy && opening_project_) {
+        opening_project_ = false;
+        remember_current_project();
+    }
     update_busy();
     update_status();
     update_actions();
@@ -1483,10 +1541,45 @@ void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
 }
 
+void MainWindow::paintEvent(QPaintEvent* event) {
+    QMainWindow::paintEvent(event);
+    for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (dock->isVisible() && !dock->isFloating()) {
+            return;
+        }
+    }
+
+    // Paint the empty workspace without adding a central widget: the docks
+    // must continue to occupy the entire available area when opened.
+    QRect area = contentsRect();
+    if (auto* menu = menuWidget(); menu && menu->isVisible()) {
+        area.setTop(menu->geometry().bottom() + 1);
+    }
+    if (auto* status = statusBar(); status && status->isVisible()) {
+        area.setBottom(status->geometry().top() - 1);
+    }
+    for (auto* toolbar : {toolbar_, voice_toolbar_}) {
+        if (!toolbar || !toolbar->isVisible() || toolbar->isFloating()) {
+            continue;
+        }
+        const QRect bounds = toolbar->geometry();
+        switch (toolBarArea(toolbar)) {
+            case Qt::TopToolBarArea: area.setTop(std::max(area.top(), bounds.bottom() + 1)); break;
+            case Qt::BottomToolBarArea: area.setBottom(std::min(area.bottom(), bounds.top() - 1)); break;
+            case Qt::LeftToolBarArea: area.setLeft(std::max(area.left(), bounds.right() + 1)); break;
+            case Qt::RightToolBarArea: area.setRight(std::min(area.right(), bounds.left() - 1)); break;
+            default: break;
+        }
+    }
+    paint_welcome(*this, area, {open_folder_action_, add_banks_action_, add_folders_action_},
+                  WelcomeSurface::Workspace);
+}
+
 // A resize, a move, the end of dragging a separator between the widgets.
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::PaletteChange && problems_) {
+        update();
         // Qt sends this as it installs the palette, before the style sheet is ready.
         QTimer::singleShot(0, this, [this] {
             refresh_content();

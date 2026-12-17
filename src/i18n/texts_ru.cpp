@@ -71,6 +71,21 @@ constexpr Entry kRussian[] = {
      "(GNU LGPL v3). Лицензии — в "
      "папке licenses."},
 
+    {Text::WelcomeDropFiles, "Перетащите сюда файлы или папки"},
+    {Text::WelcomeRecent, "Недавние проекты и папки"},
+    {Text::WelcomeNoRecent, "Нет недавних проектов или папок"},
+    {Text::WelcomeClearRecent, "Очистить историю"},
+    {Text::WelcomeMissingPath, "Файл или папка больше не существует:\n%1"},
+    {Text::WelcomeSession, "Обзор сессии"},
+    {Text::WelcomeBankCount, "Банки"},
+    {Text::WelcomePackageCount, "Пакеты"},
+    {Text::WelcomeBankMediaCount, "WEM в банках"},
+    {Text::WelcomeBankVersions, "Версии банков Wwise"},
+    {Text::WelcomeNameCoverage, "Покрытие имён"},
+    {Text::WelcomeXorpad, "XOR-ключ"},
+    {Text::WelcomeXorpadLoaded, "Загружен"},
+    {Text::WelcomeXorpadMissing, "Не загружен"},
+
     // Main window, menus, status bar
     {Text::MainAbout, "&О программе"},
     {Text::MainAboutQt, "О &Qt"},

@@ -61,6 +61,7 @@ public:
     QMenu* createPopupMenu() override;
 
 protected:
+    void paintEvent(QPaintEvent* event) override;
     void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -92,8 +93,8 @@ private:
     QDockWidget* add_export_dock();
     void show_export_dock(int page);
     void default_layout();
-    void watch_layout();
     void resize_default_docks();
+    void watch_layout();
     void save_layout();
     void select(const Target& target, Origin origin);
     struct NavigationEntry {
@@ -125,6 +126,10 @@ private:
     void update_status();
     void update_actions();
     void open_sound_folder();
+    void open_sound_folder(const QString& folder);
+    void open_recent(const QString& path);
+    void remember_current_project();
+    void save_project_file(const QString& file);
     void add_banks();
     void add_folders();
     bool close_all();
@@ -145,6 +150,7 @@ private:
     bool space_plays(QObject* receiver, const QKeyEvent& key);
 
     Session* session_ = nullptr;
+    bool opening_project_ = false;
     bool selecting_ = false;  // in select(): the views are being filled
     Playback* playback_ = nullptr;
     ExplorerView* explorer_ = nullptr;

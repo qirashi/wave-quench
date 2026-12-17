@@ -72,6 +72,20 @@ enum class Text : std::uint16_t {
     // Application, About
     AppAbout,
     AppModdingSoundBanksBnkPck,
+    WelcomeDropFiles,
+    WelcomeRecent,
+    WelcomeNoRecent,
+    WelcomeClearRecent,
+    WelcomeMissingPath,
+    WelcomeSession,
+    WelcomeBankCount,
+    WelcomePackageCount,
+    WelcomeBankMediaCount,
+    WelcomeBankVersions,
+    WelcomeNameCoverage,
+    WelcomeXorpad,
+    WelcomeXorpadLoaded,
+    WelcomeXorpadMissing,
 
     // Main window, menus, status bar
     MainAbout,

@@ -15,6 +15,7 @@
 #include "qt_text.h"
 #include "session.h"
 #include "structure_actions.h"
+#include "welcome_page.h"
 
 #include "core/media.h"
 #include "core/variants.h"
@@ -44,7 +45,7 @@
 namespace wq::gui {
 namespace {
 
-enum Page { EmptyPage, TreePage, MediaPage, PackagePage };
+enum Page { EmptyPage, TreePage, MediaPage, PackagePage, WelcomePage };
 enum TreeMode { ListMode, GraphMode };
 
 const auto kGraphSetting = QStringLiteral("ui/contentsGraph");
@@ -128,6 +129,10 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     package_table_ = make_table(package_proxy_);
     remember_columns(package_table_->horizontalHeader(), QStringLiteral("contents-package"), true);
     pages_->addWidget(list_block(package_table_, pages_));
+    recent_ = new RecentPage(pages_);
+    connect(recent_, &RecentPage::open_requested, this, &ContentsView::recent_requested);
+    connect(&session_, &Session::busy_changed, recent_, [this](bool busy) { recent_->setEnabled(!busy); });
+    pages_->addWidget(recent_);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -408,7 +413,7 @@ void ContentsView::show_target(const Target& target) {
     }
     const auto& workspace = session_.workspace();
     target_ = target;
-    int page = EmptyPage;
+    int page = workspace.empty() && target.kind == Target::Kind::None ? WelcomePage : EmptyPage;
     switch (target.kind) {
         case Target::Kind::Object: {
             tree_model_->set_roots(wq::event_children(workspace.hierarchy(), {target.object, std::nullopt}));
@@ -519,6 +524,10 @@ void ContentsView::update_title() {
     empty_->setText(
         tx(workspace.empty() ? Text::CommonOpenBanksPackagesOrTheGame : Text::ContentsSelectABankCategoryOrObject));
     title_->setText(title.isEmpty() ? tx(Text::ContentsContents) : tx(Text::ContentsContentsOf).arg(title));
+}
+
+void ContentsView::update_recent() {
+    recent_->refresh();
 }
 
 void ContentsView::rebuild() {

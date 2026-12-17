@@ -71,6 +71,21 @@ constexpr Entry kEnglish[] = {
      "(GNU LGPL v3). Licenses are "
      "in the licenses folder."},
 
+    {Text::WelcomeDropFiles, "Drop files or folders here"},
+    {Text::WelcomeRecent, "Recent projects and folders"},
+    {Text::WelcomeNoRecent, "No recent projects or folders"},
+    {Text::WelcomeClearRecent, "Clear history"},
+    {Text::WelcomeMissingPath, "The file or folder no longer exists:\n%1"},
+    {Text::WelcomeSession, "Session overview"},
+    {Text::WelcomeBankCount, "Banks"},
+    {Text::WelcomePackageCount, "Packages"},
+    {Text::WelcomeBankMediaCount, "WEM in banks"},
+    {Text::WelcomeBankVersions, "Wwise bank versions"},
+    {Text::WelcomeNameCoverage, "Name coverage"},
+    {Text::WelcomeXorpad, "XOR key"},
+    {Text::WelcomeXorpadLoaded, "Loaded"},
+    {Text::WelcomeXorpadMissing, "Not loaded"},
+
     // Main window, menus, status bar
     {Text::MainAbout, "&About"},
     {Text::MainAboutQt, "About &Qt"},

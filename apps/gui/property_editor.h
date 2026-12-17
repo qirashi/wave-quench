@@ -43,7 +43,7 @@ class PropertyEditor final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit PropertyEditor(Session& session, QWidget* parent = nullptr);
+    PropertyEditor(Session& session, const QList<QAction*>& welcome_actions, QWidget* parent = nullptr);
 
     void show_target(const Target& target);
     const Target& target() const { return target_; }
@@ -79,6 +79,7 @@ private:
     void add_fields_page(const wwiser::Node& root);
 
     void show_empty(const QString& text);
+    void show_session_overview();
     void show_object(const wwiser::Object& object);
     void show_media(const Target& target);
     void show_bank(const wwiser::Root& bank);
@@ -153,6 +154,8 @@ private:
     bool breadcrumbs_enabled_ = false;
     QLabel* breadcrumbs_ = nullptr;
 
+    QWidget* header_ = nullptr;
+    QWidget* welcome_ = nullptr;
     QLabel* icon_ = nullptr;
     QLabel* title_ = nullptr;
     QLabel* subtitle_ = nullptr;

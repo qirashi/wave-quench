@@ -561,6 +561,8 @@ qt_add_executable(wavequench WIN32
     apps/gui/transport_plan.cpp
     apps/gui/value_table.cpp
     apps/gui/value_table.h
+    apps/gui/welcome_page.cpp
+    apps/gui/welcome_page.h
 )
 set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
 target_include_directories(wavequench PRIVATE apps/gui)
@@ -585,7 +587,7 @@ endif()
 qt_add_resources(wavequench "app_assets"
     PREFIX "/app"
     BASE resources
-    FILES resources/icon/WaveQuench.ico)
+    FILES resources/icon/WaveQuench.ico resources/icon/WaveQuench-watermark.png)
 
 # Qt's own texts in Russian (standard buttons, menus of text fields); ours
 # are in src/i18n.
