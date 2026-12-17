@@ -150,6 +150,10 @@ public:
         }
 
         bar_->installEventFilter(this);
+        if (menu_bar_) {
+            menu_bar_->installEventFilter(this);
+        }
+        buttons_->installEventFilter(this);
         window->installEventFilter(this);
         qApp->installNativeEventFilter(this);
     }
@@ -183,7 +187,8 @@ protected:
                 case QEvent::Show: update_hidden_top(); break;
                 default: break;
             }
-        } else if (object == bar_ && (type == QEvent::Resize || type == QEvent::Show)) {
+        } else if ((object == bar_ || object == menu_bar_ || object == buttons_) &&
+                   (type == QEvent::Resize || type == QEvent::Move || type == QEvent::Show)) {
             place_caption();
         }
         return QObject::eventFilter(object, event);
@@ -255,21 +260,21 @@ private:
 
     void update_icon() { icon_->setPixmap(window_->windowIcon().pixmap(kIconSize, kIconSize)); }
 
-    QString caption_title() const {
+    QString caption_title(bool* modified = nullptr) const {
         QString title = window_->windowTitle();
         const auto app_name = QGuiApplication::applicationDisplayName();
-        if (app_name.isEmpty()) {
-            return title;
-        }
 
         const auto unsaved_marker = QStringLiteral("  •");
         const bool unsaved = title.endsWith(unsaved_marker);
+        if (modified) {
+            *modified = unsaved;
+        }
         if (unsaved) {
             title.chop(unsaved_marker.size());
         }
         if (title == app_name) {
             title.clear();
-        } else {
+        } else if (!app_name.isEmpty()) {
             for (const auto& separator : {QStringLiteral(" — "), QStringLiteral(" - ")}) {
                 const auto suffix = separator + app_name;
                 if (title.endsWith(suffix)) {
@@ -278,7 +283,7 @@ private:
                 }
             }
         }
-        if (unsaved) {
+        if (unsaved && !modified) {
             title += title.isEmpty() ? unsaved_marker.trimmed() : unsaved_marker;
         }
         return title;
@@ -302,7 +307,11 @@ private:
     // Elide long dialog titles in the middle to keep file extensions visible.
     void place_caption() {
         const int left_edge = menu_bar_ != nullptr ? menu_bar_->geometry().right() : icon_->geometry().right();
-        const int gap = is_dialog_ ? kDialogCaptionGap : kCaptionGap;
+        if (!is_dialog_) {
+            place_main_caption(left_edge + kCaptionGap, buttons_->geometry().left() - kCaptionGap);
+            return;
+        }
+        constexpr int gap = kDialogCaptionGap;
         const QString title = caption_title();
         QString lead = window_->property(kTitleLeadProperty).toString();
         QString name = title;
@@ -322,7 +331,7 @@ private:
         const int available = buttons_->geometry().left() - left_edge - 2 * gap;
         const int excess = caption_->sizeHint().width() - available;
         caption_->setToolTip(excess > 0 ? title.toHtmlEscaped() : QString());
-        if (excess > 0 && is_dialog_) {
+        if (excess > 0) {
             const QFontMetrics metrics = caption_->fontMetrics();
             const int length = std::max(0, metrics.horizontalAdvance(name) - excess);
             caption_->setText(caption_text(metrics.elidedText(name, Qt::ElideMiddle, length)));
@@ -333,6 +342,37 @@ private:
             std::max(std::min((bar_->width() - size.width()) / 2, right_edge - size.width()), left_edge + gap);
         caption_->setGeometry(QRect(QPoint(left, (bar_->height() - size.height()) / 2), size));
         caption_->setVisible(!name.isEmpty() && left + size.width() <= right_edge);
+    }
+
+    void place_main_caption(int left_edge, int right_edge) {
+        const QString app = QGuiApplication::applicationDisplayName();
+        bool unsaved = false;
+        QString project = caption_title(&unsaved);
+        if (project.endsWith(QStringLiteral(".wqmod"), Qt::CaseInsensitive)) {
+            project.truncate(project.size() - QStringLiteral(".wqmod").size());
+        }
+
+        const QString base = app.toHtmlEscaped() + (unsaved ? QStringLiteral("&nbsp;&nbsp;•") : QString());
+        caption_->setText(base);
+        const int base_width = caption_->sizeHint().width();
+        const int minimum_width = icon_->sizeHint().width() + buttons_->sizeHint().width() + base_width +
+                                  2 * kCaptionGap + (menu_bar_ ? menu_bar_->sizeHint().width() : 0);
+        if (bar_->minimumWidth() != minimum_width) {
+            bar_->setMinimumWidth(minimum_width);
+        }
+        const int left = std::max(left_edge, std::min((bar_->width() - base_width) / 2, right_edge - base_width));
+        if (!project.isEmpty()) {
+            caption_->setText(
+                base +
+                QStringLiteral("&nbsp;&nbsp;<span style=\"color: #8c8c8c\">%1</span>").arg(project.toHtmlEscaped()));
+            if (left + caption_->sizeHint().width() > right_edge) {
+                caption_->setText(base);
+            }
+        }
+        caption_->setToolTip(project.isEmpty() ? QString() : project.toHtmlEscaped());
+        const int width = caption_->sizeHint().width();
+        caption_->setGeometry(left, (bar_->height() - kCaptionHeight) / 2, width, kCaptionHeight);
+        caption_->setVisible(!app.isEmpty() && left + width <= right_edge);
     }
 
     void bind_native_window() {
