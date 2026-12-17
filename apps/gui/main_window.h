@@ -93,6 +93,7 @@ private:
     void show_export_dock(int page);
     void default_layout();
     void watch_layout();
+    void resize_default_docks();
     void save_layout();
     void select(const Target& target, Origin origin);
     struct NavigationEntry {

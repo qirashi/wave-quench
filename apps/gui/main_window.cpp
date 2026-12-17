@@ -459,7 +459,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     if (!restoreGeometry(settings().value(kGeometryKey).toByteArray())) {
         resize(1440, 900);
     }
-    restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion);
+    default_layout();
+    if (!restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion)) {
+        // A maximized window only gets its final size when shown.
+        QTimer::singleShot(0, this, &MainWindow::resize_default_docks);
+    }
     watch_layout();
     qApp->installEventFilter(this);
     files_changed();
@@ -998,7 +1002,6 @@ void MainWindow::create_docks() {
     setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
     setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
-    default_layout();
 }
 
 // The size of the window and the widgets' places and sizes are kept as they
@@ -1053,10 +1056,18 @@ void MainWindow::default_layout() {
     }
     events_dock_->raise();
     export_tabs_->setCurrentIndex(ChangesPage);
-    resizeDocks({explorer_dock_, properties_dock_, export_dock_}, {320, 760, 330}, Qt::Horizontal);
-    resizeDocks({explorer_dock_, events_dock_}, {460, 360}, Qt::Vertical);
-    resizeDocks({properties_dock_, contents_dock_}, {430, 400}, Qt::Vertical);
-    resizeDocks({export_dock_, player_dock_}, {420, 400}, Qt::Vertical);
+    resize_default_docks();
+}
+
+void MainWindow::resize_default_docks() {
+    // The requested proportions are limited by the minimum size of each dock.
+    const int width = contentsRect().width();
+    const int height = contentsRect().height();
+    resizeDocks({explorer_dock_, properties_dock_, export_dock_},
+                {width * 19 / 100, width * 52 / 100, width * 29 / 100}, Qt::Horizontal);
+    resizeDocks({explorer_dock_, events_dock_}, {height * 56 / 100, height * 44 / 100}, Qt::Vertical);
+    resizeDocks({properties_dock_, contents_dock_}, {height * 52 / 100, height * 48 / 100}, Qt::Vertical);
+    resizeDocks({export_dock_, player_dock_}, {height * 52 / 100, height * 48 / 100}, Qt::Vertical);
 }
 
 // ---------------------------------------------------------------- selection
