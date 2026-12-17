@@ -1165,7 +1165,7 @@ void MainWindow::open(const QStringList& paths) {
                 mod_project = path;
             }
         } else {
-            files << path;
+            files << QFileInfo(path).absoluteFilePath();
         }
     }
     if (!mod_project.isEmpty()) {
@@ -1177,6 +1177,9 @@ void MainWindow::open(const QStringList& paths) {
 }
 
 // The game's or a mod's sound folder in place of what is open.
+        if (path.isEmpty()) {
+            continue;
+        }
 void MainWindow::open_sound_folder() {
     const QString folder = choose_folder(this, tx(Text::MainOpenSoundFolderTitle), last_folder(kSoundFolder));
     if (folder.isEmpty() || !close_all()) {
