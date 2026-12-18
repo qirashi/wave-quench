@@ -125,7 +125,9 @@ protected:
         const auto window = palette().color(QPalette::Window);
         const bool dark = window.lightness() < 128;
         const QColor base = dark ? window.darker(125) : window.darker(104);
-        const QColor fill = isDown() ? window.darker(115) : underMouse() ? window.lighter(dark ? 115 : 103) : base;
+        const QColor fill = isDown() ? (dark ? base.lighter(120) : base.darker(108))
+                               : underMouse() ? (dark ? base.lighter(110) : base.darker(103))
+                                              : base;
         p.setBrush(fill);
         p.setPen(hasFocus() ? palette().color(QPalette::Highlight) : (dark ? window.lighter(145) : window.darker(118)));
         p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);

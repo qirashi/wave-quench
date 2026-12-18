@@ -25,6 +25,14 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 set(CMAKE_INSTALL_BINDIR ".")
 
+if(WAVEQUENCH_BUILD_GUI)
+    set(WAVEQUENCH_MIN_QT_VERSION 6.10)
+    # The Windows title bar uses GuiPrivate to set native window frame margins.
+    set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    find_package(Qt6 ${WAVEQUENCH_MIN_QT_VERSION} REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Concurrent)
+    message(STATUS "Wave Quench GUI uses Qt ${Qt6_VERSION} (${Qt6_DIR})")
+endif()
+
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION ".")
 
 if(WAVEQUENCH_PACKAGE_MSVC_RUNTIME)
@@ -405,11 +413,7 @@ endif()
 # ---------------------------------------------------------------------------
 # wavequench: the Qt application, WaveQuench.exe.
 # ---------------------------------------------------------------------------
-# The look is Texture Core's (nvtt-converter). GuiPrivate: its title bar sets
-# the frame margins of the native window (title_bar.cpp).
-set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Concurrent)
-qt_standard_project_setup(REQUIRES 6.10)
+qt_standard_project_setup(REQUIRES ${WAVEQUENCH_MIN_QT_VERSION})
 
 # ---------------------------------------------------------------------------
 # wavequench_icons: ready-made PNG icons, a folder for each pixel size

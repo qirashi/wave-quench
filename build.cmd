@@ -80,7 +80,8 @@ rem Refresh caches created before the code page was fixed. CMake
 rem redetects the localized prefix and rebuilds the affected objects once.
 set "WQ_CONFIGURE_FRESH="
 if exist "build\%CONFIG%\CMakeCache.txt" if not exist "build\%CONFIG%\CMakeFiles\wavequench-ninja-utf8" set "WQ_CONFIGURE_FRESH=--fresh"
-cmake --preset %CONFIG% %WQ_CONFIGURE_FRESH% -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PORTABLE% || goto :failed
+rem Resolve the Qt kit again when configuring so cached paths cannot override QT6_HOME_64.
+cmake --preset %CONFIG% %WQ_CONFIGURE_FRESH% -U "Qt6*_DIR" -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PORTABLE% || goto :failed
 if defined WQ_CONFIGURE_FRESH (
     echo === Refresh build outputs once
     cmake --build --preset %CONFIG% --target clean || goto :failed
