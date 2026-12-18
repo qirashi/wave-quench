@@ -1,47 +1,47 @@
 # Wave Quench
 
-**English** | [Русский](README.ru.md)
+[English](README.en.md) | **Русский**
 
-A Windows editor for creating game audio mods from Wwise sound banks (`.bnk`), packages (`.pck`), and standalone `.wem` files. It includes a Qt 6 desktop app and a command-line tool.
+Редактор для Windows, который помогает создавать звуковые моды для игр из банков Wwise (`.bnk`), пакетов (`.pck`) и отдельных файлов `.wem`. В комплекте приложение на Qt 6 и консольная утилита.
 
-- Find events by name or ID, follow their links to sounds, and preview the original and the replacement. Search game folders through `SoundbanksInfo` and bank reports before loading the banks.
-- Replace individual sounds or a whole folder of sounds. When encoding a replacement, Wave Quench uses the original codec and audio settings where supported.
-- Inspect bank fields and edit properties, RTPC curves, and the contents of Random/Sequence, Switch, and Blend containers.
-- Export modified files for the game or save changes as a reusable `.wqmod` project.
-- Extract or batch-convert audio to WAV, FLAC, Ogg Vorbis, MP3, or WEM.
-- Reconstruct an editable Wwise project with `.wproj`, `.wwu`, and WAV files. In **File → Export → Wwise project…**, choose 2019.2 or 2023.1 (Beta). Wave Quench writes either format directly.
-- Compare two versions of game audio in **Tools → Compare versions**, including banks, packages, objects, events and audio.
-- Preview interactive music with Switch, State and RTPC controls. See [interactive music preview](docs/music-playback.en.md).
+- Находит события по имени или ID, показывает связанные звуки и позволяет сравнить оригинал с заменой. Ищет события в папке игры по `SoundbanksInfo` и отчётам банков до загрузки самих банков.
+- Заменяет звуки по одному или использует целую папку со звуками для пакетной замены. Если кодек поддерживается, кодирует замену с параметрами оригинала.
+- Показывает поля банка и позволяет редактировать свойства, кривые RTPC и содержимое контейнеров Random/Sequence, Switch и Blend.
+- Экспортирует изменённые файлы для игры или сохраняет правки в проект `.wqmod`.
+- Извлекает и пакетно конвертирует звуки в WAV, FLAC, Ogg Vorbis, MP3 или WEM.
+- Восстанавливает редактируемый проект Wwise с файлами `.wproj`, `.wwu` и WAV. В меню **Файл → Экспорт → Проект Wwise…** можно выбрать 2019.2 или 2023.1 (Beta). Оба формата Wave Quench записывает самостоятельно.
+- Сравнивает две версии игровых звуковых данных через **Утилиты → Сравнение версий**: банки, пакеты, объекты, события и звуки.
+- Воспроизводит интерактивную музыку с управлением Switch, State и RTPC. [Подробнее о прослушивании](docs/music-playback.md).
 
-## Running on Windows
+## Запуск в Windows
 
-Extract `WaveQuench-Release-Portable` and launch `WaveQuench.exe` or `WaveQuenchCLI.exe`. The standalone `WaveQuench-Release-Portable-CLI` package contains only the command-line application and its dependencies. Both portable packages include the MSVC runtime.
+Распакуйте комплект `WaveQuench-Release-Portable` и запустите `WaveQuench.exe` или `WaveQuenchCLI.exe`. В отдельном комплекте `WaveQuench-Release-Portable-CLI` есть только консольная утилита и её зависимости. Оба переносимых комплекта включают среду выполнения MSVC.
 
-## Building
+## Сборка
 
-Use Visual Studio 2026 with the C++ workload, CMake 3.25 or newer, and Ninja. For the desktop app, set `QT6_HOME_64` to your Qt 6.10 or newer MSVC x64 kit. After cloning, initialize the dependencies and open the build menu.
+Нужны Visual Studio 2026 с компонентами C++, CMake 3.25 или новее и Ninja. Для приложения с окном укажите в `QT6_HOME_64` путь к комплекту Qt 6.10 или новее для MSVC x64. После клонирования загрузите зависимости и откройте меню сборки.
 
 ```bat
 git submodule update --init --recursive
 build.cmd
 ```
 
-| Menu | Command | Output |
+| Меню | Команда | Папка |
 | --- | --- | --- |
 | 0 / Enter | `build.cmd release` | `WaveQuench-Release/` |
 | 1 | `build.cmd debug` | `WaveQuench-Debug/` |
-| 2 | `build.cmd release cli` or `build.cmd cli` | `WaveQuench-Release-CLI/` |
+| 2 | `build.cmd release cli` или `build.cmd cli` | `WaveQuench-Release-CLI/` |
 | 3 | `build.cmd debug cli` | `WaveQuench-Debug-CLI/` |
 | 4 | `build.cmd portable` | `WaveQuench-Release-Portable/` |
 | 5 | `build.cmd portable cli` | `WaveQuench-Release-Portable-CLI/` |
 
-Local modes update their output folders in place and use the MSVC runtime installed on the development machine. Portable modes recreate their package folder and include the Release runtime. Adding `cli` builds only the command-line tool and requires no Qt.
+Локальные режимы обновляют папки на месте и используют среду выполнения MSVC, установленную на машине разработчика. Переносимые режимы пересоздают папку готового комплекта и включают среду выполнения Release. Параметр `cli` собирает только консольную утилиту, Qt для него не нужен.
 
-The Release variants share the compilation cache in `build/release/`. Debug uses `build/debug/`. Removing an output folder only causes it to be repackaged on the next run. Compilation reuses up-to-date objects from its cache.
+Все варианты Release используют общий кэш компиляции в `build/release/`. Для Debug используется `build/debug/`. Если удалить папку готового комплекта, следующий запуск упакует его заново. Компиляция переиспользует актуальные объектные файлы из кэша.
 
-### CMake presets
+### Пресеты CMake
 
-To compile both apps manually, run these commands from an MSVC x64 developer prompt. The executables are built into `build/release/bin/`. Use the `debug` preset for Debug or set `-DWAVEQUENCH_BUILD_GUI=OFF` for CLI-only builds.
+Для ручной сборки обеих программ выполните эти команды в командной строке разработчика MSVC x64. Исполняемые файлы появятся в `build/release/bin/`. Для отладочной сборки используйте пресет `debug`. Чтобы собрать только CLI, задайте `-DWAVEQUENCH_BUILD_GUI=OFF`.
 
 ```bat
 chcp 65001
@@ -49,32 +49,32 @@ cmake --preset release -DWAVEQUENCH_BUILD_GUI=ON
 cmake --build --preset release
 ```
 
-Use the UTF-8 code page for both configure and build so Ninja can read MSVC's localized header dependencies.
-On the first run, `build.cmd` refreshes an older CMake cache and cleans its build outputs once. For a manual build
-with an older cache, add `--fresh` to configure and `--clean-first` to build once.
+Используйте кодовую страницу UTF-8 при конфигурации и сборке, чтобы Ninja мог прочитать локализованный список
+заголовков MSVC. При первом запуске `build.cmd` один раз обновит старый кэш CMake и очистит результаты компиляции.
+При ручной сборке со старым кэшем один раз добавьте `--fresh` к конфигурации и `--clean-first` к сборке.
 
-## Making a sound mod
+## Как сделать звуковой мод
 
-1. In **File → Open sound folder…**, select your game's audio directory. If Wave Quench finds linked `.pck` or `.wem` files, open them too so streamed sounds are available.
-2. In **Events**, find an event and select its `.wem`. Preview the sound, then choose **Replace .wem…** or drop the replacement file onto the sound.
-3. In **Export → Changes**, review the edits and validation messages. Choose **To a mod folder**, select an output folder, and export. The game files keep their relative folder structure.
-4. Use **File → Save project** (`Ctrl+S`) to keep your edits and replacement audio in a `.wqmod` file. Reopen it with **File → Open mod project…** to continue editing.
+1. В меню **Файл → Открыть папку со звуком…** выберите папку со звуками игры. Если программа найдёт связанные `.pck` или `.wem`, откройте их, чтобы загрузить потоковые звуки.
+2. На вкладке **События** найдите нужное событие и выберите его `.wem`. Прослушайте звук, затем нажмите **Заменить .wem…** или перетащите файл замены на строку звука.
+3. В панели **Экспорт** на вкладке **Изменения** проверьте список правок и сообщения проверки. Выберите **В папку мода**, укажите папку и запустите экспорт. Структура папок игры сохранится.
+4. Нажмите **Файл → Сохранить проект** (`Ctrl+S`), чтобы сохранить правки и звуки замены в файле `.wqmod`. Продолжить работу можно через **Файл → Открыть проект мода…**.
 
-Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. Enable the ones you need under **Tools → Name bases…**. See [Name bases and the bundled wwiser dictionary](docs/wqn-format.en.md) for all lookup locations.
+Готовые базы имён `.wqn` лежат в `WaveQuench/names/` рядом с программой. Включите нужные базы в меню **Утилиты → Базы имён…**. Все пути поиска описаны в [справке по базам имён и словарю wwiser](docs/wqn-format.md).
 
-### Known limitations
+### Известные ограничения
 
-Banks with encrypted headers may require `xorpad.bin`. The GUI can load or recover a key and reuse it for the session. Automatic recovery can be inaccurate. [Key lookup, recovery, and verification](docs/xorpad.en.md)
+Для банков с зашифрованным заголовком может потребоваться `xorpad.bin`. Ключ можно загрузить или подобрать в GUI, и он используется до конца сессии. Автоматический подбор может дать неточный ключ. [Поиск, подбор и проверка ключа](docs/xorpad.md)
 
-- Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
-- Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
-- The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.en.md) for version-specific details.
-- Wwise exports can use one [shared Originals folder](docs/project-format.en.md#shared-originals-folder-for-add-ons) across add-ons.
-- Wwise export recovers Convolution Reverb impulse responses, including surround and Ambisonic layouts verified in Wwise 2019.2. See [format coverage and limits](docs/convolution-reverb.en.md).
+- При прослушивании событий и контейнеров учитывается громкость основной цепочки шин, включая изменения от игровых параметров и State. Вспомогательные посылы и эффекты шин могут изменить звучание в игре.
+- Перенос объектов между контейнерами, правка вариантов и дорожек Blend проверены по файлам. Проверка в игре ещё предстоит.
+- В отчёте экспорта Wwise перечислены настройки, которые не удалось перенести. Отличия версий описаны в [форматах проектов Wwise](docs/project-format.md).
+- Для нескольких аддонов при экспорте Wwise можно использовать [общую папку Originals](docs/project-format.md#общая-папка-originals-для-аддонов).
+- При экспорте Wwise восстанавливаются импульсы Convolution Reverb, включая многоканальные и Ambisonics, проверенные в Wwise 2019.2. [Поддерживаемые форматы и ограничения](docs/convolution-reverb.md).
 
-## Command-line examples
+## Примеры для командной строки
 
-Run `WaveQuenchCLI.exe` without arguments to see the full command and option list.
+Запустите `WaveQuenchCLI.exe` без аргументов, чтобы увидеть полный список команд и параметров.
 
 ```bat
 WaveQuenchCLI.exe info ambient.bnk
@@ -88,23 +88,23 @@ WaveQuenchCLI.exe dump ambient.bnk -o ambient.xml
 WaveQuenchCLI.exe project ambient.bnk --wwise 2019.2 -o wwise-project
 ```
 
-Use a WEM ID from your bank in place of `123456`.
+Подставьте ID звука из своего банка вместо `123456`.
 
-## Documentation
+## Документация
 
-- [Mod projects and the `.wqmod` format](docs/wqmod-format.en.md)
-- [Name databases and the `.wqn` format](docs/wqn-format.en.md)
-- [Recovering `xorpad.bin`](docs/xorpad.en.md)
-- [Wwise project export](docs/project-format.en.md)
-- [Wwise files](docs/wwise-files.en.md)
-- [WEM encoding](docs/wem-encoding.en.md)
-- [Interactive music preview](docs/music-playback.en.md)
-- [Interface localization](docs/localization.en.md)
-- [Contributor guide](AGENTS.md) and [code guidelines](CLAUDE.md)
-- [Icon sources](resources/icons/SOURCE.md) and [LAME source details](external/lame/SOURCE.md)
+- [Проекты модов и формат `.wqmod`](docs/wqmod-format.md)
+- [Базы имён и формат `.wqn`](docs/wqn-format.md)
+- [Подбор `xorpad.bin`](docs/xorpad.md)
+- [Экспорт проекта Wwise](docs/project-format.md)
+- [Файлы Wwise](docs/wwise-files.md)
+- [Кодирование WEM](docs/wem-encoding.md)
+- [Прослушивание интерактивной музыки](docs/music-playback.md)
+- [Локализация интерфейса](docs/localization.md)
+- [Руководство для разработчиков](AGENTS.md) и [правила кода](CLAUDE.md)
+- [Источники иконок](resources/icons/SOURCE.md) и [происхождение LAME](external/lame/SOURCE.md)
 
-## Origin and license
+## Происхождение и лицензия
 
-Wave Quench is released under the [MIT license](LICENSE). It uses [wwiserlib](https://github.com/qirashi/wwiserlib) for bank parsing and editing. The original parser and bank format research are credited to bnnm's [wwiser](https://github.com/bnnm/wwiser).
+Wave Quench распространяется по [лицензии MIT](LICENSE). Для разбора и редактирования банков используется [wwiserlib](https://github.com/qirashi/wwiserlib). Исследование формата банков и исходный парсер принадлежат автору [wwiser](https://github.com/bnnm/wwiser) (bnnm).
 
-Wave Quench also uses Qt, vgmstream and FFmpeg, miniaudio, aoTuV, libogg, libopus, LAME, miniz, and Microsoft Codicons. Third-party notices ship in the package's `licenses/` directory.
+Также используются Qt, vgmstream и FFmpeg, miniaudio, aoTuV, libogg, libopus, LAME, miniz и Microsoft Codicons. Уведомления о сторонних лицензиях включены в папку `licenses/` готовой сборки.
