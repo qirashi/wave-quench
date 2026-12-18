@@ -45,10 +45,16 @@ std::optional<std::int64_t> media_id(const std::filesystem::path& file) {
 }
 
 void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inputs) {
+    namespace fs = std::filesystem;
     std::vector<InputFile> found;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(
-             folder, std::filesystem::directory_options::skip_permission_denied)) {
-        if (!entry.is_regular_file()) {
+    for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied), end; it != end;
+         ++it) {
+        const auto& entry = *it;
+        std::error_code error;
+        if (entry.is_symlink(error)) {
+            it.disable_recursion_pending();
+        }
+        if (!entry.is_regular_file(error)) {
             continue;
         }
         if (const auto kind = file_kind(entry.path())) {

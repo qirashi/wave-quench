@@ -28,10 +28,10 @@ struct SearchQuery {
 
 struct SearchHit {
     const wwiser::Object* object = nullptr;
-    wwiser::FieldRef field;                // the value found, when a field holds it
-    std::optional<double> number;          // the value found: loops (0 forever), a property
+    wwiser::FieldRef field{};                // the value found, when a field holds it
+    std::optional<double> number{};          // the value found: loops (0 forever), a property
     const wwiser::Object* from = nullptr;  // Bus: the parent it takes the bus from; nullptr: its own
-    std::vector<std::int64_t> media;       // Storage: its .wem kept that way
+    std::vector<std::int64_t> media{};       // Storage: its .wem kept that way
 };
 
 // Loop: sounds with a loop count other than 1 (or a random one), Random and

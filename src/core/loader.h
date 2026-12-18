@@ -60,7 +60,7 @@ struct PackedSlot {
 struct LoadedBank {
     InputFile input;
     std::unique_ptr<wwiser::Root> root;
-    std::optional<PackedSlot> packed;  // read from a package, without a file of its own
+    std::optional<PackedSlot> packed{};  // read from a package, without a file of its own
 };
 
 struct LoadedPackage {

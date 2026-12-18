@@ -35,8 +35,8 @@ struct Property {
     std::optional<PropValue> value;
     // Linkable properties (per platform) are written as <ValueList>.
     bool linked = false;
-    std::optional<Modifier> modifier;
-    std::vector<XmlElement> rtpcs;  // <RTPC> elements of its <RTPCList>
+    std::optional<Modifier> modifier{};
+    std::vector<XmlElement> rtpcs{};  // <RTPC> elements of its <RTPCList>
 };
 
 // What a reference or an ItemRef points to.

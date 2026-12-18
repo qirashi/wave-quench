@@ -16,9 +16,9 @@ struct VersionChange {
     std::string file, name, id, language;
     std::uint64_t old_size = 0, new_size = 0;
     std::string old_links, new_links;
-    std::string old_name, new_name;
+    std::string old_name{}, new_name{};
     bool indirect = false;
-    std::string moved_from, moved_to;
+    std::string moved_from{}, moved_to{};
 };
 struct VersionComparison {
     std::vector<VersionChange> changes;

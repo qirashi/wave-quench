@@ -5,8 +5,7 @@
 
 class QWidget;
 
-// The system windows for opening. On Windows the folder window takes several
-// folders at once; elsewhere it is QFileDialog's. Empty: cancelled.
+// Windows and Linux support selecting several folders. Empty: cancelled.
 
 namespace wq::gui {
 

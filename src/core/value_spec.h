@@ -42,7 +42,7 @@ struct Choice {
 struct ValueSpec {
     Editor editor = Editor::Number;
     std::optional<ValueRange> range;  // what the authoring tool allows
-    std::span<const Choice> choices;  // of Choice
+    std::span<const Choice> choices{};  // of Choice
     std::int64_t flag_on = 1;         // the stored "yes" of a Flag (0xFF in some plugins)
 
     constexpr const Choice* choice(std::int64_t value) const noexcept {

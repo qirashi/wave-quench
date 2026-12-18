@@ -30,15 +30,18 @@
 #include "style_parts.h"
 #include "style_sheets.h"
 
-#include <QAbstractNativeEventFilter>
 #include <QApplication>
 #include <QFontDatabase>
-#include <QTimer>
 
 #include <array>
 #include <optional>
 
+#ifdef _WIN32
+#include <QAbstractNativeEventFilter>
+#include <QTimer>
+
 #include <windows.h>
+#endif
 
 namespace wq::gui {
 namespace style_parts {
@@ -68,6 +71,12 @@ FieldColors field_colors() {
 using namespace style_parts;
 
 namespace {
+std::array<QColor, 7> accent_shades(const QColor& accent) {
+    return {accent.lighter(190), accent.lighter(160), accent.lighter(130), accent,
+            accent.darker(120),  accent.darker(145),  accent.darker(175)};
+}
+
+#ifdef _WIN32
 // Windows' accent color in the shades it uses itself, from light to dark:
 // Light3, Light2, Light1, the accent, Dark1, Dark2, Dark3.
 std::optional<std::array<QColor, 7>> system_accent_shades() {
@@ -91,9 +100,7 @@ std::optional<std::array<QColor, 7>> system_accent_shades() {
         return std::nullopt;
     }
     const QColor accent(abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF);
-    shades = {accent.lighter(190), accent.lighter(160), accent.lighter(130), accent,
-              accent.darker(120),  accent.darker(145),  accent.darker(175)};
-    return shades;
+    return accent_shades(accent);
 }
 
 // Windows tells the windows when the accent color changes; the palette is
@@ -117,6 +124,16 @@ public:
 private:
     bool pending_ = false;
 };
+#else
+QColor desktop_accent;
+
+std::optional<std::array<QColor, 7>> system_accent_shades() {
+    if (!desktop_accent.isValid()) {
+        return std::nullopt;
+    }
+    return accent_shades(desktop_accent);
+}
+#endif
 }  // namespace
 
 namespace colors {
@@ -164,9 +181,14 @@ QFont mono_font() {
 }
 
 void install_style(QApplication& app) {
+#ifndef _WIN32
+    desktop_accent = app.palette().color(QPalette::Accent);
+#endif
     QApplication::setStyle(new ApplicationStyle);
     app.installEventFilter(new StyleFilter(&app));
+#ifdef _WIN32
     app.installNativeEventFilter(new AccentFilter);
+#endif
 }
 
 void apply_color_scheme(bool dark, bool system_accent) {
@@ -179,12 +201,10 @@ void apply_color_scheme(bool dark, bool system_accent) {
     const QColor menu_selected = dark ? window.lighter(125) : window.darker(108);
     const QColor menu_separator = dark ? window.lighter(130) : window.darker(112);
 
-    // Selection and checked buttons, and the color of progress: the Windows
-    // accent in either scheme, our blue where Windows gives none.
+    // Use the system accent for selections, checked buttons and progress when available.
     QColor highlight = dark ? QColor(0x37, 0x63, 0xAD) : QColor(0x88, 0xBB, 0xFF);
     theme().accent = QColor(0x3b, 0x82, 0xf6);
     if (const auto shades = system_accent ? system_accent_shades() : std::nullopt) {
-        // The shades Windows itself uses with each scheme.
         highlight = dark ? (*shades)[3] : (*shades)[0];
         theme().accent = dark ? (*shades)[2] : (*shades)[3];
     }

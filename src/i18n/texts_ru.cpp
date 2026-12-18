@@ -18,6 +18,9 @@ constexpr Entry kRussian[] = {
     {Text::CommonBus, "Шина"},
     {Text::CommonCancel, "Отмена"},
     {Text::CommonClose, "Закрыть"},
+    {Text::WindowMinimize, "Свернуть окно"},
+    {Text::WindowMaximize, "Развернуть окно"},
+    {Text::WindowRestore, "Восстановить размер окна"},
     {Text::CommonCodec, "Кодек"},
     {Text::CommonEvents, "События"},
     {Text::CommonExtractSounds, "Извлечь звуки (%1)…"},
@@ -987,6 +990,7 @@ constexpr Entry kRussian[] = {
     {Text::SessionModProjectSaved, "Проект сохранён: %1"},
     {Text::SessionModProjectNotSaved, "Проект не сохранён: %1"},
     {Text::SessionModProjectNotOpened, "Проект не открыт: %1"},
+    {Text::SessionModProjectGameFolderMissing, "Исходная папка игры недоступна:\n%1\nВыбрать её текущее расположение?"},
     {Text::SessionModProjectSourceMissing, "%1: звук не найден, его .wem сохранён без него"},
     {Text::SessionModProjectApplied, "Проект %1: без замечаний применено правок %2 из %3"},
     {Text::SessionModProjectChangeSkipped, "Правка %1 (%2) не применена: %3"},
@@ -1306,6 +1310,7 @@ constexpr Entry kRussian[] = {
      "id_xxxxxxx_<ID> с тем же хешем: ID после сборки не изменятся."},
 
     // Open dialogs
+    {Text::OpenDialogSelectFolders, "Для выбора нескольких папок удерживайте Ctrl или Shift."},
     {Text::OpenDialogBankFilesBnkPckWem,
      "Файлы звука (*.bnk *.pck *.wem);;Банки (*.bnk);;Пакеты (*.pck);;Все файлы (*)"},
 

@@ -6,13 +6,17 @@ rem   build.cmd release [cli]   Local Release with the system MSVC runtime
 rem   build.cmd debug [cli]     Local Debug with the system MSVC runtime
 rem   build.cmd portable [cli]  Release package with app-local MSVC DLLs
 rem   build.cmd cli             Local Release of the CLI only, no Qt needed
+rem   build.cmd linux [release | debug] [cli | gui | tests]   Linux build through WSL
 setlocal EnableExtensions
 cd /d "%~dp0"
-
-rem Do not build or test while a Wave Quench executable is running.
-powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $running = @(Get-Process | Where-Object { $_.ProcessName -in @('WaveQuench', 'WaveQuenchCLI') }); if ($running.Count) { foreach ($p in $running) { Write-Host ('[ERROR] Running: {0}.exe (PID {1}) {2}' -f $p.ProcessName, $p.Id, $p.Path) }; Write-Host '[ERROR] Close Wave Quench before continuing.'; exit 1 }; exit 0"
-if errorlevel 1 exit /b 1
-
+set "WQ_LINUX_MODE="
+set "WQ_LINUX_TARGET="
+if /i "%~1"=="linux" (
+    if not "%~4"=="" goto :usage
+    set "WQ_LINUX_MODE=%~2"
+    set "WQ_LINUX_TARGET=%~3"
+    goto :linux
+)
 
 set "CONFIG="
 set "GUI=ON"
@@ -35,11 +39,16 @@ for %%a in (%*) do (
 )
 
 if "%~1"=="" call :choose_build || exit /b 1
+if defined WQ_LINUX_MODE goto :linux
 if not defined CONFIG set "CONFIG=release"
 if "%CONFIG%-%PORTABLE%"=="debug-ON" goto :usage
 
-set "WQ_PACKAGE_NAME=WaveQuench-Release"
-if "%CONFIG%"=="debug" set "WQ_PACKAGE_NAME=WaveQuench-Debug"
+rem Do not update the Windows binaries while they are running.
+powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $running = @(Get-Process | Where-Object { $_.ProcessName -in @('WaveQuench', 'WaveQuenchCLI') }); if ($running.Count) { foreach ($p in $running) { Write-Host ('[ERROR] Running: {0}.exe (PID {1}) {2}' -f $p.ProcessName, $p.Id, $p.Path) }; Write-Host '[ERROR] Close Wave Quench before continuing.'; exit 1 }; exit 0"
+if errorlevel 1 exit /b 1
+
+set "WQ_PACKAGE_NAME=WaveQuench-Windows-Release"
+if "%CONFIG%"=="debug" set "WQ_PACKAGE_NAME=WaveQuench-Windows-Debug"
 if "%PORTABLE%"=="ON" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-Portable"
 if "%GUI%"=="OFF" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-CLI"
 set "WQ_PACKAGE_OUTPUT=%~dp0%WQ_PACKAGE_NAME%"
@@ -74,6 +83,11 @@ set "WQ_BUILD_EXIT=%errorlevel%"
 chcp %WQ_ORIGINAL_CODE_PAGE% >nul
 exit /b %WQ_BUILD_EXIT%
 
+:linux
+if defined QT6_HOME_LINUX set "WSLENV=QT6_HOME_LINUX/u:%WSLENV%"
+wsl.exe --cd "%CD%" -- bash ./build-linux.sh "%WQ_LINUX_MODE%" "%WQ_LINUX_TARGET%"
+exit /b %errorlevel%
+
 :build_and_deploy
 echo === Configure (%CONFIG%)
 rem Refresh caches created before the code page was fixed. CMake
@@ -81,7 +95,7 @@ rem redetects the localized prefix and rebuilds the affected objects once.
 set "WQ_CONFIGURE_FRESH="
 if exist "build\%CONFIG%\CMakeCache.txt" if not exist "build\%CONFIG%\CMakeFiles\wavequench-ninja-utf8" set "WQ_CONFIGURE_FRESH=--fresh"
 rem Resolve the Qt kit again when configuring so cached paths cannot override QT6_HOME_64.
-cmake --preset %CONFIG% %WQ_CONFIGURE_FRESH% -U "Qt6*_DIR" -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PORTABLE% || goto :failed
+cmake --preset %CONFIG% %WQ_CONFIGURE_FRESH% -U "Qt6*_DIR" -DWAVEQUENCH_BUILD_GUI=%GUI% -DWAVEQUENCH_BUILD_TESTS=OFF -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=%PORTABLE% || goto :failed
 if defined WQ_CONFIGURE_FRESH (
     echo === Refresh build outputs once
     cmake --build --preset %CONFIG% --target clean || goto :failed
@@ -104,10 +118,12 @@ exit /b 0
 
 :choose_build
 powershell.exe -NoLogo -NoProfile -Command ^
-    "Write-Host 'Local: [0/Enter] Release  [1] Debug  [2] Release CLI  [3] Debug CLI';" ^
-    "Write-Host 'Packages: [4] Portable  [5] Portable CLI' -NoNewline;" ^
-    "if ([Console]::IsInputRedirected) { $key = [Console]::ReadLine() } else { $key = [Console]::ReadKey($true).KeyChar; Write-Host };" ^
-    "if ([string]::IsNullOrEmpty($key) -or $key -eq [char]13) { exit 0 }; if ([string]$key -match '^[0-5]$') { exit ([int][string]$key) }; exit 6"
+    "Write-Host 'Windows local: [0/Enter] Release  [1] Debug  [2] Release CLI  [3] Debug CLI';" ^
+    "Write-Host 'Windows packages: [4] Portable  [5] Portable CLI';" ^
+    "Write-Host 'Linux CLI: [6] Release  [7] Debug';" ^
+    "Write-Host 'Linux GUI: [8] Release  [9] Debug' -NoNewline;" ^
+    "if ([Console]::IsInputRedirected) { $key = ([string][Console]::ReadLine()).Trim() } else { $key = [Console]::ReadKey($true).KeyChar; Write-Host };" ^
+    "if ([string]::IsNullOrEmpty($key) -or $key -eq [char]13) { exit 0 }; if ([string]$key -match '^[0-9]$') { exit ([int][string]$key) }; exit 10"
 set "WQ_CHOICE=%errorlevel%"
 if "%WQ_CHOICE%"=="0" exit /b 0
 if "%WQ_CHOICE%"=="1" (
@@ -132,11 +148,30 @@ if "%WQ_CHOICE%"=="5" (
     set "GUI=OFF"
     exit /b 0
 )
-echo [ERROR] Choose 0, 1, 2, 3, 4, or 5.
+if "%WQ_CHOICE%"=="6" (
+    set "WQ_LINUX_MODE=release"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="7" (
+    set "WQ_LINUX_MODE=debug"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="8" (
+    set "WQ_LINUX_MODE=release"
+    set "WQ_LINUX_TARGET=gui"
+    exit /b 0
+)
+if "%WQ_CHOICE%"=="9" (
+    set "WQ_LINUX_MODE=debug"
+    set "WQ_LINUX_TARGET=gui"
+    exit /b 0
+)
+echo [ERROR] Choose a number from 0 to 9.
 exit /b 1
 
 :usage
 echo Usage: build.cmd [release ^| debug ^| portable] [cli]
+echo        build.cmd linux [release ^| debug] [cli ^| gui ^| tests]
 exit /b 1
 
 :failed

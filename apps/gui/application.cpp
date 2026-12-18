@@ -97,9 +97,11 @@ void initialize_application(QApplication& app) {
     QCoreApplication::setApplicationName(kSettingsName);
     QCoreApplication::setApplicationVersion(QStringLiteral(WAVEQUENCH_VERSION));
     QGuiApplication::setApplicationDisplayName(kAppName);
+#ifdef _WIN32
     // A winId() before a window is shown would make its siblings native, the
     // title bar among them (see TitleBar.cpp of Texture Core).
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
+#endif
     install_qt_texts(app);
 
     install_style(app);

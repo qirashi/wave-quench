@@ -36,11 +36,11 @@ struct Pcm {
     int channels = 0;
     int sample_rate = 0;
     std::vector<float> samples;  // interleaved
-    std::optional<PcmLoop> loop;  // the source's own (the "smpl" of a WAV)
-    std::vector<PcmMarker> markers;
-    std::optional<std::uint32_t> channel_mask;  // explicit WAV speaker mask, if known
+    std::optional<PcmLoop> loop{};  // the source's own (the "smpl" of a WAV)
+    std::vector<PcmMarker> markers{};
+    std::optional<std::uint32_t> channel_mask{};  // explicit WAV speaker mask, if known
     bool ambisonic = false;                     // ACN/SN3D in memory
-    std::optional<ConvolutionFormat> convolution;
+    std::optional<ConvolutionFormat> convolution{};
 
     std::size_t frames() const noexcept {
         return channels > 0 ? samples.size() / static_cast<std::size_t>(channels) : 0;

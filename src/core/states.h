@@ -45,7 +45,7 @@ struct StateAssignment {
     std::int64_t state_id = 0;
     std::int64_t values_id = 0;      // up to v145: the CAkState with the values (ulStateInstanceID)
     std::vector<StateValue> values;  // since v146: the values kept in the state itself
-    NodeView legacy_params;
+    NodeView legacy_params{};
 };
 
 struct StateGroupUse {

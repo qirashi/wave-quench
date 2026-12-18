@@ -26,25 +26,24 @@ class QApplication;
 class QDialog;
 class QMainWindow;
 class QMenuBar;
-class QWidget;
+class QVBoxLayout;
 
 namespace wq::gui {
-// Use the shared title bar for top-level Qt dialogs, including standard dialogs.
+// On Windows and Linux (X11 or Wayland), use the shared title bar for top-level Qt dialogs.
 void install_dialog_title_bars(QApplication& app);
 
-// Replaces the system caption of the window with a title bar of its own: the
-// window icon and the menu bar (if any) on the left, the title in the middle
-// and the window buttons on the right. The system frame stays around the other sides, so the window
-// still resizes, snaps and has its shadow and rounded corners; the bar's free
-// space drags it.
+// On Windows and Linux (X11 or Wayland), the main window shares one row
+// between its icon, menu bar, title and window buttons. Dragging its free
+// space moves the window.
 //
 // Call it before the saved geometry is restored: the caption has to be gone by
 // then, or the window would shift by its height on every launch.
-void install_title_bar(QMainWindow* window, QMenuBar* menu_bar = nullptr);
+//
+// Other platforms use the system caption and the main window's menu bar.
+void install_title_bar(QMainWindow* window, QMenuBar* menu_bar);
 
-// The same for a dialog, with the close button alone. The bar it returns goes on
-// top of the dialog's layout, without margins. When the dialog's title is what its
+// Adds a custom bar to the top of a dialog's layout. When the dialog's title is what its
 // "titleLead" property holds, a space and a name, the lead is shown in gray. The
 // property is set before the title.
-QWidget* install_title_bar(QDialog* dialog);
+void install_title_bar(QDialog* dialog, QVBoxLayout& layout);
 }  // namespace wq::gui

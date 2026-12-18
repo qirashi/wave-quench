@@ -183,10 +183,9 @@ QString originals_summary(const wq::project::ProjectExportReport& report) {
 
 void report_to_log(Session& session, const wq::project::ProjectExportReport& report, bool shared) {
     if (!report.project_file.empty()) {
-        session.log(wwiser::LogLevel::Info,
-                    tx(Text::ProjectExportWritten)
-                        .arg(QDir::toNativeSeparators(QString::fromStdWString(report.project_file.wstring())))
-                        .arg(summary(report)));
+        session.log(
+            wwiser::LogLevel::Info,
+            tx(Text::ProjectExportWritten).arg(QDir::toNativeSeparators(qs(report.project_file))).arg(summary(report)));
     }
     if (shared) {
         session.log(wwiser::LogLevel::Info, originals_summary(report));

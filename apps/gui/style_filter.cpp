@@ -36,9 +36,75 @@
 #include <QScrollBar>
 #include <QWheelEvent>
 
+#ifdef __linux__
+#include "style_parts.h"
+
+#include <QDialog>
+#include <QFileDialog>
+#include <QMainWindow>
+#include <QPainter>
+#include <QRegion>
+#endif
+
 namespace wq::gui::style_parts {
+#ifdef __linux__
+namespace {
+const auto kWindowOutlineName = QStringLiteral("windowOutline");
+
+class WindowOutline final : public QWidget {
+public:
+    explicit WindowOutline(QWidget* window) : QWidget(window) {
+        setObjectName(kWindowOutlineName);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        window->installEventFilter(this);
+        update_outline();
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override {
+        switch (event->type()) {
+            case QEvent::Resize:
+            case QEvent::Show:
+            case QEvent::WindowStateChange: update_outline(); break;
+            default: break;
+        }
+        return false;
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        const auto colors = palette();
+        QPainter painter(this);
+        painter.fillRect(rect(), mix(colors.color(QPalette::Window), colors.color(QPalette::WindowText), 72));
+    }
+
+private:
+    void update_outline() {
+        const auto* window = parentWidget();
+        // Paint just inside the window so resize handles and native geometry still work.
+        setGeometry(window->rect());
+        setMask(QRegion(rect()).subtracted(rect().adjusted(1, 1, -1, -1)));
+        setVisible(!window->isMaximized() && !window->isFullScreen());
+        raise();
+    }
+};
+}  // namespace
+#endif
+
 bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
     switch (event->type()) {
+#ifdef __linux__
+        case QEvent::Show:
+            if (auto* window = qobject_cast<QWidget*>(object); window && window->isWindow()) {
+                const bool dialog = qobject_cast<QDialog*>(window) && !qobject_cast<QFileDialog*>(window);
+                const bool custom_main =
+                    qobject_cast<QMainWindow*>(window) && window->windowFlags().testFlag(Qt::FramelessWindowHint);
+                if ((dialog || custom_main) &&
+                    !window->findChild<QWidget*>(kWindowOutlineName, Qt::FindDirectChildrenOnly)) {
+                    new WindowOutline(window);
+                }
+            }
+            break;
+#endif
         case QEvent::Polish:
             if (auto* bar = qobject_cast<QScrollBar*>(object)) {
                 OverlayScrollBar::attach(bar);

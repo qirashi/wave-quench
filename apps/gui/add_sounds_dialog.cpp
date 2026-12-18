@@ -111,7 +111,7 @@ public:
         auto* outer = new QVBoxLayout(this);
         outer->setContentsMargins(0, 0, 0, 0);
         outer->setSpacing(0);
-        outer->addWidget(install_title_bar(this));
+        install_title_bar(this, *outer);
         outer->addLayout(content, 1);
         resize(640, 520);
         remember_geometry(this, QStringLiteral("add-sounds"));

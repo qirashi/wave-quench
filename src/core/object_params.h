@@ -26,7 +26,7 @@ struct ObjectParam {
     wwiser::FieldRef value;                // a field or a bit of one; empty: not in the bank, `fallback` applies
     const wwiser::Field* min = nullptr;    // the randomizer range of a property
     const wwiser::Field* max = nullptr;
-    std::optional<double> fallback;      // Wwise's default of a property the bank leaves out
+    std::optional<double> fallback{};      // Wwise's default of a property the bank leaves out
     const PropertyInfo* info = nullptr;  // nullptr: not in the table
     int nth = 0;                         // of a field the bank repeats (auxID 1-4); 0 if it is one
 };

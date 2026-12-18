@@ -105,11 +105,11 @@ struct MusicExit {
 // Segments of a music playlist being laid out.
 struct PlaylistRun {
     double start = 0;                     // of the playlist
-    std::optional<std::size_t> previous;  // in the segments laid: the last one of the playlist
-    std::optional<double> end;            // of the last voice
+    std::optional<std::size_t> previous{};  // in the segments laid: the last one of the playlist
+    std::optional<double> end{};            // of the last voice
     std::size_t played = 0;
     bool stopped = false;  // an endless item is laid: nothing after it plays
-    std::vector<const PlaylistItem*> jump_path;  // from the selected item up to the root, consumed from the back
+    std::vector<const PlaylistItem*> jump_path{};  // from the selected item up to the root, consumed from the back
 };
 
 std::vector<std::int64_t> child_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& parent);

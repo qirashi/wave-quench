@@ -17,35 +17,56 @@ using wwiser::path_to_utf8;
 
 int usage() {
     std::cerr << "usage:\n"
-                 "  WaveQuenchCLI fnv <names...>\n"
-                 "  WaveQuenchCLI fnv --id <DEC or HEX> [--prefix <text>] [--suffix <text>]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " fnv <names...>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " fnv --id <DEC or HEX> [--prefix <text>] [--suffix <text>]\n"
                  "                 [--min-length 0..12] [--max-length 0..12] [--alphabet <chars>]\n"
                  "                 [--no-heuristic] [--wqn <file>] [--bases-only]\n"
-                 "  WaveQuenchCLI property <files...> --id <object> [--list [--verbose] | --get Name | --set Name=Value | --add Name=Value | --reset Name | --remove Name] [-o <folder>]\n"
-                 "  WaveQuenchCLI rtpc|state <files...> --id <object> --list\n"
-                 "  WaveQuenchCLI info    <files...>\n"
-                 "  WaveQuenchCLI events  <files...>\n"
-                 "  WaveQuenchCLI check-streamed <banks, packages or folders...> [--linked]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " property <files...> --id <object> [--list [--verbose] | --get Name | --set Name=Value | --add "
+                 "Name=Value | --reset Name | --remove Name] [-o <folder>]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " rtpc|state <files...> --id <object> --list\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " info    <files...>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " events  <files...>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " check-streamed <banks, packages or folders...> [--linked]\n"
                  "                 Compare loaded HIRC and external WEM with ReferencedStreamedFiles.\n"
                  "                 Exit 2 if the comparison finds discrepancies.\n"
-                 "  WaveQuenchCLI merge-report-names <reports.json/xml...> -o <new.wqn>\n"
-                 "  WaveQuenchCLI find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
-                 "  WaveQuenchCLI extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " merge-report-names <reports.json/xml...> -o <new.wqn>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
                  "                 [encoding]   (--format wem: the .wem as it is)\n"
-                 "  WaveQuenchCLI replace <files...> --id <wem id> --wem <file> -o <folder>\n"
-                 "  WaveQuenchCLI replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
-                 "  WaveQuenchCLI variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " replace <files...> --id <wem id> --wem <file> -o <folder>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " replace <files...> --folder <sounds> -o <folder> [--top-only] [--every-wem]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
                  "                 [--weight <sound id>=<weight>]... -o <folder> [--switch <id>] [--stream]\n"
                  "                 [--drop-references]\n"
                  "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
-                 "  WaveQuenchCLI encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
-                 "  WaveQuenchCLI dump    <files...> -o <file.xml>\n"
-                 "  WaveQuenchCLI wav     <files...> --id <wem id> [-o <file.wav>]\n"
-                 "  WaveQuenchCLI project <files...> -o <folder> [--wwise 2019.2|2023.1] [--no-audio]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " dump    <files...> -o <file.xml>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " wav     <files...> --id <wem id> [-o <file.wav>]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " project <files...> -o <folder> [--wwise 2019.2|2023.1] [--no-audio]\n"
                  "                 [--originals <existing folder> | --source-paths] [--object-paths]\n"
-                 "  WaveQuenchCLI project <files...> --extract-originals --originals <existing folder>\n"
-                 "  WaveQuenchCLI apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
-                 "  WaveQuenchCLI convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " project <files...> --extract-originals --originals <existing folder>\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
                  "                 [encoding] [--top-only] [--skip-existing] [--like <file.wem>]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"

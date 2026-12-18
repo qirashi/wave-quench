@@ -32,9 +32,15 @@ chcp %OLD_CP% >nul
 exit /b %RESULT%
 
 :run
-set "DIR=build\tests-%CONFIG%"
-cmake -S . -B "%DIR%" -G Ninja -DCMAKE_BUILD_TYPE=%CONFIG% -DWAVEQUENCH_BUILD_GUI=OFF -DWAVEQUENCH_BUILD_TESTS=ON "-DWWISER_TESTDATA_DIR=%WQ_TESTDATA%" || exit /b 1
-cmake --build "%DIR%" || exit /b 1
+set "PRESET=release"
+if /i "%CONFIG%"=="Debug" set "PRESET=debug"
+set "DIR=build\%PRESET%"
+set "WQ_CONFIGURE_FRESH="
+if exist "%DIR%\CMakeCache.txt" if not exist "%DIR%\CMakeFiles\wavequench-ninja-utf8" set "WQ_CONFIGURE_FRESH=--fresh"
+cmake --preset %PRESET% %WQ_CONFIGURE_FRESH% -DWAVEQUENCH_BUILD_GUI=OFF -DWAVEQUENCH_BUILD_TESTS=ON -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=OFF "-DWWISER_TESTDATA_DIR=%WQ_TESTDATA%" || exit /b 1
+if defined WQ_CONFIGURE_FRESH cmake --build --preset %PRESET% --target clean || exit /b 1
+if not exist "%DIR%\CMakeFiles\wavequench-ninja-utf8" type nul > "%DIR%\CMakeFiles\wavequench-ninja-utf8" || exit /b 1
+cmake --build --preset %PRESET% --target wavequench_cli wavequench_audio_tests wavequench_event_tests wavequench_action_tests wwiser_tests || exit /b 1
 ctest --test-dir "%DIR%" --output-on-failure --no-tests=error
 exit /b %errorlevel%
 

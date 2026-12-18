@@ -29,6 +29,9 @@ enum class Text : std::uint16_t {
     CommonBus,
     CommonCancel,
     CommonClose,
+    WindowMinimize,
+    WindowMaximize,
+    WindowRestore,
     CommonCodec,
     CommonEvents,
     CommonExtractSounds,
@@ -813,6 +816,7 @@ enum class Text : std::uint16_t {
     SessionModProjectSaved,
     SessionModProjectNotSaved,
     SessionModProjectNotOpened,
+    SessionModProjectGameFolderMissing,
     SessionModProjectSourceMissing,
     SessionModProjectApplied,
     SessionModProjectChangeSkipped,
@@ -1093,6 +1097,7 @@ enum class Text : std::uint16_t {
 
     // Open dialogs
     OpenDialogBankFilesBnkPckWem,
+    OpenDialogSelectFolders,
 
     // Buttons
     ButtonsCollapseAllSections,

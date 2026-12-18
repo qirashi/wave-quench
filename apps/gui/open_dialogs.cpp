@@ -13,6 +13,15 @@
 
 #include <memory>
 #include <string>
+#elif defined(__linux__)
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QLabel>
+#include <QPushButton>
+#include <QTreeView>
+#include <QVBoxLayout>
 #endif
 
 namespace wq::gui {
@@ -105,6 +114,51 @@ QStringList choose_files(QWidget* parent, const QString& title, const QString& s
 }
 
 QStringList choose_folders(QWidget* parent, const QString& title, const QString& start) {
+#ifdef __linux__
+    QDialog dialog(parent);
+    dialog.setWindowTitle(title);
+    dialog.resize(640, 480);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* hint = new QLabel(tx(Text::OpenDialogSelectFolders), &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto* tree = new QTreeView(&dialog);
+    auto* folders = new QFileSystemModel(tree);
+    folders->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    tree->setModel(folders);
+    tree->setRootIndex(folders->setRootPath(QDir::rootPath()));
+    tree->setHeaderHidden(true);
+    tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree->setSelectionBehavior(QAbstractItemView::SelectRows);
+    for (int column = 1; column < folders->columnCount(); ++column) {
+        tree->hideColumn(column);
+    }
+    const auto initial = QFileInfo(start).isDir() ? start : QDir::homePath();
+    const auto start_index = folders->index(initial);
+    for (auto index = start_index.parent(); index.isValid(); index = index.parent()) {
+        tree->expand(index);
+    }
+    tree->selectionModel()->setCurrentIndex(start_index, QItemSelectionModel::NoUpdate);
+    layout->addWidget(tree);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
+    auto* open = buttons->button(QDialogButtonBox::Open);
+    const auto update_open = [tree, open] { open->setEnabled(tree->selectionModel()->hasSelection()); };
+    QObject::connect(tree->selectionModel(), &QItemSelectionModel::selectionChanged, &dialog, update_open);
+    update_open();
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    QStringList paths;
+    if (dialog.exec() == QDialog::Accepted) {
+        for (const auto& index : tree->selectionModel()->selectedRows()) {
+            paths << folders->filePath(index);
+        }
+    }
+    return paths;
+#else
 #ifdef _WIN32
     bool available = true;
     QStringList paths = native_folders(parent, title, start, available);
@@ -114,6 +168,7 @@ QStringList choose_folders(QWidget* parent, const QString& title, const QString&
 #endif
     const QString folder = choose_folder(parent, title, start);
     return folder.isEmpty() ? QStringList{} : QStringList{folder};
+#endif
 }
 
 QString choose_folder(QWidget* parent, const QString& title, const QString& start) {

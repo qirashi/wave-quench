@@ -188,7 +188,7 @@ struct ApplyResult {
     std::size_t record = 0;  // index in ModProject::changes
     ApplyStatus status = ApplyStatus::Applied;
     ApplyReason reason = ApplyReason::None;
-    std::string detail;
+    std::string detail{};
 };
 
 // A .wem made again from its sound for another original (audio::encode_replacement):

@@ -4,6 +4,7 @@
 
 #include <wwiser/parser.h>
 
+#include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
@@ -32,7 +33,8 @@ QString qs(const Path& path) {
 }
 
 inline std::filesystem::path to_path(const QString& text) {
-    return std::filesystem::path(text.toStdWString());
+    const QByteArray utf8 = text.toUtf8();
+    return wwiser::utf8_to_path(std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
 }
 
 inline QString id_text(std::int64_t id) {

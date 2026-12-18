@@ -18,6 +18,9 @@ constexpr Entry kEnglish[] = {
     {Text::CommonBus, "Bus"},
     {Text::CommonCancel, "Cancel"},
     {Text::CommonClose, "Close"},
+    {Text::WindowMinimize, "Minimize window"},
+    {Text::WindowMaximize, "Maximize window"},
+    {Text::WindowRestore, "Restore window"},
     {Text::CommonCodec, "Codec"},
     {Text::CommonEvents, "Events"},
     {Text::CommonExtractSounds, "Extract sounds (%1)…"},
@@ -988,6 +991,8 @@ constexpr Entry kEnglish[] = {
     {Text::SessionModProjectSaved, "Project saved: %1"},
     {Text::SessionModProjectNotSaved, "Project not saved: %1"},
     {Text::SessionModProjectNotOpened, "Project not opened: %1"},
+    {Text::SessionModProjectGameFolderMissing,
+     "The original game folder is unavailable:\n%1\nChoose its current location?"},
     {Text::SessionModProjectSourceMissing, "%1: the sound is not found, its .wem is saved without it"},
     {Text::SessionModProjectApplied, "Project %1: %2 of %3 changes applied as they were"},
     {Text::SessionModProjectChangeSkipped, "Change %1 (%2) not applied: %3"},
@@ -1313,6 +1318,7 @@ constexpr Entry kEnglish[] = {
      "id_xxxxxxx_<ID> with the same hash: the IDs won’t change after building."},
 
     // Open dialogs
+    {Text::OpenDialogSelectFolders, "Hold Ctrl or Shift to select several folders."},
     {Text::OpenDialogBankFilesBnkPckWem,
      "Sound files (*.bnk *.pck *.wem);;Banks (*.bnk);;Packages (*.pck);;All files (*)"},
 

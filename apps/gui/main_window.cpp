@@ -66,6 +66,7 @@
 #include <QScopedValueRollback>
 #include <QSettings>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyleOptionComboBox>
 #include <QTabBar>
@@ -143,7 +144,14 @@ XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
     layout->addWidget(keys, 1);
     const auto root = QDir(QApplication::applicationDirPath()).filePath(QStringLiteral("WaveQuench/xorpads"));
     const auto previous = settings().value(kLastXorpadFolder).toString();
-    const auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+    auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+#ifdef __linux__
+    const auto user_data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (!user_data.isEmpty()) {
+        const QDir user_keys(QDir(user_data).filePath(QStringLiteral("xorpads")));
+        dirs.append(user_keys.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase));
+    }
+#endif
     for (const auto& dir : dirs) {
         const QFileInfo key(QDir(dir.absoluteFilePath()).filePath(QStringLiteral("xorpad.bin")));
         if (!key.isFile() || !key.isReadable() || key.size() == 0) {
@@ -151,7 +159,8 @@ XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
         }
         auto* item = new QListWidgetItem(icons::get(QStringLiteral("folder")), dir.fileName(), keys);
         item->setData(Qt::UserRole, key.absoluteFilePath());
-        if (item->text() == previous) {
+        item->setToolTip(QDir::toNativeSeparators(key.absoluteFilePath()));
+        if (key.absoluteFilePath() == previous || (item->text() == previous && !keys->currentItem())) {
             keys->setCurrentItem(item);
         }
     }
@@ -281,7 +290,11 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
                 session.log(wwiser::LogLevel::Info,
                             tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(file)));
                 if (selection.source == XorpadSource::Library) {
+#ifdef __linux__
+                    settings().setValue(kLastXorpadFolder, file);
+#else
                     settings().setValue(kLastXorpadFolder, selection.folder);
+#endif
                 }
                 return key;
             }

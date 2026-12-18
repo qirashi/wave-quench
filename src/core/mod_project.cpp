@@ -265,6 +265,12 @@ std::string project_path_text(const std::filesystem::path& folder, const std::fi
 
 std::filesystem::path project_path(std::string_view text, const std::filesystem::path& project_file) {
     const auto path = wwiser::utf8_to_path(text);
+#ifndef _WIN32
+    // Keep an unavailable Windows drive path intact for the folder chooser.
+    if (text.size() >= 3 && text[1] == ':' && text[2] == '/') {
+        return path.lexically_normal();
+    }
+#endif
     return (path.is_absolute() ? path : project_file.parent_path() / path).lexically_normal();
 }
 

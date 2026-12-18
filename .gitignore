@@ -6,3 +6,13 @@ WaveQuench-Release-Portable-CLI/
 WaveQuench-Debug/
 WaveQuench-CLI/
 WaveQuench-Debug-CLI/
+/WaveQuench-Windows-Release/
+/WaveQuench-Windows-Release-CLI/
+/WaveQuench-Windows-Release-Portable/
+/WaveQuench-Windows-Release-Portable-CLI/
+/WaveQuench-Windows-Debug/
+/WaveQuench-Windows-Debug-CLI/
+/WaveQuench-Linux-Release-CLI/
+/WaveQuench-Linux-Debug-CLI/
+/WaveQuench-Linux-Release/
+/WaveQuench-Linux-Debug/

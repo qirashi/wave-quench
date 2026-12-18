@@ -3,6 +3,7 @@
 #include "application.h"
 #include "gui_text.h"
 #include "name_base_store.h"
+#include "open_dialogs.h"
 #include "qt_text.h"
 
 #include "audio/replacement.h"
@@ -18,9 +19,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMessageBox>
 #include <QMetaObject>
 #include <QPointer>
 #include <QSettings>
+#include <QWidget>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -182,7 +185,14 @@ void Session::start_load(const QStringList& paths, std::vector<wq::InputFile> mo
     for (const QString& path : paths) {
         files.push_back(to_path(QDir::fromNativeSeparators(path)));
     }
-    auto inputs = wq::collect_inputs(files);
+    std::vector<wq::InputFile> inputs;
+    for (const auto& file : files) {
+        try {
+            std::ranges::move(wq::collect_inputs(std::span(&file, 1)), std::back_inserter(inputs));
+        } catch (const std::filesystem::filesystem_error& e) {
+            log(wwiser::LogLevel::Error, qs(e.what()));
+        }
+    }
     std::ranges::move(more, std::back_inserter(inputs));
     if (inputs.empty()) {
         log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
@@ -465,11 +475,35 @@ void Session::open_mod_project(const QString& file) {
     // program started by a file association may get a relative path.
     const auto path = to_path(QDir::fromNativeSeparators(QFileInfo(file).absoluteFilePath()));
     wq::ModProject project;
+    std::vector<wq::InputFile> inputs;
     try {
         const wq::ZipReader archive(path);
         project = wq::read_mod_project(archive, path);
+
+        if (!project.game_folder.empty() && !QFileInfo(qs(project.game_folder)).isDir()) {
+            auto* window = qobject_cast<QWidget*>(parent());
+            const auto title = tx(Text::MainOpenModProjectTitle);
+            if (QMessageBox::question(window, title,
+                                      tx(Text::SessionModProjectGameFolderMissing).arg(qs(project.game_folder))) !=
+                QMessageBox::Yes) {
+                return;
+            }
+            const auto chosen = choose_folder(window, title, QFileInfo(file).absolutePath());
+            if (chosen.isEmpty()) {
+                return;
+            }
+            project.game_folder = to_path(chosen);
+            if (!QFileInfo(qs(project.mod_folder)).isDir()) {
+                project.mod_folder.clear();
+            }
+        }
+        inputs = wq::project_inputs(project);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, tx(Text::SessionModProjectNotOpened).arg(qs(e.what())));
+        return;
+    }
+    if (inputs.empty()) {
+        log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
         return;
     }
     clear();
@@ -484,12 +518,7 @@ void Session::open_mod_project(const QString& file) {
     if (!project.voice_language.empty()) {
         chosen_voice_language_ = qs(project.voice_language);
     }
-    auto inputs = wq::project_inputs(project);
     emit files_changed();
-    if (inputs.empty()) {
-        log(wwiser::LogLevel::Warning, tx(Text::SessionNoBnkPckOrWemFiles));
-        return;
-    }
     pending_project_ = PendingProject{std::move(project)};
     log(wwiser::LogLevel::Info, tx(Text::SessionLoadingFiles).arg(inputs.size()));
     start_job(std::move(inputs));

@@ -87,7 +87,7 @@ std::optional<MediaLocation> Workspace::preferred_copy(std::int64_t id) const {
         });
         return it != copies.end() ? std::optional(*it) : std::nullopt;
     };
-    for (const auto [whole, voiced] : {std::pair(true, true), {true, false}, {false, true}, {false, false}}) {
+    for (const auto& [whole, voiced] : {std::pair(true, true), {true, false}, {false, true}, {false, false}}) {
         if (auto copy = first(whole, voiced)) {
             return copy;
         }

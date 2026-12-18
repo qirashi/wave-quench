@@ -10,7 +10,7 @@ Initialize dependencies with `git submodule update --init --recursive`. Use Visu
 
 - `build.cmd` opens the build menu. Enter selects local Release. Use `release` or `debug` for local builds with the system MSVC runtime, and `portable` for a Release package with app-local MSVC DLLs.
 - Add `cli` to any mode to build only the command-line tool without Qt. The corresponding output folder ends in `-CLI`.
-- Local modes update their output folders in place. Portable modes recreate only the package folder. Compilation caches are shared by configuration under `build/release/` and `build/debug/`. See [Building](README.md#building) for the full menu and output paths.
+- Local modes update their output folders in place. Portable modes recreate only the package folder. Compilation caches are shared by configuration under `build/release/` and `build/debug/`. See [Build guide](BUILD.md) for the full menu and output paths.
 
 ## Coding Style
 

@@ -23,7 +23,7 @@ struct MediaProblem {
     std::int64_t media = 0;
     std::int64_t found = 0;     // what the bank says: an offset, a size, a codec plugin
     std::int64_t expected = 0;  // what the .wem says
-    std::optional<wwiser::WemInfo> wem;
+    std::optional<wwiser::WemInfo> wem{};
 };
 
 // The DIDX entry (MediaHeader) a field is in; nullptr for other fields.

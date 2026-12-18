@@ -59,7 +59,7 @@ ProgressWindow::ProgressWindow(const QString& title, const QString& text, QWidge
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
-    outer->addWidget(install_title_bar(this));
+    install_title_bar(this, *outer);
     outer->addLayout(content);
     setFixedWidth(kWidth);
     set_progress(0, 0);

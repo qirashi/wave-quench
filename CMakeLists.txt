@@ -19,17 +19,31 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# The default CMake install uses the system MSVC runtime.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/WaveQuench-Release" CACHE PATH "" FORCE)
+    set(package_config Release)
+    if(CMAKE_BUILD_TYPE)
+        set(package_config "${CMAKE_BUILD_TYPE}")
+    endif()
+    set(package_name "WaveQuench-${CMAKE_SYSTEM_NAME}-${package_config}")
+    if(WAVEQUENCH_PACKAGE_MSVC_RUNTIME)
+        string(APPEND package_name "-Portable")
+    endif()
+    if(NOT WAVEQUENCH_BUILD_GUI)
+        string(APPEND package_name "-CLI")
+    endif()
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/${package_name}" CACHE PATH "" FORCE)
 endif()
 set(CMAKE_INSTALL_BINDIR ".")
 
 if(WAVEQUENCH_BUILD_GUI)
     set(WAVEQUENCH_MIN_QT_VERSION 6.10)
-    # The Windows title bar uses GuiPrivate to set native window frame margins.
-    set(QT_NO_PRIVATE_MODULE_WARNING ON)
-    find_package(Qt6 ${WAVEQUENCH_MIN_QT_VERSION} REQUIRED COMPONENTS Core Gui GuiPrivate Widgets Concurrent)
+    set(qt_components Core Gui Widgets Concurrent)
+    if(WIN32)
+        # The Windows title bar uses GuiPrivate to set native window frame margins.
+        list(APPEND qt_components GuiPrivate)
+        set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    endif()
+    find_package(Qt6 ${WAVEQUENCH_MIN_QT_VERSION} REQUIRED COMPONENTS ${qt_components})
     message(STATUS "Wave Quench GUI uses Qt ${Qt6_VERSION} (${Qt6_DIR})")
 endif()
 
@@ -91,13 +105,21 @@ function(wavequench_add_version_info target description)
     target_sources(${target} PRIVATE "${rc}")
 endfunction()
 
-add_library(wavequench_warnings INTERFACE)
+add_library(wavequench_build_options INTERFACE)
 if(MSVC)
     # Only for C++: the resource compiler doesn't know these.
-    target_compile_options(wavequench_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>")
-    target_compile_definitions(wavequench_warnings INTERFACE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(wavequench_build_options INTERFACE
+        "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>"
+        "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Gy;/Gw;/diagnostics:caret>")
+    target_compile_definitions(wavequench_build_options INTERFACE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_options(wavequench_build_options INTERFACE "$<$<CONFIG:Release>:/OPT:REF>")
 else()
-    target_compile_options(wavequench_warnings INTERFACE -Wall -Wextra -Wpedantic)
+    target_compile_options(wavequench_build_options INTERFACE -Wall -Wextra -Wpedantic)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        # Match per-function and per-data sections with linker garbage collection.
+        target_compile_options(wavequench_build_options INTERFACE "$<$<CONFIG:Release>:-ffunction-sections;-fdata-sections>")
+        target_link_options(wavequench_build_options INTERFACE "$<$<CONFIG:Release>:LINKER:--gc-sections>")
+    endif()
 endif()
 
 # miniz 3.0.2: the zip of a mod project (.wqmod). Built from its four sources;
@@ -226,7 +248,9 @@ add_library(wavequench_core STATIC
     src/core/zip_archive.h
 )
 target_include_directories(wavequench_core PUBLIC src)
-target_link_libraries(wavequench_core PUBLIC wwiser::wwiser wavequench_i18n PRIVATE wavequench_miniz wavequench_warnings)
+target_link_libraries(wavequench_core
+    PUBLIC wwiser::wwiser wavequench_i18n
+    PRIVATE wavequench_miniz wavequench_build_options)
 
 # ---------------------------------------------------------------------------
 # wavequench_i18n: every text the program shows, as keys, and their tables for
@@ -242,7 +266,7 @@ add_library(wavequench_i18n STATIC
     src/i18n/texts_ru.cpp
 )
 target_include_directories(wavequench_i18n PUBLIC src)
-target_link_libraries(wavequench_i18n PRIVATE wavequench_warnings)
+target_link_libraries(wavequench_i18n PRIVATE wavequench_build_options)
 
 # ---------------------------------------------------------------------------
 # wavequench_audio: decoding .wem (vgmstream), playing it (miniaudio), encoding
@@ -315,10 +339,10 @@ target_include_directories(wavequench_audio PUBLIC src)
 target_link_libraries(wavequench_audio
     PUBLIC wavequench_core
     PRIVATE wavequench_vgmstream wavequench_vorbis wavequench_wem_codebooks wavequench_miniaudio wavequench_lame
-            wavequench_opus wavequench_warnings)
+            wavequench_opus wavequench_build_options)
 
 # ---------------------------------------------------------------------------
-# wavequench_cli: the command line tool, WaveQuenchCLI.exe.
+# wavequench_cli: the command-line tool.
 # ---------------------------------------------------------------------------
 # Export of the open banks to a 2019.2 project of the authoring tool (which isn't needed).
 add_library(wavequench_project STATIC
@@ -353,7 +377,9 @@ add_library(wavequench_project STATIC
     src/project/xml.h
 )
 target_include_directories(wavequench_project PUBLIC src)
-target_link_libraries(wavequench_project PUBLIC wavequench_core wavequench_i18n PRIVATE wavequench_audio wavequench_warnings)
+target_link_libraries(wavequench_project
+    PUBLIC wavequench_core wavequench_i18n
+    PRIVATE wavequench_audio wavequench_build_options)
 
 add_executable(wavequench_cli
     apps/cli/commands.h
@@ -379,8 +405,14 @@ add_executable(wavequench_cli
     apps/cli/variant.cpp
     apps/cli/wav.cpp
 )
-set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
-target_link_libraries(wavequench_cli PRIVATE wavequench_core wavequench_audio wavequench_project wavequench_warnings)
+if(WIN32)
+    set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
+else()
+    set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME wave-quench-cli)
+endif()
+set_source_files_properties(apps/cli/options.cpp PROPERTIES
+    COMPILE_DEFINITIONS "WAVEQUENCH_CLI_NAME=\"$<TARGET_FILE_BASE_NAME:wavequench_cli>\"")
+target_link_libraries(wavequench_cli PRIVATE wavequench_core wavequench_audio wavequench_project wavequench_build_options)
 wavequench_add_version_info(wavequench_cli "Wave Quench - sound banks from the command line")
 wavequench_add_codec_dlls(wavequench_cli)
 install(TARGETS wavequench_cli RUNTIME DESTINATION ".")
@@ -425,7 +457,7 @@ add_library(wavequench_icons STATIC
     src/icons/icons.h
 )
 target_include_directories(wavequench_icons PUBLIC src)
-target_link_libraries(wavequench_icons PUBLIC Qt6::Gui PRIVATE wavequench_warnings)
+target_link_libraries(wavequench_icons PUBLIC Qt6::Gui PRIVATE wavequench_build_options)
 target_compile_definitions(wavequench_icons PRIVATE QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 file(GLOB_RECURSE WAVEQUENCH_ICON_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/*.png")
 qt_add_resources(wavequench_icons "icons"
@@ -568,11 +600,16 @@ qt_add_executable(wavequench WIN32
     apps/gui/welcome_page.cpp
     apps/gui/welcome_page.h
 )
-set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
+if(WIN32)
+    set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
+else()
+    # The WaveQuench directory beside the executable contains shared data.
+    set_target_properties(wavequench PROPERTIES OUTPUT_NAME wave-quench)
+endif()
 target_include_directories(wavequench PRIVATE apps/gui)
 target_link_libraries(wavequench PRIVATE
-    wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_warnings Qt6::Widgets Qt6::Concurrent
-    Qt6::GuiPrivate)
+    wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_build_options
+    Qt6::Widgets Qt6::Concurrent)
 target_compile_definitions(wavequench PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wavequench_add_version_info(wavequench "Wave Quench")
@@ -586,7 +623,7 @@ install(DIRECTORY "${WAVEQUENCH_XORPADS_DIR}/" DESTINATION "WaveQuench/xorpads"
     FILES_MATCHING PATTERN "xorpad.bin")
 if(WIN32)
     # open_dialogs.cpp: the system open window (IFileOpenDialog).
-    target_link_libraries(wavequench PRIVATE ole32 shell32 uuid)
+    target_link_libraries(wavequench PRIVATE ole32 shell32 uuid Qt6::GuiPrivate)
 endif()
 qt_add_resources(wavequench "app_assets"
     PREFIX "/app"
@@ -602,14 +639,38 @@ qt_add_resources(wavequench "qt_translations"
     FILES "${WAVEQUENCH_QT_RUSSIAN}")
 
 install(TARGETS wavequench RUNTIME DESTINATION ".")
-# The SVG plugins would bring Qt6Svg.dll along; the icons are PNG.
+if(WIN32)
+    # The SVG plugins would bring Qt6Svg.dll along; the icons are PNG.
+    set(qt_deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
+        --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The GUI already embeds the Qt translation it loads.
+    set(qt_deploy_options NO_TRANSLATIONS INCLUDE_PLUGINS qwayland)
+endif()
 qt_generate_deploy_app_script(
     TARGET wavequench
     OUTPUT_SCRIPT deploy_script
-    DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
-                        --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
+    ${qt_deploy_options})
 install(SCRIPT ${deploy_script})
 
+set(QT_PLATFORM_LIBRARIES "Qt libraries beside WaveQuench.exe")
+set(QT_PLATFORM_NOTICE "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(QT_PLATFORM_LIBRARIES "Qt shared libraries under lib/")
+    set(qt_linux_modules)
+    if(EXISTS "${QT6_INSTALL_PREFIX}/plugins/platforms/libqwayland.so")
+        list(APPEND qt_linux_modules qtwayland)
+    endif()
+    if(EXISTS "${QT6_INSTALL_PREFIX}/plugins/imageformats/libqsvg.so")
+        list(APPEND qt_linux_modules qtsvg)
+    endif()
+    foreach(module IN LISTS qt_linux_modules)
+        string(APPEND QT_PLATFORM_NOTICE
+            "\nhttps://download.qt.io/official_releases/qt/${Qt6_VERSION_MAJOR}.${Qt6_VERSION_MINOR}/${Qt6_VERSION}/submodules/${module}-everywhere-src-${Qt6_VERSION}.tar.xz")
+        install(FILES "${QT6_INSTALL_PREFIX}/sbom/${module}-${Qt6_VERSION}.spdx"
+            DESTINATION "licenses" OPTIONAL)
+    endforeach()
+endif()
 configure_file(resources/licenses/Qt.txt.in "${WAVEQUENCH_GENERATED}/Qt.txt" @ONLY)
 install(FILES
     "${WAVEQUENCH_GENERATED}/Qt.txt"

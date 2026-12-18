@@ -59,7 +59,7 @@ struct MediaReplacement {
     std::vector<std::uint8_t> data;
     std::filesystem::path source;
     ReplaceScope scope;
-    std::optional<std::vector<MediaLocation>> copies;  // these instead of the scope's (a mod project)
+    std::optional<std::vector<MediaLocation>> copies{};  // these instead of the scope's (a mod project)
 };
 
 struct MediaFile {

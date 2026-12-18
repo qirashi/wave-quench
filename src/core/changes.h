@@ -177,7 +177,7 @@ struct Issue {
     std::int64_t media = 0;     // the .wem of a field change
     std::int64_t found = 0;     // what the bank says (media_checks.h)
     std::int64_t expected = 0;  // what the .wem says
-    std::string owner;          // the object of the source checked (media_checks.h), as shown
+    std::string owner{};          // the object of the source checked (media_checks.h), as shown
 };
 
 // Problems of one media change (none for field changes).
