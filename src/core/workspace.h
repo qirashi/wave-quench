@@ -287,8 +287,8 @@ public:
     void add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
                             const wwiser::FieldValue& max);
     // The property (PropAdded) or its range (RangeAdded) was added by a change not reverted.
-    bool property_added(const wwiser::Object& object, std::string_view name,
-                        StructureEdit edit = StructureEdit::PropAdded) const;
+    bool has_property_edit(const wwiser::Object& object, std::string_view name,
+                        StructureEdit edit) const;
     // A point of a curve added before point `index`, or removed
     // (core/curve_edit.h); `count`: the field that counts the points
     // (Curve::count).

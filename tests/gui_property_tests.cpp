@@ -8,6 +8,7 @@
 #include "property_editor.h"
 #include "qt_text.h"
 #include "session.h"
+#include "style.h"
 #include "value_table.h"
 
 #include "core/object_params.h"
@@ -165,6 +166,8 @@ int main(int argc, char** argv) {
             require(loop_input(editor).text() == QStringLiteral("1"), "compact default value missing");
             type_loop(editor, 3);
             loop_value(session, 3, true);
+            require(loop_input(editor).palette().color(QPalette::Text) == colors::modified(),
+                    "added property was not highlighted");
             auto& input = loop_input(editor);
             require(input.text() == QStringLiteral("3"), "compact stored value missing");
             choose(input, input.rect().center(), Text::PropsResetToDefault);
@@ -197,6 +200,15 @@ int main(int argc, char** argv) {
             loop_value(session, 3, true);
             focus_sound(editor, sound(session));
 
+            type_loop(editor, 5);
+            loop_value(session, 5, true);
+            require(loop_input(editor).palette().color(QPalette::Text) == colors::modified(),
+                    "modified existing property was not highlighted");
+            session.undo();
+            loop_value(session, 3, true);
+            require(loop_input(editor).palette().color(QPalette::Text) != colors::modified(),
+                    "restored property was still highlighted");
+
             show_table(editor);
             auto* table = editor.findChild<ValueTable*>();
             require(table, "property table missing");
@@ -204,6 +216,10 @@ int main(int argc, char** argv) {
             table->scrollToItem(&row, QAbstractItemView::PositionAtCenter);
             choose(*table->viewport(), table->visualItemRect(&row).center(), Text::PropsRemoveFromBundle);
             loop_value(session, 1, false);
+            auto* pages = editor.findChild<PageStack*>();
+            auto* current_table = pages->current_page()->findChild<ValueTable*>();
+            require(current_table && loop_row(*current_table).foreground(1).color() == colors::modified(),
+                    "removed property was not highlighted");
             auto* changes = window.findChild<ChangesView*>();
             require(changes, "Changes view missing");
             const auto removal =

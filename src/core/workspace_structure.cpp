@@ -384,7 +384,7 @@ void Workspace::add_property_range(const wwiser::Object& object, std::string_vie
                                     wwiser::python_str(min), wwiser::python_str(max), name, id));
 }
 
-bool Workspace::property_added(const wwiser::Object& object, std::string_view name, StructureEdit edit) const {
+bool Workspace::has_property_edit(const wwiser::Object& object, std::string_view name, StructureEdit edit) const {
     const auto bank = bank_index(object.root());
     const auto id = wwiser::Hierarchy::id(object);
     return bank && id && std::ranges::any_of(changes_, [&](const Change& change) {

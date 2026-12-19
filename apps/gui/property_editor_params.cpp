@@ -26,6 +26,7 @@
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -79,22 +80,31 @@ QString parameter_label(const wq::ObjectParam& param) {
                                                : QStringLiteral("%1 %2").arg(label).arg(param.nth);
 }
 
+bool property_changed(const wq::Workspace& workspace, const wwiser::Object& object, const wq::ObjectParam& param,
+                      wq::StructureEdit edit) {
+    return param.property && workspace.has_property_edit(object, param.info ? param.info->name : param.name, edit);
+}
+
+void mark_modified(QWidget* editor) {
+    editor->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+}
+
 QTreeWidgetItem* add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& session,
                                  const wwiser::Object& object, const wq::ObjectParam& param) {
     auto* row = table.add_row(group, parameter_label(param), qs(param.name));
     if (param.value) {
         table.set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
-        if (param.property && session.workspace().property_added(object, param.info ? param.info->name : param.name)) {
-            row->setForeground(1, colors::modified());
-        }
     } else if (param.fallback && param.info) {
         table.set_missing_property(row, 1, object, *param.info, *param.fallback);
+    }
+    const auto value_edit = param.value ? wq::StructureEdit::PropAdded : wq::StructureEdit::PropRemoved;
+    if (property_changed(session.workspace(), object, param, value_edit)) {
+        row->setForeground(1, colors::modified());
     }
     if (param.min && param.max) {
         table.set_field(row, 2, *param.min);
         table.set_field(row, 3, *param.max);
-        if (session.workspace().property_added(object, param.info ? param.info->name : param.name,
-                                               wq::StructureEdit::RangeAdded)) {
+        if (property_changed(session.workspace(), object, param, wq::StructureEdit::RangeAdded)) {
             row->setForeground(2, colors::modified());
             row->setForeground(3, colors::modified());
         }
@@ -237,6 +247,11 @@ void add_range_editors(QVBoxLayout& layout, QHBoxLayout& line, Session& session,
             can_add_range ? std::optional(MissingProperty{&object, param.info, 0, part}) : std::nullopt;
         auto* editor = compact_value_editor(session, bound ? wwiser::FieldRef(*bound) : wwiser::FieldRef{}, nullptr,
                                             missing, bounds);
+        const auto& workspace = session.workspace();
+        if ((bound && workspace.field_change(wwiser::FieldRef(*bound))) ||
+            property_changed(workspace, object, param, wq::StructureEdit::RangeAdded)) {
+            mark_modified(editor);
+        }
         editor->setAccessibleName(tx(name));
         editor->setToolTip(tx(name));
         range->addWidget(editor);
@@ -274,9 +289,10 @@ void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& ob
         localized(editor, Text::PropsDefault, &QWidget::setToolTip);
         editor->setProperty("defaultValue", true);
     }
+    const auto& workspace = session_.workspace();
+    const auto value_edit = param.value ? wq::StructureEdit::PropAdded : wq::StructureEdit::PropRemoved;
     if (auto* picker = qobject_cast<BusPicker*>(editor)) {
         picker->setObjectName(QStringLiteral("propertyBus"));
-        const auto& workspace = session_.workspace();
         const auto route = bus_route(workspace.hierarchy(), object, param);
         if (route.bus) {
             picker->setItemText(0, object_title(*route.bus));
@@ -313,6 +329,10 @@ void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& ob
 
     add_range_editors(*layout, *line, session_, object, param);
     QWidget* caption = page.add_row(label, row);
+    if ((param.value && workspace.field_change(param.value)) ||
+        property_changed(workspace, object, param, value_edit)) {
+        mark_modified(qobject_cast<QCheckBox*>(editor) ? caption : editor);
+    }
     if (can_remove_property(object, param)) {
         for (auto* source : {caption, row, editor}) {
             source->setContextMenuPolicy(Qt::CustomContextMenu);
