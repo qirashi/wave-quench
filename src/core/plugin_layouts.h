@@ -42,6 +42,7 @@ struct PluginParam {
     std::string_view label;  // as the authoring tool shows it; the name if none
     std::string_view group;  // where it shows it; empty: no group
     ValueSpec edit;
+    bool modern_only = false;  // absent from the Wwise 2019.2 authoring schema
 };
 
 std::size_t encoding_size(ParamEncoding encoding) noexcept;
@@ -58,9 +59,9 @@ struct PluginId {
 inline constexpr std::int64_t kPluginSource = 2;
 inline constexpr std::int64_t kPluginEffect = 3;
 
-// How the layout was found.
+// How the parameter block is laid out.
 enum class LayoutSource : std::uint8_t {
-    Built,    // built by the authoring tool
+    Built,    // fixed-size block with a known property layout
     Prefix,   // fixed parameter prefix followed by plugin-owned variable-length data
     MatrixReverb,  // 29-byte prefix plus 4/8/12/16 custom delay floats when enabled
     Unknown,  // the plugin is known by name only: its properties keep their defaults
@@ -71,10 +72,12 @@ struct PluginLayout {
     std::string_view name;
     std::span<const PluginParam> params;
     LayoutSource source = LayoutSource::Built;
+    std::span<const std::uint8_t> trailer{};  // fixed format bytes outside the property table
 };
 
-// The plugin of a bank plugin id; nullptr when it isn't in the table.
-const PluginLayout* plugin_layout(std::int64_t fx_id) noexcept;
+// The plugin of a bank plugin id, optionally selecting a layout by block size.
+// Returns nullptr when the id isn't in the table.
+const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size = 0) noexcept;
 
 std::size_t params_size(const PluginLayout& plugin) noexcept;
 

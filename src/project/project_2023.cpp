@@ -113,7 +113,10 @@ void collect_local_ids(const XmlElement& element, std::string_view owner, LocalI
         ids.try_emplace(std::string(id), Guid::from_key(std::format("{}:{}", owner, id)).text());
     }
     for (const auto& child : element.children()) {
-        collect_local_ids(child, owner, ids);
+        // Meter stores its external Game Parameter reference inside PluginData.
+        if (element.name() != "PluginData" || child.name() != "GameParameter") {
+            collect_local_ids(child, owner, ids);
+        }
     }
 }
 

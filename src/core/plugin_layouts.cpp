@@ -1,6 +1,7 @@
 #include "core/plugin_layouts.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 
@@ -704,6 +705,42 @@ constexpr PluginParam kConvolutionReverb[] = {
      "Impulse Response/Optimization", number(-96.3, 30.0)},
 };
 
+template <std::size_t Index, std::size_t Count, std::size_t Extra>
+constexpr auto insert_params(const PluginParam (&base)[Count], const PluginParam (&extra)[Extra]) {
+    std::array<PluginParam, Count + Extra> result{};
+    const auto at = std::copy_n(base, Index, result.begin());
+    std::copy(base + Index, base + Count, std::copy_n(extra, Extra, at));
+    return result;
+}
+
+constexpr PluginParam kMeterInfiniteHold[] = {
+    {"InfiniteHold", ParamKind::Bool, ParamEncoding::U8, 0.0f, 9, "", "Dynamics", flag(), true},
+};
+// The v150 Meter inserts InfiniteHold before the mode, scope and output ID.
+constexpr auto kMeter2023 = insert_params<5>(kMeter, kMeterInfiniteHold);
+
+constexpr Choice kDistortionIntensityModeChoices[] = {{0, "Orig"}, {1, "Tuned"}};
+constexpr Choice kDistortionChopModeChoices[] = {{0, "Single"}, {1, "Multi"}};
+constexpr PluginParam kFutzBoxDistortion2023[] = {
+    {"DistortionIntensityMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 5, "", "",
+     choice(kDistortionIntensityModeChoices), true},
+    {"DistortionWobble", ParamKind::Real, ParamEncoding::F32, 0.0f, 6, "", "", number(0, 100), true},
+    {"DistortionChopAmount", ParamKind::Real, ParamEncoding::F32, 0.0f, 7, "", "", number(0, 100), true},
+    {"DistortionChopMode", ParamKind::Int, ParamEncoding::U32, 0.0f, 8, "", "", choice(kDistortionChopModeChoices),
+     true},
+};
+constexpr auto kMcDspFutzBox2023 = [] {
+    constexpr auto expanded = insert_params<12>(kMcDspFutzBox, kFutzBoxDistortion2023);
+    std::array<PluginParam, expanded.size() + 1> result{};
+    *std::copy(expanded.begin(), expanded.end(), result.begin()) = {
+        "Version", ParamKind::Int, ParamEncoding::U32, 0.0f, -1, "", "", number(), true};
+    return result;
+}();
+
+// All examined v150 Convolution blocks end in 2. Transfer the known properties
+// and recover the IR format from its media header.
+constexpr std::uint8_t kConvolution2023Trailer[] = {2};
+
 // McDSP ML1: 20 bytes, the properties in the order of their ids.
 constexpr PluginParam kMcDspMl1[] = {
     {"Ceiling", ParamKind::Real, ParamEncoding::F32, 0.0f, 0, "", "", number(-36.0, 0.0)},
@@ -923,7 +960,13 @@ constexpr PluginLayout kPlugins[] = {
     {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
     {{126, 0, kPluginEffect}, "Wwise Guitar Distortion", kGuitarDistortion},
     {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb},
+    {{127, 0, kPluginEffect},
+     "Wwise Convolution Reverb",
+     kConvolutionReverb,
+     LayoutSource::Built,
+     kConvolution2023Trailer},
     {{129, 0, kPluginEffect}, "Wwise Meter", kMeter},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2023},
     {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
     {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
     {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
@@ -932,6 +975,7 @@ constexpr PluginLayout kPlugins[] = {
     {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix},
     {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1},
     {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox2023},
     {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion},
     {{100, 0, kPluginSource}, "Wwise Sine", kSine},
     {{101, 0, kPluginSource}, "Wwise Silence", kSilence},
@@ -975,16 +1019,25 @@ PluginId PluginId::from(std::int64_t fx_id) noexcept {
     return {fx_id >> 16, (fx_id & 0xFFFF) >> 4, fx_id & 0xF};
 }
 
-const PluginLayout* plugin_layout(std::int64_t fx_id) noexcept {
+const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size) noexcept {
     const PluginId id = PluginId::from(fx_id);
-    const auto found = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
+    const auto matches_id = [&id](const PluginLayout& plugin) {
         return plugin.id.number == id.number && plugin.id.company == id.company && plugin.id.type == id.type;
-    });
+    };
+    if (block_size != 0) {
+        const auto exact = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
+            return matches_id(plugin) && params_size(plugin) == block_size;
+        });
+        if (exact != std::end(kPlugins)) {
+            return &*exact;
+        }
+    }
+    const auto found = std::ranges::find_if(kPlugins, matches_id);
     return found == std::end(kPlugins) ? nullptr : &*found;
 }
 
 std::size_t params_size(const PluginLayout& plugin) noexcept {
-    std::size_t size = 0;
+    std::size_t size = plugin.trailer.size();
     for (const PluginParam& param : plugin.params) {
         size += encoding_size(param.encoding);
     }
@@ -1068,6 +1121,9 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
         }
     }
     if (plugin.source != LayoutSource::Prefix && block.size() != expected_size) {
+        return {};
+    }
+    if (!std::ranges::equal(plugin.trailer, block.last(plugin.trailer.size()))) {
         return {};
     }
     params.reserve(plugin.params.size() + extra_count);

@@ -116,7 +116,9 @@ const PluginLayout* effect_layout(const wwiser::Object& object) {
     if (object.name() != "CAkFxShareSet" && object.name() != "CAkFxCustom") {
         return nullptr;
     }
-    return plugin_layout(first_object(object).integer_or("fxID", 0));
+    const NodeView base = first_object(object);
+    const auto size = base.integer_or("uSize", 0);
+    return plugin_layout(base.integer_or("fxID", 0), size > 0 ? static_cast<std::size_t>(size) : 0);
 }
 
 PluginFields plugin_fields(const wwiser::Object& fx) {
@@ -138,10 +140,10 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
         result.fields = block_values(table, *fields.front());
         return result;
     }
-    if (fields.size() != table.size()) {
+    if (fields.size() < table.size() || (result.plugin->trailer.empty() && fields.size() != table.size())) {
         return result;
     }
-    for (std::size_t i = 0; i < fields.size(); ++i) {
+    for (std::size_t i = 0; i < table.size(); ++i) {
         if (fields[i]->size() != encoding_size(table[i]->encoding)) {
             result.fields.clear();
             return result;

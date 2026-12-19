@@ -44,8 +44,8 @@ bool is_default(const PluginValue& value) noexcept {
     return static_cast<float>(value.value) == param.default_value;
 }
 
-const PluginLayout* effect_layout(std::int64_t fx_id) noexcept {
-    const PluginLayout* plugin = plugin_layout(fx_id);
+const PluginLayout* effect_layout(const Effect& effect) noexcept {
+    const PluginLayout* plugin = plugin_layout(effect.fx_id, effect.params.size());
     return plugin != nullptr && plugin->id.type == kPluginEffect ? plugin : nullptr;
 }
 
@@ -201,7 +201,7 @@ std::optional<std::vector<ReflectCurve>> reflect_curves(std::span<const std::uin
 }
 
 bool exportable(const Effect& effect) {
-    const PluginLayout* plugin = effect_layout(effect.fx_id);
+    const PluginLayout* plugin = effect_layout(effect);
     return plugin != nullptr && decode_params(*plugin, effect.params).has_value() &&
            (effect.fx_id != kReflect || reflect_curves(effect.params).has_value());
 }
@@ -224,7 +224,7 @@ void ProjectBuilder::collect_effect(const wwiser::Object& fx) {
     collect_rtpcs(base.object("InitialRTPC"));
     collect_state_chunk(base.object("StateChunk"));
     // The Meter writes a game parameter: it must exist in the project.
-    if (const PluginLayout* plugin = plugin_layout(effect.fx_id)) {
+    if (const PluginLayout* plugin = effect_layout(effect)) {
         for (const PluginValue& value : decode_params(*plugin, effect.params).value_or(std::vector<PluginValue>{})) {
             if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
                 game_param(static_cast<std::int64_t>(value.value));
@@ -288,7 +288,7 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
         return std::nullopt;
     }
     const Effect& effect = it->second;
-    const PluginLayout* plugin = effect_layout(effect.fx_id);
+    const PluginLayout* plugin = effect_layout(effect);
     const auto values = plugin ? decode_params(*plugin, effect.params) : std::nullopt;
     const auto reflect = effect.fx_id == kReflect ? reflect_curves(effect.params) : std::nullopt;
     if (!values || (effect.fx_id == kReflect && !reflect)) {
@@ -441,19 +441,21 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
 
 void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
                                          const std::vector<PluginValue>& values, ProjectObject& out) {
+    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
     for (const PluginValue& value : values) {
         const PluginParam& param = *value.param;
-        if (param.kind != ParamKind::GameParameter && !is_default(value)) {
+        if (param.kind != ParamKind::GameParameter && (modern || !param.modern_only) && !is_default(value)) {
             const PropType type = plugin_prop_type(param.kind);
             out.set(std::string(param.name), type, typed_value(type, value.value));
         }
     }
     // RTPCs and states name the plugin's properties by their own ids.
-    const PropertyResolver resolve = [&plugin](std::int64_t rtpc_id, std::string_view) {
+    const PropertyResolver resolve = [&plugin, modern](std::int64_t rtpc_id, std::string_view) {
         const PluginParam* param = param_by_rtpc_id(plugin, rtpc_id);
-        return param ? std::optional(ParameterProperty{std::string(param->name), plugin_prop_type(param->kind),
-                                                       false, false})
-                     : std::nullopt;
+        return param && (modern || !param->modern_only)
+                   ? std::optional(
+                         ParameterProperty{std::string(param->name), plugin_prop_type(param->kind), false, false})
+                   : std::nullopt;
     };
     apply_rtpcs(effect.rtpcs, out, resolve);
     apply_states(effect.states, out, resolve);
