@@ -266,7 +266,7 @@ private:
     // RTPCs of an audio object or bus on its properties.
     void apply_rtpcs(const NodeView& initial_rtpc, ProjectObject& out);
     void apply_rtpcs(const std::vector<Rtpc>& rtpcs, ProjectObject& out, const PropertyResolver& resolve);
-    // The game parameter or modulator of an RTPC; notes why when there is none.
+    // The control input of an RTPC; notes why when there is none.
     std::optional<ObjectRef> rtpc_control(const Rtpc& rtpc, Text what);
     void apply_states(const NodeView& chunk, ProjectObject& out);
     void apply_states(const StateChunk& states, ProjectObject& out, const PropertyResolver& resolve);

@@ -78,7 +78,7 @@ RtpcSource read_rtpc_source(const NodeView& node);
 
 // One RTPC of an audio object or bus.
 struct Rtpc {
-    std::int64_t control_id = 0;  // the game parameter or modulator
+    std::int64_t control_id = 0;  // ID in the source type's namespace
     RtpcSource source = RtpcSource::GameParameter;
     std::int64_t param_id = 0;  // AkRTPC_ParameterID
     std::string param;          // its name in the bank's table: "Volume", "LPF"...

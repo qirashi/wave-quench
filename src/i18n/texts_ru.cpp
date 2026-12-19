@@ -1388,7 +1388,7 @@ constexpr Entry kRussian[] = {
     {Text::ExportInitNotOpen,
      "Init.bnk не открыт: шины без настроек, параметры и группы State взяты из использования в банках"},
     {Text::ExportMeterParameterNotFound, "Игровой параметр вывода Meter не найден (эффектов)"},
-    {Text::ExportMidiParameters, "%1 от параметров MIDI не перенесены"},
+    {Text::ExportUnknownMidiParameter, "%1 от неизвестного параметра MIDI %2 не перенесены"},
     {Text::ExportMissingBusses, "Шины, которых нет в открытых банках, созданы пустыми (шин)"},
     {Text::ExportMissingModulator, "%1 от модулятора, которого нет в открытых банках, не перенесены"},
     {Text::ExportModulatorPropertyNotCarried, "Свойство модулятора %1 не перенесено"},

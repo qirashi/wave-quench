@@ -1400,7 +1400,7 @@ constexpr Entry kEnglish[] = {
      "Init.bnk is not open: busses have no settings, parameters and State groups are taken from their "
      "use in the banks"},
     {Text::ExportMeterParameterNotFound, "The Meter output game parameter not found (effects)"},
-    {Text::ExportMidiParameters, "%1 from MIDI parameters not carried over"},
+    {Text::ExportUnknownMidiParameter, "%1 from unknown MIDI parameter %2 not carried over"},
     {Text::ExportMissingBusses, "Busses that aren’t in the open banks are created empty (busses)"},
     {Text::ExportMissingModulator, "%1 from a modulator that isn’t in the open banks not carried over"},
     {Text::ExportModulatorPropertyNotCarried, "Modulator property %1 not carried over"},

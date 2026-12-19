@@ -4,14 +4,35 @@
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
+#include <array>
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // RTPC curves of objects and busses, and the tracks of blend containers.
 
 namespace wq::project {
+namespace {
+
+std::optional<ObjectRef> midi_param_ref(std::int64_t id) {
+    constexpr std::int64_t cc_count = 128;
+    constexpr std::array<std::string_view, 5> note_parameters{
+        "MIDI note velocity", "MIDI note aftertouch", "MIDI pitch bend", "MIDI note frequency", "MIDI note number",
+    };
+    if (id < 1 || id > cc_count + static_cast<std::int64_t>(note_parameters.size())) {
+        return std::nullopt;
+    }
+
+    // Wwise 2019.2 and 2023.1 use the same built-in GUIDs, starting with CC #0 at bank ID 1.
+    const auto guid = Guid::parse(std::format("{{{:08X}-04FA-4149-A36B-37B8A1F2B642}}", 0xB618CBBD + id - 1));
+    const std::string name = id <= cc_count ? std::format("CC #{}", id - 1)
+                                            : std::string(note_parameters[static_cast<std::size_t>(id - cc_count - 1)]);
+    return ObjectRef{name, guid.value(), std::nullopt};
+}
+
+}  // namespace
 
 void ProjectBuilder::apply_rtpcs(const NodeView& initial_rtpc, ProjectObject& out) {
     apply_rtpcs(read_rtpcs(initial_rtpc), out, object_parameter);
@@ -51,19 +72,21 @@ std::optional<ObjectRef> ProjectBuilder::rtpc_control(const Rtpc& rtpc, Text wha
             }
             note(Text::ExportMissingModulator, localized(what));
             return std::nullopt;
+        case RtpcSource::MidiParameter:
+            if (auto control = midi_param_ref(rtpc.control_id)) {
+                return control;
+            }
+            note(Text::ExportUnknownMidiParameter, localized(what), std::to_string(rtpc.control_id));
+            return std::nullopt;
         case RtpcSource::Switch:
         case RtpcSource::State:
-        case RtpcSource::Unknown:
-            note(Text::ExportRtpcCurvesNotCarried, rtpc.param);
-            return std::nullopt;
-        case RtpcSource::MidiParameter:
-            break;
+        case RtpcSource::Unknown: break;
     }
-    note(Text::ExportMidiParameters, localized(what));
+    note(Text::ExportRtpcCurvesNotCarried, rtpc.param);
     return std::nullopt;
 }
 
-// <RTPC ShortID=curve id>: the game parameter as ControlInput, then the curve.
+// <RTPC ShortID=curve id>: ControlInput followed by the curve.
 // Its GUID keeps the order of the bank's list.
 XmlElement ProjectBuilder::rtpc_xml(const Rtpc& rtpc, const ObjectRef& control, std::int64_t flags,
                                     const std::string& key, std::size_t index) const {

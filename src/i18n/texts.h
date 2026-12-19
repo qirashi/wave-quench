@@ -1157,7 +1157,7 @@ enum class Text : std::uint16_t {
     ExportImpulseNotCarried,
     ExportInitNotOpen,
     ExportMeterParameterNotFound,
-    ExportMidiParameters,
+    ExportUnknownMidiParameter,
     ExportMissingBusses,
     ExportMissingModulator,
     ExportModulatorPropertyNotCarried,
