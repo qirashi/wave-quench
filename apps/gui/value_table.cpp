@@ -20,6 +20,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -32,11 +33,26 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <variant>
 
 namespace wq::gui {
 namespace {
+
+class PropertyLineEdit final : public QLineEdit {
+public:
+    using QLineEdit::QLineEdit;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+        QLineEdit::keyPressEvent(event);
+        if (enter) {
+            event->accept();
+        }
+    }
+};
 
 class FullChoiceCombo final : public QComboBox {
 public:
@@ -425,11 +441,29 @@ QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, c
         return combo;
     }
     const auto current = field ? edit_text(field.value()) : QString::number(missing->fallback, 'g', 7);
-    auto* line = new QLineEdit(current, parent);
+    auto* line = new PropertyLineEdit(current, parent);
     line->setMinimumWidth(48);
     line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     line->setToolTip(field ? field_meaning(field) : QString());
-    QObject::connect(line, &QLineEdit::returnPressed, line, [line, commit] { commit(line->text()); });
+    const auto& root = field ? field.field().root() : missing->object->root();
+    const auto bank = session.workspace().bank_index(root);
+    std::weak_ptr<const wwiser::Root> owner;
+    if (bank) {
+        owner = session.workspace().banks()[*bank].root;
+    }
+    QObject::connect(line, &QLineEdit::editingFinished, line, [line, commit, &session, owner, current] {
+        if (line->isModified()) {
+            line->setModified(false);
+            const QString text = line->text();
+            // Let Qt finish changing focus before the edit rebuilds the inspector.
+            QTimer::singleShot(0, &session, [commit, text, &session, owner, input = QPointer(line), current] {
+                const auto root = owner.lock();
+                if (root && session.workspace().bank_index(*root) && !commit(text) && input && input->text() == text) {
+                    input->setText(current);
+                }
+            });
+        }
+    });
     return line;
 }
 

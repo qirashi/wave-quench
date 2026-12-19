@@ -11,6 +11,9 @@ namespace wq::gui {
 // thing while `holder` is being changed.
 inline void hold_focus(QWidget& holder) {
     if (holder.isAncestorOf(QApplication::focusWidget())) {
+        if (holder.focusPolicy() == Qt::NoFocus) {
+            holder.setFocusPolicy(Qt::ClickFocus);
+        }
         holder.setFocus(Qt::OtherFocusReason);
     }
 }

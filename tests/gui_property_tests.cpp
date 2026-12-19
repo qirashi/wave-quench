@@ -15,6 +15,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -108,6 +109,18 @@ void focus_sound(PropertyEditor& editor, const wwiser::Object& object) {
     QApplication::processEvents();
 }
 
+void type_loop(PropertyEditor& editor, int value) {
+    auto& input = loop_input(editor);
+    input.setFocus();
+    input.selectAll();
+    QKeyEvent digit(QEvent::KeyPress, Qt::Key_0 + value, Qt::NoModifier, QString::number(value));
+    QApplication::sendEvent(&input, &digit);
+    require(input.text() == QString::number(value), "typing did not change the editor");
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(&input, &enter);
+    QApplication::processEvents();
+}
+
 void show_table(PropertyEditor& editor) {
     auto* pages = editor.findChild<PageStack*>();
     require(pages, "property pages missing");
@@ -149,11 +162,8 @@ int main(int argc, char** argv) {
             wait_for([&] { return !session.busy(); }, "bank load timed out");
             focus_sound(editor, sound(session));
             loop_value(session, 1, false);
-            auto& default_input = loop_input(editor);
-            require(default_input.text() == QStringLiteral("1"), "compact default value missing");
-            default_input.setText(QStringLiteral("3"));
-            emit default_input.returnPressed();
-            QApplication::processEvents();
+            require(loop_input(editor).text() == QStringLiteral("1"), "compact default value missing");
+            type_loop(editor, 3);
             loop_value(session, 3, true);
             auto& input = loop_input(editor);
             require(input.text() == QStringLiteral("3"), "compact stored value missing");
