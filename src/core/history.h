@@ -25,11 +25,13 @@ struct ChangeEdit {
 struct StepSummary {
     bool structure = false;      // a bank was parsed again: pointers into it are stale
     std::int64_t container = 0;  // the object a structure step changed, 0 if none
+    bool property_structure = false;  // only property bundles or effect parameters were reparsed
 };
 
 struct HistoryStep {
     std::vector<ChangeEdit> edits;
 
+    bool property_structure() const noexcept;
     bool structure() const noexcept;  // a bank is parsed again to undo or redo it
     // The object a structure step changed, to show after undo or redo; 0 if none.
     std::int64_t container() const noexcept;

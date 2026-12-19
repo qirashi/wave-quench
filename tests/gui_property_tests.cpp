@@ -1,5 +1,7 @@
 #include "application.h"
 #include "changes_view.h"
+#include "contents_view.h"
+#include "explorer_view.h"
 #include "gui_text.h"
 #include "main_window.h"
 #include "object_kinds.h"
@@ -20,10 +22,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QScrollBar>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
+#include <QTreeView>
 #include <QTreeWidgetItemIterator>
 
 #include <functional>
@@ -163,17 +167,82 @@ int main(int argc, char** argv) {
             wait_for([&] { return !session.busy(); }, "bank load timed out");
             focus_sound(editor, sound(session));
             loop_value(session, 1, false);
+            auto* explorer = window.findChild<ExplorerView*>();
+            auto* contents = window.findChild<ContentsView*>();
+            require(explorer && contents, "navigation views missing");
+            auto* explorer_tree = explorer->findChild<QTreeView*>();
+            auto* contents_tree = contents->findChild<QTreeView*>();
+            const auto* parent = session.workspace().hierarchy().parent(sound(session));
+            require(explorer_tree && contents_tree && parent, "navigation fixture missing");
+            const auto parent_id = wwiser::Hierarchy::id(*parent);
+            explorer->reveal(Target::of_object(sound(session)));
+            contents->show_target(Target::of_object(*parent));
+            contents->reveal(Target::of_object(sound(session)));
+            const QPersistentModelIndex explorer_row(explorer_tree->currentIndex());
+            const QPersistentModelIndex contents_row(contents_tree->currentIndex());
+            const QPersistentModelIndex explorer_branch(explorer_row.parent());
+            require(explorer_row.isValid() && contents_row.isValid() && explorer_branch.isValid(),
+                    "navigation rows missing");
+            explorer_tree->expand(explorer_branch);
+            contents_tree->expand(contents_row);
+            for (auto* tree : {explorer_tree, contents_tree}) {
+                tree->setFixedHeight(24);
+                tree->doItemsLayout();
+                auto* scroll = tree->verticalScrollBar();
+                require(scroll->maximum() > 0, "tree fixture cannot scroll");
+                scroll->setValue(scroll->maximum());
+            }
+            const int explorer_scroll = explorer_tree->verticalScrollBar()->value();
+            const int contents_scroll = contents_tree->verticalScrollBar()->value();
+            const auto check_navigation = [&] {
+                QApplication::processEvents();
+                require(contents->target().object && wwiser::Hierarchy::id(*contents->target().object) == parent_id,
+                        "editing a property navigated the contents");
+                require(editor.target().object == &sound(session), "property editor lost the selected sound");
+                require(explorer_row.isValid() && explorer_tree->currentIndex() == explorer_row &&
+                            explorer_tree->selectionModel()->isSelected(explorer_row),
+                        "explorer lost its selection");
+                require(contents_row.isValid() && contents_tree->currentIndex() == contents_row &&
+                            contents_tree->selectionModel()->isSelected(contents_row),
+                        "contents lost its selection");
+                require(explorer_tree->isExpanded(explorer_branch) && contents_tree->isExpanded(contents_row),
+                        "editing a property collapsed a branch");
+                require(explorer_tree->verticalScrollBar()->value() == explorer_scroll &&
+                            contents_tree->verticalScrollBar()->value() == contents_scroll,
+                        "editing a property scrolled a tree");
+            };
             require(loop_input(editor).text() == QStringLiteral("1"), "compact default value missing");
             type_loop(editor, 3);
+            check_navigation();
             loop_value(session, 3, true);
             require(loop_input(editor).palette().color(QPalette::Text) == colors::modified(),
                     "added property was not highlighted");
+            session.undo();
+            check_navigation();
+            loop_value(session, 1, false);
+            require(loop_input(editor).palette().color(QPalette::Text) != colors::modified(),
+                    "undone property was still highlighted");
+            session.redo();
+            check_navigation();
+            loop_value(session, 3, true);
+            type_loop(editor, 4);
+            check_navigation();
+            loop_value(session, 4, true);
+            session.undo();
+            check_navigation();
+            loop_value(session, 3, true);
+            session.redo();
+            check_navigation();
+            loop_value(session, 4, true);
+            session.undo();
             auto& input = loop_input(editor);
             require(input.text() == QStringLiteral("3"), "compact stored value missing");
             choose(input, input.rect().center(), Text::PropsResetToDefault);
+            check_navigation();
             loop_value(session, 1, true);
             require(loop_input(editor).text() == QStringLiteral("1"), "compact reset value missing");
             session.undo();
+            check_navigation();
             loop_value(session, 3, true);
 
             QLabel* caption = nullptr;
@@ -185,9 +254,17 @@ int main(int argc, char** argv) {
             }
             require(caption, "compact property caption missing");
             choose(*caption, caption->rect().center(), Text::PropsRemoveFromBundle);
+            check_navigation();
             loop_value(session, 1, false);
             require(session.workspace().changes().empty(), "adding and removing Loop should cancel out");
             session.undo();
+            check_navigation();
+            loop_value(session, 3, true);
+            session.redo();
+            check_navigation();
+            loop_value(session, 1, false);
+            session.undo();
+            check_navigation();
             loop_value(session, 3, true);
 
             wq::SaveOptions options;

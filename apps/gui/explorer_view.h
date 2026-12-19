@@ -19,6 +19,8 @@ class QTreeView;
 
 namespace wq::gui {
 
+class BankReparse;
+
 class ExplorerFilter;
 class ExplorerModel;
 class Session;
@@ -30,6 +32,7 @@ public:
     explicit ExplorerView(Session& session, QWidget* parent = nullptr);
 
     void rebuild();
+    void rebind(const BankReparse& banks);
     void refresh();
     void refresh_language();
     // Shows the object in the tree, opening its parents.

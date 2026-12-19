@@ -1,5 +1,7 @@
 #include "contents_view.h"
 
+#include "bank_reparse.h"
+
 #include "application.h"
 #include "blocks.h"
 #include "card.h"
@@ -542,6 +544,11 @@ void ContentsView::update_graph() {
     const bool graph_visible = tree_page && graph_button_->isChecked();
     expand_->setVisible(tree_page && !graph_visible);
     graph_->show_model(graph_visible ? tree_model_ : nullptr, tree_->currentIndex());
+}
+
+void ContentsView::rebind(const BankReparse& banks) {
+    banks.rebind(target_);
+    tree_model_->rebind(banks);
 }
 
 void ContentsView::refresh() {

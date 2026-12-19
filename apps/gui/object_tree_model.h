@@ -22,6 +22,8 @@
 
 namespace wq::gui {
 
+class BankReparse;
+
 class Session;
 
 class ObjectTreeModel final : public QAbstractItemModel {
@@ -39,6 +41,7 @@ public:
 
     void set_roots(std::vector<wq::EventNode> roots);
     void clear() { set_roots({}); }
+    void rebind(const BankReparse& banks);
     void refresh();  // edits: texts and marks change, rows don't
 
     const wq::EventNode* node(const QModelIndex& index) const;

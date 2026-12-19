@@ -49,6 +49,9 @@ struct LoadProblem {
     bool needs_xorpad = false;
 };
 
+class BankReparse;
+Q_MOC_INCLUDE("bank_reparse.h")
+
 class Session final : public QObject {
     Q_OBJECT
 
@@ -194,6 +197,7 @@ public:
 signals:
     void busy_changed(bool busy);
     void files_changed();  // files were added, closed or parsed again: rebuild the views
+    void property_structure_changed(const BankReparse& banks);  // rebind rows while the previous banks are still alive
     void voice_language_changed();
     // After a load: files next to the new banks with their streamed .wem
     // (wq::find_linked_files), to offer to open.
@@ -218,7 +222,10 @@ private:
     std::pair<std::vector<wq::InputFile>, std::vector<wq::PackedBankInput>> failed_inputs(bool xorpad_only) const;
     void finish_load();
     bool update_load_problems(wq::LoadBatch& batch);
-    void finish_step(const std::optional<wq::StepSummary>& step);
+    using BankRoots = std::vector<std::shared_ptr<const wwiser::Root>>;
+    BankRoots bank_roots() const;
+    void finish_property_structure(const BankRoots& previous);
+    void finish_step(const std::optional<wq::StepSummary>& step, const BankRoots& previous);
     void find_linked(std::span<const std::size_t> banks);
     void start_queued();
     void open_pending_packed();
@@ -227,7 +234,7 @@ private:
     bool refuse_while_busy();
     // `edit` returns the id of the object to show after it.
     template <class Edit>
-    std::optional<QString> edit_structure(Edit edit);
+    std::optional<QString> edit_structure(Edit edit, bool property_edit = false);
 
     wq::Workspace workspace_;
     ChooseXorpad choose_xorpad_;

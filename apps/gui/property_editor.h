@@ -33,6 +33,8 @@ class QTreeWidgetItem;
 
 namespace wq::gui {
 
+class BankReparse;
+
 class FieldsView;
 class Inspector;
 class PageStack;
@@ -52,6 +54,7 @@ public:
     QString navigation_title() const;
     void set_breadcrumbs(QStringList titles, bool enabled);
     void rebuild();  // files changed: nothing selected
+    void rebind(const BankReparse& banks);
     void refresh();  // edits: the same thing again
     // The pages are being switched: a selection made meanwhile was set off
     // by it (a list given the focus chose a row), not by the user.

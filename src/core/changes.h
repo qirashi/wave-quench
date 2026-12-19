@@ -102,6 +102,11 @@ enum class StructureEdit : std::uint8_t {
     MatrixReverb,        // `field_name` and `value` define the layout change to effect `container`
 };
 
+constexpr bool is_property_edit(StructureEdit edit) {
+    return edit == StructureEdit::PropAdded || edit == StructureEdit::PropRemoved ||
+           edit == StructureEdit::RangeAdded || edit == StructureEdit::MatrixReverb;
+}
+
 struct ObjectReference {
     std::int64_t owner = 0;
     std::int64_t target = 0;

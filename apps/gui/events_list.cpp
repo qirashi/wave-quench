@@ -1,5 +1,7 @@
 #include "events_list.h"
 
+#include "bank_reparse.h"
+
 #include "application.h"
 #include "blocks.h"
 #include "buttons.h"
@@ -611,6 +613,21 @@ void EventsList::refresh_language() {
         apply_filter();
     }
     tree_->verticalScrollBar()->setValue(scroll);
+}
+
+void EventsList::rebind(const BankReparse& banks) {
+    for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
+        const auto* previous = event_of(item.index());
+        const auto* event = banks.object(previous);
+        if (event != previous) {
+            auto media = media_.extract(previous);
+            if (media) {
+                media.key() = event;
+                media_.insert(std::move(media));
+            }
+            item.setData(QVariant::fromValue(reinterpret_cast<quintptr>(event)), kEventRole);
+        }
+    });
 }
 
 void EventsList::refresh() {

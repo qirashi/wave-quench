@@ -44,6 +44,7 @@ class LogView;
 class Playback;
 class ProblemsView;
 class PropertyEditor;
+class BankReparse;
 class Session;
 class EventSearchDialog;
 class NameBasesDialog;
@@ -115,6 +116,7 @@ private:
     std::vector<NavigationEntry> navigation_;
     std::size_t navigation_index_ = 0;
     void files_changed();
+    void property_structure_changed(const BankReparse& banks);
     void voice_language_changed();
     void refresh_content(bool language_changed = false);
     void focus(std::int64_t id);

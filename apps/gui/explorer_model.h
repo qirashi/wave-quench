@@ -21,6 +21,8 @@
 
 namespace wq::gui {
 
+class BankReparse;
+
 class Session;
 
 class ExplorerModel final : public QAbstractItemModel {
@@ -36,6 +38,7 @@ public:
     ~ExplorerModel() override;
 
     void rebuild();  // files changed
+    void rebind(const BankReparse& banks);
     void refresh();  // marks of edited files
     void refresh_language();
 

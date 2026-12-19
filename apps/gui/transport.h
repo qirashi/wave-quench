@@ -43,6 +43,8 @@ class QGridLayout;
 
 namespace wq::gui {
 
+class BankReparse;
+
 class ElidedLabel;
 class LevelMeter;
 class Session;
@@ -70,6 +72,7 @@ public:
     // picked again from its bank, if it is still there; anything else
     // chosen is gone.
     void rebuild(const wwiser::Object* replacement = nullptr);
+    void refresh_properties(const BankReparse& banks);
     // A sound or its wave is being made on a worker thread.
     bool working() const noexcept { return working_; }
 

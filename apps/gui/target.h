@@ -13,7 +13,7 @@
 #include <tuple>
 
 // What is selected in the window: the property editor shows it, the contents
-// its children. Pointers stay valid until the files change (Session::files_changed).
+// its children. A bank reparse replaces the pointers into that bank.
 
 namespace wq::gui {
 

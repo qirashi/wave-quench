@@ -1,5 +1,7 @@
 #include "main_window.h"
 
+#include "bank_reparse.h"
+
 #include "application.h"
 #include "busy_bar.h"
 #include "card.h"
@@ -444,6 +446,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     connect(session_, &Session::message, log_, &LogView::add);
     connect(session_, &Session::files_changed, this, &MainWindow::files_changed);
+    connect(session_, &Session::property_structure_changed, this, &MainWindow::property_structure_changed);
     connect(session_, &Session::voice_language_changed, this, &MainWindow::voice_language_changed);
     connect(session_, &Session::content_changed, this, [this] { refresh_content(); });
     connect(session_, &Session::focus, this, &MainWindow::focus);
@@ -1348,6 +1351,22 @@ void MainWindow::save_project_file(const QString& file) {
     if (!session_->save_mod_project(file, changes_->export_options())) {
         remember_current_project();
     }
+}
+
+void MainWindow::property_structure_changed(const BankReparse& banks) {
+    const QScopedValueRollback guard(selecting_, true);
+    for (auto& entry : navigation_) {
+        banks.rebind(entry.target);
+        banks.rebind(entry.contents);
+        entry.contents_event = banks.object(entry.contents_event);
+    }
+    contents_event_ = banks.object(contents_event_);
+    explorer_->rebind(banks);
+    events_->rebind(banks);
+    contents_->rebind(banks);
+    properties_->rebind(banks);
+    player_->refresh_properties(banks);
+    refresh_content();
 }
 
 void MainWindow::files_changed() {

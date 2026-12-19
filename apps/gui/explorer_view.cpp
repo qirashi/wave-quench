@@ -191,10 +191,15 @@ void ExplorerView::rebuild() {
     apply_filter();
 }
 
+void ExplorerView::rebind(const BankReparse& banks) {
+    model_->rebind(banks);
+}
+
 void ExplorerView::refresh() {
     model_->refresh();
     if (chosen(*show_) == static_cast<int>(ExplorerFilter::Show::Changed)) {
-        apply_filter();
+        proxy_->set(filter_->text(), ExplorerFilter::Show::Changed,
+                    static_cast<ExplorerFilter::Scope>(chosen(*scope_)));
     }
 }
 

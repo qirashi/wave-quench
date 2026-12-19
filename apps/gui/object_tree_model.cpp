@@ -1,5 +1,7 @@
 #include "object_tree_model.h"
 
+#include "bank_reparse.h"
+
 #include "gui_text.h"
 #include "object_kinds.h"
 #include "qt_text.h"
@@ -86,6 +88,30 @@ void ObjectTreeModel::refresh_rows(const QModelIndex& parent) {
         if (item(child)->populated) {
             refresh_rows(child);
         }
+    }
+}
+
+void ObjectTreeModel::rebind(const BankReparse& banks) {
+    const auto visit = [&](auto&& self, Item& item) -> void {
+        auto& node = item.node;
+        const auto* object = banks.object(node.object);
+        if (node.media && object != node.object) {
+            const auto sources = wwiser::Hierarchy::sources(*object);
+            const auto source = std::ranges::find(sources, node.media->source_id, &wwiser::MediaRef::source_id);
+            if (source != sources.end()) {
+                node.media = *source;
+            } else {
+                node.media->owner = object;
+                node.media->source = nullptr;
+            }
+        }
+        node.object = object;
+        for (auto& child : item.children) {
+            self(self, *child);
+        }
+    };
+    for (auto& root : roots_) {
+        visit(visit, *root);
     }
 }
 

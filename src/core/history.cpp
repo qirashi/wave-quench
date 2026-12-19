@@ -32,6 +32,16 @@ bool HistoryStep::structure() const noexcept {
     return std::ranges::any_of(edits, [](const ChangeEdit& edit) { return structure_change(edit) != nullptr; });
 }
 
+bool HistoryStep::property_structure() const noexcept {
+    return std::ranges::all_of(edits, [](const ChangeEdit& edit) {
+        const auto compatible = [](const std::optional<Change>& change) {
+            return !change || change->kind == ChangeKind::Field ||
+                   (change->kind == ChangeKind::Structure && is_property_edit(change->structure));
+        };
+        return compatible(edit.before) && compatible(edit.after);
+    });
+}
+
 std::int64_t HistoryStep::container() const noexcept {
     for (const auto& edit : edits) {
         if (const Change* change = structure_change(edit)) {

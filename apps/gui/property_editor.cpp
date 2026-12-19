@@ -1,5 +1,7 @@
 #include "property_editor.h"
 
+#include "bank_reparse.h"
+
 #include "add_sounds_dialog.h"
 #include "blocks.h"
 #include "card.h"
@@ -303,6 +305,11 @@ void PropertyEditor::render_breadcrumbs() {
 void PropertyEditor::rebuild() {
     fields_->set_root(nullptr);
     show_target(Target{});
+}
+
+void PropertyEditor::rebind(const BankReparse& banks) {
+    banks.rebind(target_);
+    fields_->set_root(nullptr);
 }
 
 void PropertyEditor::refresh() {

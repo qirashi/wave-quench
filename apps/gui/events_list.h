@@ -23,6 +23,8 @@ class QTreeView;
 
 namespace wq::gui {
 
+class BankReparse;
+
 class EventsFilter;
 class Session;
 struct EventRow;
@@ -39,6 +41,7 @@ public:
 
     void reveal(const wwiser::Object& object);
     void rebuild();
+    void rebind(const BankReparse& banks);
     void refresh();
     void refresh_language();
     const wwiser::Object* updated_event(const wwiser::Object* previous) const;

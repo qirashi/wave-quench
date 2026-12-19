@@ -26,6 +26,8 @@ class QTreeView;
 
 namespace wq::gui {
 
+class BankReparse;
+
 class ContentsGraph;
 class MediaListModel;
 class ObjectTreeModel;
@@ -46,6 +48,7 @@ public:
     void reveal(const Target& target);
     const Target& target() const { return target_; }
     void rebuild();  // files changed: the old rows are gone
+    void rebind(const BankReparse& banks);
     void refresh();  // edits
     void refresh_language();
 

@@ -1,5 +1,7 @@
 #include "session.h"
 
+#include "bank_reparse.h"
+
 #include "application.h"
 #include "gui_text.h"
 #include "name_base_store.h"
@@ -775,18 +777,22 @@ std::optional<QString> Session::set_fields(std::span<const wq::Workspace::FieldS
 std::optional<QString> Session::add_property(const wwiser::Object& object, std::string_view name,
                                              const wwiser::FieldValue& value) {
     const auto id = wwiser::Hierarchy::id(object).value_or(0);
-    return edit_structure([&] {
-        workspace_.add_property(object, name, value);
-        return id;
-    });
+    return edit_structure(
+        [&] {
+            workspace_.add_property(object, name, value);
+            return id;
+        },
+        true);
 }
 
 std::optional<QString> Session::remove_property(const wwiser::Object& object, std::string_view name) {
     const auto id = wwiser::Hierarchy::id(object).value_or(0);
-    return edit_structure([&] {
-        workspace_.remove_property(object, name);
-        return id;
-    });
+    return edit_structure(
+        [&] {
+            workspace_.remove_property(object, name);
+            return id;
+        },
+        true);
 }
 
 double Session::game_parameter(std::int64_t id) const {
@@ -807,10 +813,12 @@ void Session::note_game_parameter(std::int64_t id, double value) {
 std::optional<QString> Session::add_property_range(const wwiser::Object& object, std::string_view name,
                                                    const wwiser::FieldValue& min, const wwiser::FieldValue& max) {
     const auto id = wwiser::Hierarchy::id(object).value_or(0);
-    return edit_structure([&] {
-        workspace_.add_property_range(object, name, min, max);
-        return id;
-    });
+    return edit_structure(
+        [&] {
+            workspace_.add_property_range(object, name, min, max);
+            return id;
+        },
+        true);
 }
 
 namespace {
@@ -896,30 +904,40 @@ std::optional<QString> Session::set_weight(const wwiser::Object& container, std:
 }
 
 template <class Edit>
-std::optional<QString> Session::edit_structure(Edit edit) {
+std::optional<QString> Session::edit_structure(Edit edit, bool property_edit) {
     if (refuse_while_busy()) {
         return tx(Text::SessionTheFilesAreStillLoading);
     }
+    const auto previous = property_edit ? bank_roots() : BankRoots{};
     std::int64_t focus_id = 0;
     try {
         focus_id = edit();
     } catch (const std::exception& e) {
         const QString error = qs(e.what());
         log(wwiser::LogLevel::Error, error);
+        if (property_edit && !std::ranges::equal(previous, workspace_.banks(), {}, {}, &wq::BankFile::root)) {
+            finish_property_structure(previous);
+        }
         return error;
     }
-    emit files_changed();
-    emit focus(focus_id);
+    if (property_edit) {
+        finish_property_structure(previous);
+    } else {
+        emit files_changed();
+        emit focus(focus_id);
+    }
     return std::nullopt;
 }
 
 std::optional<QString> Session::set_matrix_reverb(const wwiser::Object& effect, std::string_view property,
                                                   std::int64_t value) {
     const auto id = wwiser::Hierarchy::id(effect).value_or(0);
-    return edit_structure([&] {
-        workspace_.set_matrix_reverb(effect, property, value);
-        return id;
-    });
+    return edit_structure(
+        [&] {
+            workspace_.set_matrix_reverb(effect, property, value);
+            return id;
+        },
+        true);
 }
 
 std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
@@ -1008,10 +1026,16 @@ void Session::revert(std::size_t change) {
     const auto& reverted = workspace_.changes().at(change);
     const bool structure = reverted.kind == wq::ChangeKind::Structure;
     const auto container = reverted.container;
+    const bool property_edit = structure && wq::is_property_edit(reverted.structure);
+    const auto previous = property_edit ? bank_roots() : BankRoots{};
     try {
         workspace_.revert(change);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
+    }
+    if (property_edit) {
+        finish_property_structure(previous);
+        return;
     }
     if (structure) {
         emit files_changed();  // the bank as it was: its old tree
@@ -1037,8 +1061,9 @@ void Session::undo() {
     if (refuse_while_busy()) {
         return;
     }
+    const auto previous = bank_roots();
     try {
-        finish_step(workspace_.undo());
+        finish_step(workspace_.undo(), previous);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         emit files_changed();  // the history is gone, a bank may be parsed again
@@ -1049,27 +1074,47 @@ void Session::redo() {
     if (refuse_while_busy()) {
         return;
     }
+    const auto previous = bank_roots();
     try {
-        finish_step(workspace_.redo());
+        finish_step(workspace_.redo(), previous);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         emit files_changed();
     }
 }
 
-// A step that parsed a bank again makes the views stale, as a structure edit does.
-void Session::finish_step(const std::optional<wq::StepSummary>& step) {
+Session::BankRoots Session::bank_roots() const {
+    BankRoots roots;
+    roots.reserve(workspace_.banks().size());
+    for (const auto& bank : workspace_.banks()) {
+        roots.push_back(bank.root);
+    }
+    return roots;
+}
+
+void Session::finish_property_structure(const BankRoots& previous) {
+    const BankReparse banks(previous, workspace_.banks());
+    if (banks.compatible()) {
+        emit property_structure_changed(banks);
+    } else {
+        emit files_changed();
+    }
+}
+
+void Session::finish_step(const std::optional<wq::StepSummary>& step, const BankRoots& previous) {
     if (!step) {
         return;
     }
-    if (step->structure) {
+    if (!step->structure) {
+        emit content_changed();
+    } else if (step->property_structure) {
+        finish_property_structure(previous);
+    } else {
         emit files_changed();
         if (step->container != 0) {
             emit focus(step->container);
         }
-        return;
     }
-    emit content_changed();
 }
 
 wq::SaveReport Session::save(const wq::SaveOptions& options) {

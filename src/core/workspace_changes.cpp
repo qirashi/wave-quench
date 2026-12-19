@@ -311,7 +311,7 @@ std::optional<StepSummary> Workspace::undo() {
     }
     ++edit_count_;
     replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.after, edit.before, edit.index); }, true);
-    const StepSummary summary{step->structure(), step->container()};
+    const StepSummary summary{step->structure(), step->container(), step->property_structure()};
     history_.add_redo(std::move(*step));
     return summary;
 }
@@ -323,7 +323,7 @@ std::optional<StepSummary> Workspace::redo() {
     }
     ++edit_count_;
     replay(*step, [this](ChangeEdit& edit) { apply_edit(edit.before, edit.after, edit.index); }, false);
-    const StepSummary summary{step->structure(), step->container()};
+    const StepSummary summary{step->structure(), step->container(), step->property_structure()};
     history_.add_undo(std::move(*step));
     return summary;
 }

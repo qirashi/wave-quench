@@ -1,4 +1,6 @@
 #include "transport.h"
+
+#include "bank_reparse.h"
 #include "transport_parts.h"
 
 #include "buttons.h"
@@ -513,6 +515,22 @@ void Transport::choose_parameter(std::int64_t parameter, double value) {
     note_change(before, 0);
     schedule_repick();
     session_.note_game_parameter(parameter, value);
+}
+
+void Transport::refresh_properties(const BankReparse& banks) {
+    if (choice_ && choice_->start) {
+        choice_->start = banks.object(choice_->start);
+        controls_start_ = banks.object(controls_start_);
+        for (auto& row : controls_) {
+            if (auto* group = std::get_if<wq::GroupUse>(&row.control)) {
+                for (auto& value : group->values) {
+                    value.plays = banks.object(value.plays);
+                }
+            }
+        }
+        repick_timer_->stop();
+        repick();
+    }
 }
 
 // The bytes of a .wem may have changed too: read and decoded again. A sound

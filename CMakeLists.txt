@@ -476,6 +476,7 @@ add_library(wavequench_gui STATIC
     apps/gui/application_style.h
     apps/gui/application_style_draw.cpp
     apps/gui/blocks.h
+    apps/gui/bank_reparse.h
     apps/gui/bus_picker.cpp
     apps/gui/bus_picker.h
     apps/gui/busy_bar.h

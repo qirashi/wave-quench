@@ -1,5 +1,7 @@
 #include "explorer_model.h"
 
+#include "bank_reparse.h"
+
 #include "gui_text.h"
 #include "input_place.h"
 #include "qt_text.h"
@@ -404,6 +406,16 @@ bool ExplorerModel::changed(const Item& item) const {
         return workspace.file_changed({wq::FileKind::Package, target.package});
     }
     return false;
+}
+
+void ExplorerModel::rebind(const BankReparse& banks) {
+    const auto visit = [&](auto&& self, Item& item) -> void {
+        banks.rebind(item.target);
+        for (auto& child : item.children) {
+            self(self, *child);
+        }
+    };
+    visit(visit, *root_);
 }
 
 void ExplorerModel::refresh() {
