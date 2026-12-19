@@ -44,6 +44,12 @@ constexpr auto members(const FieldPath*) {
                       member("part", &FieldPath::part)};
 }
 
+constexpr auto members(const ReflectPoint*) {
+    return std::tuple{member("x", &ReflectPoint::x, Write::Always),
+                      member("stored_y", &ReflectPoint::stored_y, Write::Always),
+                      member("shape", &ReflectPoint::shape, Write::Always)};
+}
+
 constexpr auto members(const ChangeRecord*) {
     using R = ChangeRecord;
     return std::tuple{member("kind", &R::kind, Write::Always),
@@ -69,6 +75,7 @@ constexpr auto members(const ChangeRecord*) {
                       member("from_keys", &R::from_keys),
                       member("property", &R::property),
                       member("index", &R::index),
+                      member("reflect_points", &R::reflect_points),
                       member("other_value", &R::other_value),
                       member("drop_references", &R::drop_references),
                       member("storage", &R::storage),
@@ -116,6 +123,7 @@ constexpr std::array kRecordKinds{
     EnumName<RecordKind>{RecordKind::ChildMoved, "child_moved"},
     EnumName<RecordKind>{RecordKind::UnusedMediaRemoved, "unused_media_removed"},
     EnumName<RecordKind>{RecordKind::MatrixReverb, "matrix_reverb"},
+    EnumName<RecordKind>{RecordKind::ReflectCurve, "reflect_curve"},
 };
 
 constexpr std::array kStorages{
@@ -151,6 +159,7 @@ public:
 
     json::Value operator()(const std::string& value) const { return value; }
     json::Value operator()(bool value) const { return value; }
+    json::Value operator()(float value) const { return static_cast<double>(value); }
     json::Value operator()(std::int64_t value) const { return value; }
     json::Value operator()(std::uint8_t value) const { return std::int64_t{value}; }
     json::Value operator()(std::uint32_t value) const { return std::int64_t{value}; }
@@ -244,6 +253,13 @@ public:
     void operator()(const json::Value& value, bool& out) const {
         const auto* flag = value.as<bool>();
         out = flag ? *flag : bad_type<bool>("true or false");
+    }
+    void operator()(const json::Value& value, float& out) const {
+        if (const auto* real = value.as<double>()) {
+            out = static_cast<float>(*real);
+        } else {
+            out = static_cast<float>(read<std::int64_t>(value));
+        }
     }
     void operator()(const json::Value& value, std::int64_t& out) const {
         const auto* number = value.as<std::int64_t>();

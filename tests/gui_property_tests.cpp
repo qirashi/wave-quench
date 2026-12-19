@@ -14,6 +14,7 @@
 #include "style.h"
 #include "value_table.h"
 
+#include "core/effects.h"
 #include "core/object_params.h"
 
 #include <QApplication>
@@ -23,6 +24,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -148,13 +150,104 @@ void show_table(PropertyEditor& editor) {
     throw std::runtime_error("table tab missing");
 }
 
+void check_reflect(MainWindow& window, Session& session, PropertyEditor& editor, const QString& bank,
+                   const QTemporaryDir& work) {
+    constexpr std::int64_t effect_id = 2545004126;
+    const auto effect = [&]() -> const wwiser::Object& {
+        const auto* object = session.workspace().hierarchy().object(effect_id);
+        require(object, "Reflect fixture effect missing");
+        return *object;
+    };
+    const auto params = [&] { return wq::read_effect(effect()).params; };
+    const auto open = [&](const QString& file) {
+        window.open({file});
+        wait_for([&] { return !session.busy(); }, "Reflect load timed out");
+    };
+    open(bank);
+    const auto original = params();
+    const auto curves = wq::reflect_curves(original);
+    require(curves && curves->size() == 8, "Reflect fixture curves missing");
+    focus_sound(editor, effect());
+    auto* pages = editor.findChild<PageStack*>();
+    require(pages, "Reflect properties missing");
+    for (int i = 0; i < pages->count(); ++i) {
+        if (pages->title(i) == tx(Text::PropsTabPlugin)) {
+            emit pages->chosen(i);
+            pages->show_page(i);
+            break;
+        }
+    }
+    QApplication::processEvents();
+    auto* page = pages->current_page();
+    auto* table = page ? page->findChild<ValueTable*>() : nullptr;
+    auto* graph = page ? page->findChild<CurveGraph*>() : nullptr;
+    require(table && graph, "Reflect curve editor missing");
+    auto* group = table->topLevelItem(table->topLevelItemCount() - 1);
+    require(group && group->text(0) == tx(Text::PropsReflectCurves) && group->childCount() == 8,
+            "Reflect editor does not show all eight curves");
+    table->setCurrentItem(group->child(0));
+    const auto center = graph->rect().center();
+    QMouseEvent add(QEvent::MouseButtonDblClick, center, graph->mapToGlobal(center), Qt::LeftButton, Qt::LeftButton,
+                    Qt::NoModifier);
+    QApplication::sendEvent(graph, &add);
+    QApplication::processEvents();
+
+    const auto edited = params();
+    const auto result = wq::reflect_curves(edited);
+    require(result && edited.size() == original.size() + 12, "Reflect point was not inserted");
+    for (std::size_t i = 0; i < curves->size(); ++i) {
+        const auto& before = (*curves)[i];
+        const auto& after = (*result)[i];
+        require(before.id == after.id, "Reflect curve order changed");
+        if (before.spec->label == Text::PropsReflectDiffractionAttenuation) {
+            auto points = after.points;
+            points.erase(points.begin() + 2);
+            require(points == before.points, "Reflect insertion changed existing points");
+        } else {
+            require(before.points == after.points, "Reflect insertion changed another curve");
+        }
+    }
+    session.undo();
+    require(params() == original, "Reflect undo did not restore the original block");
+    session.redo();
+    require(params() == edited, "Reflect redo did not restore the edited block");
+
+    page = pages->current_page();
+    table = page->findChild<ValueTable*>();
+    graph = page->findChild<CurveGraph*>();
+    require(table && graph, "Reflect editor missing after redo");
+    group = table->topLevelItem(table->topLevelItemCount() - 1);
+    auto* inserted = group->child(0)->child(2);
+    require(inserted, "inserted Reflect point missing from editor");
+    table->setCurrentItem(inserted);
+    QKeyEvent remove(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+    QApplication::sendEvent(graph, &remove);
+    require(params() == original, "deleting the inserted point did not restore the original block");
+    session.undo();
+    require(params() == edited, "undo did not restore the deleted Reflect point");
+
+    const auto project = work.filePath(QStringLiteral("reflect.wqmod"));
+    require(!session.save_mod_project(project, {}), "could not save the Reflect project");
+    wq::SaveOptions options;
+    options.folder = to_path(work.filePath(QStringLiteral("reflect")));
+    const auto saved = session.save(options);
+    require(saved.errors.empty() && saved.written.size() == 1, "could not save the edited Reflect bank");
+    session.close_all();
+    open(qs(saved.written.front()));
+    require(params() == edited, "reopened bank lost the Reflect edit");
+    session.close_all();
+    open(project);
+    require(params() == edited, "reopened mod project lost the Reflect edit");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     const auto args = app.arguments();
     const QTemporaryDir work;
-    if (args.size() != 2 || !work.isValid()) {
+    const bool reflect = args.size() == 3 && args.at(1) == QStringLiteral("--reflect");
+    if ((!reflect && args.size() != 2) || !work.isValid()) {
         std::cerr << "Expected a bank path and a writable temporary directory.\n";
         return 1;
     }
@@ -173,6 +266,11 @@ int main(int argc, char** argv) {
             require(session_widget && property_widget, "main window components missing");
             auto& session = *session_widget;
             auto& editor = *property_widget;
+            if (reflect) {
+                check_reflect(window, session, editor, args.at(2), work);
+                app.exit(0);
+                return;
+            }
             window.open({args.at(1)});
             wait_for([&] { return !session.busy(); }, "bank load timed out");
             focus_sound(editor, sound(session));

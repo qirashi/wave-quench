@@ -70,6 +70,7 @@ sources/<хеш>/<имя файла>        звуки, из которых он
 | `prop_removed` | `container` — объект, `property` — имя удаляемого свойства из `AkPropBundle` |
 | `range_added` | `container`, `property` — как у `prop_added`, `value` и `other_value` — нижняя и верхняя граница разброса |
 | `point_added`, `point_removed` | `container` — объект кривой, `path` — поле с числом точек кривой (`ulSize`, `ulCurveSize`), `index` — номер точки с нуля; у новой точки `value` — X, `other_value` — Y, как хранит банк |
+| `reflect_curve` | `container` — ID эффекта Reflect v135, `index` — ID кривой плагина, `reflect_points` — точки с полями `x`, `stored_y` (в шкале банка) и `shape` (код интерполяции) |
 | `child_moved` | `object` — звук или контейнер, `from_container` — контейнер или Actor-Mixer, где он был, `container` — куда перенесён, `switch` — значение Switch-контейнера, которое его играет |
 | `track_child_added`, `track_child_removed` | `container` — Blend-контейнер, `index` — номер дорожки с нуля, `object` — дочерний объект; новый звук дорожки громкий на всей кривой из двух точек |
 

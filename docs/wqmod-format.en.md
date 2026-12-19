@@ -51,6 +51,7 @@ Edits are recorded and applied in the order they were made. Objects are addresse
 |---|---|
 | `media` | `media` is the `.wem` ID, `language` identifies the package copy, `original` is the hash of the replaced copy, `wem` and `source` are archive entries, and `source_path` is the original source audio path. |
 | `field` | `path` identifies the field, `block` is the byte offset within a block field for plugin parameters, followed by `original_value` and `value`. |
+| `reflect_curve` | `container` is the Reflect v135 effect ID, `index` is the plugin curve ID, and `reflect_points` contains points with `x`, `stored_y` in bank units, and the interpolation code `shape`. |
 | `variant_added` | `container`, `like` (template sound), `object` (new sound ID), `media` (its `.wem` ID), `switch`, `storage` (`bank`, `prefetch`, or `streamed`), `package`, `wem`, `source`, `source_path`. |
 | `variant_removed` | `container`, `object`, `drop_references`. |
 | `unused_media_removed` | `media` is the ID of the selected copy in bank or package `file`. `language` identifies the package copy. |

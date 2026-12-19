@@ -3,6 +3,7 @@
 #include "core/bank_view.h"
 #include "core/block_value.h"
 #include "core/plugin_layouts.h"
+#include "core/reflect.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -79,5 +80,8 @@ const PluginLayout* effect_layout(const wwiser::Object& object);
 // A bank with the Matrix Reverb block rebuilt, or nullptr if the control is already set.
 std::unique_ptr<wwiser::Root> with_matrix_reverb(const wwiser::Object& effect, std::string_view property,
                                                  std::int64_t value);
+
+std::unique_ptr<wwiser::Root> with_reflect_curve(const wwiser::Object& effect, std::uint16_t curve,
+                                                 std::span<const ReflectPoint> points);
 
 }  // namespace wq

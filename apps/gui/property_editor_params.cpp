@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -405,9 +406,22 @@ QWidget* PropertyEditor::compact_params_page(const wwiser::Object& object) {
 // The parameters of the plugin of an effect object, under the groups of the
 // authoring tool, each edited as its table says.
 QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
-    auto* table = new ValueTable(session_, {tx(Text::PropsColumnParameter), tx(Text::PropsColumnValue)},
-                                 QStringLiteral("plugin-table"), this);
     const wq::PluginFields plugin = wq::plugin_fields(fx);
+    std::optional<std::vector<wq::ReflectCurve>> reflect;
+    if (plugin.plugin && plugin.plugin->id.number == wq::PluginId::from(wq::kReflect).number &&
+        fx.root().version() == 135 && !fx.root().big_endian()) {
+        const auto effect = wq::read_effect(fx);
+        if (effect.fx_id == wq::kReflect) {
+            reflect = wq::reflect_curves(effect.params);
+        }
+    }
+    QStringList columns{tx(Text::PropsColumnParameter), tx(Text::PropsColumnValue)};
+    if (reflect) {
+        columns.insert(1, tx(Text::PropsCurveShape));
+    }
+    auto* table = new ValueTable(
+        session_, columns, reflect ? QStringLiteral("reflect-plugin-table") : QStringLiteral("plugin-table"), this);
+    const int value_column = reflect ? 2 : 1;
     if (plugin.fields.empty()) {
         auto* row = table->add_row(nullptr, tx(Text::PropsPluginBlockUnknown));
         row->setFirstColumnSpanned(true);
@@ -444,7 +458,7 @@ QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
             if (session_.workspace().has_property_edit(fx, name, wq::StructureEdit::MatrixReverb)) {
                 mark_modified(*choice);
             }
-            table->setItemWidget(row, 1, choice);
+            table->setItemWidget(row, value_column, choice);
             const auto id = wwiser::Hierarchy::id(fx).value_or(0);
             connect(choice, &QComboBox::activated, table,
                     [this, choice, bank = &fx.root(), id, name, current_index](int i) {
@@ -470,13 +484,79 @@ QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
         }
         QTreeWidgetItem* row = add_param(*value.param, value.field->name());
         if (value.block) {
-            table->set_block_value(row, 1, *value.field, *value.block, &value.param->edit);
+            table->set_block_value(row, value_column, *value.field, *value.block, &value.param->edit);
         } else {
-            table->set_field(row, 1, *value.field, &value.param->edit);
+            table->set_field(row, value_column, *value.field, &value.param->edit);
         }
+    }
+    if (reflect) {
+        auto curves = add_reflect_rows(*table, fx, std::move(*reflect));
+        table->finish();
+        return curves_block(session_, table, std::move(curves), reflect_choice_, object_id(fx).value_or(0), this);
     }
     table->finish();
     return list_block(table, this);
+}
+
+std::vector<CurveEntry> PropertyEditor::add_reflect_rows(ValueTable& table, const wwiser::Object& fx,
+                                                         std::vector<wq::ReflectCurve> curves) {
+    static constexpr wq::ValueSpec positive{
+        wq::Editor::Number, wq::ValueRange{std::numeric_limits<float>::min(), std::numeric_limits<float>::max()}};
+    std::ranges::sort(curves, {}, [](const auto& curve) { return curve.spec->name_index; });
+    const auto id = object_id(fx).value_or(0);
+    auto* group = table.add_group(tx(Text::PropsReflectCurves));
+    std::vector<CurveEntry> entries;
+    for (auto& curve : curves) {
+        const auto name = tx(curve.spec->label);
+        const auto x_name = tx(curve.spec->name_index < 3 ? Text::PropsReflectDiffraction : Text::PropsReflectDistance);
+        const auto authored = curve.authored();
+        const auto* spec = authored.scaling == wq::CurveScaling::Log ? &positive : nullptr;
+        const auto y_name = authored.scaling == wq::CurveScaling::Log  ? tx(Text::PropsReflectFrequency)
+                            : authored.scaling == wq::CurveScaling::DB ? tx(Text::PropsReflectDecibels)
+                                                                       : tx(Text::PropsReflectSpread);
+        auto* row = table.add_row(group, name);
+        const int index = static_cast<int>(entries.size());
+        mark_curve_row(row, index);
+        add_curve_points(table, row, authored, index, spec);
+        GraphCurve::Edit edit = [this, bank = &fx.root(), id, source = std::move(curve), authored](
+                                    std::size_t at, std::size_t count, std::optional<wq::CurvePoint> point) {
+            const auto& files = session_.workspace().banks();
+            const auto file = std::ranges::find_if(files, [bank](const auto& item) { return item.root.get() == bank; });
+            const auto* effect = file == files.end() ? nullptr : wwiser::find_hirc_object(*file->root, id);
+            if (!effect) {
+                return false;
+            }
+            auto points = source.points;
+            const auto position = points.begin() + static_cast<std::ptrdiff_t>(at);
+            if (!point) {
+                points.erase(position);
+            } else {
+                const auto y = count && point->y == authored.points[at].y
+                                   ? std::optional<double>{points[at].stored_y}
+                                   : wq::curve_stored(point->y, authored.scaling);
+                if (!y) {
+                    session_.log(wwiser::LogLevel::Warning,
+                                 tx(Text::FieldEditDoesntFitType)
+                                     .arg(QStringLiteral("Y"), QString::number(point->y), QStringLiteral("f32")));
+                    return false;
+                }
+                const wq::ReflectPoint stored{static_cast<float>(point->x), static_cast<float>(*y),
+                                              static_cast<std::uint32_t>(point->shape)};
+                if (count) {
+                    *position = stored;
+                } else {
+                    points.insert(position, stored);
+                }
+            }
+            if (const auto error = session_.set_reflect_curve(*effect, source.id, points)) {
+                session_.log(wwiser::LogLevel::Warning, *error);
+                return false;
+            }
+            return true;
+        };
+        entries.push_back({{name, authored, spec, std::move(edit)}, index, x_name, y_name});
+    }
+    return entries;
 }
 
 QWidget* PropertyEditor::game_sync_page(const wwiser::Object& object, SyncPage page) {

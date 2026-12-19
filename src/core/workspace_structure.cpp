@@ -369,6 +369,21 @@ void Workspace::set_matrix_reverb(const wwiser::Object& effect, std::string_view
     replace_bank(bank, std::move(root), std::move(change));
 }
 
+void Workspace::set_reflect_curve(const wwiser::Object& effect, std::uint16_t curve,
+                                  std::span<const ReflectPoint> points) {
+    const auto bank = bank_of(effect);
+    auto root = with_reflect_curve(effect, curve, points);
+    if (!root) {
+        return;
+    }
+    Change change;
+    change.structure = StructureEdit::ReflectCurve;
+    change.container = wwiser::Hierarchy::id(effect).value_or(0);
+    change.index = curve;
+    change.reflect_points.assign(points.begin(), points.end());
+    replace_bank(bank, std::move(root), std::move(change));
+}
+
 void Workspace::add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,
                                    const wwiser::FieldValue& max) {
     const auto bank = bank_of(object);

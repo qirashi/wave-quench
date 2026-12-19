@@ -153,6 +153,7 @@ add_library(wavequench_core STATIC
     src/core/changes.cpp
     src/core/changes.h
     src/core/curve_edit.cpp
+    src/core/reflect.cpp
     src/core/curve_edit.h
     src/core/decision_tree.cpp
     src/core/decision_tree.h
@@ -647,11 +648,13 @@ if(WAVEQUENCH_BUILD_TESTS)
     wavequench_add_codec_dlls(wavequench_gui_tests)
     add_test(NAME gui.properties COMMAND wavequench_gui_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
-    set_tests_properties(gui.properties PROPERTIES
+    add_test(NAME gui.reflect COMMAND wavequench_gui_tests --reflect
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/reflect/ReflectTest.bnk")
+    set_tests_properties(gui.properties gui.reflect PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
     if(WIN32)
-        set_tests_properties(gui.properties PROPERTIES
+        set_tests_properties(gui.properties gui.reflect PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 endif()

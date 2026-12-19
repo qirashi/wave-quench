@@ -260,6 +260,13 @@ private:
         const auto& bank = bank_of(record);
         const auto& container = object_in(bank, mapped(record.container));
         switch (record.kind) {
+            case RecordKind::ReflectCurve:
+                if (record.index > UINT16_MAX) {
+                    throw Skip{ApplyReason::FieldMissing};
+                }
+                workspace_.set_reflect_curve(container, static_cast<std::uint16_t>(record.index),
+                                             record.reflect_points);
+                break;
             case RecordKind::MatrixReverb: {
                 const auto* value = record.value ? std::get_if<std::int64_t>(&*record.value) : nullptr;
                 if (!value) {

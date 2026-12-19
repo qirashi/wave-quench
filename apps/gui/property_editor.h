@@ -19,6 +19,7 @@
 
 namespace wq {
 struct ObjectParam;
+struct ReflectCurve;
 }
 
 class QAction;
@@ -105,6 +106,8 @@ private:
     enum class SyncPage { Rtpc, States };
     QWidget* game_sync_page(const wwiser::Object& object, SyncPage page);
     QWidget* plugin_page(const wwiser::Object& fx);
+    std::vector<CurveEntry> add_reflect_rows(ValueTable& table, const wwiser::Object& fx,
+                                             std::vector<wq::ReflectCurve> curves);
     void add_state_rows(ValueTable& table, const wwiser::Object& object);
     // The curves of the rows added, for the graph.
     std::vector<CurveEntry> add_rtpc_rows(ValueTable& table, const wwiser::Object& object);
@@ -171,6 +174,7 @@ private:
     FieldsView* fields_ = nullptr;
     QString chosen_tab_;        // the tab the user chose last, kept between selections
     CurveChoice rtpc_choice_;   // on the Game sync page
+    CurveChoice reflect_choice_;  // on the plugin page
     CurveChoice blend_choice_;  // on the crossfades page
 };
 

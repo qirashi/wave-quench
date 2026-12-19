@@ -3,6 +3,7 @@
 #include "core/block_value.h"
 #include "core/field_path.h"
 #include "core/loader.h"
+#include "core/reflect.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/hierarchy.h>
@@ -100,11 +101,13 @@ enum class StructureEdit : std::uint8_t {
     ChildMoved,          // `object` moved from `from_container` to `container`, played by `switch_id` there
     UnusedMediaRemoved,  // `media` removed from this bank or package at the user's request
     MatrixReverb,        // `field_name` and `value` define the layout change to effect `container`
+    ReflectCurve,        // `index` is the plugin's curve ID in effect `container`
 };
 
 constexpr bool is_property_edit(StructureEdit edit) {
     return edit == StructureEdit::PropAdded || edit == StructureEdit::PropRemoved ||
-           edit == StructureEdit::RangeAdded || edit == StructureEdit::MatrixReverb;
+           edit == StructureEdit::RangeAdded || edit == StructureEdit::MatrixReverb ||
+           edit == StructureEdit::ReflectCurve;
 }
 
 struct ObjectReference {
@@ -148,6 +151,7 @@ struct Change {
     std::shared_ptr<wwiser::BankImage> bank_after;
     bool streamed_before = false;  // the bank before it streamed a .wem from a package
     std::int64_t container = 0;
+    std::vector<ReflectPoint> reflect_points;
     std::int64_t object = 0;
     std::int64_t media = 0;
     std::int64_t like = 0;                                      // added: the sound it is a copy of

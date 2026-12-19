@@ -10,8 +10,10 @@
 #include "value_table.h"
 
 #include <QContextMenuEvent>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -212,8 +214,10 @@ bool CurveGraph::draggable(int point) const {
     if (active_ < 0 || point < 0) {
         return false;
     }
-    const auto& points = curves_[active_].curve.points;
-    return point < static_cast<int>(points.size()) && points[point].y_field && editable(*points[point].y_field);
+    const auto& graph = curves_[active_];
+    const auto& points = graph.curve.points;
+    return point < static_cast<int>(points.size()) &&
+           (graph.edit || (points[point].y_field && editable(*points[point].y_field)));
 }
 
 void CurveGraph::drag_to(const QPointF& pos) {
@@ -221,7 +225,7 @@ void CurveGraph::drag_to(const QPointF& pos) {
     const auto& points = curve.curve.points;
     const int i = drag_->point;
     const bool end = i == 0 || i + 1 == static_cast<int>(points.size());
-    const bool x_editable = !end && points[i].x_field && editable(*points[i].x_field);
+    const bool x_editable = !end && (curve.edit || (points[i].x_field && editable(*points[i].x_field)));
     if (x_editable) {
         drag_->x = std::clamp(x_at(pos.x()), points[i - 1].x, points[i + 1].x);
     }
@@ -236,8 +240,15 @@ void CurveGraph::drag_to(const QPointF& pos) {
 
 // X as it is, Y in the curve's scale: both in one step of the history.
 void CurveGraph::write_drag() {
-    const auto& curve = curves_[active_].curve;
+    const auto& graph = curves_[active_];
+    const auto& curve = graph.curve;
     const wq::CurvePoint& point = curve.points[drag_->point];
+    if (graph.edit) {
+        if (drag_->x != point.x || drag_->y != point.y) {
+            graph.edit(static_cast<std::size_t>(drag_->point), 1, wq::CurvePoint{drag_->x, drag_->y, point.shape});
+        }
+        return;
+    }
     std::vector<wq::Workspace::FieldSetting> settings;
     if (drag_->x != point.x && point.x_field) {
         settings.push_back({*point.x_field, drag_->x});
@@ -268,7 +279,7 @@ std::optional<CurveGraph::NewPoint> CurveGraph::new_point_at(const QPointF& pos)
     }
     const GraphCurve& graph = curves_[active_];
     const auto& points = graph.curve.points;
-    if (!graph.curve.count || !editable(*graph.curve.count) || points.size() < 2) {
+    if ((!graph.edit && (!graph.curve.count || !editable(*graph.curve.count))) || points.size() < 2) {
         return std::nullopt;
     }
     const double x = x_at(pos.x());
@@ -284,7 +295,15 @@ std::optional<CurveGraph::NewPoint> CurveGraph::new_point_at(const QPointF& pos)
 }
 
 void CurveGraph::add_point(const NewPoint& point) {
-    const wq::Curve& curve = curves_[active_].curve;
+    const auto& graph = curves_[active_];
+    const wq::Curve& curve = graph.curve;
+    if (graph.edit) {
+        emit point_chosen(static_cast<int>(point.index));
+        if (graph.edit(point.index, 0, wq::CurvePoint{point.x, point.y, curve.points[point.index - 1].shape})) {
+            forget_curves();
+        }
+        return;
+    }
     const auto stored = wq::curve_stored(point.y, curve.scaling);
     if (!stored) {
         session_.log(wwiser::LogLevel::Warning,
@@ -305,18 +324,22 @@ bool CurveGraph::removable(int point) const {
     if (active_ < 0) {
         return false;
     }
-    const wq::Curve& curve = curves_[active_].curve;
+    const auto& graph = curves_[active_];
+    const wq::Curve& curve = graph.curve;
     const int size = static_cast<int>(curve.points.size());
-    return curve.count && editable(*curve.count) && size > 2 && point > 0 && point + 1 < size;
+    return (graph.edit || (curve.count && editable(*curve.count))) && size > 2 && point > 0 && point + 1 < size;
 }
 
 void CurveGraph::remove_point(int point) {
     if (!removable(point)) {
         return;
     }
-    const wwiser::Field& count = *curves_[active_].curve.count;
+    const auto& graph = curves_[active_];
     emit point_chosen(point - 1);  // the one before stays chosen on the page made anew
-    if (!session_.remove_curve_point(count, static_cast<std::size_t>(point))) {
+    const auto index = static_cast<std::size_t>(point);
+    const bool saved =
+        graph.edit ? graph.edit(index, 1, std::nullopt) : !session_.remove_curve_point(*graph.curve.count, index);
+    if (saved) {
         forget_curves();
     }
 }
@@ -334,7 +357,8 @@ void CurveGraph::forget_curves() {
 void CurveGraph::add_shapes(QMenu& menu, int point) const {
     const auto& points = curves_[active_].curve.points;
     const wq::CurvePoint& chosen = points[point];
-    if (!chosen.shape_field || !editable(*chosen.shape_field) || point + 1 >= static_cast<int>(points.size())) {
+    if ((!curves_[active_].edit && (!chosen.shape_field || !editable(*chosen.shape_field))) ||
+        point + 1 >= static_cast<int>(points.size())) {
         return;
     }
     menu.addSection(tx(Text::PropsCurveShape));
@@ -349,6 +373,12 @@ void CurveGraph::add_shapes(QMenu& menu, int point) const {
 
 void CurveGraph::point_menu(int point, const QPoint& at) {
     QMenu menu(this);
+    const QAction* edit_x = nullptr;
+    const QAction* edit_y = nullptr;
+    if (curves_[active_].edit) {
+        edit_x = menu.addAction(tx(Text::PropsReflectEditX));
+        edit_y = menu.addAction(tx(Text::PropsReflectEditY));
+    }
     add_shapes(menu, point);
     const QAction* remove = nullptr;
     if (removable(point)) {
@@ -366,12 +396,49 @@ void CurveGraph::point_menu(int point, const QPoint& at) {
         remove_point(point);
         return;
     }
+    if (picked == edit_x || picked == edit_y) {
+        edit_coordinate(point, picked == edit_x);
+        return;
+    }
     const wq::CurvePoint& chosen = curves_[active_].curve.points[point];
     if (picked->data().toLongLong() == static_cast<qlonglong>(chosen.shape)) {
         return;
     }
+    if (const auto& edit = curves_[active_].edit) {
+        auto changed = chosen;
+        changed.shape = static_cast<wq::CurveShape>(picked->data().toLongLong());
+        edit(static_cast<std::size_t>(point), 1, changed);
+        return;
+    }
     if (const auto error = session_.set_field(*chosen.shape_field, std::int64_t{picked->data().toLongLong()})) {
         session_.log(wwiser::LogLevel::Warning, *error);
+    }
+}
+
+void CurveGraph::edit_coordinate(int point, bool x) {
+    const auto& graph = curves_[active_];
+    const auto& points = graph.curve.points;
+    const auto index = static_cast<std::size_t>(point);
+    auto changed = points[index];
+    double& coordinate = x ? changed.x : changed.y;
+    const QLocale locale;
+    const QString label = x ? x_name_ : y_name_;
+    bool accepted = false;
+    const auto text = QInputDialog::getText(this, tx(x ? Text::PropsReflectEditX : Text::PropsReflectEditY), label,
+                                            QLineEdit::Normal, locale.toString(coordinate, 'g', 12), &accepted);
+    if (!accepted) {
+        return;
+    }
+    bool parsed = false;
+    const double value = locale.toDouble(text, &parsed);
+    if (!parsed || !std::isfinite(value)) {
+        session_.log(wwiser::LogLevel::Warning,
+                     tx(Text::FieldEditDoesntFitType).arg(label, text, QStringLiteral("f32")));
+        return;
+    }
+    if (coordinate != value) {
+        coordinate = value;
+        graph.edit(index, 1, changed);
     }
 }
 
@@ -854,6 +921,8 @@ void add_curve_points(ValueTable& table, QTreeWidgetItem* curve_row, const wq::C
         row->setText(0, QStringLiteral("x = %1").arg(row->text(0)));
         if (point.shape_field) {
             table.set_field(row, 1, *point.shape_field, &wq::curve_shape_spec());
+        } else if (const auto* shape = wq::curve_shape_spec().choice(static_cast<std::int64_t>(point.shape))) {
+            table.set_text(row, 1, shape_name(*shape));
         }
         if (point.y_field) {
             table.set_curve_y(row, 2, *point.y_field, curve.scaling, spec);
@@ -872,7 +941,8 @@ QWidget* curves_block(Session& session, ValueTable* table, std::vector<CurveEntr
 
     auto* panel = new QWidget(splitter);
     auto* graph = new CurveGraph(session, panel);
-    auto* hint = localized(new QLabel(panel), Text::PropsCurveHint);
+    auto* hint = localized(new QLabel(panel),
+                           curves.front().graph.edit ? Text::PropsReflectCurveHint : Text::PropsCurveHint);
     hint->setObjectName(QStringLiteral("muted"));
     hint->setWordWrap(true);
     auto* layout = new QVBoxLayout(panel);

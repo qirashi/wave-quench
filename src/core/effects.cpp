@@ -153,6 +153,43 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
     return result;
 }
 
+namespace {
+
+std::unique_ptr<wwiser::Root> with_plugin_block(const wwiser::Object& fx, std::int64_t id,
+                                                const std::vector<std::uint8_t>& original,
+                                                const std::vector<std::uint8_t>& block) {
+    if (block == original) {
+        return nullptr;
+    }
+
+    auto work = wwiser::rebuild(fx.root());
+    const auto* effect = wwiser::find_hirc_object(*work, id);
+    if (!effect) {
+        throw wwiser::Error("the effect is missing after parsing the bank");
+    }
+    const auto base = first_object(*effect);
+    const auto params = plugin_params(base);
+    const auto* size = base.field("uSize");
+    if (!params || !size || read_effect(*effect).params != original) {
+        throw wwiser::Error("the plugin parameter block changed after parsing the bank");
+    }
+
+    const std::size_t offset = size->offset() + size->size();
+    work->remove_node(*const_cast<wwiser::Node*>(params.node()));
+    work->insert_bytes(offset, *base.node(), block, "Plugin parameters");
+    wwiser::FieldRef(*size).set_value(static_cast<std::int64_t>(block.size()));
+
+    auto result = wwiser::rebuild(*work);
+    check_parsed(fx.root(), *result);
+    const auto* changed = wwiser::find_hirc_object(*result, id);
+    if (!changed || read_effect(*changed).params != block) {
+        throw wwiser::Error("the rebuilt plugin parameter block did not match");
+    }
+    return result;
+}
+
+}  // namespace
+
 std::unique_ptr<wwiser::Root> with_matrix_reverb(const wwiser::Object& fx, std::string_view property,
                                                  std::int64_t value) {
     const auto* plugin = effect_layout(fx);
@@ -165,34 +202,20 @@ std::unique_ptr<wwiser::Root> with_matrix_reverb(const wwiser::Object& fx, std::
     if (!block) {
         throw wwiser::Error("invalid Matrix Reverb parameters");
     }
-    if (*block == original) {
-        return nullptr;
-    }
+    return with_plugin_block(fx, *id, original, *block);
+}
 
-    auto work = wwiser::rebuild(fx.root());
-    const auto* effect = wwiser::find_hirc_object(*work, *id);
-    if (!effect) {
-        throw wwiser::Error("the Matrix Reverb effect is missing after parsing the bank");
+std::unique_ptr<wwiser::Root> with_reflect_curve(const wwiser::Object& fx, std::uint16_t curve,
+                                                 std::span<const ReflectPoint> points) {
+    const auto id = wwiser::Hierarchy::id(fx);
+    if (!id || !effect_layout(fx) || fx.root().version() != 135 || fx.root().big_endian()) {
+        throw wwiser::Error("the object has no supported Reflect v135 block");
     }
-    const auto base = first_object(*effect);
-    const auto params = plugin_params(base);
-    const auto* size = base.field("uSize");
-    if (!params || !size || read_effect(*effect).params != original) {
-        throw wwiser::Error("the Matrix Reverb block changed after parsing the bank");
+    const auto effect = read_effect(fx);
+    if (effect.fx_id != kReflect) {
+        throw wwiser::Error("the object is not a Reflect effect");
     }
-
-    const std::size_t offset = size->offset() + size->size();
-    work->remove_node(*const_cast<wwiser::Node*>(params.node()));
-    work->insert_bytes(offset, *base.node(), *block, "Matrix Reverb parameters");
-    wwiser::FieldRef(*size).set_value(static_cast<std::int64_t>(block->size()));
-
-    auto result = wwiser::rebuild(*work);
-    check_parsed(fx.root(), *result);
-    const auto* changed = wwiser::find_hirc_object(*result, *id);
-    if (!changed || read_effect(*changed).params != *block) {
-        throw wwiser::Error("the rebuilt Matrix Reverb block did not match");
-    }
-    return result;
+    return with_plugin_block(fx, *id, effect.params, replace_reflect_curve(effect.params, curve, points));
 }
 
 }  // namespace wq

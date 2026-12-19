@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -33,6 +34,9 @@ struct GraphCurve {
     QString name;
     wq::Curve curve;
     const wq::ValueSpec* spec = nullptr;  // how Y is shown and its range; nullptr: any number
+    // For curves stored in plugin data, replace `count` points at `index` with an optional point.
+    using Edit = std::function<bool(std::size_t index, std::size_t count, std::optional<wq::CurvePoint>)>;
+    Edit edit{};
 };
 
 class CurveGraph final : public QWidget {
@@ -106,6 +110,7 @@ private:
     // A structure edit replaced the bank: the points of the old one are gone.
     void forget_curves();
     void point_menu(int point, const QPoint& at);
+    void edit_coordinate(int point, bool x);
     void add_shapes(QMenu& menu, int point) const;
     QColor curve_color(int curve) const;
     void draw_grid(QPainter& painter) const;

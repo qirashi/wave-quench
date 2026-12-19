@@ -139,6 +139,8 @@ public:
                                            wwiser::FieldValue value);
     std::optional<QString> set_matrix_reverb(const wwiser::Object& effect, std::string_view property,
                                              std::int64_t value);
+    std::optional<QString> set_reflect_curve(const wwiser::Object& effect, std::uint16_t curve,
+                                             std::span<const wq::ReflectPoint> points);
     std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.

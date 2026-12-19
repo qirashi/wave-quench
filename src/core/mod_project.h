@@ -59,6 +59,7 @@ enum class RecordKind : std::uint8_t {
     ChildMoved,
     UnusedMediaRemoved,
     MatrixReverb,
+    ReflectCurve,
 };
 
 // An edit (Change) by ids and names. The structure edits keep the fields
@@ -93,6 +94,7 @@ struct ChangeRecord {
     std::vector<std::int64_t> from_keys;
     std::string property;  // added: its name, as property_table.h has it; `value` its value
     std::size_t index = 0;  // curve points: the point, the curve counted at `path`; blend tracks: the track
+    std::vector<ReflectPoint> reflect_points;       // Reflect: the points of the plugin's curve ID `index`
     std::optional<wwiser::FieldValue> other_value;  // ranges: the top (`value` the bottom); points: Y (`value` X)
     bool drop_references = false;
     wwiser::MediaStorage storage = wwiser::MediaStorage::Bank;

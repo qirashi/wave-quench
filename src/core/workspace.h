@@ -229,6 +229,7 @@ public:
     // as set_field.
     void set_block_value(const wwiser::Field& field, const BlockValue& at, wwiser::FieldValue value);
     void set_matrix_reverb(const wwiser::Object& effect, std::string_view property, std::int64_t value);
+    void set_reflect_curve(const wwiser::Object& effect, std::uint16_t curve, std::span<const ReflectPoint> points);
     // The weight of a sound in the playlist of a Random/Sequence container,
     // as Wwise shows it (weight_value); Random mode plays by the weights
     // while they differ (weight_flag_edit). Throws wwiser::Error if the

@@ -169,6 +169,8 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
         case wq::StructureEdit::UnusedMediaRemoved: return tx(Text::ChangesUnusedMediaRemoved).arg(change.media);
         case wq::StructureEdit::MatrixReverb:
             return tx(Text::ChangesMatrixReverb).arg(named_id(workspace.names(), change.container));
+        case wq::StructureEdit::ReflectCurve:
+            return tx(Text::ChangesReflectCurve).arg(named_id(workspace.names(), change.container));
         case wq::StructureEdit::SwitchMoved: {
             const auto value = [&](std::int64_t id) {
                 return id != 0 ? named_id(workspace.names(), id) : QStringLiteral("—");

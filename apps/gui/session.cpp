@@ -940,6 +940,17 @@ std::optional<QString> Session::set_matrix_reverb(const wwiser::Object& effect, 
         true);
 }
 
+std::optional<QString> Session::set_reflect_curve(const wwiser::Object& effect, std::uint16_t curve,
+                                                  std::span<const wq::ReflectPoint> points) {
+    const auto id = wwiser::Hierarchy::id(effect).value_or(0);
+    return edit_structure(
+        [&] {
+            workspace_.set_reflect_curve(effect, curve, points);
+            return id;
+        },
+        true);
+}
+
 std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
                                             wq::MediaReplacement wem, const wq::Workspace::VariantOptions& options) {
     return edit_structure(
