@@ -6,6 +6,7 @@
 #include "core/bank_view.h"
 #include "core/curve_edit.h"
 #include "core/decision_tree.h"
+#include "core/effects.h"
 #include "core/field_path.h"
 #include "core/media.h"
 #include "core/music_edit.h"
@@ -352,6 +353,20 @@ void Workspace::remove_property(const wwiser::Object& object, std::string_view n
     change.container = id;
     change.field_name = std::string(name);
     replace_bank(bank, without_property(*banks_[bank].root, id, name), std::move(change));
+}
+
+void Workspace::set_matrix_reverb(const wwiser::Object& effect, std::string_view property, std::int64_t value) {
+    const auto bank = bank_of(effect);
+    auto root = with_matrix_reverb(effect, property, value);
+    if (!root) {
+        return;
+    }
+    Change change;
+    change.structure = StructureEdit::MatrixReverb;
+    change.container = wwiser::Hierarchy::id(effect).value_or(0);
+    change.field_name = std::string(property);
+    change.value = value;
+    replace_bank(bank, std::move(root), std::move(change));
 }
 
 void Workspace::add_property_range(const wwiser::Object& object, std::string_view name, const wwiser::FieldValue& min,

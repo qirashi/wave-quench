@@ -913,6 +913,15 @@ std::optional<QString> Session::edit_structure(Edit edit) {
     return std::nullopt;
 }
 
+std::optional<QString> Session::set_matrix_reverb(const wwiser::Object& effect, std::string_view property,
+                                                  std::int64_t value) {
+    const auto id = wwiser::Hierarchy::id(effect).value_or(0);
+    return edit_structure([&] {
+        workspace_.set_matrix_reverb(effect, property, value);
+        return id;
+    });
+}
+
 std::optional<QString> Session::add_variant(const wwiser::Object& container, const wwiser::Object& like,
                                             wq::MediaReplacement wem, const wq::Workspace::VariantOptions& options) {
     return edit_structure(

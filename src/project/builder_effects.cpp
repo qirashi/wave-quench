@@ -7,6 +7,8 @@
 #include "project/project_builder.h"
 #include "project/property_rules.h"
 
+#include <wwiser/defs.h>
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -72,8 +74,6 @@ std::string_view fade_curve(CurveShape shape) noexcept {
     }
     return "FadeLinear";
 }
-
-constexpr std::int64_t kBusVolume = 5;  // AkPropID
 
 // Reflect's fixed properties are followed by its own binary curve table.
 // Each v135 curve has a 6-byte header and 12-byte points
@@ -518,7 +518,7 @@ void ProjectBuilder::apply_ducks(const NodeView& bus_initial, ProjectObject& out
         param.add("FadeInTime").text(real_text(duck.fade_in_ms / 1000.0));
         param.add("FadeOutTime").text(real_text(duck.fade_out_ms / 1000.0));
         param.add("FadeCurve").text(std::string(fade_curve(duck.curve)));
-        if (duck.target == kBusVolume) {
+        if (bus_initial.node()->root().defs().prop_id().find(duck.target) == "BusVolume") {
             param.add("TargetProp").text("BusVolume");
         }
         ++report_.ducks;

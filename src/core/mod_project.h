@@ -58,6 +58,7 @@ enum class RecordKind : std::uint8_t {
     TrackChildRemoved,
     ChildMoved,
     UnusedMediaRemoved,
+    MatrixReverb,
 };
 
 // An edit (Change) by ids and names. The structure edits keep the fields

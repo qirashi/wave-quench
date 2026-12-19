@@ -508,6 +508,9 @@ constexpr PluginParam kMatrixDelayTimes[] = {
     {"DelayTime16", ParamKind::Real, ParamEncoding::F32, 30.86f, -1, "Delay Time 16", "Delay Lengths", number(1, 35)},
 };
 
+constexpr std::size_t kMatrixDelayCountOffset = 8;
+constexpr std::size_t kMatrixDelayModeOffset = 25;
+
 // Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
 constexpr PluginParam kGuitarDistortion[] = {
     {"PreEQBand1FilterType", ParamKind::Int, ParamEncoding::U32, 0.0f, 0, "Pre-Distortion EQ Band 1 Filter Type",
@@ -956,6 +959,12 @@ double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes) {
     return 0;
 }
 
+void write_word(std::span<std::uint8_t> bytes, std::uint32_t value) {
+    for (std::size_t i = 0; i < sizeof(value); ++i) {
+        bytes[i] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
+}
+
 }  // namespace
 
 std::size_t encoding_size(ParamEncoding encoding) noexcept {
@@ -1042,13 +1051,14 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
     std::size_t expected_size = fixed_size;
     std::size_t extra_count = 0;
     if (plugin.source == LayoutSource::MatrixReverb) {
-        // Offsets: NumberOfDelays at byte 8, DelayLengthsMode at byte 25.
         // Require an exact size so a corrupt/unsupported block is never
         // mistaken for a different number of custom delays.
-        const auto delays = static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(8)));
-        const auto mode = static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(25)));
+        const auto delays =
+            static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset)));
+        const auto mode =
+            static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset)));
         if (mode == 1) {
-            if (delays != 4 && delays != 8 && delays != 12 && delays != 16) {
+            if (std::ranges::find(kNumberOfDelaysChoices, delays, &Choice::value) == std::end(kNumberOfDelaysChoices)) {
                 return {};
             }
             extra_count = delays;
@@ -1082,6 +1092,41 @@ std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin
         offset += encoding_size(param->encoding);
     }
     return values;
+}
+
+std::optional<std::vector<std::uint8_t>> resize_matrix_reverb(const PluginLayout& plugin,
+                                                              std::span<const std::uint8_t> block,
+                                                              std::string_view property, std::int64_t value) {
+    if (plugin.source != LayoutSource::MatrixReverb || block_params(plugin, block).empty()) {
+        return std::nullopt;
+    }
+    const auto fixed_size = params_size(plugin);
+    auto delays = static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset)));
+    auto mode = static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset)));
+    if (property == "NumberOfDelays") {
+        delays = value;
+    } else if (property == "DelayLengthsMode") {
+        mode = value;
+    } else {
+        return std::nullopt;
+    }
+    if (std::ranges::find(kNumberOfDelaysChoices, delays, &Choice::value) == std::end(kNumberOfDelaysChoices) ||
+        std::ranges::find(kDelayLengthsModeChoices, mode, &Choice::value) == std::end(kDelayLengthsModeChoices)) {
+        return std::nullopt;
+    }
+
+    std::vector<std::uint8_t> result(block.begin(), block.end());
+    const auto extra = mode == 1 ? static_cast<std::size_t>(delays) : 0;
+    const auto previous = (block.size() - fixed_size) / sizeof(float);
+    result.resize(fixed_size + extra * sizeof(float));
+    const std::span bytes(result);
+    write_word(bytes.subspan(kMatrixDelayCountOffset), static_cast<std::uint32_t>(delays));
+    write_word(bytes.subspan(kMatrixDelayModeOffset), static_cast<std::uint32_t>(mode));
+    for (std::size_t i = previous; i < extra; ++i) {
+        write_word(bytes.subspan(fixed_size + i * sizeof(float)),
+                   std::bit_cast<std::uint32_t>(kMatrixDelayTimes[i].default_value));
+    }
+    return result;
 }
 
 }  // namespace wq

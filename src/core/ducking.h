@@ -17,7 +17,7 @@ struct Duck {
     double fade_out_ms = 0;   // going down
     double fade_in_ms = 0;    // coming back
     CurveShape curve = CurveShape::Linear;
-    std::int64_t target = 0;  // AkPropID of the property turned down: 0 Volume, 5 BusVolume
+    std::int64_t target = 0;  // AkPropID of the property turned down, in the source bank's version
 };
 
 // The ducks of a bus's initial values.

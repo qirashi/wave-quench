@@ -94,4 +94,9 @@ struct PluginValue {
 std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
                                                       std::span<const std::uint8_t> block);
 
+// Change a Matrix Reverb layout control, keeping the delays still present and defaulting new ones.
+std::optional<std::vector<std::uint8_t>> resize_matrix_reverb(const PluginLayout& plugin,
+                                                              std::span<const std::uint8_t> block,
+                                                              std::string_view property, std::int64_t value);
+
 }  // namespace wq

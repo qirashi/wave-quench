@@ -99,6 +99,7 @@ enum class StructureEdit : std::uint8_t {
     TrackChildRemoved,   // `object` of the blend `container` no more played by its track `index`
     ChildMoved,          // `object` moved from `from_container` to `container`, played by `switch_id` there
     UnusedMediaRemoved,  // `media` removed from this bank or package at the user's request
+    MatrixReverb,        // `field_name` and `value` define the layout change to effect `container`
 };
 
 struct ObjectReference {

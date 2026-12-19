@@ -157,6 +157,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         {StructureEdit::TrackChildRemoved, RecordKind::TrackChildRemoved},
         {StructureEdit::ChildMoved, RecordKind::ChildMoved},
         {StructureEdit::UnusedMediaRemoved, RecordKind::UnusedMediaRemoved},
+        {StructureEdit::MatrixReverb, RecordKind::MatrixReverb},
     };
     record.kind = std::ranges::find(kKinds, change.structure, &std::pair<StructureEdit, RecordKind>::first)->second;
     record.container = change.container;
@@ -173,6 +174,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
     record.index = change.index;
     switch (change.structure) {
         case StructureEdit::PropAdded:
+        case StructureEdit::MatrixReverb:
             record.property = change.field_name;
             record.value = change.value;
             break;

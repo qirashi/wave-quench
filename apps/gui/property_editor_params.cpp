@@ -26,12 +26,14 @@
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QStringList>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -406,6 +408,47 @@ QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
         return table->add_row(group, qs(param.label.empty() ? name : param.label), qs(name));
     };
     for (const wq::PluginField& value : plugin.fields) {
+        const auto name = value.param->name;
+        if (plugin.plugin->source == wq::LayoutSource::MatrixReverb && !fx.root().big_endian() &&
+            (name == "NumberOfDelays" || name == "DelayLengthsMode")) {
+            const bool mode = name == "DelayLengthsMode";
+            auto* row = table->add_row(
+                nullptr, tx(mode ? Text::PropsMatrixReverbDelayMode : Text::PropsMatrixReverbDelayCount), qs(name));
+            auto* choice = new QComboBox(table);
+            choice->setObjectName(qs(name));
+            for (const auto& option : value.param->edit.choices) {
+                const auto label = mode ? tx(option.value == 0 ? Text::PropsMatrixReverbDefaultDelays
+                                                               : Text::PropsMatrixReverbCustomDelays)
+                                        : QString::number(option.value);
+                choice->addItem(label, qlonglong{option.value});
+            }
+            const auto current = std::get<std::int64_t>(value.value());
+            const int current_index = choice->findData(qlonglong{current});
+            choice->setCurrentIndex(current_index);
+            table->setItemWidget(row, 1, choice);
+            const auto id = wwiser::Hierarchy::id(fx).value_or(0);
+            connect(choice, &QComboBox::activated, table,
+                    [this, choice, bank = &fx.root(), id, name, current_index](int i) {
+                        if (i == current_index) {
+                            return;
+                        }
+                        const auto selected = choice->itemData(i).toLongLong();
+                        // A structure edit replaces the table, so finish the combo box signal first.
+                        QTimer::singleShot(0, choice, [this, choice, bank, id, name, current_index, selected] {
+                            const auto& files = session_.workspace().banks();
+                            const auto file = std::ranges::find_if(
+                                files, [bank](const auto& item) { return item.root.get() == bank; });
+                            if (file != files.end()) {
+                                if (const auto* effect = wwiser::find_hirc_object(*file->root, id)) {
+                                    if (session_.set_matrix_reverb(*effect, name, selected)) {
+                                        choice->setCurrentIndex(current_index);
+                                    }
+                                }
+                            }
+                        });
+                    });
+            continue;
+        }
         QTreeWidgetItem* row = add_param(*value.param, value.field->name());
         if (value.block) {
             table->set_block_value(row, 1, *value.field, *value.block, &value.param->edit);

@@ -260,6 +260,14 @@ private:
         const auto& bank = bank_of(record);
         const auto& container = object_in(bank, mapped(record.container));
         switch (record.kind) {
+            case RecordKind::MatrixReverb: {
+                const auto* value = record.value ? std::get_if<std::int64_t>(&*record.value) : nullptr;
+                if (!value) {
+                    throw Skip{ApplyReason::FieldMissing};
+                }
+                workspace_.set_matrix_reverb(container, record.property, *value);
+                break;
+            }
             case RecordKind::VariantRemoved:
                 workspace_.remove_variant(container, object_in(bank, mapped(record.object)), record.drop_references);
                 break;

@@ -327,7 +327,21 @@ void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
     }
     for (auto& child : object.children()) {
         if (child.name() == "StateInfo" && object.name() != "EffectSlot") {
-            child.children().remove_if([](const XmlElement& entry) { return entry.name() == "StatePropertyList"; });
+            const auto properties = find_child(child, "StatePropertyList");
+            if (properties != child.children().end()) {
+                // Wwise 2023 does not infer user auxiliary send volumes from CustomState values.
+                const bool has_aux_volume = std::ranges::any_of(properties->children(), [](const XmlElement& entry) {
+                    return entry.attribute("Name").starts_with("UserAuxSendVolume");
+                });
+                if (has_aux_volume) {
+                    properties->children().remove_if([](const XmlElement& entry) {
+                        const auto name = entry.attribute("Name");
+                        return name.starts_with("BypassEffect") && name != "BypassEffect";
+                    });
+                } else {
+                    child.children().erase(properties);
+                }
+            }
         }
         write_2023_object(child, work_unit_id);
     }

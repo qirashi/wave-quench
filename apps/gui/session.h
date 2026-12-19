@@ -134,6 +134,8 @@ public:
     std::optional<QString> set_fields(std::span<const wq::Workspace::FieldSetting> settings);
     std::optional<QString> set_block_value(const wwiser::Field& field, const wq::BlockValue& at,
                                            wwiser::FieldValue value);
+    std::optional<QString> set_matrix_reverb(const wwiser::Object& effect, std::string_view property,
+                                             std::int64_t value);
     std::optional<QString> set_weight(const wwiser::Object& container, std::int64_t sound, double weight);
     // Structure edits (core/variants.h). The bank is parsed again: the views
     // are built anew (files_changed), then `focus` names the object to show.

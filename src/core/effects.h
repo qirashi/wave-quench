@@ -76,4 +76,8 @@ PluginFields plugin_fields(const wwiser::Object& object);  // empty for other ob
 // in the table.
 const PluginLayout* effect_layout(const wwiser::Object& object);
 
+// A bank with the Matrix Reverb block rebuilt, or nullptr if the control is already set.
+std::unique_ptr<wwiser::Root> with_matrix_reverb(const wwiser::Object& effect, std::string_view property,
+                                                 std::int64_t value);
+
 }  // namespace wq
