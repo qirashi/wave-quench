@@ -158,6 +158,7 @@ public:
     // A property the bank leaves out (core/prop_edit.h), as a structure edit.
     std::optional<QString> add_property(const wwiser::Object& object, std::string_view name,
                                         const wwiser::FieldValue& value);
+    std::optional<QString> remove_property(const wwiser::Object& object, std::string_view name);
     std::optional<QString> add_property_range(const wwiser::Object& object, std::string_view name,
                                               const wwiser::FieldValue& min, const wwiser::FieldValue& max);
     // Points of a curve (core/curve_edit.h): `count` is Curve::count.

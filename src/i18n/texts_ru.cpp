@@ -339,6 +339,8 @@ constexpr Entry kRussian[] = {
     {Text::PropsCurveShape, "Форма отрезка"},
     {Text::PropsInheritedValue, "Унаследовано"},
     {Text::PropsDefault, "По умолчанию"},
+    {Text::PropsResetToDefault, "Сбросить к значению по умолчанию"},
+    {Text::PropsRemoveFromBundle, "Удалить из AkPropBundle"},
     {Text::PropsDelayMs, "Задержка, мс"},
     {Text::PropsDurationMs, "Длительность, мс"},
     {Text::PropsEnterWrite, "%1 · %2 — Enter: записать"},

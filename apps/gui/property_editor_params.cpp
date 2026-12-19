@@ -19,6 +19,7 @@
 #include "core/effects.h"
 #include "core/music.h"
 #include "core/object_params.h"
+#include "core/prop_edit.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -26,14 +27,20 @@
 #include <wwiser/hierarchy.h>
 
 #include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
 #include <QStringList>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -70,8 +77,8 @@ QString parameter_label(const wq::ObjectParam& param) {
                                                : QStringLiteral("%1 %2").arg(label).arg(param.nth);
 }
 
-void add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& session, const wwiser::Object& object,
-                     const wq::ObjectParam& param) {
+QTreeWidgetItem* add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& session,
+                                 const wwiser::Object& object, const wq::ObjectParam& param) {
     auto* row = table.add_row(group, parameter_label(param), qs(param.name));
     if (param.value) {
         table.set_field(row, 1, param.value, param.info ? &param.info->edit : nullptr);
@@ -93,9 +100,43 @@ void add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& s
         table.set_missing_property(row, 2, object, *param.info, 0, MissingPart::RangeMin);
         table.set_missing_property(row, 3, object, *param.info, 0, MissingPart::RangeMax);
     }
+    return row;
+}
+
+bool can_remove_property(const wwiser::Object& object, const wq::ObjectParam& param) {
+    return param.property && param.info && param.value && wq::value_bundle(object) &&
+           wq::property_id(object, param.name).has_value();
 }
 
 }  // namespace
+
+void PropertyEditor::show_property_menu(QWidget& source, const QPoint& at, const wwiser::Object& object,
+                                        const wq::ObjectParam& param) {
+    auto* input = qobject_cast<QLineEdit*>(&source);
+    const std::unique_ptr<QMenu> menu(input ? input->createStandardContextMenu() : new QMenu);
+    if (input) {
+        menu->addSeparator();
+    }
+    const auto report = [this](const std::optional<QString>& error) {
+        if (error) {
+            QMessageBox::warning(this, tx(Text::PropsColumnParameter), *error);
+        }
+    };
+    if (param.fallback) {
+        const auto value = wq::property_value(*param.info, *param.fallback);
+        auto* reset = menu->addAction(tx(Text::PropsResetToDefault));
+        connect(
+            reset, &QAction::triggered, &source,
+            [this, field = param.value, value, report] { report(session_.set_field(field, value)); },
+            Qt::QueuedConnection);
+    }
+    auto* remove = menu->addAction(tx(Text::PropsRemoveFromBundle));
+    connect(
+        remove, &QAction::triggered, &source,
+        [this, &object, name = param.name, report] { report(session_.remove_property(object, name)); },
+        Qt::QueuedConnection);
+    menu->exec(source.mapToGlobal(at));
+}
 
 QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
     auto* table = new ValueTable(session_,
@@ -104,13 +145,24 @@ QWidget* PropertyEditor::params_page(const wwiser::Object& object) {
                                  QStringLiteral("params-table"), this);
     QTreeWidgetItem* group = nullptr;
     std::optional<wq::ParamGroup> current;
+    std::unordered_map<const QTreeWidgetItem*, wq::ObjectParam> stored_properties;
     for (const auto& param : wq::object_params(object)) {
         if (param.group != current) {
             group = table->add_group(group_title(param.group));
             current = param.group;
         }
-        add_table_param(*table, group, session_, object, param);
+        auto* row = add_table_param(*table, group, session_, object, param);
+        if (can_remove_property(object, param)) {
+            stored_properties.emplace(row, param);
+        }
     }
+    table->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table, &QWidget::customContextMenuRequested, this,
+            [this, table, &object, stored_properties = std::move(stored_properties)](const QPoint& at) {
+                if (const auto param = stored_properties.find(table->itemAt(at)); param != stored_properties.end()) {
+                    show_property_menu(*table->viewport(), at, object, param->second);
+                }
+            });
     table->finish();
     return list_block(table, this);
 }
@@ -258,7 +310,15 @@ void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& ob
     }
 
     add_range_editors(*layout, *line, session_, object, param);
-    page.add_row(label, row);
+    QWidget* caption = page.add_row(label, row);
+    if (can_remove_property(object, param)) {
+        for (auto* source : {caption, row, editor}) {
+            source->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(
+                source, &QWidget::customContextMenuRequested, this,
+                [this, source, &object, param](const QPoint& at) { show_property_menu(*source, at, object, param); });
+        }
+    }
 }
 
 QWidget* PropertyEditor::compact_params_page(const wwiser::Object& object) {

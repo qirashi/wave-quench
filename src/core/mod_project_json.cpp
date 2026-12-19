@@ -377,10 +377,17 @@ json::Value project_to_json(const ModProject& project, const std::filesystem::pa
 }
 
 ModProject project_from_json(const json::Value& value, const std::filesystem::path& file) {
+    const auto* version = value.find("format");
+    const auto* number = version ? version->as<std::int64_t>() : nullptr;
+    if (!number) {
+        bad("format must be a whole number");
+    }
+    if (*number < 1 || *number > kModProjectFormat) {
+        throw std::runtime_error(std::format("{}: project format {} (this version reads up to {})",
+                                             wwiser::path_to_utf8(file), *number, kModProjectFormat));
+    }
     ModProject project;
-    project.format = 0;
-    const Decoder decoder(file);
-    decoder(value, project);
+    Decoder{file}(value, project);
     return project;
 }
 

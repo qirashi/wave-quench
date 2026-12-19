@@ -22,7 +22,7 @@ The hash is a 16-digit hexadecimal 64-bit FNV-1a hash of the contents. Identical
 
 ```json
 {
-  "format": 2,
+  "format": 3,
   "game_folder": "game",
   "mod_folder": "C:/Mods/MyMod",
   "whole_folder": true,
@@ -33,7 +33,7 @@ The hash is a 16-digit hexadecimal 64-bit FNV-1a hash of the contents. Identical
 }
 ```
 
-- `format` is the required format version. Wave Quench reads versions 1 and 2, and writes version 2 even when resaving a version 1 project. Version 2 can store a shared `xorpad` key. Builds that support only version 1 reject those projects. Readers skip unknown fields in supported versions.
+- `format` is the required format version. Wave Quench reads versions 1–3 and writes version 3, including when resaving older projects. Version 2 added the `xorpad` field. Version 3 supports the `prop_removed` and `unused_media_removed` structural edits. Builds that read up to version 2 reject version 3 projects. Readers skip unknown fields in supported versions.
 - `game_folder` and `mod_folder` are the game folder and last export destination. Paths near the project, at most two directories up, are written relative to it. Other paths are absolute. Path separators are always `/`.
 - `export_in_place`, `keep_structure`, and `verify_export` control whether to overwrite original files (default `false`, export to the mod folder), preserve the game directory structure (`true`), and reread files after writing (`true`). Newly opened files use these defaults.
 - `whole_folder` indicates that the game folder was opened as a whole. Reopening loads that folder and any files added from elsewhere. Otherwise, it loads only `files`.
@@ -58,6 +58,7 @@ Edits are recorded and applied in the order they were made. Objects are addresse
 | `rule_copied`, `rule_removed` | `container`, `rule` (transition rule number). |
 | `path_added`, `path_moved`, `path_removed` | `container`, `keys` and `from_keys` (decision tree paths), and `object` (what the path plays). |
 | `prop_added` | `container` (object), `property` (a property absent from the bank, using pre-v145 names such as `Volume` and `CenterPCT`), and `value`. |
+| `prop_removed` | `container` (object) and `property` (the name of the property to remove from the `AkPropBundle`). |
 | `range_added` | `container`, `property` as in `prop_added`, and `value` and `other_value` for the lower and upper range bounds. |
 | `point_added`, `point_removed` | `container` (curve object), `path` (point count field, such as `ulSize` or `ulCurveSize`), `index` (zero-based point number). For a new point, `value` is X and `other_value` is Y, in bank units. |
 | `child_moved` | `object` (sound or container), `from_container` (previous container or Actor-Mixer), `container` (destination), `switch` (Switch value that plays it). |

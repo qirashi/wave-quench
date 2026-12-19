@@ -360,13 +360,8 @@ ModProject read_mod_project(const ZipReader& archive, const std::filesystem::pat
         throw std::runtime_error(std::format("{}: not a mod project", wwiser::path_to_utf8(file)));
     }
     const auto bytes = archive.read(kProjectEntry);
-    auto project = project_from_json(
-        json::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())), file);
-    if (project.format < 1 || project.format > kModProjectFormat) {
-        throw std::runtime_error(std::format("{}: project format {} (this version reads up to {})",
-                                             wwiser::path_to_utf8(file), project.format, kModProjectFormat));
-    }
-    return project;
+    return project_from_json(json::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())),
+                             file);
 }
 
 std::optional<FileRef> find_project_file(const Workspace& workspace, const std::filesystem::path& game_folder,

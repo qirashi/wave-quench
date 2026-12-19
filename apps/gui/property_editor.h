@@ -96,6 +96,8 @@ private:
     QWidget* params_page(const wwiser::Object& object);
     QWidget* compact_params_page(const wwiser::Object& object);
     void add_compact_param(Inspector& page, const wwiser::Object& object, const wq::ObjectParam& param);
+    void show_property_menu(QWidget& source, const QPoint& at, const wwiser::Object& object,
+                            const wq::ObjectParam& param);
     void add_param_pages(const wwiser::Object& object);
     enum class SyncPage { Rtpc, States };
     QWidget* game_sync_page(const wwiser::Object& object, SyncPage page);

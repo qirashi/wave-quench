@@ -467,7 +467,7 @@ qt_add_resources(wavequench_icons "icons"
     FILES ${WAVEQUENCH_ICON_FILES})
 install(FILES resources/icons/codicons-LICENSE DESTINATION "licenses" RENAME "codicons.txt")
 
-qt_add_executable(wavequench WIN32
+add_library(wavequench_gui STATIC
     apps/gui/add_sounds_dialog.cpp
     apps/gui/add_sounds_dialog.h
     apps/gui/application.cpp
@@ -524,7 +524,6 @@ qt_add_executable(wavequench WIN32
     apps/gui/layout_memory.h
     apps/gui/log_view.cpp
     apps/gui/log_view.h
-    apps/gui/main.cpp
     apps/gui/main_window.cpp
     apps/gui/main_window.h
     apps/gui/media_actions.cpp
@@ -601,17 +600,19 @@ qt_add_executable(wavequench WIN32
     apps/gui/welcome_page.cpp
     apps/gui/welcome_page.h
 )
+qt_add_executable(wavequench WIN32 apps/gui/main.cpp)
+target_link_libraries(wavequench PRIVATE wavequench_gui)
 if(WIN32)
     set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
 else()
     # The WaveQuench directory beside the executable contains shared data.
     set_target_properties(wavequench PROPERTIES OUTPUT_NAME wave-quench)
 endif()
-target_include_directories(wavequench PRIVATE apps/gui)
-target_link_libraries(wavequench PRIVATE
+target_include_directories(wavequench_gui PUBLIC apps/gui PRIVATE "${WAVEQUENCH_GENERATED}")
+target_link_libraries(wavequench_gui PUBLIC
     wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_build_options
     Qt6::Widgets Qt6::Concurrent)
-target_compile_definitions(wavequench PRIVATE
+target_compile_definitions(wavequench_gui PUBLIC
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wavequench_add_version_info(wavequench "Wave Quench")
 wavequench_add_codec_dlls(wavequench)
@@ -624,9 +625,9 @@ install(DIRECTORY "${WAVEQUENCH_XORPADS_DIR}/" DESTINATION "WaveQuench/xorpads"
     FILES_MATCHING PATTERN "xorpad.bin")
 if(WIN32)
     # open_dialogs.cpp: the system open window (IFileOpenDialog).
-    target_link_libraries(wavequench PRIVATE ole32 shell32 uuid Qt6::GuiPrivate)
+    target_link_libraries(wavequench_gui PRIVATE ole32 shell32 uuid Qt6::GuiPrivate)
 endif()
-qt_add_resources(wavequench "app_assets"
+qt_add_resources(wavequench_gui "app_assets"
     PREFIX "/app"
     BASE resources
     FILES resources/icon/WaveQuench.ico resources/icon/WaveQuench-watermark.png)
@@ -635,9 +636,24 @@ qt_add_resources(wavequench "app_assets"
 # are in src/i18n.
 set(WAVEQUENCH_QT_RUSSIAN "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_ru.qm")
 set_source_files_properties("${WAVEQUENCH_QT_RUSSIAN}" PROPERTIES QT_RESOURCE_ALIAS qtbase_ru.qm)
-qt_add_resources(wavequench "qt_translations"
+qt_add_resources(wavequench_gui "qt_translations"
     PREFIX "/i18n"
     FILES "${WAVEQUENCH_QT_RUSSIAN}")
+
+if(WAVEQUENCH_BUILD_TESTS)
+    add_executable(wavequench_gui_tests tests/gui_property_tests.cpp)
+    target_link_libraries(wavequench_gui_tests PRIVATE wavequench_gui)
+    wavequench_add_codec_dlls(wavequench_gui_tests)
+    add_test(NAME gui.properties COMMAND wavequench_gui_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
+    set_tests_properties(gui.properties PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 30)
+    if(WIN32)
+        set_tests_properties(gui.properties PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endif()
+endif()
 
 install(TARGETS wavequench RUNTIME DESTINATION ".")
 if(WIN32)

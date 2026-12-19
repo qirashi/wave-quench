@@ -781,6 +781,14 @@ std::optional<QString> Session::add_property(const wwiser::Object& object, std::
     });
 }
 
+std::optional<QString> Session::remove_property(const wwiser::Object& object, std::string_view name) {
+    const auto id = wwiser::Hierarchy::id(object).value_or(0);
+    return edit_structure([&] {
+        workspace_.remove_property(object, name);
+        return id;
+    });
+}
+
 double Session::game_parameter(std::int64_t id) const {
     if (const auto found = game_parameters_.find(id); found != game_parameters_.end()) {
         return found->second;

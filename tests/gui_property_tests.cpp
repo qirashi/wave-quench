@@ -1,0 +1,241 @@
+#include "application.h"
+#include "changes_view.h"
+#include "gui_text.h"
+#include "main_window.h"
+#include "object_kinds.h"
+#include "page_stack.h"
+#include "param_names.h"
+#include "property_editor.h"
+#include "qt_text.h"
+#include "session.h"
+#include "value_table.h"
+
+#include "core/object_params.h"
+
+#include <QApplication>
+#include <QContextMenuEvent>
+#include <QElapsedTimer>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
+#include <QTreeWidgetItemIterator>
+
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+
+using namespace wq::gui;
+
+namespace {
+
+constexpr std::int64_t kSound = 10002;
+
+void require(bool ok, const char* message) {
+    if (!ok) {
+        throw std::runtime_error(message);
+    }
+}
+
+void wait_for(const std::function<bool()>& ready, const char* message) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!ready() && clock.elapsed() < 10000) {
+        QApplication::processEvents();
+        QThread::msleep(5);
+    }
+    require(ready(), message);
+    QApplication::processEvents();
+}
+
+void choose(QWidget& receiver, const QPoint& at, Text action) {
+    bool found = false;
+    QTimer::singleShot(0, [&] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (!menu) {
+            return;
+        }
+        for (auto* item : menu->actions()) {
+            if (item->text() == tx(action)) {
+                found = true;
+                item->trigger();
+                break;
+            }
+        }
+        menu->close();
+    });
+    QContextMenuEvent event(QContextMenuEvent::Mouse, at, receiver.mapToGlobal(at));
+    QApplication::sendEvent(&receiver, &event);
+    QApplication::processEvents();
+    require(found, "property context menu action missing");
+}
+
+const wwiser::Object& sound(const Session& session) {
+    const auto* object = session.workspace().hierarchy().object(kSound);
+    require(object != nullptr, "fixture object missing");
+    return *object;
+}
+
+void loop_value(const Session& session, int value, bool stored) {
+    const auto params = wq::object_params(sound(session), "Loop");
+    require(params.size() == 1 && static_cast<bool>(params[0].value) == stored, "wrong Loop storage");
+    require((stored ? params[0].value.int_value() : params[0].fallback.value_or(-1)) == value, "wrong Loop value");
+}
+
+QLineEdit& loop_input(PropertyEditor& editor) {
+    for (auto* line : editor.findChildren<QLineEdit*>()) {
+        if (line->isVisible() && line->accessibleName() == param_label("Loop")) {
+            return *line;
+        }
+    }
+    throw std::runtime_error("visible Loop editor missing");
+}
+
+QTreeWidgetItem& loop_row(ValueTable& table) {
+    for (QTreeWidgetItemIterator it(&table); *it; ++it) {
+        if ((*it)->toolTip(0) == QStringLiteral("Loop")) {
+            return **it;
+        }
+    }
+    throw std::runtime_error("Loop table row missing");
+}
+
+void focus_sound(PropertyEditor& editor, const wwiser::Object& object) {
+    emit editor.navigate(Target::of_object(object));
+    QApplication::processEvents();
+}
+
+void show_table(PropertyEditor& editor) {
+    auto* pages = editor.findChild<PageStack*>();
+    require(pages, "property pages missing");
+    for (int i = 0; i < pages->count(); ++i) {
+        if (pages->key(i) == tx(Text::PropsTabTable)) {
+            emit pages->chosen(i);
+            pages->show_page(i);
+            return;
+        }
+    }
+    throw std::runtime_error("table tab missing");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
+    const auto args = app.arguments();
+    const QTemporaryDir work;
+    if (args.size() != 2 || !work.isValid()) {
+        std::cerr << "Expected a bank path and a writable temporary directory.\n";
+        return 1;
+    }
+    const auto project = work.filePath(QStringLiteral("removed.wqmod"));
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, work.path());
+    initialize_application(app);
+    set_ui_language(Language::English);
+    QTimer::singleShot(0, &app, [&] {
+        try {
+            MainWindow window;
+            window.resize(1600, 1000);
+            window.show();
+            auto* session_widget = window.findChild<Session*>();
+            auto* property_widget = window.findChild<PropertyEditor*>();
+            require(session_widget && property_widget, "main window components missing");
+            auto& session = *session_widget;
+            auto& editor = *property_widget;
+            window.open({args.at(1)});
+            wait_for([&] { return !session.busy(); }, "bank load timed out");
+            focus_sound(editor, sound(session));
+            loop_value(session, 1, false);
+            auto& default_input = loop_input(editor);
+            require(default_input.text() == QStringLiteral("1"), "compact default value missing");
+            default_input.setText(QStringLiteral("3"));
+            emit default_input.returnPressed();
+            QApplication::processEvents();
+            loop_value(session, 3, true);
+            auto& input = loop_input(editor);
+            require(input.text() == QStringLiteral("3"), "compact stored value missing");
+            choose(input, input.rect().center(), Text::PropsResetToDefault);
+            loop_value(session, 1, true);
+            require(loop_input(editor).text() == QStringLiteral("1"), "compact reset value missing");
+            session.undo();
+            loop_value(session, 3, true);
+
+            QLabel* caption = nullptr;
+            for (auto* label : editor.findChildren<QLabel*>()) {
+                if (label->isVisible() && label->text() == param_label("Loop")) {
+                    caption = label;
+                    break;
+                }
+            }
+            require(caption, "compact property caption missing");
+            choose(*caption, caption->rect().center(), Text::PropsRemoveFromBundle);
+            loop_value(session, 1, false);
+            require(session.workspace().changes().empty(), "adding and removing Loop should cancel out");
+            session.undo();
+            loop_value(session, 3, true);
+
+            wq::SaveOptions options;
+            options.folder = to_path(work.filePath(QStringLiteral("added")));
+            const auto saved = session.save(options);
+            require(saved.errors.empty() && saved.written.size() == 1, "could not export the bank with Loop stored");
+            session.close_all();
+            window.open({qs(saved.written.front())});
+            wait_for([&] { return !session.busy(); }, "edited bank load timed out");
+            loop_value(session, 3, true);
+            focus_sound(editor, sound(session));
+
+            show_table(editor);
+            auto* table = editor.findChild<ValueTable*>();
+            require(table, "property table missing");
+            auto& row = loop_row(*table);
+            table->scrollToItem(&row, QAbstractItemView::PositionAtCenter);
+            choose(*table->viewport(), table->visualItemRect(&row).center(), Text::PropsRemoveFromBundle);
+            loop_value(session, 1, false);
+            auto* changes = window.findChild<ChangesView*>();
+            require(changes, "Changes view missing");
+            const auto removal =
+                tx(Text::ChangesPropRemoved).arg(named_id(session.workspace().names(), kSound), param_label("Loop"));
+            bool listed = false;
+            QStringList visible_changes;
+            for (auto* list : changes->findChildren<QTreeWidget*>()) {
+                for (QTreeWidgetItemIterator it(list); *it; ++it) {
+                    const auto text = (*it)->text(0);
+                    visible_changes.push_back(text);
+                    listed |= text == removal;
+                }
+            }
+            if (!listed) {
+                throw std::runtime_error(QStringLiteral("Changes view has [%1], expected [%2]")
+                                             .arg(visible_changes.join(QStringLiteral(" | ")), removal)
+                                             .toStdString());
+            }
+            require(!session.save_mod_project(project, {}).has_value(), "GUI could not save the project");
+            session.undo();
+            loop_value(session, 3, true);
+            session.redo();
+            loop_value(session, 1, false);
+
+            session.close_all();
+            window.open({project});
+            wait_for([&] { return !session.busy(); }, "project load timed out");
+            loop_value(session, 1, false);
+            focus_sound(editor, sound(session));
+            show_table(editor);
+            auto* reopened_table = editor.findChild<ValueTable*>();
+            require(reopened_table && loop_row(*reopened_table).text(1) == QStringLiteral("1"),
+                    "table fallback missing");
+            const auto& replayed = session.workspace().changes();
+            require(replayed.size() == 1 && replayed.front().structure == wq::StructureEdit::PropRemoved,
+                    "reopened project missing PropRemoved");
+            std::cout << "GUI compact reset, table remove, change display, undo, redo, save and reopen passed\n";
+            app.exit(0);
+        } catch (const std::exception& e) {
+            std::cerr << "GUI check: " << e.what() << '\n';
+            app.exit(1);
+        }
+    });
+    return app.exec();
+}

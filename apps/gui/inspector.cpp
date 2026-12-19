@@ -275,11 +275,12 @@ QLabel* Inspector::add_row(const QString& label, const QString& value, bool mono
     return text;
 }
 
-void Inspector::add_row(const QString& label, QWidget* widget) {
+QLabel* Inspector::add_row(const QString& label, QWidget* widget) {
     auto* name = new QLabel(label, body_);
     name->setObjectName(QStringLiteral("muted"));
     widget->setParent(body_);
     rows()->addRow(name, widget);
+    return name;
 }
 
 QLabel* Inspector::add_text(const QString& text, const QString& style) {

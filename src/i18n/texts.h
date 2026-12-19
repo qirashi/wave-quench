@@ -319,6 +319,8 @@ enum class Text : std::uint16_t {
     PropsCurveRemovePoint,
     PropsCurveShape,
     PropsDefault,
+    PropsResetToDefault,
+    PropsRemoveFromBundle,
     PropsInheritedValue,
     PropsDelayMs,
     PropsDurationMs,

@@ -35,8 +35,8 @@ public:
     // Starts a group; rows and texts go into it until a widget is added.
     void add_section(const QString& title);
     QLabel* add_row(const QString& label, const QString& value, bool mono = false);
-    // A row with an editor or a button instead of the value.
-    void add_row(const QString& label, QWidget* widget);
+    // A row with an editor or a button instead of the value; returns its label.
+    QLabel* add_row(const QString& label, QWidget* widget);
     // In the open group, or under the title.
     QLabel* add_text(const QString& text, const QString& style = QStringLiteral("muted"));
     void add_hint(const QString& text);

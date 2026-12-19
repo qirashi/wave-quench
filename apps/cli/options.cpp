@@ -95,7 +95,7 @@ int usage() {
                  "          that hold the .wem the banks stream or play from outside them\n"
                  "replace --other-banks: also the banks next to the open ones (in their folder and one up)\n"
                  "          that keep or play the replaced .wem; without it a note names them\n"
-                 "--save-project <file.wqmod>: replace and variant also save the changes as a mod project\n"
+                 "--save-project <file.wqmod>: replace, variant and property also save the changes as a mod project\n"
                  "project --no-audio: keep the Wwise project and source references, skip writing WAV files\n"
                  "--event <text>: of the folders, only the banks with an event whose name has the text\n"
                  "          (or whose id it is), found in the SoundbanksInfo reports (.json, else .xml)\n"

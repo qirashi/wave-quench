@@ -340,6 +340,8 @@ constexpr Entry kEnglish[] = {
     {Text::PropsCurveShape, "Segment shape"},
     {Text::PropsInheritedValue, "Inherited"},
     {Text::PropsDefault, "Default"},
+    {Text::PropsResetToDefault, "Reset to default"},
+    {Text::PropsRemoveFromBundle, "Remove from AkPropBundle"},
     {Text::PropsDelayMs, "Delay, ms"},
     {Text::PropsDurationMs, "Duration, ms"},
     {Text::PropsEnterWrite, "%1 · %2 — Enter: write"},
