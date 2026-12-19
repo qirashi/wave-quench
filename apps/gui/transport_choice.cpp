@@ -108,7 +108,7 @@ wq::MediaTime media_time(std::span<const std::uint8_t> wem) {
     return time;
 }
 
-// A sound or a music track plays its own .wem; events and containers pick one.
+// These objects own a .wem; a missing source leaves nothing to play.
 bool plays_itself(const wwiser::Object& object) {
     return object.name() == "CAkSound" || object.name() == "CAkMusicTrack";
 }
@@ -139,8 +139,9 @@ std::string bank_key(const wwiser::Root& bank) {
 
 bool picks(const wwiser::Object& object) {
     const auto category = object_category(object);
-    return !plays_itself(object) && (category == Category::Events || category == Category::Actions ||
-                                     category == Category::Sounds || category == Category::Music);
+    return object.name() == "CAkSound" ||
+           (!plays_itself(object) && (category == Category::Events || category == Category::Actions ||
+                                      category == Category::Sounds || category == Category::Music));
 }
 
 }  // namespace
