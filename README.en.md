@@ -2,7 +2,7 @@
 
 **English** | [Русский](README.md)
 
-An editor for creating game audio mods from Wwise sound banks (`.bnk`), packages (`.pck`), and standalone `.wem` files. The Qt 6 desktop app and command-line tool build on Windows and Linux.
+An editor for creating game audio mods from Wwise sound banks (`.bnk`), packages (`.pck`), and standalone `.wem` files. Available on Windows and Linux.
 
 - Find events by name or ID, follow their links to sounds, and preview the original and the replacement. Search game folders through `SoundbanksInfo` and bank reports before loading the banks.
 - Replace individual sounds or a whole folder of sounds. When encoding a replacement, Wave Quench uses the original codec and audio settings where supported.
@@ -17,9 +17,9 @@ An editor for creating game audio mods from Wwise sound banks (`.bnk`), packages
 
 Extract `WaveQuench-Windows-Release-Portable` and launch `WaveQuench.exe` or `WaveQuenchCLI.exe`. The standalone `WaveQuench-Windows-Release-Portable-CLI` package contains only the command-line application and its dependencies. Both portable packages include the MSVC runtime.
 
-## Building
+## Running on Linux
 
-See the [build guide](BUILD.md) (in Russian) for tool downloads, Windows and Linux build commands, and output folders.
+Extract the package, keeping its directory structure and symbolic links. Run `./wave-quench` for the desktop app or `./wave-quench-cli` for the command-line tool. [Runtime dependencies and troubleshooting](docs/build.en.md#running-the-linux-build).
 
 ## Making a sound mod
 
@@ -32,13 +32,11 @@ Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. En
 
 ### Known limitations
 
-Banks with encrypted headers may require `xorpad.bin`. The GUI can load or recover a key and reuse it for the session. Automatic recovery can be inaccurate. [Key lookup, recovery, and verification](docs/xorpad.en.md)
-
+- If Wave Quench asks for `xorpad.bin`, it needs a key to read the bank header. [What the bank key prompt means](docs/xorpad.en.md).
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
-- Moving objects between containers, editing variants, and editing Blend tracks have been checked on files. In-game verification is still pending.
-- The Wwise export report lists settings that could not be transferred. See [Wwise project formats](docs/project-format.en.md) for version-specific details.
+- The Wwise export report lists settings that could not be transferred. See [Wwise project export](docs/project-format.en.md) for export options.
 - Wwise exports can use one [shared Originals folder](docs/project-format.en.md#shared-originals-folder-for-add-ons) across add-ons.
-- Wwise export recovers Convolution Reverb impulse responses, including surround and Ambisonic layouts verified in Wwise 2019.2. See [format coverage and limits](docs/convolution-reverb.en.md).
+- Wwise export recovers Convolution Reverb impulse responses, including surround and Ambisonic layouts. See [format coverage and limits](docs/convolution-reverb.en.md).
 
 ## Command-line examples
 
@@ -60,19 +58,19 @@ Use a WEM ID from your bank in place of `123456`.
 
 ## Documentation
 
-- [Mod projects and the `.wqmod` format](docs/wqmod-format.en.md)
+- [Building on Windows and Linux](docs/build.en.md)
+- [Mod projects (.wqmod)](docs/wqmod-format.en.md)
 - [Name databases and the `.wqn` format](docs/wqn-format.en.md)
-- [Recovering `xorpad.bin`](docs/xorpad.en.md)
+- [ID calculator and name search](docs/fnv-names.en.md)
 - [Wwise project export](docs/project-format.en.md)
 - [Wwise files](docs/wwise-files.en.md)
 - [WEM encoding](docs/wem-encoding.en.md)
 - [Interactive music preview](docs/music-playback.en.md)
-- [Interface localization](docs/localization.en.md)
-- [Contributor guide](AGENTS.md) and [code guidelines](CLAUDE.md)
-- [Icon sources](resources/icons/SOURCE.md) and [LAME source details](external/lame/SOURCE.md)
+- [Interface language](docs/localization.en.md)
+- [LAME source details](external/lame/SOURCE.md)
 
 ## Origin and license
 
 Wave Quench is released under the [MIT license](LICENSE). It uses [wwiserlib](https://github.com/qirashi/wwiserlib) for bank parsing and editing. The original parser and bank format research are credited to bnnm's [wwiser](https://github.com/bnnm/wwiser).
 
-Wave Quench also uses Qt, vgmstream and FFmpeg, miniaudio, aoTuV, libogg, libopus, LAME, miniz, and Microsoft Codicons. Third-party notices ship in the package's `licenses/` directory.
+Wave Quench also uses Qt, vgmstream and FFmpeg, miniaudio, aoTuV, libogg, libopus, LAME, and miniz. Some icons are adapted from [Microsoft Codicons 0.0.45](https://github.com/microsoft/vscode-codicons) to match the Wave Quench theme. Third-party notices ship in the package's `licenses/` directory. [Codicons CC BY 4.0 license](resources/icons/codicons-LICENSE).

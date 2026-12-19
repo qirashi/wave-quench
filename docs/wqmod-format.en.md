@@ -2,13 +2,13 @@
 
 **English** | [Русский](wqmod-format.md)
 
-A mod project records the game files and the edits made to them. You can reopen it or apply its edits to files from a later game version and rebuild the mod. Export writes the files needed by the game to the mod folder.
+Choose **File → Save project** (`Ctrl+S`) to keep your edits and replacement audio. To resume editing, choose **File → Open mod project…**.
 
-The interface is in `src/core/mod_project.h`. Saving and reading are in `mod_project.cpp`, JSON handling is in `mod_project_json.cpp` with each structure declared once as a list of fields, and applying changes is in `mod_project_apply.cpp`.
+A project refers to the original game files. If the game folder moved, point Wave Quench to its new location when opening the project and resave the project. To install the mod, export the modified game files to a mod folder.
 
 ## Archive
 
-The project is a ZIP archive handled by miniz. Wave Quench reads one entry at a time, keeping memory use independent of the total archive size.
+A `.wqmod` is a ZIP archive.
 
 ```text
 project.json                     project and edit description (deflate)
@@ -16,7 +16,7 @@ wem/<id>-<hash>.wem               replacements and added sounds (uncompressed)
 sources/<hash>/<filename>        audio used to make the WEMs (WAV is compressed)
 ```
 
-The hash is a 16-digit hexadecimal 64-bit FNV-1a hash of the contents. Identical files are stored once. Saving writes to `<file>.part` and renames it when complete, so an interrupted save leaves the existing project intact.
+Identical audio files are stored once. An interrupted save leaves the existing project intact.
 
 ## project.json
 
@@ -28,18 +28,16 @@ The hash is a 16-digit hexadecimal 64-bit FNV-1a hash of the contents. Identical
   "whole_folder": true,
   "files": [{"path": "ambient_basic.bnk"}, {"path": "ambient_basic.pck"}],
   "voice_language": "ru",
-  "xorpad": [0, 0, ...],
-  "changes": [ ... ]
+  "changes": []
 }
 ```
 
-- `format` is the required format version. Wave Quench reads versions 1–3 and writes version 3, including when resaving older projects. Version 2 added the `xorpad` field. Version 3 supports the `prop_removed` and `unused_media_removed` structural edits. Builds that read up to version 2 reject version 3 projects. Readers skip unknown fields in supported versions.
+- `format` is the required format version. Wave Quench reads versions 1–3 and writes version 3, including when resaving older projects. Version 3 supports the `prop_removed` and `unused_media_removed` structural edits. Builds that read up to version 2 reject version 3 projects. Readers skip unknown fields in supported versions.
 - `game_folder` and `mod_folder` are the game folder and last export destination. Paths near the project, at most two directories up, are written relative to it. Other paths are absolute. Path separators are always `/`.
 - `export_in_place`, `keep_structure`, and `verify_export` control whether to overwrite original files (default `false`, export to the mod folder), preserve the game directory structure (`true`), and reread files after writing (`true`). Newly opened files use these defaults.
 - `whole_folder` indicates that the game folder was opened as a whole. Reopening loads that folder and any files added from elsewhere. Otherwise, it loads only `files`.
 - `files` lists opened files. `path` is relative for files beneath the game folder and absolute for other files. For a bank found only in a package, `path` identifies the package, `bank` is the bank ID, and `language` is its language.
-- `voice_language` stores the selected voice language name, or the bank's decimal language ID as a string when the name is unknown. The CLI accepts either with `--language`. Wave Quench compares `BKHD` IDs with hashes of bank names and folder names up to the opened folder, including successive folder names joined with `_`. It also reads names from packages and enabled dictionaries. `languages.wqn` holds general names and `wot_common.wqn` includes special WoT voice pack names. If there is no match, the language list shows the folder path and numeric ID.
-- `xorpad` is an optional array of key bytes from `xorpad.bin`, with values from 0 to 255. The key is shared by the bank headers. When applying an older project without this field, the CLI checks `game_folder` and its immediate parent. `--xorpad <file>` explicitly supplies a key, including for `apply`. [Key lookup and recovery](xorpad.en.md)
+- `voice_language` stores the selected voice language name, or the bank's decimal language ID as a string when the name is unknown. The CLI accepts either with `--language`. If the language name is unavailable, the list shows its folder path and numeric ID.
 
 Fields set to their defaults are omitted.
 
@@ -95,3 +93,9 @@ Wave Quench first reads the source audio from `source_path`. If it is unavailabl
 
 - An indexed node such as `AkPlaylistItem#1` identifies a position. A bank with a different list order can send the edit to a different item. Its original value will usually differ, producing a warning.
 - The project omits undo history.
+
+### CLI example
+
+```bat
+WaveQuenchCLI.exe apply my-mod.wqmod -o mod
+```

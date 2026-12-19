@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) creates Wwise audio mods. It uses C++20, CMake, and Qt 6. Build modes and output folders are in [build guide](BUILD.md).
+Wave Quench (`WaveQuench.exe`, `WaveQuenchCLI.exe`) creates Wwise audio mods. It uses C++20, CMake, and Qt 6. Build modes and output folders are in the [build guide](docs/build.en.md).
 
 ## Code guidelines
 

@@ -44,33 +44,24 @@ wwiser splits lines in `wwnames.txt` into words and hashes them individually. A 
 
 ## Database locations
 
-- `WaveQuench\names\` beside the program contains the bundled databases. CMake copies these files from `data/names/` to build outputs and release packages.
-- `names/` beside the settings file contains personal databases. The current path is `%APPDATA%\WaveQuench\names\`. The path follows the settings location if the program name changes.
+- Bundled databases are in `WaveQuench/names/` next to the executable.
+- On Windows, put your own databases in `%APPDATA%/WaveQuench/names/`. On Linux, use `names/` under `${XDG_CONFIG_HOME:-$HOME/.config}/WaveQuench`.
 
-Before 0.5, these databases used the `.wwnames` extension. Wave Quench copies personal databases from `%APPDATA%\Wwiser Tools\names\` once as `.wqn` files and preserves their enabled state.
+On the first launch, if Wave Quench has no settings yet, it imports Wwiser Tools settings and copies user `.wwnames` databases as `.wqn`. Previously enabled databases stay enabled.
 
 ## Using databases
 
-- Databases start disabled. Enable them under **Tools → Name bases…**. Settings store the selection in `names/enabled` using `app/<file>` and `user/<file>` keys. Toggling a database refreshes names for open banks immediately.
-- Lookup first uses names from files beside the banks and from `wwnames.txt`, then enabled `.wqn` databases. An existing name takes precedence.
-- The **Found** column counts database names whose hashes match fields in the open banks that may contain hashed names.
-- In the CLI, use `WaveQuenchCLI <command> ... --wqn <file.wqn>`. Repeat the flag to load multiple databases. For the general wwiser dictionary, use `--wqn WaveQuench/names/wwnames.wqn`.
+Enable the databases you need in **Tools → Name bases…**. Wave Quench refreshes names for open banks when you change the selection. Names found alongside the banks, including `wwnames.txt`, take priority over enabled `.wqn` databases.
 
-## Bundled databases
+The **Found** column counts database names that match IDs in the open banks. Enabling another database keeps names already found in a higher-priority source.
 
-| File | Contents | Source |
-|---|---|---|
-| `wwnames.wqn` | General Wwise dictionary, 481 names | [`wwnames.db3` from the wwiser release](https://github.com/bnnm/wwiser/releases/tag/v20241210), converted with a hash check for each name |
-| `blitz_events.wqn` | Tanks Blitz (Lesta) and WoT Blitz (Wargaming) events grouped by bank | `SoundbanksInfo.json` from the current releases of both games, Tanks Blitz 9.5–26.6, and WoT Blitz 11.4 |
-| `blitz_common.wqn` | Shared non-event names including switches and values, states, Game Parameters, buses, effect ShareSets, output devices, and banks | A Tanks Blitz Wwise project with names, reports from both games, mod projects for standard Wwise effects and devices, strings in `tanksblitz.exe` and `wotblitz.exe` for states and parameters, and checked bus guesses from event and nearby bus names |
-| `wot_events.wqn` | World of Tanks and Mir Tankov events grouped by bank | WoT 1.26.0 and 2.4.1 mod templates (wot.wwise), game files from WoT 2.4.1 and Mir Tankov 1.44 (`res/packages/*.pkg`) |
-| `wot_common.wqn` | Shared non-event names including switches and values, states, Game Parameters, Triggers, the bus tree, effect ShareSets, output devices, Acoustic Textures, voice languages (including special WoT voice packs), and banks | The same templates and game files, plus bank filenames. Template factory Wwise effects (`Factory …`) are included only when present in Mir Tankov banks. Special voice pack names were verified against `dwLanguageID` in WoT 2.4.2.1 banks (v150). |
-| `languages.wqn` | General voice language names, Wwise names, package and ISO 639 codes, and regional forms such as `Polish_pl_PL` | Standard lists, game package codes, and heuristic variants. Regional names verified against banks are marked separately. |
+In the CLI, use `--wqn <file.wqn>`. Repeat the option to load more databases.
 
-The event databases cover cases where a game removes `SoundbanksInfo.json` and provide names for older banks. Releases 9.5–12.6 are assigned to Tanks Blitz because they share the build path (`D:\ba\...`) used by 26.6 and their events are closer to TB. The library's `testdata/wotb` banks are also Tanks Blitz. Their events match the current TB release exactly.
+| Bundled file | Contents |
+| --- | --- |
+| `wwnames.wqn` | General Wwise dictionary from [wwiser](https://github.com/bnnm/wwiser/releases/tag/v20241210) |
+| `blitz_events.wqn`, `blitz_common.wqn` | Events and common names for Tanks Blitz and WoT Blitz |
+| `wot_events.wqn`, `wot_common.wqn` | Events and common names for World of Tanks and Mir Tankov |
+| `languages.wqn` | Voice-over language names |
 
-Bus names such as `hits_pc_noshqre` are placeholders. A meaningful prefix and an arbitrary suffix were chosen to reach the required ID, and the original name remains unknown. Name searches retain coherent matches that fit neighboring buses, such as `01_harp`, `02_hoir`, `03_piano`, and `04_viola`. Searches across billions of combinations also yield accidental matches that look like unrelated words.
-
-The WoT databases draw from templates and words in game files, including XML, scripts, UI, prefabs, and maps from `res/packages` archives. A word qualifies only when its hash matches a bank field Wwise populates with a name hash, such as an event or bus ID, Switch, State, Game Parameter, language, or Acoustic Texture. This excludes fields such as sound IDs and, for events, short words without `_`. These databases name 2,990 of 3,913 WoT 2.4.1 events, 3,154 of 4,594 Mir Tankov 1.44 events, 246 of 254 WoT buses, and 230 of 247 Mir Tankov buses.
-
-Wwise projects derive event and Game Sync IDs from their names and leave out `ShortID` for those objects. The database copies the project names as written. Check matches in the **Found** column.
+Some recovered names are candidates. Check that the name fits the object's role before relying on it.

@@ -1,5 +1,7 @@
 # Сборка Wave Quench
 
+[English](build.en.md) | **Русский**
+
 После клонирования репозитория выполните в его корне:
 
 ```sh
@@ -69,7 +71,7 @@ sudo apt install git build-essential cmake ninja-build pkg-config \
 
 Для другой версии Linux нужны CMake 3.25+, Ninja, pkg-config, FFmpeg и LAME с заголовками, а также компилятор и стандартная библиотека с поддержкой C++20 и `std::format`.
 
-Для GUI дополнительно установите Qt Online Installer для **Linux x64** и выберите **Qt for Development → Qt → версия 6.10 или новее → Desktop**. В WSL запускайте Linux-установщик внутри Ubuntu. На Ubuntu установите также `libgl-dev`, `libopengl-dev` и `libxkbcommon-dev`. Для запуска установщика и GUI в X11 или WSLg могут понадобиться системные библиотеки XCB. [Скачать Qt Online Installer](https://www.qt.io/development/download-qt-installer-oss) · [Пакеты для запуска на Ubuntu](docs/linux-runtime.md).
+Для GUI дополнительно установите Qt Online Installer для **Linux x64** и выберите **Qt for Development → Qt → версия 6.10 или новее → Desktop**. В WSL запускайте Linux-установщик внутри Ubuntu. На Ubuntu установите также `libgl-dev`, `libopengl-dev` и `libxkbcommon-dev`. Для запуска установщика и GUI в X11 или WSLg могут понадобиться системные библиотеки XCB. [Скачать Qt Online Installer](https://www.qt.io/development/download-qt-installer-oss) · [Пакеты для запуска на Ubuntu](#запуск-готовой-сборки-linux).
 
 По умолчанию скрипт ищет Qt в `~/Qt/*/gcc_64`. Для другого расположения задайте `QT6_HOME_LINUX`. Если запускаете `build.cmd` из Windows, укажите в этой переменной путь в формате Linux, как его видит WSL.
 
@@ -89,11 +91,40 @@ sudo apt install git build-essential cmake ninja-build pkg-config \
 ./WaveQuench-Linux-Release/wave-quench
 ```
 
-Для запуска из Windows добавьте `wsl --` перед той же командой. GUI-пакет также содержит `wave-quench-cli`. Чтобы перенести готовую папку на другую машину, сохраните её структуру и символические ссылки. [Зависимости и настройки Linux](docs/linux-runtime.md).
+Для запуска из Windows добавьте `wsl --` перед той же командой. GUI-пакет также содержит `wave-quench-cli`.
 
 `build.cmd linux` компилирует внутри WSL. Кросс-сборка Linux-бинарников через Zig на Windows запланирована.
 
 Linux GUI, CLI и тесты используют общий кэш `build/linux-release-cli/` или `build/linux-debug-cli/` (сохранены имена прежних CLI-каталогов). Для тестов используйте `bash build-linux.sh release tests` или `build.cmd linux release tests`; Qt не требуется, установка пакета не выполняется.
+
+### Запуск готовой сборки Linux
+
+Комплект Linux x86-64 собирается на Ubuntu 24.04. При распаковке и переносе сохраните структуру папок и символические ссылки. В комплекте GUI уже есть библиотеки Qt и плагины платформы.
+
+На обычном рабочем столе Ubuntu многие зависимости уже установлены. На минимальной Ubuntu 24.04 для CLI установите:
+
+```sh
+sudo apt install libavcodec60 libavformat60 libavutil58 libswresample4 libmp3lame0
+```
+
+Для GUI дополнительно нужны библиотеки графики, звука, шрифты и зависимости плагинов X11 и Wayland:
+
+```sh
+sudo apt install libgl1 libglx0 libopengl0 libegl1 libfontconfig1 fonts-dejavu-core \
+  libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+  libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
+  libxcb-randr0 libxcb-shm0 libxcb-xfixes0 libxrender1 libxext6 libxi6 libsm6 \
+  libdbus-1-3 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+  libpulse0 libasound2t64 xdg-utils
+```
+
+Из папки комплекта запустите `./wave-quench` или `./wave-quench-cli --help`. Если окно не открывается, в сеансе X11 попробуйте `QT_QPA_PLATFORM=xcb ./wave-quench`, а в Wayland — `QT_QPA_PLATFORM=wayland ./wave-quench`, если в комплекте есть соответствующий плагин. Если программа сообщает об отсутствующей библиотеке, проверьте зависимости исполняемого файла или плагина командой `ldd`. [Зависимости Qt на других дистрибутивах](https://doc.qt.io/qt-6/linux-requirements.html).
+
+Wave Quench использует системное устройство вывода по умолчанию через PulseAudio, совместимый с ним сервер PipeWire или ALSA. Выберите нужное устройство в настройках звука рабочего стола до начала воспроизведения.
+
+Настройки хранятся в `${XDG_CONFIG_HOME:-$HOME/.config}/WaveQuench`, пользовательские базы имён — в подпапке `names`. Если папка игры из проекта `.wqmod` переехала, укажите её новое расположение и пересохраните проект. Относительные пути к игровым файлам должны совпадать, включая регистр букв.
+
+Лицензии готового комплекта находятся в файле `LICENSE` и папке `licenses/`.
 
 ## Оптимизация Release
 

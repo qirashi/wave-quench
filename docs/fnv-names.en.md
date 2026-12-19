@@ -2,7 +2,7 @@
 
 [Russian](fnv-names.md) | **English**
 
-Wave Quench uses 32-bit FNV-1 with ASCII lowercase, as in Wwise 2019. A matching ID is a candidate, not proof of the original name.
+Use the ID calculator to find a Wwise ID by name or search for a name by ID.
 
 ## Name modes
 
