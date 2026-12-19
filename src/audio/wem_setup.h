@@ -18,7 +18,12 @@ struct WemSetup {
 };
 
 // Converts the standard setup packet of an encoder. Throws std::runtime_error
-// if it isn't valid or one of its codebooks isn't in the library.
-WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels);
+// if the setup is invalid or a codebook doesn't match the library.
+WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels,
+                      std::span<const std::uint16_t> codebook_suffix = {});
+
+// Use the original's codebook IDs and verify their contents against the encoder.
+WemSetup to_wem_setup_like(std::span<const std::uint8_t> vorbis_setup, int channels,
+                           std::span<const std::uint8_t> original_setup);
 
 }  // namespace wq::audio

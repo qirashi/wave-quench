@@ -34,9 +34,8 @@ constexpr int kMaxWemQuality = 10;
 // A .wem Vorbis as Wwise makes it with `quality` 0..10 of its Vorbis
 // conversion settings (aoTuV at quality / 10, the decoder memory Wwise gives
 // that setup, a seek table every 16384 frames). The sound is mono or stereo
-// at 8000–48000 Hz. Throws std::invalid_argument if it isn't, or if the
-// decoder memory of that setup isn't known (mono at quality 0 and 1 from
-// 26 kHz up).
+// at 8000–48000 Hz. Throws std::invalid_argument for unsupported input or
+// if the decoder memory of that setup is unknown.
 std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality);
 
 // Any sound file the decoder reads (WAV, Ogg, FLAC, MP3...), converted to the

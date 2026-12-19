@@ -10,7 +10,7 @@ This reference covers the built-in encoder (`src/audio/wem_encoder.cpp`, `wem_vo
 - Blitz uses four setup packets, from mono and stereo at two sample rate classes. The 22–24 kHz class uses block sizes 512/1024, and 32–48 kHz uses 256/2048. aoTuV quality 0.7 reproduces all four packets byte for byte. The encoder tries qualities 0–10 and retains those with the original's setup. If none matches, it reports an error and does not write a file.
 - Below 24 kHz, several qualities share a setup (5–10, or all qualities at 8–11 kHz). The encoder picks the one whose new audio, measured over the first 30 seconds, comes closest to the original's bytes per frame. With the same source, it chose the Wwise quality in all 170 matrix cases, with file sizes within 3% of Wwise. If the original has no complete packet, as in a short prefetch, it uses 0.7 or the nearest matching quality.
 - Re-encoding the original audio at the same quality uses 2–20% fewer bytes because some signal was already discarded. This is roughly one quality step. Estimating from the original audio matched 33 of 116 test cases, or 89 with the best correction. The remaining estimates were within one step.
-- The Wwise library has 34 duplicate codebooks under different indices. Among equivalent books, the encoder chooses the index near the previous codebook to reproduce the original setup.
+- The Wwise library has 34 duplicate codebooks under different indices. When replacing audio, the encoder verifies the codebook contents and preserves the original indices.
 - The replacement inherits the channel count, sample rate, channel layout, setup, block sizes, decoder memory sizes, and the FNV-1 setup hash.
 - The encoder recalculates sample count, extra samples in the final block, largest packet, bytes per second, start and end offsets, and the seek table. It retains the original seek interval and writes an entry once at least one interval has elapsed since the previous entry.
 - Input can be anything vgmstream and FFmpeg decode. Channel conversion averages stereo to mono and copies mono to both stereo channels. A Kaiser-windowed sinc filter resamples the audio.
@@ -61,13 +61,13 @@ Mir Tankov uses Vorbis (~62,000 files), Opus `0x3040` (~32,000), and PTADPCM `0x
 
 - The three Vorbis sample games use 14 setups. The decoder memory fields (`0x34`, `0x38`) are constant for each setup.
 - Wwise quality equals aoTuV quality × 10. A `WwiseConsole convert-external-source` matrix with `QualityFactor` 0–10, rates 16/22.05/24/32/44.1/48 kHz, and mono/stereo produced every game setup. The games use qualities 4, 5, 7, 8, and 9. Atomic Heart (Wwise 2021.1, v140) uses the same setups and `0x42` header.
-- The built-in encoder matches 126 of 132 setups. Mono Q0–Q1 at 26 kHz and up remains unmatched. Wwise may map these qualities differently, so negative aoTuV qualities are worth testing.
+- Mono Q0 and Q1 with 256/2048 blocks use the residue codebook indices from Wwise 2023.1.4. At 26, 28, 32, 44.1, and 48 kHz, all ten setups matched byte for byte both when encoding a new WEM and when replacing audio with `convert --like`. Decoding preserved the sample rate, frame count, and test tone.
 - Decoder memory depends on quality, mono/stereo, and the sample rate class. Blocks are 512/512 through 12 kHz, 512/1024 at 16–24 kHz (1024/1024 at Q0), and 256/2048 from 26 kHz. Wwise does not encode above 48 kHz. Three and four channels use mono setup and mono decoder allocation. The table shows `alloc/alloc64`.
 
 | | Q0 | Q1 | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 | Q8 | Q9 | Q10 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Mono ≤24 kHz | 16452/16848 | 17692/18116 | ← | ← | ← | 18892/19332 | ← | ← | ← | ← | ← |
-| Mono ≥32 kHz | 17892/18292 | 15492/15892 | 16192/16616 | 16872/17296 | 18180/18636 | 19956/20436 | 20128/20608 | 18436/18916 | 20904/21400 | 21480/21976 | ← |
+| Mono 256/2048 | 17892/18292 | 15492/15892 | 16192/16616 | 16872/17296 | 18180/18636 | 19956/20436 | 20128/20608 | 18436/18916 | 20904/21400 | 21480/21976 | ← |
 | Stereo ≤24 kHz | 13268/13680 | 13076/13492 | ← | ← | ← | 15920/16360 | ← | ← | ← | ← | ← |
 | Stereo ≥32 kHz | 15116/15532 | 13300/13716 | 14316/14764 | 14540/14988 | 16080/16560 | 16596/17076 | 18240/18736 | ← | 19488/19984 | 19776/20272 | ← |
 

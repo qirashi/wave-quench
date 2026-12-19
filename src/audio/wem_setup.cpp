@@ -165,15 +165,29 @@ void copy(BitReader& in, BitWriter& out, int bits) {
     out.put(bits, in.get(bits));
 }
 
-void convert_codebooks(BitReader& in, BitWriter& out) {
+void convert_codebooks(BitReader& in, BitWriter& out, std::span<const std::uint16_t> codebook_suffix) {
     const auto library = codebook_library();
     const auto count = in.get(8) + 1;
+    if (codebook_suffix.size() > count) {
+        throw std::runtime_error("Vorbis setup has fewer codebooks than expected");
+    }
+    const auto suffix_start = count - codebook_suffix.size();
     out.put(8, count - 1);
     std::int64_t previous = -1;
     for (std::uint32_t i = 0; i < count; ++i) {
-        const auto id = library_id(library, read_vorbis_codebook(in), previous);
+        const auto book = read_vorbis_codebook(in);
+        if (i < suffix_start) {
+            const auto id = library_id(library, book, previous);
+            out.put(10, id);
+            previous = id;
+            continue;
+        }
+        const auto id = codebook_suffix[i - suffix_start];
+        const auto entry = std::ranges::find(library, id, &LibraryBook::id);
+        if (entry == library.end() || entry->book != book) {
+            throw std::runtime_error("Vorbis codebook differs from the expected .wem codebook");
+        }
         out.put(10, id);
-        previous = id;
     }
     const auto transforms = in.get(6) + 1;
     for (std::uint32_t i = 0; i < transforms; ++i) {
@@ -308,7 +322,8 @@ void convert_list(BitReader& in, BitWriter& out, Convert convert) {
 
 }  // namespace
 
-WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels) {
+WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels,
+                      std::span<const std::uint16_t> codebook_suffix) {
     BitReader in(vorbis_setup);
     if (in.get(8) != kSetupPacket) {
         throw std::runtime_error("not a Vorbis setup packet");
@@ -320,7 +335,7 @@ WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels) 
     }
     WemSetup setup;
     BitWriter out;
-    convert_codebooks(in, out);
+    convert_codebooks(in, out, codebook_suffix);
     convert_list(in, out, [&] { convert_floor(in, out); });
     convert_list(in, out, [&] { convert_residue(in, out); });
     convert_list(in, out, [&] { convert_mapping(in, out, channels); });
@@ -330,6 +345,18 @@ WemSetup to_wem_setup(std::span<const std::uint8_t> vorbis_setup, int channels) 
     }
     setup.bytes = out.take();
     return setup;
+}
+
+WemSetup to_wem_setup_like(std::span<const std::uint8_t> vorbis_setup, int channels,
+                           std::span<const std::uint8_t> original_setup) {
+    BitReader in(original_setup);
+    const auto count = in.get(8) + 1;
+    std::vector<std::uint16_t> ids;
+    ids.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        ids.push_back(static_cast<std::uint16_t>(in.get(10)));
+    }
+    return to_wem_setup(vorbis_setup, channels, ids);
 }
 
 }  // namespace wq::audio

@@ -12,6 +12,7 @@
 #include "audio/wem_vorbis.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -32,6 +33,13 @@ constexpr double kProbeSeconds = 30.0;
 // Wwise's default seek table step, in frames.
 constexpr std::uint32_t kWwiseSeekGranularity = 16384;
 
+// Wwise's residue codebook IDs for mono with 256/2048 blocks. Some books
+// have identical contents at both qualities but use different IDs.
+constexpr std::array<std::uint16_t, 12> kMonoQ0ResidueBooks = {176, 166, 167, 168, 169, 170,
+                                                               171, 172, 173, 174, 175, 165};
+constexpr std::array<std::uint16_t, 12> kMonoQ1ResidueBooks = {188, 178, 179, 180, 181, 182,
+                                                               183, 184, 185, 186, 187, 177};
+
 std::uint8_t block_exponent(long size) {
     return static_cast<std::uint8_t>(bit_length(static_cast<std::uint32_t>(size)) - 1);
 }
@@ -43,12 +51,12 @@ std::optional<WemSetup> setup_at(const WemVorbisFormat& format, const VorbisEnco
         return std::nullopt;
     }
     try {
-        auto setup = to_wem_setup(encoder.setup_packet(), format.channels);
+        auto setup = to_wem_setup_like(encoder.setup_packet(), format.channels, format.setup);
         if (setup.bytes == format.setup) {
             return setup;
         }
     } catch (const std::runtime_error&) {
-        return std::nullopt;  // a codebook .wem doesn't have: another quality
+        return std::nullopt;
     }
     return std::nullopt;
 }
@@ -256,11 +264,14 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
     const long large_block = encoder.block_size(1);
     const auto memory = wem_decoder_memory(pcm.channels, small_block, large_block, quality);
     if (!memory) {
-        throw std::invalid_argument(std::format(
-            "Wwise's decoder memory for {} at quality {} and {} Hz isn't known: take quality 2 or higher",
-            pcm.channels == 1 ? "mono" : "stereo", quality, pcm.sample_rate));
+        throw std::invalid_argument(std::format("Wwise's decoder memory for {} at quality {} and {} Hz isn't known",
+                                                pcm.channels == 1 ? "mono" : "stereo", quality, pcm.sample_rate));
     }
-    const WemSetup setup = to_wem_setup(encoder.setup_packet(), pcm.channels);
+    std::span<const std::uint16_t> residue_books;
+    if (pcm.channels == 1 && small_block == 256 && large_block == 2048 && quality <= 1) {
+        residue_books = quality == 0 ? kMonoQ0ResidueBooks : kMonoQ1ResidueBooks;
+    }
+    const WemSetup setup = to_wem_setup(encoder.setup_packet(), pcm.channels, residue_books);
 
     WemVorbisFormat format;
     format.channels = pcm.channels;

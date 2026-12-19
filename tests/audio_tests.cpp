@@ -2,6 +2,8 @@
 #include "audio/decoder.h"
 #include "audio/riff.h"
 #include "audio/wav_file.h"
+#include "audio/wem_encoder.h"
+#include "audio/wem_vorbis.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -345,4 +347,35 @@ TEST_CASE("Ordinary PCM16 WAV retains its layout and clipping") {
     CHECK(reread.samples[1] == Catch::Approx(-0.5).margin(0.0001));
     CHECK(reread.samples[2] == Catch::Approx(1.0).margin(0.0001));
     CHECK(reread.samples[3] == Catch::Approx(-1.0).margin(0.0001));
+}
+
+TEST_CASE("Mono WEM Vorbis Q0 and Q1 reproduce Wwise setup at 26 and 48 kHz") {
+    struct Reference {
+        int rate;
+        int quality;
+        std::uint32_t setup_hash;
+        std::uint32_t alloc;
+        std::uint32_t alloc_x64;
+    };
+    // Wwise 2023.1.4, Windows Vorbis conversion.
+    constexpr Reference references[] = {
+        {26000, 0, 0xb8fb1529, 17892, 18292},
+        {26000, 1, 0x44ec07ad, 15492, 15892},
+        {48000, 0, 0x9839088d, 17892, 18292},
+        {48000, 1, 0xaca81e41, 15492, 15892},
+    };
+    for (const auto& reference : references) {
+        CAPTURE(reference.rate, reference.quality);
+        const Pcm pcm{1, reference.rate, std::vector<float>(4096)};
+        const auto wem = encode_wem(pcm, reference.quality);
+        const auto format = read_wem_vorbis_format(wem);
+        CHECK(format.setup_hash == reference.setup_hash);
+        CHECK(format.decode_alloc == reference.alloc);
+        CHECK(format.decode_alloc_x64 == reference.alloc_x64);
+        CHECK(format.small_block == 8);
+        CHECK(format.large_block == 11);
+
+        const auto replacement = read_wem_vorbis_format(encode_like(wem, pcm));
+        CHECK(replacement.setup == format.setup);
+    }
 }

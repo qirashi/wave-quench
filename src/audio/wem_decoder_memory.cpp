@@ -15,7 +15,9 @@ struct Entry {
 
 // Wwise 2019.2.9, `WwiseConsole convert-external-source` of mono and stereo
 // sounds at 8000–48000 Hz with the Vorbis quality 0..10.
+// Mono Q0–Q1 with 256/2048 blocks was also measured in Wwise 2023.1.4.
 constexpr std::array kMeasured = {
+    Entry{1, 256, 2048, 0, {17892, 18292}},  Entry{1, 256, 2048, 1, {15492, 15892}},
     Entry{1, 256, 2048, 2, {16192, 16616}},  Entry{1, 256, 2048, 3, {16872, 17296}},
     Entry{1, 256, 2048, 4, {18180, 18636}},  Entry{1, 256, 2048, 5, {19956, 20436}},
     Entry{1, 256, 2048, 6, {20128, 20608}},  Entry{1, 256, 2048, 7, {18436, 18916}},
