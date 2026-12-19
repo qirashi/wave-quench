@@ -560,6 +560,7 @@ void Session::log_apply_results(const wq::ModProject& project, std::span<const w
             case wq::ApplyReason::OriginalChanged: return tx(Text::SessionApplyOriginalChanged);
             case wq::ApplyReason::Reencoded: return tx(Text::SessionApplyReencoded);
             case wq::ApplyReason::IdChanged: return tx(Text::SessionApplyIdChanged).arg(qs(result.detail));
+            case wq::ApplyReason::MediaStillUsed: return tx(Text::ChangesMediaStillUsed);
             case wq::ApplyReason::Failed: return tx(Text::SessionApplyFailed).arg(qs(result.detail));
         }
         return QString();
@@ -971,6 +972,15 @@ std::optional<QString> Session::remove_variant(const wwiser::Object& container, 
             *dropped = std::move(removed);
         }
         return id;
+    });
+}
+
+std::optional<QString> Session::remove_unused_media(const wq::MediaLocation& copy) {
+    return edit_structure([&] {
+        if (!workspace_.remove_unused_media(copy.file, copy.id, copy.language)) {
+            throw wwiser::Error(tx(Text::ChangesMediaStillUsed).toStdString());
+        }
+        return std::int64_t{0};
     });
 }
 

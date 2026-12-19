@@ -207,7 +207,7 @@ void Workspace::close(std::span<const FileRef> requested) {
                               kept_indices(FileKind::Media, media_.size(), files)};
     for (auto& change : changes_) {
         change.file = indices.moved(change.file);
-        if (change.kind == ChangeKind::Media) {
+        if (change.kind == ChangeKind::Media || change.file.kind == FileKind::Package) {
             change.location.file = indices.moved(change.location.file);
         }
         if (change.added_media) {

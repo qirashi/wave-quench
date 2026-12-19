@@ -231,13 +231,6 @@ std::vector<std::int64_t> source_ids(const wwiser::Object& object) {
     return ids;
 }
 
-bool played_in(const wwiser::Root& bank, std::int64_t media) {
-    return std::ranges::any_of(wwiser::hirc_items(bank), [media](const wwiser::Object* object) {
-        const auto ids = source_ids(*object);
-        return std::ranges::find(ids, media) != ids.end();
-    });
-}
-
 // An edit must not break parsing: a wrong size or count shows up as errors.
 bool plays_wem(const wwiser::Object& object) {
     return object.name() == "CAkSound" && !source_ids(object).empty();
@@ -577,14 +570,6 @@ RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container_
         throw wwiser::Error(std::format("{} is the last sound of {}", sound_id, container_id));
     }
     const auto removed = subtree(*work, sound_id);
-    std::vector<std::int64_t> media;
-    for (const auto id : removed) {
-        if (const auto* object = wwiser::find_hirc_object(*work, id)) {
-            const auto ids = source_ids(*object);
-            media.insert(media.end(), ids.begin(), ids.end());
-        }
-    }
-
     wwiser::drop_references(*work, sound_id, [container_id](std::int64_t object) { return object == container_id; });
     RemovedVariant result;
     if (drop_references) {
@@ -599,12 +584,6 @@ RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container_
     for (const auto id : removed) {
         wwiser::remove_hirc_object(*work, id);
     }
-    for (const auto id : media) {
-        if (!played_in(*work, id)) {
-            wwiser::remove_media(*work, id);  // false if it was streamed
-        }
-    }
-
     result.bank = wwiser::rebuild(*work);
     check_parsed(bank, *result.bank);
     if (container_kind(container) == ContainerKind::Random) {

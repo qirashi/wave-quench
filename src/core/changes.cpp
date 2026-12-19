@@ -28,6 +28,8 @@ wwiser::FieldRef value_at(const wwiser::Root& bank, const FieldAddress& address)
 bool is_error(IssueKind kind) noexcept {
     switch (kind) {
         case IssueKind::NotWem:
+        case IssueKind::RemovedObjectReferenced:
+        case IssueKind::RemovedMediaReferenced:
         case IssueKind::MediaEntryBroken:
         case IssueKind::SourceSizeMismatch:
         case IssueKind::SourceCodecMismatch:

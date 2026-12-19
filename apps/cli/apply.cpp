@@ -3,6 +3,7 @@
 
 #include "commands.h"
 #include "common.h"
+#include "i18n/texts.h"
 
 #include "core/mod_project.h"
 #include "core/zip_archive.h"
@@ -32,6 +33,8 @@ std::string_view reason_text(wq::ApplyReason reason) {
         case wq::ApplyReason::OriginalChanged: return "the game's original is another one now";
         case wq::ApplyReason::Reencoded: return "the game's .wem changed, made again from its sound";
         case wq::ApplyReason::IdChanged: return "added under another id";
+        case wq::ApplyReason::MediaStillUsed:
+            return i18n::text(i18n::Language::English, i18n::Text::ChangesMediaStillUsed);
         case wq::ApplyReason::Failed: return "failed";
     }
     return {};

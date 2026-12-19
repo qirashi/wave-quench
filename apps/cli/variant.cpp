@@ -4,8 +4,8 @@
 #include "common.h"
 
 #include "core/files.h"
-#include "core/node_text.h"
 #include "core/variants.h"
+#include "i18n/texts.h"
 
 #include "audio/replacement.h"
 
@@ -14,6 +14,7 @@
 #include <wwiser/parser.h>
 #include <wwiser/references.h>
 
+#include <algorithm>
 #include <format>
 #include <iostream>
 #include <span>
@@ -85,15 +86,6 @@ int variant(wq::Workspace& workspace, const Options& options) {
         if (!sound) {
             throw wwiser::Error(std::format("{} isn't loaded", id));
         }
-        if (!options.drop_references) {
-            for (const auto& reference : workspace.references(id)) {
-                const auto owner = wwiser::Hierarchy::id(*reference.object).value_or(0);
-                if (owner != *options.container) {
-                    std::cerr << std::format("warning: {} {} refers to {} ({})\n", wq::object_kind(*reference.object),
-                                             owner, id, reference.field->name());
-                }
-            }
-        }
         const auto dropped = workspace.remove_variant(container(), *sound, options.drop_references);
         std::cout << std::format("removed sound {}\n", id);
         print_dropped(dropped);
@@ -101,6 +93,20 @@ int variant(wq::Workspace& workspace, const Options& options) {
     for (const auto& [sound, weight] : options.weights) {
         workspace.set_weight(container(), sound, weight);
         std::cout << std::format("weight of {}: {}\n", sound, weight);
+    }
+    if (!options.remove_unused_media.empty()) {
+        const FileRef bank{FileKind::Bank, *workspace.bank_index(container().root())};
+        const auto issues = workspace.check();
+        for (const auto id : options.remove_unused_media) {
+            const auto candidate = std::ranges::find_if(issues, [bank, id](const Issue& issue) {
+                return issue.unused_media && issue.media == id && issue.unused_media->file == bank;
+            });
+            if (candidate == issues.end() || !workspace.remove_unused_media(bank, id)) {
+                throw wwiser::Error(std::format(
+                    "{}.wem: {}", id, i18n::text(i18n::Language::English, i18n::Text::ChangesMediaStillUsed)));
+            }
+            std::cout << i18n::format(i18n::Language::English, i18n::Text::ChangesUnusedMediaRemoved, id) << '\n';
+        }
     }
     return save_changes(workspace, options);
 }

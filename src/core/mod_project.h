@@ -57,6 +57,7 @@ enum class RecordKind : std::uint8_t {
     TrackChildAdded,
     TrackChildRemoved,
     ChildMoved,
+    UnusedMediaRemoved,
 };
 
 // An edit (Change) by ids and names. The structure edits keep the fields
@@ -181,6 +182,7 @@ enum class ApplyReason : std::uint8_t {
     OriginalChanged,  // the game's value or .wem isn't the one the edit replaced
     Reencoded,        // the .wem was made again from its sound for the new original
     IdChanged,        // a sound added under another id (its id is taken): `detail`
+    MediaStillUsed,   // the selected .wem is used in the loaded banks
     Failed,           // the edit threw: `detail`
 };
 

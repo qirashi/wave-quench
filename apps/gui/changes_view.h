@@ -54,7 +54,7 @@ private:
     void fill_changes();
     void show_change(const QTreeWidgetItem* item);
     void fill_issues();
-    QWidget* issue_actions(std::size_t index);
+    QWidget* issue_actions(const wq::Issue& issue);
     void connect_revert(QAbstractButton* button, std::size_t index);
     bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
     int add_new_media(QTreeWidgetItem* group, wq::FileRef package);

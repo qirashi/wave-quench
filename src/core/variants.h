@@ -151,9 +151,8 @@ struct RemovedVariant {
 std::vector<std::int64_t> subtree(const wwiser::Root& bank, std::int64_t id);
 
 // The bank without the child, and without its descendants if it is a
-// container: out of the container (children, playlist, switches, layers),
-// their .wem removed from the bank unless another source of the bank plays
-// them. With `drop_references` the other objects of the bank lose their
+// container: out of the container (children, playlist, switches, layers).
+// With `drop_references` the other objects of the bank lose their
 // references to them too (drop_references). Throws wwiser::Error if it
 // isn't a child of the container, or the last one.
 RemovedVariant without_variant(const wwiser::Root& bank, std::int64_t container, std::int64_t sound,

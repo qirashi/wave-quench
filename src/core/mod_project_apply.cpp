@@ -208,6 +208,7 @@ private:
         const auto sound =
             workspace_.add_variant(object_in(bank, mapped(record.container)), object_in(bank, mapped(record.like)),
                                    archive_.read(record.wem), wwiser::utf8_to_path(record.source_path), options);
+        new_media_ids_[record.media] = workspace_.changes().back().media;
         if (sound == record.object) {
             return {index};
         }
@@ -241,6 +242,21 @@ private:
 
     ApplyResult apply_structure(std::size_t index) {
         const auto& record = project_.changes[index];
+        if (record.kind == RecordKind::UnusedMediaRemoved) {
+            const auto file = file_of(record.file);
+            if (file.kind == FileKind::Media) {
+                throw Skip{ApplyReason::FileMissing};
+            }
+            const auto it = new_media_ids_.find(record.media);
+            const auto id = it == new_media_ids_.end() ? record.media : it->second;
+            if (!workspace_.media_owners(id).empty()) {
+                throw Skip{ApplyReason::MediaStillUsed};
+            }
+            if (!workspace_.remove_unused_media(file, id, record.language)) {
+                throw Skip{ApplyReason::ObjectMissing};
+            }
+            return {index};
+        }
         const auto& bank = bank_of(record);
         const auto& container = object_in(bank, mapped(record.container));
         switch (record.kind) {
@@ -311,6 +327,7 @@ private:
     const ZipReader& archive_;
     const Reencode& reencode_;
     std::map<std::int64_t, std::int64_t> new_ids_;  // a sound added again under another id
+    std::map<std::int64_t, std::int64_t> new_media_ids_;
     std::vector<ApplyResult> results_;
 };
 

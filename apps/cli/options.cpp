@@ -50,7 +50,7 @@ int usage() {
                  "  " WAVEQUENCH_CLI_NAME
                  " variant <files...> --container <id> [--add <sound>]... [--remove <sound id>]...\n"
                  "                 [--weight <sound id>=<weight>]... -o <folder> [--switch <id>] [--stream]\n"
-                 "                 [--drop-references]\n"
+                 "                 [--drop-references] [--remove-unused-media <wem id>]...\n"
                  "                 (sounds of a Random/Sequence, Switch or Blend container)\n"
                  "  " WAVEQUENCH_CLI_NAME
                  " encode  <files...> --id <wem id> --wem <sound> [-o <file.wem>]\n"
@@ -245,12 +245,12 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.drop_references = true;
         } else if (arg == "--add" && has_value) {
             options.add.push_back(args[++i]);
-        } else if (arg == "--remove" && has_value) {
+        } else if ((arg == "--remove" || arg == "--remove-unused-media") && has_value) {
             const auto id = parse_id(path_to_utf8(args[++i]));
             if (!id) {
                 return std::nullopt;
             }
-            options.remove.push_back(*id);
+            (arg == "--remove" ? options.remove : options.remove_unused_media).push_back(*id);
         } else if (arg == "--weight" && has_value) {
             const auto weight = parse_weight(path_to_utf8(args[++i]));
             if (!weight) {

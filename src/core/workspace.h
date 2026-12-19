@@ -262,6 +262,8 @@ public:
     // stays in its package: other banks may play it.
     std::vector<wwiser::DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                  bool drop_references);
+    // Delete a copy in a bank or package only while no loaded source uses the ID.
+    bool remove_unused_media(FileRef file, std::int64_t media, std::uint32_t language = 0);
     // The child of a Switch container played by the switch `to` instead of
     // `from` (0: by none).
     void move_switch_child(const wwiser::Object& container, const wwiser::Object& child, std::int64_t from,
@@ -347,6 +349,8 @@ public:
 
 private:
     void reindex();
+    void check_references(std::vector<Issue>& issues) const;
+    static void record_reference_changes(const wwiser::Root& before, const wwiser::Root& after, Change& change);
     void index_hierarchy();
     void index_languages();
     std::vector<const wwiser::Root*> hierarchy_roots() const;

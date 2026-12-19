@@ -82,22 +82,31 @@ enum class ChangeKind : std::uint8_t { Media, Field, Structure };
 
 // What a structure change did (core/variants.h).
 enum class StructureEdit : std::uint8_t {
-    VariantAdded,     // `object` added to `container`, playing `media`
-    VariantRemoved,   // `object` removed from `container`
-    SwitchMoved,      // `object` of the Switch `container` played by `switch_id` instead of `from_switch`
-    RuleCopied,       // transition rule `rule` of the music `container` copied to the end
-    RuleRemoved,      // transition rule `rule` of `container` removed
-    PathAdded,        // the decision tree of `container` plays `object` at `keys`
-    PathMoved,        // the leaf at `from_keys` of the tree of `container` moved to `keys`
-    PathRemoved,      // the leaf at `keys` of the tree of `container` removed
-    PropAdded,        // the property `field_name` the bank left out set to `value` in `container`
+    VariantAdded,    // `object` added to `container`, playing `media`
+    VariantRemoved,  // `object` removed from `container`
+    SwitchMoved,     // `object` of the Switch `container` played by `switch_id` instead of `from_switch`
+    RuleCopied,      // transition rule `rule` of the music `container` copied to the end
+    RuleRemoved,     // transition rule `rule` of `container` removed
+    PathAdded,       // the decision tree of `container` plays `object` at `keys`
+    PathMoved,       // the leaf at `from_keys` of the tree of `container` moved to `keys`
+    PathRemoved,     // the leaf at `keys` of the tree of `container` removed
+    PropAdded,       // the property `field_name` the bank left out set to `value` in `container`
     PropRemoved,
     RangeAdded,       // the randomizer range `value` to `other_value` of the property `field_name` of `container`
     PointAdded,       // a point (X `value`, stored Y `other_value`) before point `index` of the curve counted at `path`
     PointRemoved,     // point `index` of the curve counted at `path` removed
     TrackChildAdded,  // `object` of the blend `container` played by its track `index`, at full volume
-    TrackChildRemoved,  // `object` of the blend `container` no more played by its track `index`
-    ChildMoved,         // `object` moved from `from_container` to `container`, played by `switch_id` there
+    TrackChildRemoved,   // `object` of the blend `container` no more played by its track `index`
+    ChildMoved,          // `object` moved from `from_container` to `container`, played by `switch_id` there
+    UnusedMediaRemoved,  // `media` removed from this bank or package at the user's request
+};
+
+struct ObjectReference {
+    std::int64_t owner = 0;
+    std::int64_t target = 0;
+    std::string field;
+
+    auto operator<=>(const ObjectReference&) const = default;
 };
 
 struct Change {
@@ -141,6 +150,11 @@ struct Change {
     std::int64_t from_switch = 0;              // moved: the switch that played it, 0 none
     std::int64_t from_container = 0;           // moved children: the container it was in
     std::optional<MediaLocation> added_media;  // added: its .wem in a package (streamed), removed on revert
+    std::uint32_t package_block_size = 0;      // removed: alignment of the package entry restored on undo
+    bool drop_references = false;
+    std::vector<std::int64_t> removed_objects;
+    std::vector<ObjectReference> added_references;
+    std::vector<std::int64_t> detached_media;          // sources that no longer use this ID in the edited bank
     std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
     std::size_t rule = 0;                              // music rules: index in the container's rules
     std::size_t index = 0;                             // curve points: the point; blend tracks: the track
@@ -164,6 +178,10 @@ enum class IssueKind : std::uint8_t {
     SourceCodecMismatch,    // a source names another codec than its .wem has
     StreamedSizeOutside,    // a streamed source keeps a size outside its .wem: below its header or past its end
     PrefetchStartMismatch,  // the start of a prefetched .wem in the bank isn't the start of its streamed file
+    RemovedObjectReferenced,
+    RemovedMediaReferenced,
+    ObjectReferenceUnresolved,
+    UnusedMedia,
 };
 
 // The game won't read the files right: saving asks first.
@@ -178,6 +196,8 @@ struct Issue {
     std::int64_t found = 0;     // what the bank says (media_checks.h)
     std::int64_t expected = 0;  // what the .wem says
     std::string owner{};          // the object of the source checked (media_checks.h), as shown
+    std::optional<MediaLocation> unused_media;
+    std::string field{};
 };
 
 // Problems of one media change (none for field changes).

@@ -166,6 +166,7 @@ QString structure_text(const wq::Workspace& workspace, const wq::Change& change)
             }
             return text;
         }
+        case wq::StructureEdit::UnusedMediaRemoved: return tx(Text::ChangesUnusedMediaRemoved).arg(change.media);
         case wq::StructureEdit::SwitchMoved: {
             const auto value = [&](std::int64_t id) {
                 return id != 0 ? named_id(workspace.names(), id) : QStringLiteral("—");
@@ -290,6 +291,14 @@ QString issue_text(const wq::Workspace& workspace, const wq::Issue& issue) {
                      QString::number(issue.after ? issue.after->data_offset : 0), QString::number(issue.expected));
         case wq::IssueKind::PrefetchStartMismatch:
             return tx(Text::ChangesPrefetchStartMismatch).arg(owner, QString::number(issue.media));
+        case wq::IssueKind::RemovedObjectReferenced:
+            return tx(Text::ChangesRemovedObjectReferenced).arg(owner, qs(issue.field)).arg(issue.found);
+        case wq::IssueKind::RemovedMediaReferenced:
+            return tx(Text::ChangesRemovedMediaReferenced).arg(owner).arg(issue.media);
+        case wq::IssueKind::ObjectReferenceUnresolved:
+            return tx(Text::ChangesObjectReferenceUnresolved).arg(owner, qs(issue.field)).arg(issue.found);
+        case wq::IssueKind::UnusedMedia:
+            return tx(Text::ChangesUnusedMedia).arg(issue.media).arg(qs(workspace.location_name(*issue.unused_media)));
     }
     return {};
 }
@@ -459,7 +468,8 @@ void ChangesView::connect_revert(QAbstractButton* button, std::size_t index) {
 }
 
 // The buttons of an issue's row: open what its change edited, revert the change.
-QWidget* ChangesView::issue_actions(std::size_t index) {
+QWidget* ChangesView::issue_actions(const wq::Issue& issue) {
+    const auto index = issue.change;
     auto* actions = new QWidget;
     auto* go = row_button(QStringLiteral("chevron-right"), tx(Text::ChangesGoToTheObject), actions);
     if (const auto target = change_target(session_.workspace(), session_.workspace().changes()[index])) {
@@ -472,6 +482,25 @@ QWidget* ChangesView::issue_actions(std::size_t index) {
     auto* row = new QHBoxLayout(actions);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(2);
+    if (issue.unused_media && issue.unused_media->file.kind != wq::FileKind::Media) {
+        auto* remove = row_button(QStringLiteral("delete"), tx(Text::ChangesRemoveUnusedMedia), actions);
+        row->addWidget(remove);
+        connect(
+            remove, &QToolButton::clicked, this,
+            [this, copy = *issue.unused_media] {
+                const auto title = tx(Text::ChangesRemoveUnusedMedia);
+                const auto question = tx(Text::ChangesRemoveUnusedMediaQuestion)
+                                          .arg(copy.id)
+                                          .arg(qs(session_.workspace().location_name(copy)));
+                if (QMessageBox::question(this, title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) ==
+                    QMessageBox::Yes) {
+                    if (const auto error = session_.remove_unused_media(copy)) {
+                        QMessageBox::warning(this, title, *error);
+                    }
+                }
+            },
+            Qt::QueuedConnection);
+    }
     row->addWidget(go);
     row->addWidget(revert);
     return actions;
@@ -589,7 +618,7 @@ void ChangesView::fill_issues() {
         item->setToolTip(0, text);
         item->setForeground(0, wq::is_error(issue.kind) ? colors::error() : colors::modified());
         item->setData(0, kChangeRole, QVariant::fromValue(issue.change));
-        issues_->setItemWidget(item, 1, issue_actions(issue.change));
+        issues_->setItemWidget(item, 1, issue_actions(issue));
     }
     checks_->setVisible(!issues.empty());
     fit_rows(issues_, kIssueRows);

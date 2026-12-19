@@ -1,7 +1,9 @@
 #include "core/event_pick.h"
 #include "core/music.h"
 #include "core/rtpc.h"
+#include "core/workspace.h"
 
+#include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/parser.h>
 
@@ -11,6 +13,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <memory>
@@ -304,4 +307,92 @@ TEST_CASE("Delayed SetState updates the state volume of an existing voice") {
     CHECK(curve_value(result.voices.front().volume, 0.2) == Approx(0));
     CHECK(curve_value(result.voices.front().volume, 0.8) == Approx(-9));
     CHECK(result.set.states.at(6006) == 2);
+}
+
+TEST_CASE("Deleting a variant distinguishes removed objects from targets outside the workspace") {
+    Workspace workspace;
+    LoadBatch batch;
+    batch.banks.push_back(
+        {{"references.bnk", ".", FileKind::Bank}, wwiser::parse_bank(event_to_media_bank().data(), "references.bnk")});
+    workspace.add(std::move(batch));
+    const auto object = [&](std::int64_t id) -> const wwiser::Object& { return *workspace.hierarchy().object(id); };
+    const auto target = [&] { return wwiser::find_field(object(2002), "idExt"); };
+    const auto has_issue = [&](IssueKind kind, std::int64_t id) {
+        return std::ranges::any_of(workspace.check(), [=](const Issue& issue) {
+            return issue.kind == kind && (issue.found == id || issue.media == id);
+        });
+    };
+
+    workspace.set_field(*target(), std::int64_t{9999});
+    CHECK(has_issue(IssueKind::ObjectReferenceUnresolved, 9999));
+    CHECK_FALSE(has_issue(IssueKind::RemovedObjectReferenced, 9999));
+
+    BankBuilder hirc;
+    hirc.u32(1);
+    add_sound(hirc, false, false);
+    BankBuilder external;
+    external.chunk("BKHD", bank_header_v135(2)).chunk("HIRC", hirc);
+    LoadBatch linked;
+    auto other = wwiser::parse_bank(external.data(), "linked.bnk");
+    auto* sound = wwiser::find_hirc_object(*other, kSound);
+    REQUIRE(sound);
+    wwiser::find_field(*sound, "ulID")->set_value(std::int64_t{9999});
+    linked.banks.push_back({{"linked.bnk", ".", FileKind::Bank}, std::move(other)});
+    workspace.add(std::move(linked));
+    CHECK_FALSE(has_issue(IssueKind::ObjectReferenceUnresolved, 9999));
+    const FileRef linked_bank{FileKind::Bank, 1};
+    workspace.close(std::span(&linked_bank, 1));
+    CHECK(has_issue(IssueKind::ObjectReferenceUnresolved, 9999));
+
+    workspace.set_field(*target(), std::int64_t{4004});
+    CHECK_FALSE(has_issue(IssueKind::ObjectReferenceUnresolved, 9999));
+
+    const auto variant = workspace.add_variant(object(3003), object(4004), {'R', 'I', 'F', 'F'}, "variant.wem", {});
+    REQUIRE(variant != 0);
+    workspace.remove_variant(object(3003), object(4004), false);
+    CHECK(has_issue(IssueKind::RemovedObjectReferenced, 4004));
+    CHECK_FALSE(has_issue(IssueKind::ObjectReferenceUnresolved, 4004));
+    CHECK(has_issue(IssueKind::UnusedMedia, 5005));
+    CHECK_FALSE(has_issue(IssueKind::UnusedMedia, 6006));  // already unused in the original bank
+    REQUIRE(workspace.locate_media(5005).size() == 1);
+    REQUIRE(workspace.remove_unused_media({FileKind::Bank, 0}, 5005));
+    CHECK(workspace.locate_media(5005).empty());
+    CHECK_FALSE(has_issue(IssueKind::UnusedMedia, 5005));
+    REQUIRE(workspace.undo());
+    CHECK(has_issue(IssueKind::UnusedMedia, 5005));
+    REQUIRE(workspace.redo());
+    CHECK(workspace.locate_media(5005).empty());
+}
+
+TEST_CASE("Removing a selected package WEM can be undone") {
+    BankBuilder package;
+    package.tag("AKPK").u32(60).u32(1).u32(0).u32(0).u32(44);
+    package.u32(2).u32(5005).u32(16).u32(4).u32(5).u32(0);
+    package.u32(5006).u32(16).u32(4).u32(6).u32(0);
+    package.zeros(12).tag("RIFF").zeros(12).tag("RIFF");
+    Workspace workspace;
+    LoadBatch batch;
+    batch.packages.push_back(
+        {{"media.pck", ".", FileKind::Package}, std::make_unique<wwiser::Package>(package.data())});
+    workspace.add(std::move(batch));
+
+    const FileRef file{FileKind::Package, 0};
+    const std::vector<std::uint8_t> riff{'R', 'I', 'F', 'F'};
+    REQUIRE(workspace.remove_unused_media(file, 5005));
+    CHECK(workspace.locate_media(5005).empty());
+    CHECK(workspace.changed_files() == std::vector{file});
+    REQUIRE(workspace.undo());
+    const auto copies = workspace.locate_media(5005);
+    REQUIRE(copies.size() == 1);
+    CHECK(workspace.media_bytes(copies.front()) == riff);
+    const auto* entry = workspace.packages().front().package->find(wwiser::PackageTable::Sounds, 5005);
+    REQUIRE(entry);
+    CHECK(entry->block_size == 16);
+    REQUIRE(workspace.redo());
+    CHECK(workspace.locate_media(5005).empty());
+    REQUIRE(workspace.remove_unused_media(file, 5006));
+    CHECK_FALSE(workspace.revert_blocker(0));
+    workspace.revert(0);
+    CHECK(workspace.locate_media(5005).size() == 1);
+    CHECK(workspace.locate_media(5006).empty());
 }

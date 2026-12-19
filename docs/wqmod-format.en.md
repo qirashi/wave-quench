@@ -53,6 +53,7 @@ Edits are recorded and applied in the order they were made. Objects are addresse
 | `field` | `path` identifies the field, `block` is the byte offset within a block field for plugin parameters, followed by `original_value` and `value`. |
 | `variant_added` | `container`, `like` (template sound), `object` (new sound ID), `media` (its `.wem` ID), `switch`, `storage` (`bank`, `prefetch`, or `streamed`), `package`, `wem`, `source`, `source_path`. |
 | `variant_removed` | `container`, `object`, `drop_references`. |
+| `unused_media_removed` | `media` is the ID of the selected copy in bank or package `file`. `language` identifies the package copy. |
 | `switch_moved` | `container`, `object`, `from_switch`, `switch`. |
 | `rule_copied`, `rule_removed` | `container`, `rule` (transition rule number). |
 | `path_added`, `path_moved`, `path_removed` | `container`, `keys` and `from_keys` (decision tree paths), and `object` (what the path plays). |
@@ -81,6 +82,8 @@ The program recalculates associated fields such as music length and source codec
    - **Skipped** if the file, object, `.wem` copy, or field is missing, or the edit fails.
 
 The log records the outcomes. `WaveQuenchCLI apply` prints them and exports the mod.
+
+Removing a variant keeps its `.wem`. A copy in a bank or a package can be removed separately. Applying a project skips that deletion if an open bank still references the ID after the preceding edits. The checks identify confirmed deletions and references whose targets have yet to be found in the open banks.
 
 ## Resaving
 

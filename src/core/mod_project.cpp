@@ -156,11 +156,13 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         {StructureEdit::TrackChildAdded, RecordKind::TrackChildAdded},
         {StructureEdit::TrackChildRemoved, RecordKind::TrackChildRemoved},
         {StructureEdit::ChildMoved, RecordKind::ChildMoved},
+        {StructureEdit::UnusedMediaRemoved, RecordKind::UnusedMediaRemoved},
     };
     record.kind = std::ranges::find(kKinds, change.structure, &std::pair<StructureEdit, RecordKind>::first)->second;
     record.container = change.container;
     record.object = change.object;
     record.media = change.media;
+    record.language = change.location.language;
     record.like = change.like;
     record.switch_id = change.switch_id;
     record.from_switch = change.from_switch;
@@ -190,7 +192,7 @@ void copy_structure(const Change& change, ChangeRecord& record) {
         case StructureEdit::PointRemoved: record.path = change.path; break;
         default: break;
     }
-    record.drop_references = !change.dropped.empty();
+    record.drop_references = change.drop_references;
     record.storage = change.storage;
 }
 

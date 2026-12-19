@@ -254,6 +254,18 @@ void Workspace::switch_change(std::optional<Change>& from, std::optional<Change>
 // Undone, a structure change keeps the bank with it as bytes, for redo.
 void Workspace::switch_structure(std::optional<Change>& from, std::optional<Change>& to) {
     const Change& change = to ? *to : *from;
+    if (change.file.kind == FileKind::Package) {
+        auto& package = *packages_.at(change.file.index).package;
+        const auto id = static_cast<std::uint64_t>(change.media);
+        const auto language = change.location.language;
+        const bool changed = to ? package.remove(wwiser::PackageTable::Sounds, id, language)
+                                : package.add(wwiser::PackageTable::Sounds, id, change.original.get(), language,
+                                              change.package_block_size);
+        if (!changed) {
+            throw wwiser::Error(std::format("{}: could not restore the change to {}.wem", file_name(change.file), id));
+        }
+        return;
+    }
     auto& root = banks_.at(change.file.index).root;
     std::unique_ptr<wwiser::Root> bank;
     if (to) {
@@ -354,16 +366,25 @@ void Workspace::revert_change(std::size_t index) {
 std::vector<std::size_t> Workspace::blockers(std::size_t index) const {
     std::vector<std::size_t> found;
     const Change& change = changes_.at(index);
-    if (change.file.kind != FileKind::Bank) {
-        return found;
-    }
     for (std::size_t later = index + 1; later < changes_.size(); ++later) {
         const Change& other = changes_[later];
-        const bool same_bank = other.file == change.file &&
+        const bool same_bank = change.file.kind == FileKind::Bank && other.file == change.file &&
                                (other.kind == ChangeKind::Structure || change.kind == ChangeKind::Structure);
-        const bool added_media =
-            change.added_media && other.kind == ChangeKind::Media && other.location.id == change.added_media->id;
-        if (same_bank || added_media) {
+        const bool removed_media =
+            other.kind == ChangeKind::Structure && other.structure == StructureEdit::UnusedMediaRemoved;
+        const bool same_package_entry = change.file.kind == FileKind::Package && other.file == change.file &&
+                                        (change.kind == ChangeKind::Structure || removed_media) &&
+                                        other.location.id == change.location.id &&
+                                        other.location.language == change.location.language;
+        const bool added_media = change.added_media && (other.kind == ChangeKind::Media || removed_media) &&
+                                 other.location.id == change.added_media->id;
+        const bool detached_media =
+            removed_media && std::ranges::find(change.detached_media, other.media) != change.detached_media.end();
+        const bool reused_package_entry =
+            change.file.kind == FileKind::Package && change.kind == ChangeKind::Structure && other.added_media &&
+            other.added_media->file == change.file && other.added_media->id == change.media &&
+            other.added_media->language == change.location.language;
+        if (same_bank || same_package_entry || added_media || detached_media || reused_package_entry) {
             found.push_back(later);
         }
     }
@@ -549,6 +570,7 @@ std::vector<Issue> Workspace::check() const {
             issues.push_back({IssueKind::UnknownValue, i, std::nullopt, std::nullopt});
         }
     }
+    check_references(issues);
     return issues;
 }
 

@@ -1276,6 +1276,14 @@ enum class Text : std::uint16_t {
     FnvFileError,
     FnvLimit,
     SessionModProjectXorpadCanceled,
+    ChangesUnusedMediaRemoved,
+    ChangesRemovedObjectReferenced,
+    ChangesRemovedMediaReferenced,
+    ChangesObjectReferenceUnresolved,
+    ChangesUnusedMedia,
+    ChangesRemoveUnusedMedia,
+    ChangesRemoveUnusedMediaQuestion,
+    ChangesMediaStillUsed,
 
     Count  // the number of texts, not a text
 };

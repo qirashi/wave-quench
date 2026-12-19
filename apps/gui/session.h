@@ -144,6 +144,7 @@ public:
     std::optional<QString> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                           bool drop_references,
                                           std::vector<wwiser::DroppedReference>* dropped = nullptr);
+    std::optional<QString> remove_unused_media(const wq::MediaLocation& copy);
     std::optional<QString> move_switch_child(const wwiser::Object& container, const wwiser::Object& child,
                                              std::int64_t from, std::int64_t to);
     // Music rules and decision tree paths (core/music_edit.h).

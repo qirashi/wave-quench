@@ -114,6 +114,7 @@ constexpr std::array kRecordKinds{
     EnumName<RecordKind>{RecordKind::TrackChildAdded, "track_child_added"},
     EnumName<RecordKind>{RecordKind::TrackChildRemoved, "track_child_removed"},
     EnumName<RecordKind>{RecordKind::ChildMoved, "child_moved"},
+    EnumName<RecordKind>{RecordKind::UnusedMediaRemoved, "unused_media_removed"},
 };
 
 constexpr std::array kStorages{

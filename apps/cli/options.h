@@ -38,6 +38,7 @@ struct Options {
     std::optional<std::int64_t> container;
     std::vector<std::filesystem::path> add;
     std::vector<std::int64_t> remove;
+    std::vector<std::int64_t> remove_unused_media;
     std::vector<std::pair<std::int64_t, double>> weights;  // sound id, weight as Wwise shows it
     std::optional<std::int64_t> switch_id;
     bool stream = false;

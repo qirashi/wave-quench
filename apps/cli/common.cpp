@@ -4,6 +4,7 @@
 #include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/mod_project.h"
+#include "i18n/texts.h"
 
 #include <wwiser/parser.h>
 #include <wwiser/wem.h>
@@ -252,7 +253,19 @@ std::string wem_text(std::span<const std::uint8_t> bytes) {
 }
 
 std::string issue_text(const wq::Issue& issue) {
+    using i18n::Language;
+    using i18n::Text;
     switch (issue.kind) {
+        case wq::IssueKind::RemovedObjectReferenced:
+            return i18n::format(Language::English, Text::ChangesRemovedObjectReferenced, issue.owner, issue.field,
+                                issue.found);
+        case wq::IssueKind::RemovedMediaReferenced:
+            return i18n::format(Language::English, Text::ChangesRemovedMediaReferenced, issue.owner, issue.media);
+        case wq::IssueKind::ObjectReferenceUnresolved:
+            return i18n::format(Language::English, Text::ChangesObjectReferenceUnresolved, issue.owner, issue.field,
+                                issue.found);
+        case wq::IssueKind::UnusedMedia:
+            return i18n::format(Language::English, Text::ChangesUnusedMedia, issue.media, issue.owner);
         case wq::IssueKind::NotWem: return "the new file isn't a RIFF .wem";
         case wq::IssueKind::CodecChanged:
             return std::format("codec {} instead of {}, its sources in the banks are switched to it",
@@ -328,6 +341,12 @@ wq::audio::ConvertProgress console_progress() {
 
 int save_changes(wq::Workspace& workspace, const Options& options) {
     for (const auto& issue : workspace.check()) {
+        if (issue.kind == wq::IssueKind::RemovedObjectReferenced ||
+            issue.kind == wq::IssueKind::RemovedMediaReferenced ||
+            issue.kind == wq::IssueKind::ObjectReferenceUnresolved || issue.kind == wq::IssueKind::UnusedMedia) {
+            std::cerr << std::format("{}: {}\n", wq::is_error(issue.kind) ? "error" : "warning", issue_text(issue));
+            continue;
+        }
         const auto& change = workspace.changes().at(issue.change);
         const auto media = change.kind == wq::ChangeKind::Structure ? change.media : change.location.id;
         auto subject = change.kind == wq::ChangeKind::Field ? std::format("{} {}", change.owner, change.field_name)

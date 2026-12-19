@@ -49,6 +49,7 @@ void Workspace::replace_bank(std::size_t bank, std::unique_ptr<wwiser::Root> roo
 
 void Workspace::put_bank(std::size_t bank, std::unique_ptr<wwiser::Root> root, Change change) {
     auto& current = banks_.at(bank).root;
+    record_reference_changes(*current, *root, change);
     change.bank_before = std::make_shared<wwiser::BankImage>(*current);
     change.streamed_before = !streamed_media(*current).empty();
     root->set_names(names_);
@@ -200,12 +201,52 @@ std::vector<wwiser::DroppedReference> Workspace::remove_variant(const wwiser::Ob
     change.object = sound_id;
     change.media = sources.empty() ? 0 : sources.front().source_id;
     change.dropped = removed.references;
+    change.drop_references = drop_references;
     replace_bank(bank, std::move(removed.bank), std::move(change));
     const auto changed = std::ranges::count_if(
         removed.references, [](const wwiser::DroppedReference& reference) { return reference.fix != wwiser::ReferenceFix::Kept; });
     log(LogLevel::Info, std::format("{}: sound {} removed from {}, other references removed: {}",
                                     file_name({FileKind::Bank, bank}), sound_id, container_id, changed));
     return removed.references;
+}
+
+bool Workspace::remove_unused_media(FileRef file, std::int64_t media, std::uint32_t language) {
+    if (file.kind == FileKind::Media || !media_owners(media).empty()) {
+        return false;
+    }
+    Change change;
+    change.kind = ChangeKind::Structure;
+    change.structure = StructureEdit::UnusedMediaRemoved;
+    change.file = file;
+    change.media = media;
+    if (file.kind == FileKind::Package) {
+        auto& package = *packages_.at(file.index).package;
+        const auto id = static_cast<std::uint64_t>(media);
+        const auto* entry = package.find(wwiser::PackageTable::Sounds, id, language);
+        if (!entry) {
+            return false;
+        }
+        change.location = {file, media, language, static_cast<std::size_t>(entry->size)};
+        change.original = package.bytes(*entry);
+        change.package_block_size = entry->block_size;
+        const EditStep step(history_);
+        package.remove(wwiser::PackageTable::Sounds, id, language);
+        insert_change(changes_.size(), std::move(change));
+        unsaved_ = true;
+        reindex();
+        return true;
+    }
+    const auto& current = *banks_.at(file.index).root;
+    auto work = wwiser::rebuild(current);
+    if (!wwiser::remove_media(*work, media)) {
+        return false;
+    }
+    auto root = wwiser::rebuild(*work);
+    if (root->error_count() > current.error_count()) {
+        throw wwiser::Error(std::format("could not remove {}.wem from {}", media, current.filename()));
+    }
+    replace_bank(file.index, std::move(root), std::move(change));
+    return true;
 }
 
 void Workspace::move_switch_child(const wwiser::Object& container, const wwiser::Object& child, std::int64_t from,
