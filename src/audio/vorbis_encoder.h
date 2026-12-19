@@ -23,7 +23,7 @@ class VorbisEncoder {
 public:
     // `quality` from -0.1 to 1.0. Throws std::runtime_error if aoTuV refuses
     // the format.
-    VorbisEncoder(int channels, int sample_rate, float quality);
+    VorbisEncoder(int channels, int sample_rate, float quality, bool coupling = true);
     ~VorbisEncoder();
     VorbisEncoder(const VorbisEncoder&) = delete;
     VorbisEncoder& operator=(const VorbisEncoder&) = delete;

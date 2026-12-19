@@ -96,17 +96,18 @@ std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEn
 // A quality that gives the original's setup.
 struct Candidate {
     float quality = 0;
+    bool coupling = true;
     WemSetup setup;
 };
 
 // The qualities of Wwise (0..10, aoTuV's / 10) that give the original's setup.
-std::vector<Candidate> setup_candidates(const WemVorbisFormat& format) {
+std::vector<Candidate> setup_candidates(const WemVorbisFormat& format, bool coupling = true) {
     std::vector<Candidate> candidates;
     for (int step = kMinWemQuality; step <= kMaxWemQuality; ++step) {
         const float quality = static_cast<float>(step) / 10.0f;
-        VorbisEncoder encoder(format.channels, format.sample_rate, quality);
+        VorbisEncoder encoder(format.channels, format.sample_rate, quality, coupling);
         if (auto setup = setup_at(format, encoder)) {
-            candidates.push_back({quality, std::move(*setup)});
+            candidates.push_back({quality, coupling, std::move(*setup)});
         }
     }
     return candidates;
@@ -157,7 +158,7 @@ Pcm sound_start(const Pcm& pcm, std::int64_t frames) {
 }
 
 PacketSpan encoded_span(const WemVorbisFormat& format, const Candidate& candidate, const Pcm& pcm) {
-    VorbisEncoder encoder(format.channels, format.sample_rate, candidate.quality);
+    VorbisEncoder encoder(format.channels, format.sample_rate, candidate.quality, candidate.coupling);
     std::vector<WemVorbisPacket> packets;
     for (const auto& packet : encoder.encode(pcm)) {
         packets.push_back(to_wem_packet(packet, candidate.setup));
@@ -209,12 +210,16 @@ const Candidate& chosen_quality(std::span<const std::uint8_t> original_wem, cons
 std::vector<std::uint8_t> encode_vorbis_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
     const WemVorbisFormat format = read_wem_vorbis_format(original_wem);
     check_length(pcm);
-    const auto candidates = setup_candidates(format);
+    auto candidates = setup_candidates(format);
+    if (candidates.empty() && format.channels == 6) {
+        // aoTuV defaults to a dedicated coupled 5.1 template. Wwise can use the uncoupled template.
+        candidates = setup_candidates(format, false);
+    }
     if (candidates.empty()) {
         throw std::runtime_error("aoTuV doesn't give the Vorbis setup of the original at any quality");
     }
     const Candidate& chosen = chosen_quality(original_wem, format, candidates, pcm);
-    VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality);
+    VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality, chosen.coupling);
     return encode_packets(format, encoder, chosen.setup, pcm);
 }
 

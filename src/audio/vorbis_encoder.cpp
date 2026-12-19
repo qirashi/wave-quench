@@ -44,8 +44,12 @@ struct VorbisEncoder::State {
     State& operator=(const State&) = delete;
 };
 
-VorbisEncoder::VorbisEncoder(int channels, int sample_rate, float quality) : state_(std::make_unique<State>()) {
-    if (vorbis_encode_init_vbr(&state_->info, channels, sample_rate, quality) != 0) {
+VorbisEncoder::VorbisEncoder(int channels, int sample_rate, float quality, bool coupling)
+    : state_(std::make_unique<State>()) {
+    int coupling_enabled = 0;
+    if (vorbis_encode_setup_vbr(&state_->info, channels, sample_rate, quality) != 0 ||
+        (!coupling && vorbis_encode_ctl(&state_->info, OV_ECTL_COUPLING_SET, &coupling_enabled) != 0) ||
+        vorbis_encode_setup_init(&state_->info) != 0) {
         throw std::runtime_error("aoTuV doesn't encode " + std::to_string(channels) + " channels at " +
                                  std::to_string(sample_rate) + " Hz");
     }
