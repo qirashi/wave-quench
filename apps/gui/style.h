@@ -29,6 +29,7 @@
 #include <QFont>
 
 class QApplication;
+class QWidget;
 
 namespace wq::gui {
 // Sets up the look of the application:
@@ -49,6 +50,7 @@ namespace colors {
 QColor text();
 QColor muted();     // secondary text: types, offsets, banks
 QColor modified();  // edited files, fields and .wem
+QColor modified_background();  // tint behind changed values
 QColor added();     // checks that passed
 QColor error();     // missing files, parse errors
 QColor event();     // kinds of the events tree
@@ -57,5 +59,6 @@ QColor container();
 QColor sound();
 }  // namespace colors
 
+void mark_modified(QWidget& value);
 QFont mono_font();
 }  // namespace wq::gui

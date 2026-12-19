@@ -42,6 +42,7 @@ private:
     QVariant display(const wwiser::Node& node, int column) const;
     QVariant display_part(const wwiser::FieldRef& part, int column) const;
     QVariant foreground(const QModelIndex& index) const;
+    bool modified(const QModelIndex& index) const;
     void refresh_rows(const QModelIndex& parent);
 
     Session& session_;

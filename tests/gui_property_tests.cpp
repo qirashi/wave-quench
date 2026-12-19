@@ -2,6 +2,7 @@
 #include "changes_view.h"
 #include "contents_view.h"
 #include "explorer_view.h"
+#include "fields_model.h"
 #include "gui_text.h"
 #include "main_window.h"
 #include "object_kinds.h"
@@ -114,6 +115,14 @@ void focus_sound(PropertyEditor& editor, const wwiser::Object& object) {
     QApplication::processEvents();
 }
 
+void check_loop_highlight(PropertyEditor& editor, bool changed) {
+    auto& input = loop_input(editor);
+    require((input.palette().color(QPalette::Text) == colors::modified()) == changed,
+            "wrong text color for the Loop editor");
+    require((input.palette().color(QPalette::Base) == colors::modified_background()) == changed,
+            "wrong background for the Loop editor");
+}
+
 void type_loop(PropertyEditor& editor, int value) {
     auto& input = loop_input(editor);
     input.setFocus();
@@ -153,6 +162,7 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, work.path());
     initialize_application(app);
     set_ui_language(Language::English);
+    apply_color_scheme(true, false);
     QTimer::singleShot(0, &app, [&] {
         try {
             MainWindow window;
@@ -215,13 +225,11 @@ int main(int argc, char** argv) {
             type_loop(editor, 3);
             check_navigation();
             loop_value(session, 3, true);
-            require(loop_input(editor).palette().color(QPalette::Text) == colors::modified(),
-                    "added property was not highlighted");
+            check_loop_highlight(editor, true);
             session.undo();
             check_navigation();
             loop_value(session, 1, false);
-            require(loop_input(editor).palette().color(QPalette::Text) != colors::modified(),
-                    "undone property was still highlighted");
+            check_loop_highlight(editor, false);
             session.redo();
             check_navigation();
             loop_value(session, 3, true);
@@ -279,12 +287,20 @@ int main(int argc, char** argv) {
 
             type_loop(editor, 5);
             loop_value(session, 5, true);
-            require(loop_input(editor).palette().color(QPalette::Text) == colors::modified(),
-                    "modified existing property was not highlighted");
+            check_loop_highlight(editor, true);
+            apply_color_scheme(false, false);
+            QApplication::processEvents();
+            check_loop_highlight(editor, true);
+            auto* fields = editor.findChild<FieldsModel*>();
+            require(fields, "bank fields model missing");
+            const auto param = wq::object_params(sound(session), "Loop").front();
+            const auto value = fields->index_of(&param.value.field()).siblingAtColumn(FieldsModel::Value);
+            require(value.isValid() &&
+                        value.data(Qt::BackgroundRole).value<QBrush>().color() == colors::modified_background(),
+                    "modified bank field was not highlighted");
             session.undo();
             loop_value(session, 3, true);
-            require(loop_input(editor).palette().color(QPalette::Text) != colors::modified(),
-                    "restored property was still highlighted");
+            check_loop_highlight(editor, false);
 
             show_table(editor);
             auto* table = editor.findChild<ValueTable*>();
@@ -295,7 +311,10 @@ int main(int argc, char** argv) {
             loop_value(session, 1, false);
             auto* pages = editor.findChild<PageStack*>();
             auto* current_table = pages->current_page()->findChild<ValueTable*>();
-            require(current_table && loop_row(*current_table).foreground(1).color() == colors::modified(),
+            require(current_table, "property table missing after removal");
+            const auto& removed_row = loop_row(*current_table);
+            require(removed_row.foreground(1).color() == colors::modified() &&
+                        removed_row.background(1).color() == colors::modified_background(),
                     "removed property was not highlighted");
             auto* changes = window.findChild<ChangesView*>();
             require(changes, "Changes view missing");

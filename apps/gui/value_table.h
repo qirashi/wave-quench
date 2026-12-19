@@ -67,6 +67,7 @@ public:
     // A spec made for one cell, kept as long as the table.
     const wq::ValueSpec* keep_spec(const wq::ValueSpec& spec);
     void set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted = false);
+    static void mark_modified(QTreeWidgetItem& row, int column);
     void finish();  // groups unfolded, group titles across the row
 
 private:

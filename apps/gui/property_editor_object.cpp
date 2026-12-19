@@ -359,7 +359,7 @@ QWidget* PropertyEditor::weight_editor(const wwiser::Object& container, const ww
     input->setMaximumWidth(80);
     input->setToolTip(tx(Text::PropsEnterWrite).arg(qs(weight.field->name()), qs(weight.field->type_name())));
     if (session_.workspace().field_change(*weight.field)) {
-        input->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+        mark_modified(*input);
     }
     layout->addWidget(input);
     const double share = total > 0 ? weight.weight * 100 / total : 0;
@@ -593,7 +593,7 @@ QWidget* PropertyEditor::field_editor(const wwiser::FieldRef& field) {
         connect(input, &QLineEdit::returnPressed, this,
                 [this, field, input] { apply_text(session_, field, input->text()); });
         if (session_.workspace().field_change(field)) {
-            input->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
+            mark_modified(*input);
         }
     } else {
         auto* value = new QLabel(qs(wwiser::python_str(field.value())), box);

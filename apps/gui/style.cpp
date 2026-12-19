@@ -32,6 +32,7 @@
 
 #include <QApplication>
 #include <QFontDatabase>
+#include <QWidget>
 
 #include <array>
 #include <optional>
@@ -146,7 +147,13 @@ QColor muted() {
 }
 
 QColor modified() {
-    return theme().dark ? QColor(0xF0, 0xC0, 0x71) : QColor(0xA8, 0x65, 0x00);
+    return theme().dark ? QColor(0xF0, 0xC0, 0x71) : QColor(0x8C, 0x53, 0x00);
+}
+
+QColor modified_background() {
+    QColor tint = modified();
+    tint.setAlpha(theme().dark ? 64 : 48);
+    return tint;
 }
 
 QColor added() {
@@ -173,6 +180,10 @@ QColor sound() {
     return added();
 }
 }  // namespace colors
+
+void mark_modified(QWidget& value) {
+    value.setProperty("modifiedValue", true);
+}
 
 QFont mono_font() {
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);

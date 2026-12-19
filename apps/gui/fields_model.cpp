@@ -10,6 +10,8 @@
 #include <wwiser/hierarchy.h>
 #include <wwiser/node.h>
 
+#include <QBrush>
+
 #include <vector>
 
 namespace wq::gui {
@@ -254,12 +256,17 @@ QVariant FieldsModel::display(const wwiser::Node& node, int column) const {
     }
 }
 
+bool FieldsModel::modified(const QModelIndex& index) const {
+    const auto field = value(index);
+    return field && session_.workspace().field_change(field);
+}
+
 QVariant FieldsModel::foreground(const QModelIndex& index) const {
     const auto* item = node(index);
     if (item && (item->kind() == NodeKind::Error || item->kind() == NodeKind::Skip)) {
         return colors::error();
     }
-    if (const auto field = value(index); field && session_.workspace().field_change(field)) {
+    if (modified(index)) {
         return colors::modified();
     }
     if (index.column() == Type || index.column() == Offset) {
@@ -281,11 +288,21 @@ QVariant FieldsModel::data(const QModelIndex& index, int role) const {
     switch (role) {
         case Qt::DisplayRole: return show(index.column());
         case Qt::ForegroundRole: return foreground(index);
-        case Qt::FontRole:
-            if (index.column() == Offset || index.column() == Value) {
-                return mono_font();
+        case Qt::BackgroundRole:
+            if (index.column() == Value && modified(index)) {
+                return QBrush(colors::modified_background());
             }
             return {};
+        case Qt::FontRole: {
+            if (index.column() == Offset || index.column() == Value) {
+                QFont font = mono_font();
+                if (index.column() == Value && modified(index)) {
+                    font.setWeight(QFont::DemiBold);
+                }
+                return font;
+            }
+            return {};
+        }
         case Qt::ToolTipRole: return index.column() == Value ? show(Value) : QVariant();
         default: return {};
     }

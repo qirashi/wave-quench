@@ -188,17 +188,25 @@ QString block_style(const QColor& window, bool dark, const QColor& accent) {
 // The labels of the inspector and the panels of Wave Quench.
 QString view_style(const QColor& window, bool dark) {
     const QString faded = dark ? QStringLiteral("rgba(242, 242, 242, 150)") : QStringLiteral("rgba(37, 37, 37, 150)");
+    const QColor tint = colors::modified_background();
+    const QString modified_background =
+        QStringLiteral("rgba(%1, %2, %3, %4)").arg(tint.red()).arg(tint.green()).arg(tint.blue()).arg(tint.alpha());
     return QStringLiteral(
                "QLabel#title { font-size: 12pt; font-weight: 600; }\n"
                "QLabel#sectionTitle { color: %1; font-weight: 600; padding-top: 6px; }\n"
                "QLabel#muted { color: %1; }\n"
                "QLabel#warning { color: %2; }\n"
+               "QLineEdit[modifiedValue=true], QComboBox[modifiedValue=true], "
+               "QComboBox#propertyBus[modifiedValue=true],"
+               " QLabel[modifiedValue=true], QLabel#muted[modifiedValue=true] {"
+               " color: %2; background-color: %4; font-weight: 600; }\n"
+               "QLabel[modifiedValue=true] { border-radius: 3px; }\n"
                "QLabel#hint { color: %1; border: 1px dashed %3; border-radius: 6px; padding: 8px; }\n"
                "#textBlock QPlainTextEdit { background: transparent; border: none; }\n"
                "QSplitter::handle { background: transparent; }\n"
                "QMainWindow::separator { background: transparent; }\n")
         .arg(faded, color_name(colors::modified()),
-             color_name(block_border_color(window, dark).lighter(dark ? 160 : 100)));
+             color_name(block_border_color(window, dark).lighter(dark ? 160 : 100)), modified_background);
 }
 
 // The panels of the window are cards on a darker ground (card.h); the lists

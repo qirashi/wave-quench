@@ -85,10 +85,6 @@ bool property_changed(const wq::Workspace& workspace, const wwiser::Object& obje
     return param.property && workspace.has_property_edit(object, param.info ? param.info->name : param.name, edit);
 }
 
-void mark_modified(QWidget* editor) {
-    editor->setStyleSheet(QStringLiteral("color: %1;").arg(colors::modified().name()));
-}
-
 QTreeWidgetItem* add_table_param(ValueTable& table, QTreeWidgetItem* group, const Session& session,
                                  const wwiser::Object& object, const wq::ObjectParam& param) {
     auto* row = table.add_row(group, parameter_label(param), qs(param.name));
@@ -99,14 +95,14 @@ QTreeWidgetItem* add_table_param(ValueTable& table, QTreeWidgetItem* group, cons
     }
     const auto value_edit = param.value ? wq::StructureEdit::PropAdded : wq::StructureEdit::PropRemoved;
     if (property_changed(session.workspace(), object, param, value_edit)) {
-        row->setForeground(1, colors::modified());
+        table.mark_modified(*row, 1);
     }
     if (param.min && param.max) {
         table.set_field(row, 2, *param.min);
         table.set_field(row, 3, *param.max);
         if (property_changed(session.workspace(), object, param, wq::StructureEdit::RangeAdded)) {
-            row->setForeground(2, colors::modified());
-            row->setForeground(3, colors::modified());
+            table.mark_modified(*row, 2);
+            table.mark_modified(*row, 3);
         }
     } else if (param.property && param.info && param.info->ranged) {
         table.set_missing_property(row, 2, object, *param.info, 0, MissingPart::RangeMin);
@@ -250,7 +246,7 @@ void add_range_editors(QVBoxLayout& layout, QHBoxLayout& line, Session& session,
         const auto& workspace = session.workspace();
         if ((bound && workspace.field_change(wwiser::FieldRef(*bound))) ||
             property_changed(workspace, object, param, wq::StructureEdit::RangeAdded)) {
-            mark_modified(editor);
+            mark_modified(*editor);
         }
         editor->setAccessibleName(tx(name));
         editor->setToolTip(tx(name));
@@ -331,7 +327,7 @@ void PropertyEditor::add_compact_param(Inspector& page, const wwiser::Object& ob
     QWidget* caption = page.add_row(label, row);
     if ((param.value && workspace.field_change(param.value)) ||
         property_changed(workspace, object, param, value_edit)) {
-        mark_modified(qobject_cast<QCheckBox*>(editor) ? caption : editor);
+        mark_modified(qobject_cast<QCheckBox*>(editor) ? *caption : *editor);
     }
     if (can_remove_property(object, param)) {
         for (auto* source : {caption, row, editor}) {
@@ -445,6 +441,9 @@ QWidget* PropertyEditor::plugin_page(const wwiser::Object& fx) {
             const auto current = std::get<std::int64_t>(value.value());
             const int current_index = choice->findData(qlonglong{current});
             choice->setCurrentIndex(current_index);
+            if (session_.workspace().has_property_edit(fx, name, wq::StructureEdit::MatrixReverb)) {
+                mark_modified(*choice);
+            }
             table->setItemWidget(row, 1, choice);
             const auto id = wwiser::Hierarchy::id(fx).value_or(0);
             connect(choice, &QComboBox::activated, table,

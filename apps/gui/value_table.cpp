@@ -659,13 +659,17 @@ void ValueTable::set_value(QTreeWidgetItem* row, int column, const wwiser::Field
     row->setToolTip(column, tip);
     const auto& workspace = session_.workspace();
     if (at ? workspace.block_change(field.field(), at->offset) : workspace.field_change(field)) {
-        row->setForeground(column, colors::modified());
-        if (checkable(target, edit)) {  // a check box has no text to color
-            QColor tint = colors::modified();
-            tint.setAlpha(60);
-            row->setBackground(column, tint);
-        }
+        mark_modified(*row, column);
     }
+}
+
+void ValueTable::mark_modified(QTreeWidgetItem& row, int column) {
+    const QSignalBlocker block(row.treeWidget());
+    row.setForeground(column, colors::modified());
+    row.setBackground(column, colors::modified_background());
+    QFont font = row.font(column);
+    font.setWeight(QFont::DemiBold);
+    row.setFont(column, font);
 }
 
 void ValueTable::set_text(QTreeWidgetItem* row, int column, const QString& text, bool muted) {
