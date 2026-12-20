@@ -9,6 +9,7 @@
 #include "session.h"
 #include "style.h"
 
+#include "core/field_path.h"
 #include "core/node_text.h"
 #include "core/object_params.h"
 #include "core/prop_edit.h"
@@ -23,6 +24,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QScreen>
 #include <QSignalBlocker>
@@ -32,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -82,20 +85,15 @@ const MissingProperty* missing_at(const QModelIndex& index) {
     return reinterpret_cast<const MissingProperty*>(index.data(kMissingRole).value<quintptr>());
 }
 
-// The object `id` of the loaded `bank`; nullptr if the bank is closed or
-// parsed again.
-const wwiser::Object* loaded_object(const wq::Workspace& workspace, const wwiser::Root* bank, std::int64_t id) {
-    for (const auto& file : workspace.banks()) {
-        if (file.root.get() != bank) {
-            continue;
-        }
-        for (const auto* object : wwiser::hirc_items(*file.root)) {
-            if (wwiser::Hierarchy::id(*object) == id) {
-                return object;
-            }
-        }
+// The object `id` of the bank at `bank_index` (matching `bank_file`), even if
+// the bank has been reparsed into a new Root.
+const wwiser::Object* live_object(const wq::Workspace& workspace, std::size_t bank_index, const std::string& bank_file,
+                                  std::int64_t id) {
+    const auto& banks = workspace.banks();
+    if (bank_index >= banks.size() || !banks[bank_index].root || banks[bank_index].root->filename() != bank_file) {
+        return nullptr;
     }
-    return nullptr;
+    return wq::hirc_object(*banks[bank_index].root, id);
 }
 
 bool can_add(const MissingProperty& missing) {
@@ -119,7 +117,7 @@ std::optional<wq::ValueRange> missing_range(const MissingProperty& missing) {
     return missing.part == MissingPart::RangeMin ? wq::ValueRange{-span, 0} : wq::ValueRange{0, span};
 }
 
-bool add_missing(Session& session, const MissingProperty& missing, double value) {
+bool validate_missing(Session& session, const MissingProperty& missing, double value) {
     const wq::PropertyInfo& info = *missing.info;
     if (value == missing.fallback) {
         return false;
@@ -131,32 +129,55 @@ bool add_missing(Session& session, const MissingProperty& missing, double value)
                              QString::number(range->max, 'g', 7)));
         return false;
     }
-    // The edit reparses the bank, so wait for the editor signal to return.
-    const wwiser::Root* bank = &missing.object->root();
-    const auto id = wwiser::Hierarchy::id(*missing.object).value_or(0);
-    const auto stored = wq::property_value(info, value);
-    const auto none = wq::property_value(info, 0);
-    QTimer::singleShot(0, &session,
-                       [&session, bank, id, name = std::string(info.name), stored, none, part = missing.part] {
-                           const wwiser::Object* object = loaded_object(session.workspace(), bank, id);
-                           if (!object) {
-                               return;
-                           }
-                           // An error is logged.
-                           if (part == MissingPart::Value) {
-                               (void)session.add_property(*object, name, stored);
-                           } else if (part == MissingPart::RangeMin) {
-                               (void)session.add_property_range(*object, name, stored, none);
-                           } else {
-                               (void)session.add_property_range(*object, name, none, stored);
-                           }
-                       });
     return true;
 }
 
-bool apply_missing_text(Session& session, const MissingProperty& missing, const QString& text) {
-    if (text.trimmed() == QString::number(missing.fallback, 'g', 7)) {
+bool apply_missing_now(Session& session, std::size_t bank_index, const std::string& bank_file, std::int64_t id,
+                       const std::string& name, const wwiser::FieldValue& stored, const wwiser::FieldValue& none,
+                       MissingPart part) {
+    const wwiser::Object* object = live_object(session.workspace(), bank_index, bank_file, id);
+    if (!object) {
         return false;
+    }
+    std::optional<QString> error;
+    if (part == MissingPart::Value) {
+        error = session.add_property(*object, name, stored);
+    } else if (part == MissingPart::RangeMin) {
+        error = session.add_property_range(*object, name, stored, none);
+    } else {
+        error = session.add_property_range(*object, name, none, stored);
+    }
+    return !error.has_value();
+}
+
+bool add_missing(Session& session, const MissingProperty& missing, double value, std::function<void()> on_fail = {}) {
+    if (!validate_missing(session, missing, value)) {
+        return false;
+    }
+    const auto bank_index = session.workspace().bank_index(missing.object->root());
+    const auto id = wwiser::Hierarchy::id(*missing.object);
+    if (!bank_index || !id) {
+        return false;
+    }
+    const wq::PropertyInfo& info = *missing.info;
+    const std::string bank_file = missing.object->root().filename();
+    const auto stored = wq::property_value(info, value);
+    const auto none = wq::property_value(info, 0);
+    // The edit reparses the bank, so wait for the editor signal to return.
+    QTimer::singleShot(
+        0, &session,
+        [&session, bank_index = *bank_index, bank_file, id = *id, name = std::string(info.name), stored, none,
+         part = missing.part, on_fail = std::move(on_fail)] {
+            if (!apply_missing_now(session, bank_index, bank_file, id, name, stored, none, part) && on_fail) {
+                on_fail();
+            }
+        });
+    return true;
+}
+
+std::optional<double> parse_missing_text(Session& session, const MissingProperty& missing, const QString& text) {
+    if (text.trimmed() == QString::number(missing.fallback, 'g', 7)) {
+        return std::nullopt;
     }
     bool ok = false;
     const double value = text.trimmed().toDouble(&ok);
@@ -165,9 +186,14 @@ bool apply_missing_text(Session& session, const MissingProperty& missing, const 
                     tx(Text::FieldEditDoesntFitType)
                         .arg(qs(missing.info->name), text,
                              missing.info->stored_as_integer() ? QStringLiteral("s32") : QStringLiteral("f32")));
-        return false;
+        return std::nullopt;
     }
-    return add_missing(session, missing, value);
+    return validate_missing(session, missing, value) ? std::optional(value) : std::nullopt;
+}
+
+bool apply_missing_text(Session& session, const MissingProperty& missing, const QString& text) {
+    const auto value = parse_missing_text(session, missing, text);
+    return value && add_missing(session, missing, *value);
 }
 
 // The target of a cell from its roles; `data` gives the role's value.
@@ -415,13 +441,26 @@ QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, c
     }
     if (edit.editor == wq::Editor::Flag) {
         auto* check = new QCheckBox(parent);
-        check->setChecked(field ? wwiser::as_int(field.value()).value_or(0) != 0 : missing->fallback != 0);
-        QObject::connect(check, &QCheckBox::toggled, check, [check, commit, on = edit.flag_on](bool checked) {
-            if (!commit(QString::number(checked ? on : 0))) {
-                const QSignalBlocker blocker(check);
-                check->setChecked(!checked);
-            }
-        });
+        const bool initial = field ? wwiser::as_int(field.value()).value_or(0) != 0 : missing->fallback != 0;
+        check->setChecked(initial);
+        QObject::connect(
+            check, &QCheckBox::toggled, check,
+            [&session, field, missing, range = edit.range, on = edit.flag_on, check = QPointer(check),
+             initial](bool checked) {
+                const auto revert = [check, initial] {
+                    if (check) {
+                        const QSignalBlocker blocker(check);
+                        check->setChecked(initial);
+                    }
+                };
+                if (field) {
+                    if (!apply_text(session, field, QString::number(checked ? on : 0), range)) {
+                        revert();
+                    }
+                } else if (!add_missing(session, *missing, checked ? static_cast<double>(on) : 0.0, revert)) {
+                    revert();
+                }
+            });
         return check;
     }
     if (edit.editor == wq::Editor::Choice && !edit.choices.empty()) {
@@ -432,12 +471,28 @@ QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, c
         combo->setMinimumContentsLength(6);
         combo->setToolTip(combo->currentText());
         QObject::connect(combo, &QComboBox::currentTextChanged, combo, &QWidget::setToolTip);
-        QObject::connect(combo, &QComboBox::activated, combo, [combo, commit, value] {
-            const auto chosen = combo->currentData().toLongLong();
-            if (chosen != value && !commit(QString::number(chosen))) {
-                combo->setCurrentIndex(combo->findData(value));
-            }
-        });
+        QObject::connect(combo, &QComboBox::activated, combo,
+                         [&session, field, missing, range = edit.range, combo = QPointer(combo), value] {
+                             if (!combo) {
+                                 return;
+                             }
+                             const auto chosen = combo->currentData().toLongLong();
+                             if (chosen == value) {
+                                 return;
+                             }
+                             const auto revert = [combo, value] {
+                                 if (combo) {
+                                     combo->setCurrentIndex(combo->findData(value));
+                                 }
+                             };
+                             if (field) {
+                                 if (!apply_text(session, field, QString::number(chosen), range)) {
+                                     revert();
+                                 }
+                             } else if (!add_missing(session, *missing, static_cast<double>(chosen), revert)) {
+                                 revert();
+                             }
+                         });
         return combo;
     }
     const auto current = field ? edit_text(field.value()) : QString::number(missing->fallback, 'g', 7);
@@ -447,23 +502,73 @@ QWidget* compact_value_editor(Session& session, const wwiser::FieldRef& field, c
     line->setToolTip(field ? field_meaning(field) : QString());
     const auto& root = field ? field.field().root() : missing->object->root();
     const auto bank = session.workspace().bank_index(root);
+    const std::string bank_file = root.filename();
     std::weak_ptr<const wwiser::Root> owner;
     if (bank) {
         owner = session.workspace().banks()[*bank].root;
     }
-    QObject::connect(line, &QLineEdit::editingFinished, line, [line, commit, &session, owner, current] {
-        if (line->isModified()) {
+    const std::optional<wq::FieldPath> field_path = field ? std::optional(wq::field_path_of(field)) : std::nullopt;
+    const auto missing_id = missing && missing->object ? wwiser::Hierarchy::id(*missing->object) : std::nullopt;
+    const auto missing_name = missing && missing->info ? std::string(missing->info->name) : std::string{};
+    const auto missing_part = missing ? missing->part : MissingPart::Value;
+    QObject::connect(
+        line, &QLineEdit::editingFinished, line,
+        [line, &session, bank, bank_file, owner, field, field_path, missing, missing_id, missing_name, missing_part,
+         range = edit.range, current] {
+            if (!line->isModified()) {
+                return;
+            }
             line->setModified(false);
             const QString text = line->text();
-            // Let Qt finish changing focus before the edit rebuilds the inspector.
-            QTimer::singleShot(0, &session, [commit, text, &session, owner, input = QPointer(line), current] {
-                const auto root = owner.lock();
-                if (root && session.workspace().bank_index(*root) && !commit(text) && input && input->text() == text) {
+            const auto revert = [input = QPointer(line), text, current] {
+                if (input && input->text() == text) {
                     input->setText(current);
                 }
-            });
-        }
-    });
+            };
+            // Let Qt finish changing focus before the edit rebuilds the inspector.
+            // Run missing-property edits directly inside this single tick.
+            QTimer::singleShot(
+                0, &session,
+                [&session, bank, bank_file, owner, field, field_path, missing, missing_id, missing_name, missing_part,
+                 range, text, revert] {
+                    if (!bank) {
+                        return;
+                    }
+                    const auto& banks = session.workspace().banks();
+                    if (*bank >= banks.size() || !banks[*bank].root || banks[*bank].root->filename() != bank_file) {
+                        return;
+                    }
+                    if (field) {
+                        const auto pinned = owner.lock();
+                        const wwiser::FieldRef target = pinned && session.workspace().bank_index(*pinned)
+                                                            ? field
+                                                            : wq::field_at(*banks[*bank].root, *field_path);
+                        if (!target || !apply_text(session, target, text, range)) {
+                            revert();
+                        }
+                        return;
+                    }
+                    if (!missing || !missing_id || !missing->info) {
+                        return;
+                    }
+                    const wwiser::Object* object = live_object(session.workspace(), *bank, bank_file, *missing_id);
+                    if (!object) {
+                        return;
+                    }
+                    const MissingProperty live_missing{object, missing->info, missing->fallback, missing_part};
+                    const auto parsed = parse_missing_text(session, live_missing, text);
+                    if (!parsed) {
+                        revert();
+                        return;
+                    }
+                    const auto stored = wq::property_value(*missing->info, *parsed);
+                    const auto none = wq::property_value(*missing->info, 0);
+                    if (!apply_missing_now(session, *bank, bank_file, *missing_id, missing_name, stored, none,
+                                           missing_part)) {
+                        revert();
+                    }
+                });
+        });
     return line;
 }
 
@@ -541,7 +646,18 @@ void ValueTable::toggle_flag(QTreeWidgetItem* row, int column) {
         const QVariant state = row->data(column, Qt::CheckStateRole);
         if (state.isValid() && missing->info->edit.editor == wq::Editor::Flag) {
             const bool checked = state.value<Qt::CheckState>() == Qt::Checked;
-            add_missing(session_, *missing, checked ? static_cast<double>(missing->info->edit.flag_on) : 0.0);
+            const Qt::CheckState before = checked ? Qt::Unchecked : Qt::Checked;
+            const QPersistentModelIndex index(indexFromItem(row, column));
+            const auto revert = [table = QPointer(this), index, before] {
+                if (table && index.isValid()) {
+                    const QSignalBlocker blocker(table);
+                    table->model()->setData(index, before, Qt::CheckStateRole);
+                }
+            };
+            if (!add_missing(session_, *missing, checked ? static_cast<double>(missing->info->edit.flag_on) : 0.0,
+                             revert)) {
+                revert();
+            }
         }
         return;
     }

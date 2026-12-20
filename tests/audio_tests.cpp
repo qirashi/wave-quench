@@ -1,9 +1,13 @@
 ﻿#include "audio/convolution_ir.h"
 #include "audio/decoder.h"
+#include "audio/live_mix.h"
+#include "audio/mp3_encoder.h"
+#include "audio/pcm.h"
 #include "audio/riff.h"
 #include "audio/wav_file.h"
 #include "audio/wem_encoder.h"
 #include "audio/wem_vorbis.h"
+#include "core/parallel.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -377,5 +381,131 @@ TEST_CASE("Mono WEM Vorbis Q0 and Q1 reproduce Wwise setup at 26 and 48 kHz") {
 
         const auto replacement = read_wem_vorbis_format(encode_like(wem, pcm));
         CHECK(replacement.setup == format.setup);
+    }
+}
+
+namespace {
+
+std::vector<std::uint8_t> make_sine_wav(int sample_rate, std::size_t frames, float amplitude = 0.5f) {
+    Pcm pcm{1, sample_rate, std::vector<float>(frames)};
+    for (std::size_t i = 0; i < frames; ++i) {
+        pcm.samples[i] = amplitude * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / sample_rate);
+    }
+    return wav_file(pcm, WavSample::Float32);
+}
+
+}  // namespace
+
+TEST_CASE("LiveMix continue_from scales cursor across sample rates and fades out cut voices") {
+    const auto wav_48k = std::make_shared<MixSound>("a48.wav", make_sine_wav(48000, 48000, 0.8f));
+    const auto wav_24k = std::make_shared<MixSound>("a24.wav", make_sine_wav(24000, 24000, 0.8f));
+    const std::vector<std::shared_ptr<MixSound>> both{wav_48k, wav_24k};
+    REQUIRE(decode_sounds(both).empty());
+
+    // Advance mix 1 past 0.5 s at 48 kHz (cursor ~24000 frames).
+    MixVoice v1;
+    v1.id = 42;
+    v1.sound = wav_48k;
+    LiveMix mix1({v1}, 2.0, std::nullopt);
+    std::vector<float> buf(24000 * 2);
+    REQUIRE(mix1.read(buf) == 24000);
+
+    // Replace with 24 kHz sound of the same id, cut at 0.25 s (already past its end).
+    // The previous voice must be pushed into released_ and fade out instead of dropping to zero.
+    MixVoice v2;
+    v2.id = 42;
+    v2.sound = wav_24k;
+    v2.end = 0.25;
+    LiveMix mix2({v2}, 2.0, std::nullopt);
+    mix2.continue_from(mix1);
+    std::vector<float> fade(512 * 2);
+    REQUIRE(mix2.read(fade) == 512);
+    float peak = 0.0f;
+    for (const float sample : fade) {
+        peak = std::max(peak, std::abs(sample));
+    }
+    CHECK(peak > 0.05f);
+
+    // Replace with a longer 24 kHz sound of the same id: cursor scales from 24000 (48k) to 12000 (24k),
+    // so 0.5 s remains to play instead of immediately finishing at frame 24000.
+    MixVoice v3;
+    v3.id = 42;
+    v3.sound = wav_24k;
+    LiveMix mix3({v3}, 2.0, std::nullopt);
+    mix3.continue_from(mix1);
+    std::vector<float> cont(1024 * 2);
+    REQUIRE(mix3.read(cont) == 1024);
+    float cont_peak = 0.0f;
+    for (const float sample : cont) {
+        cont_peak = std::max(cont_peak, std::abs(sample));
+    }
+    CHECK(cont_peak > 0.1f);
+}
+
+TEST_CASE("LiveMix continue_from picks up voices decoded after construction") {
+    const auto old_sound = std::make_shared<MixSound>("old.wav", make_sine_wav(48000, 48000, 0.5f));
+    const auto late_sound = std::make_shared<MixSound>("late.wav", make_sine_wav(48000, 48000, 0.5f));
+    const std::vector<std::shared_ptr<MixSound>> first{old_sound};
+    REQUIRE(decode_sounds(first).empty());
+
+    MixVoice v1;
+    v1.id = 7;
+    v1.sound = old_sound;
+    LiveMix playing({v1}, 2.0, std::nullopt);
+    std::vector<float> warmup(1024 * 2);
+    REQUIRE(playing.read(warmup) == 1024);
+
+    // Construct next mix before `late_sound` is decoded, then decode it before handoff.
+    MixVoice v2;
+    v2.id = 7;
+    v2.sound = late_sound;
+    LiveMix next({v2}, 2.0, std::nullopt);
+    const std::vector<std::shared_ptr<MixSound>> second{late_sound};
+    REQUIRE(decode_sounds(second).empty());
+
+    next.continue_from(playing);
+    std::vector<float> out(512 * 2);
+    REQUIRE(next.read(out) == 512);
+    float peak = 0.0f;
+    for (const float sample : out) {
+        peak = std::max(peak, std::abs(sample));
+    }
+    CHECK(peak > 0.05f);
+}
+
+TEST_CASE("LiveMix and integer_samples tolerate NaN and infinity") {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    const Pcm special{1, 48000, {nan, inf, -inf, 0.25f}};
+    const auto ints = integer_samples(special, 16);
+    REQUIRE(ints.size() == 4);
+    CHECK(ints[0] == 0);
+    CHECK(ints[1] == 32767);
+    CHECK(ints[2] == -32768);
+    CHECK(ints[3] > 0);
+
+    const auto sound = std::make_shared<MixSound>("tone.wav", make_sine_wav(48000, 4800, 0.5f));
+    const std::vector<std::shared_ptr<MixSound>> sounds{sound};
+    REQUIRE(decode_sounds(sounds).empty());
+    MixVoice voice;
+    voice.sound = sound;
+    voice.start = nan;
+    voice.volume_db = nan;
+    voice.pitch_cents = inf;
+    LiveMix mix({voice}, nan, MixLoop{nan, inf});
+    CHECK(mix.format().samples == 0);
+}
+
+TEST_CASE("MP3 encoder handles low sample rates and parallel calls") {
+    const Pcm low_mono{1, 4000, std::vector<float>(2000, 0.1f)};
+    const auto low_mp3 = mp3_file(low_mono, Mp3Settings{.bitrate = 64});
+    CHECK_FALSE(low_mp3.empty());
+
+    const Pcm stereo{2, 44100, std::vector<float>(4410 * 2, 0.1f)};
+    std::vector<std::vector<std::uint8_t>> results(16);
+    wq::parallel_for(results.size(),
+                     [&](std::size_t i) { results[i] = mp3_file(stereo, Mp3Settings{.bitrate = 128}); });
+    for (const auto& mp3 : results) {
+        CHECK(mp3.size() > 100);
     }
 }

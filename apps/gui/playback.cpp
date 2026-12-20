@@ -27,15 +27,31 @@ float gain(int percent) {
 }
 
 // The change of a .wem, preferring one with its whole original: a bank may
-// have kept only the start.
-const wq::Change* media_change(const wq::Workspace& workspace, std::int64_t id) {
+// have kept only the start. `latest` picks the newest replacement; otherwise
+// the earliest recorded change holds the pre-edit original.
+const wq::Change* media_change(const wq::Workspace& workspace, std::int64_t id, bool latest) {
     const wq::Change* found = nullptr;
-    for (const auto& change : workspace.changes()) {
+    const auto& changes = workspace.changes();
+    const auto check = [&](const wq::Change& change) -> const wq::Change* {
         if (change.kind == wq::ChangeKind::Media && change.location.id == id) {
             if (!change.location.prefetch) {
                 return &change;
             }
             found = found ? found : &change;
+        }
+        return nullptr;
+    };
+    if (latest) {
+        for (std::size_t i = changes.size(); i-- > 0;) {
+            if (const auto* hit = check(changes[i])) {
+                return hit;
+            }
+        }
+    } else {
+        for (const auto& change : changes) {
+            if (const auto* hit = check(change)) {
+                return hit;
+            }
         }
     }
     return found;
@@ -76,12 +92,13 @@ void Playback::toggle_mute() {
 // A sound still being made reads no open file, but logs to the session.
 Playback::~Playback() {
     watcher_.waitForFinished();
+    player_.stop();
 }
 
 Playback::Sound Playback::media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
     return {QStringLiteral("wem:%1").arg(id), QStringLiteral("%1.wem").arg(id), [&workspace, id] {
-                if (const auto* change = media_change(workspace, id)) {
+                if (const auto* change = media_change(workspace, id, true)) {
                     return change->replacement.get();
                 }
                 const auto copy = workspace.preferred_copy(id);
@@ -94,11 +111,11 @@ Playback::Sound Playback::media(std::int64_t id) const {
 
 std::optional<Playback::Sound> Playback::original_media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
-    if (!media_change(workspace, id)) {
+    if (!media_change(workspace, id, false)) {
         return std::nullopt;
     }
     return Sound{QStringLiteral("wem:%1:original").arg(id), QStringLiteral("%1.wem").arg(id), [&workspace, id] {
-                     const auto* change = media_change(workspace, id);
+                     const auto* change = media_change(workspace, id, false);
                      if (!change) {
                          throw std::runtime_error("the .wem has no replacement any more");
                      }

@@ -62,7 +62,7 @@ private:
     };
 
     void add_page(const QString& title, Page page, bool aside);
-    void make(Page& page);
+    void make(std::size_t index);
     void leave_shown_page();
 
     PageTabs* tabs_ = nullptr;

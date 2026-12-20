@@ -122,7 +122,13 @@ void set_play_on_select(bool on) {
 }
 
 Transport::Transport(Session& session, Playback& playback, QWidget* parent)
-    : QWidget(parent), session_(session), playback_(playback) {
+    : QWidget(parent), session_(session), playback_(playback), decode_hub_(std::make_shared<DecodeHub>(&session)) {
+    connect(&session_, &QObject::destroyed, this, [hub = decode_hub_] {
+        const std::lock_guard lock(hub->mutex);
+        hub->session = nullptr;
+        hub->stop.request_stop();
+        hub->batch_stop.request_stop();
+    });
     title_ = new ElidedLabel(this);
     title_->setFont(scaled_font(font(), 1.0, true));
     title_->set_full_text(tx(Text::CommonNothingSelected));
@@ -310,7 +316,15 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
 }
 
 Transport::~Transport() {
+    {
+        const std::lock_guard lock(decode_hub_->mutex);
+        decode_hub_->session = nullptr;
+        decode_hub_->stop.request_stop();
+        decode_hub_->batch_stop.request_stop();
+    }
     wave_stop_.request_stop();
+    wave_watcher_->waitForFinished();
+    decode_hub_->pool.waitForDone();
 }
 
 void Transport::layout_filters() {

@@ -26,7 +26,7 @@ namespace wq {
 class ZipReader;
 
 inline constexpr std::string_view kModProjectExtension = ".wqmod";
-inline constexpr std::int64_t kModProjectFormat = 3;
+inline constexpr std::int64_t kModProjectFormat = 4;
 
 // A file of the game by its path below the game folder ("/" between the
 // folders); a bank kept in a package by the package, its id and language.

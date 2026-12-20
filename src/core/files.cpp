@@ -2,9 +2,16 @@
 
 #include <wwiser/parser.h>
 
+#include <atomic>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace wq {
 
@@ -16,12 +23,28 @@ std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
+std::filesystem::path unique_part_path(const std::filesystem::path& file) {
+    static std::atomic<std::uint64_t> counter{0};
+#ifdef _WIN32
+    const auto pid = static_cast<std::uint64_t>(_getpid());
+#else
+    const auto pid = static_cast<std::uint64_t>(getpid());
+#endif
+    for (;;) {
+        auto candidate = file;
+        candidate += std::format(".{}.{}.part", pid, ++counter);
+        std::error_code error;
+        if (!std::filesystem::exists(candidate, error)) {
+            return candidate;
+        }
+    }
+}
+
 void write_bytes(const std::filesystem::path& file, std::span<const std::uint8_t> data) {
     if (file.has_parent_path()) {
         std::filesystem::create_directories(file.parent_path());
     }
-    std::filesystem::path part = file;
-    part += ".part";
+    const std::filesystem::path part = unique_part_path(file);
     try {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);
         out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));

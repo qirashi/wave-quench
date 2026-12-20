@@ -58,9 +58,10 @@ std::string game_path_text(const std::filesystem::path& file, const std::filesys
 ProjectFile project_file_of(const Workspace& workspace, FileRef file, const std::filesystem::path& game_folder) {
     if (file.kind == FileKind::Bank) {
         const auto& bank = workspace.banks().at(file.index);
-        if (const auto package = workspace.home_package(file.index); bank.in_package && package) {
-            return ProjectFile{game_path_text(workspace.packages().at(*package).input.file, game_folder),
-                               bank.root->id().value_or(0), workspace.bank_language(*bank.root)};
+        if (const auto home = workspace.home_packed_bank(file.index); bank.in_package && home) {
+            const auto language = workspace.copy_language({{FileKind::Package, home->first}, 0, home->second});
+            return ProjectFile{game_path_text(workspace.packages().at(home->first).input.file, game_folder),
+                               bank.root->id().value_or(0), language};
         }
     }
     return {game_path_text(workspace.input(file).file, game_folder)};
@@ -375,9 +376,10 @@ std::optional<FileRef> find_project_file(const Workspace& workspace, const std::
     if (file.bank != 0) {
         for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
             const auto& bank = workspace.banks()[i];
-            const auto package = workspace.home_package(i);
-            if (bank.in_package && package && file_key(packages[*package].input.file) == key &&
-                bank.root->id() == file.bank && workspace.bank_language(*bank.root) == file.language) {
+            const auto home = workspace.home_packed_bank(i);
+            if (bank.in_package && home && file_key(packages[home->first].input.file) == key &&
+                bank.root->id() == file.bank &&
+                workspace.copy_language({{FileKind::Package, home->first}, 0, home->second}) == file.language) {
                 return FileRef{FileKind::Bank, i};
             }
         }
@@ -432,7 +434,8 @@ std::vector<PackedBankInput> missing_packed_banks(const Workspace& workspace, co
             continue;
         }
         for (const auto& entry : workspace.packages()[package->index].package->entries(wwiser::PackageTable::Banks)) {
-            if (static_cast<std::int64_t>(entry.id) == file.bank && entry.language_id == file.language) {
+            const auto entry_language = workspace.copy_language({*package, 0, entry.language_id});
+            if (static_cast<std::int64_t>(entry.id) == file.bank && entry_language == file.language) {
                 if (auto input = workspace.packed_bank_input(package->index, entry)) {
                     inputs.push_back(std::move(*input));
                 }

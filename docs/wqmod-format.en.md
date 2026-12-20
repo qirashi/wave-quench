@@ -22,7 +22,7 @@ Identical audio files are stored once. An interrupted save leaves the existing p
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "game_folder": "game",
   "mod_folder": "C:/Mods/MyMod",
   "whole_folder": true,
@@ -32,7 +32,7 @@ Identical audio files are stored once. An interrupted save leaves the existing p
 }
 ```
 
-- `format` is the required format version. Wave Quench reads versions 1–3 and writes version 3, including when resaving older projects. Version 3 supports the `prop_removed` and `unused_media_removed` structural edits. Builds that read up to version 2 reject version 3 projects. Readers skip unknown fields in supported versions.
+- `format` is the required format version. Wave Quench reads versions 1–4 and writes version 4, including when resaving older projects. Version 3 supports the `prop_removed` and `unused_media_removed` structural edits, and version 4 adds `matrix_reverb` and `reflect_curve`. Builds that read up to version 3 reject version 4 projects. Readers skip unknown fields in supported versions.
 - `game_folder` and `mod_folder` are the game folder and last export destination. Paths near the project, at most two directories up, are written relative to it. Other paths are absolute. Path separators are always `/`.
 - `export_in_place`, `keep_structure`, and `verify_export` control whether to overwrite original files (default `false`, export to the mod folder), preserve the game directory structure (`true`), and reread files after writing (`true`). Newly opened files use these defaults.
 - `whole_folder` indicates that the game folder was opened as a whole. Reopening loads that folder and any files added from elsewhere. Otherwise, it loads only `files`.

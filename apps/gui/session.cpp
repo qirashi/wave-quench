@@ -1043,6 +1043,12 @@ void Session::revert(std::size_t change) {
         workspace_.revert(change);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
+        if (property_edit && !std::ranges::equal(previous, workspace_.banks(), {}, {}, &wq::BankFile::root)) {
+            finish_property_structure(previous);
+        } else if (structure && !std::ranges::equal(previous, workspace_.banks(), {}, {}, &wq::BankFile::root)) {
+            emit files_changed();
+        }
+        return;
     }
     if (property_edit) {
         finish_property_structure(previous);
@@ -1064,6 +1070,7 @@ void Session::revert_media(std::int64_t id) {
         workspace_.revert_media(id);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, qs(e.what()));
+        return;
     }
     emit content_changed();
 }

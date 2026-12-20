@@ -10,7 +10,9 @@
 namespace wq {
 
 std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file);
-// Through "<file>.part", renamed over the file at the end: a failed write
+// A unique temporary path beside `file` ("<file>.<pid>.<n>.part") for atomic writes.
+std::filesystem::path unique_part_path(const std::filesystem::path& file);
+// Through a unique ".part" file, renamed over the file at the end: a failed write
 // leaves the old file or none, never a broken one. Creates the folders on the way.
 void write_bytes(const std::filesystem::path& file, std::span<const std::uint8_t> data);
 

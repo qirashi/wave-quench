@@ -17,6 +17,7 @@
 
 #include "core/bank_view.h"
 #include "core/effects.h"
+#include "core/field_path.h"
 #include "core/music.h"
 #include "core/object_params.h"
 #include "core/prop_edit.h"
@@ -33,6 +34,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
@@ -121,30 +123,64 @@ bool can_remove_property(const wwiser::Object& object, const wq::ObjectParam& pa
 
 void PropertyEditor::show_property_menu(QWidget& source, const QPoint& at, const wwiser::Object& object,
                                         const wq::ObjectParam& param) {
+    const auto bank_index = session_.workspace().bank_index(object.root());
+    const auto object_id = wwiser::Hierarchy::id(object);
+    if (!bank_index || !object_id) {
+        return;
+    }
+    const std::string bank_file = object.root().filename();
+    const std::string prop_name(param.name);
+    const std::optional<wwiser::FieldValue> reset_value =
+        param.fallback && param.info ? std::optional(wq::property_value(*param.info, *param.fallback)) : std::nullopt;
+    const std::optional<wq::FieldPath> field_path =
+        param.value ? std::optional(wq::field_path_of(param.value)) : std::nullopt;
+
     auto* input = qobject_cast<QLineEdit*>(&source);
-    const std::unique_ptr<QMenu> menu(input ? input->createStandardContextMenu() : new QMenu);
+    std::unique_ptr<QMenu> menu(input ? input->createStandardContextMenu() : new QMenu);
+    if (menu->parent() != nullptr) {
+        menu->setParent(nullptr, menu->windowFlags());
+    }
     if (input) {
         menu->addSeparator();
+    }
+    enum class MenuAction { None, Reset, Remove };
+    MenuAction chosen = MenuAction::None;
+    if (reset_value && field_path) {
+        auto* reset = menu->addAction(tx(Text::PropsResetToDefault));
+        connect(reset, &QAction::triggered, menu.get(), [&chosen] { chosen = MenuAction::Reset; });
+    }
+    auto* remove = menu->addAction(tx(Text::PropsRemoveFromBundle));
+    connect(remove, &QAction::triggered, menu.get(), [&chosen] { chosen = MenuAction::Remove; });
+
+    // Capture the choice before exec() returns, then re-resolve live pointers:
+    // a queued PropertyLineEdit edit can reparse the bank during exec().
+    const QPointer<PropertyEditor> self(this);
+    menu->exec(source.mapToGlobal(at));
+    menu.reset();
+    if (!self || chosen == MenuAction::None) {
+        return;
+    }
+    const auto& banks = session_.workspace().banks();
+    if (*bank_index >= banks.size() || !banks[*bank_index].root || banks[*bank_index].root->filename() != bank_file) {
+        return;
+    }
+    const wwiser::Root& live_bank = *banks[*bank_index].root;
+    const wwiser::Object* live_object = wq::hirc_object(live_bank, *object_id);
+    if (!live_object) {
+        return;
     }
     const auto report = [this](const std::optional<QString>& error) {
         if (error) {
             QMessageBox::warning(this, tx(Text::PropsColumnParameter), *error);
         }
     };
-    if (param.fallback) {
-        const auto value = wq::property_value(*param.info, *param.fallback);
-        auto* reset = menu->addAction(tx(Text::PropsResetToDefault));
-        connect(
-            reset, &QAction::triggered, &source,
-            [this, field = param.value, value, report] { report(session_.set_field(field, value)); },
-            Qt::QueuedConnection);
+    if (chosen == MenuAction::Reset) {
+        if (const auto live_field = wq::field_at(live_bank, *field_path)) {
+            report(session_.set_field(live_field, *reset_value));
+        }
+    } else if (chosen == MenuAction::Remove) {
+        report(session_.remove_property(*live_object, prop_name));
     }
-    auto* remove = menu->addAction(tx(Text::PropsRemoveFromBundle));
-    connect(
-        remove, &QAction::triggered, &source,
-        [this, &object, name = param.name, report] { report(session_.remove_property(object, name)); },
-        Qt::QueuedConnection);
-    menu->exec(source.mapToGlobal(at));
 }
 
 QWidget* PropertyEditor::params_page(const wwiser::Object& object) {

@@ -151,6 +151,27 @@ std::string Workspace::location_name(const MediaLocation& location) const {
 
 // ---------------------------------------------------------------- editing
 
+// Media changes of a bank or package entry cannot coalesce across a later
+// ChangeKind::Structure barrier whose captured bytes already hold the earlier data.
+std::optional<std::size_t> Workspace::live_media_change(const MediaLocation& location) const {
+    for (std::size_t i = changes_.size(); i-- > 0;) {
+        const Change& change = changes_[i];
+        if (location.file.kind == FileKind::Bank && change.file == location.file &&
+            change.kind == ChangeKind::Structure) {
+            return std::nullopt;
+        }
+        if (location.file.kind == FileKind::Package && change.file == location.file &&
+            change.kind == ChangeKind::Structure && change.location.id == location.id &&
+            change.location.language == location.language) {
+            return std::nullopt;
+        }
+        if (change.kind == ChangeKind::Media && same_copy(change.location, location)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<std::uint8_t> Workspace::stored_part(const MediaLocation& location,
                                                  std::span<const std::uint8_t> data) const {
     if (!location.prefetch) {
@@ -159,10 +180,8 @@ std::vector<std::uint8_t> Workspace::stored_part(const MediaLocation& location,
     // The bank keeps as much of the new file as it kept of the old one, and
     // at least its whole header.
     std::size_t size = location.size;
-    for (const auto& change : changes_) {
-        if (change.kind == ChangeKind::Media && same_copy(change.location, location)) {
-            size = change.original.size();
-        }
+    if (const auto existing = live_media_change(location)) {
+        size = changes_[*existing].original.size();
     }
     if (const auto info = wwiser::read_wem_info(data)) {
         size = std::max(size, info->data_offset);
@@ -194,19 +213,16 @@ void Workspace::apply_media(const MediaLocation& location, std::span<const std::
 void Workspace::record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored,
                              SharedBytes replacement, const std::filesystem::path& source) {
     const bool unchanged = std::ranges::equal(stored.get(), original.get());
-    const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
-        return change.kind == ChangeKind::Media && same_copy(change.location, location);
-    });
-    const auto index = static_cast<std::size_t>(existing - changes_.begin());
-    if (existing != changes_.end()) {
+    const auto existing = live_media_change(location);
+    if (existing) {
         if (unchanged) {
-            erase_change(index, *existing);
+            erase_change(*existing, changes_[*existing]);
         } else {
-            Change updated = *existing;
+            Change updated = changes_[*existing];
             updated.replacement = std::move(replacement);
             updated.stored = std::move(stored);
             updated.source = source;
-            update_change(index, std::move(updated));
+            update_change(*existing, std::move(updated));
         }
         return;
     }
@@ -226,10 +242,8 @@ void Workspace::record_media(const MediaLocation& location, SharedBytes original
 
 void Workspace::replace_copy(const MediaLocation& location, const SharedBytes& data,
                              const std::filesystem::path& source) {
-    const auto existing = std::ranges::find_if(changes_, [&](const Change& change) {
-        return change.kind == ChangeKind::Media && same_copy(change.location, location);
-    });
-    SharedBytes original = existing != changes_.end() ? existing->original : SharedBytes(media_bytes(location));
+    const auto existing = live_media_change(location);
+    SharedBytes original = existing ? changes_[*existing].original : SharedBytes(media_bytes(location));
     const SharedBytes stored = location.prefetch ? SharedBytes(stored_part(location, data)) : data;
     apply_media(location, stored);
     record_media(location, std::move(original), stored, data, source);

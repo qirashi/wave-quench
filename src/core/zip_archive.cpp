@@ -1,4 +1,5 @@
 #include "core/zip_archive.h"
+#include "core/files.h"
 
 #include <wwiser/parser.h>
 
@@ -37,28 +38,24 @@ std::string error_text(mz_zip_archive& zip) {
     return mz_zip_get_error_string(mz_zip_get_last_error(&zip));
 }
 
-std::filesystem::path part_file(const std::filesystem::path& file) {
-    auto part = file;
-    part += ".part";
-    return part;
-}
-
 }  // namespace
 
 struct ZipWriter::State {
     std::filesystem::path file;
+    std::filesystem::path part;
     FileHandle handle;
     mz_zip_archive zip{};
     bool open = false;
+    bool finished = false;
 
     ~State() {
         if (open) {
             mz_zip_writer_end(&zip);
         }
-        if (handle) {
-            handle.reset();
+        handle.reset();
+        if (!finished && !part.empty()) {
             std::error_code ignored;  // the .part of a failed write: nothing to keep
-            std::filesystem::remove(part_file(file), ignored);
+            std::filesystem::remove(part, ignored);
         }
     }
 
@@ -72,7 +69,8 @@ ZipWriter::ZipWriter(const std::filesystem::path& file) : state_(std::make_uniqu
     if (file.has_parent_path()) {
         std::filesystem::create_directories(file.parent_path());
     }
-    state_->handle = open_file(part_file(file), true);
+    state_->part = unique_part_path(file);
+    state_->handle = open_file(state_->part, true);
     if (!mz_zip_writer_init_cfile(&state_->zip, state_->handle.get(), 0)) {
         state_->fail("can't start the archive");
     }
@@ -99,7 +97,8 @@ void ZipWriter::finish() {
     if (!closed) {
         throw std::runtime_error(std::format("{}: can't write", wwiser::path_to_utf8(state_->file)));
     }
-    std::filesystem::rename(part_file(state_->file), state_->file);
+    std::filesystem::rename(state_->part, state_->file);
+    state_->finished = true;
 }
 
 struct ZipReader::State {

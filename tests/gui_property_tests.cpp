@@ -450,7 +450,89 @@ int main(int argc, char** argv) {
             const auto& replayed = session.workspace().changes();
             require(replayed.size() == 1 && replayed.front().structure == wq::StructureEdit::PropRemoved,
                     "reopened project missing PropRemoved");
-            std::cout << "GUI compact reset, table remove, change display, undo, redo, save and reopen passed\n";
+
+            // Context menu UAF regression: trigger a queued missing-property reparse while menu->exec() runs.
+            session.undo();
+            QApplication::processEvents();
+            loop_value(session, 3, true);
+            focus_sound(editor, sound(session));
+            if (auto* reopened_pages = editor.findChild<PageStack*>()) {
+                emit reopened_pages->chosen(0);
+                reopened_pages->show_page(0);
+                QApplication::processEvents();
+            }
+            const char* missing_name = wq::object_params(sound(session), "Volume").front().value ? "Pitch" : "Volume";
+            QLineEdit* missing_line = nullptr;
+            for (auto* line : editor.findChildren<QLineEdit*>()) {
+                if (line->isVisible() && line->accessibleName() == param_label(missing_name)) {
+                    missing_line = line;
+                    break;
+                }
+            }
+            require(missing_line != nullptr, "visible missing-property editor missing");
+            auto& edit_line = loop_input(editor);
+            missing_line->setText(QStringLiteral("-2"));
+            missing_line->setModified(true);
+            QTimer::singleShot(10, [&] {
+                if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                    for (auto* item : menu->actions()) {
+                        if (item->text() == tx(Text::PropsRemoveFromBundle)) {
+                            item->trigger();
+                            break;
+                        }
+                    }
+                    menu->close();
+                }
+            });
+            missing_line->editingFinished();
+            {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, edit_line.rect().center(),
+                                        edit_line.mapToGlobal(edit_line.rect().center()));
+                QApplication::sendEvent(&edit_line, &event);
+            }
+            QApplication::processEvents();
+            loop_value(session, 1, false);
+            require(static_cast<bool>(wq::object_params(sound(session), missing_name).front().value),
+                    "queued missing-property edit did not apply during menu exec");
+
+            // Invalid missing-property input reverts back to fallback text.
+            auto& loop_missing = loop_input(editor);
+            loop_missing.setText(QStringLiteral("abc"));
+            loop_missing.setModified(true);
+            loop_missing.editingFinished();
+            QApplication::processEvents();
+            require(loop_input(editor).text() == QStringLiteral("1"), "invalid missing-property input did not revert");
+
+            // PageStack re-entrancy regression: clear() during switching() is ignored and factory re-entry is safe.
+            PageStack stack;
+            stack.add(QStringLiteral("First"), new QWidget(&stack));
+            stack.add(QStringLiteral("Lazy"), [&stack] {
+                stack.clear();  // must be ignored while switching()
+                return new QWidget(&stack);
+            });
+            stack.show_page(1);
+            require(stack.count() == 2 && stack.current() == 1, "PageStack re-entrancy broke state");
+
+            // Session::revert() on a blocked change must not emit spurious files_changed/property_structure_changed.
+            session.close_all();
+            window.open({qs(saved.written.front())});
+            wait_for([&] { return !session.busy(); }, "bank reload timed out");
+            require(!session.set_field(wq::object_params(sound(session), "Loop").front().value, std::int64_t{9}),
+                    "Loop edit failed");
+            require(!session.add_property(sound(session), "Volume", -3.0), "add_property failed");
+            int spurious = 0;
+            const auto c1 = QObject::connect(&session, &Session::files_changed, &session, [&] { ++spurious; });
+            const auto c2 =
+                QObject::connect(&session, &Session::property_structure_changed, &session, [&] { ++spurious; });
+            const auto c3 = QObject::connect(&session, &Session::content_changed, &session, [&] { ++spurious; });
+            session.revert(0);  // blocked by later PropAdded
+            QObject::disconnect(c1);
+            QObject::disconnect(c2);
+            QObject::disconnect(c3);
+            require(spurious == 0, "blocked Session::revert() emitted spurious signals");
+
+            std::cout << "GUI compact reset, table remove, change display, undo, redo, save, reopen and Tier 1 "
+                         "regressions passed\n";
             app.exit(0);
         } catch (const std::exception& e) {
             std::cerr << "GUI check: " << e.what() << '\n';

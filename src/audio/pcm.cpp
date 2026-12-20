@@ -188,6 +188,14 @@ std::vector<std::int32_t> integer_samples(const Pcm& pcm, int bits) {
     std::vector<std::int32_t> out;
     out.reserve(pcm.samples.size());
     for (const float sample : pcm.samples) {
+        if (std::isnan(sample)) {
+            out.push_back(0);
+            continue;
+        }
+        if (!std::isfinite(sample)) {
+            out.push_back(static_cast<std::int32_t>(sample > 0 ? top : bottom));
+            continue;
+        }
         const double value = std::floor(static_cast<double>(sample) * top + 0.5);
         out.push_back(static_cast<std::int32_t>(std::clamp(value, bottom, top)));
     }

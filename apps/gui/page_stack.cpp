@@ -48,6 +48,9 @@ void PageStack::add_page(const QString& title, Page page, bool aside) {
 }
 
 void PageStack::clear() {
+    if (switching_) {
+        return;
+    }
     const QScopedValueRollback guard(switching_, true);
     leave_shown_page();
     tabs_->clear();
@@ -75,13 +78,21 @@ void PageStack::clear() {
 }
 
 // The page takes the place of its stand-in.
-void PageStack::make(Page& page) {
-    if (!page.make) {
+void PageStack::make(std::size_t index) {
+    if (index >= pages_.size() || !pages_[index].make) {
         return;
     }
-    QWidget* stand_in = page.widget;
-    page.widget = std::exchange(page.make, {})();
-    stack_->insertWidget(stack_->indexOf(stand_in), page.widget);
+    QWidget* stand_in = pages_[index].widget;
+    auto factory = std::exchange(pages_[index].make, {});
+    QWidget* created = factory();
+    if (index >= pages_.size() || pages_[index].widget != stand_in) {
+        if (created) {
+            created->deleteLater();
+        }
+        return;
+    }
+    pages_[index].widget = created;
+    stack_->insertWidget(stack_->indexOf(stand_in), created);
     stack_->removeWidget(stand_in);
     stand_in->deleteLater();
 }
@@ -94,10 +105,16 @@ void PageStack::show_page(int index) {
     if (index != current()) {
         leave_shown_page();
     }
-    Page& page = pages_[static_cast<std::size_t>(index)];
-    make(page);
+    if (index >= count()) {
+        return;
+    }
+    const auto at = static_cast<std::size_t>(index);
+    make(at);
+    if (at >= pages_.size()) {
+        return;
+    }
     tabs_->set_current(index);
-    stack_->setCurrentWidget(page.widget);
+    stack_->setCurrentWidget(pages_[at].widget);
 }
 
 // What leaving the page sets off (an editor in it writes its value, a popup

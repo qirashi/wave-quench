@@ -8,9 +8,11 @@
 
 #include <QFutureWatcher>
 #include <QHash>
+#include <QThreadPool>
 #include <QWidget>
 
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stop_token>
 #include <variant>
@@ -54,8 +56,18 @@ class Transport final : public QWidget {
     Q_OBJECT
 
 public:
-    Transport(Session& session, Playback& playback, QWidget* parent = nullptr);
+    explicit Transport(Session& session, Playback& playback, QWidget* parent = nullptr);
     ~Transport() override;
+
+    struct DecodeHub {
+        std::mutex mutex;
+        Session* session = nullptr;
+        std::stop_source stop;
+        std::stop_source batch_stop;
+        QThreadPool pool;
+
+        explicit DecodeHub(Session* owner) : session(owner) { pool.setMaxThreadCount(1); }
+    };
 
     // The sound of a .wem, a sound object, a package entry, an event or a
     // container becomes the one to play; with "play on select" it starts at
@@ -209,6 +221,7 @@ private:
     QString wave_key_;
     std::stop_source wave_stop_;
     bool wave_pending_ = false;  // repicks of the same event wait for the canceled wave
+    std::shared_ptr<DecodeHub> decode_hub_;
     MixSounds sounds_;         // of the mixes of the chosen sound
     bool working_ = false;
     wq::PickMemory memory_;

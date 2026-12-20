@@ -176,6 +176,9 @@ private:
     CurveChoice rtpc_choice_;   // on the Game sync page
     CurveChoice reflect_choice_;  // on the plugin page
     CurveChoice blend_choice_;  // on the crossfades page
+    std::vector<std::shared_ptr<const wwiser::Root>> pinned_roots_;
+    bool show_pending_ = false;
+    bool refresh_pending_ = false;
 };
 
 }  // namespace wq::gui

@@ -104,7 +104,7 @@ public:
     void seek(std::int64_t frame) override;
     std::int64_t position() const noexcept override { return position_; }
     // From another LiveMix: its voices go on in this one.
-    void continue_from(const SoundSource& playing) override;
+    void continue_from(SoundSource& playing) override;
 
     struct Voice;
 

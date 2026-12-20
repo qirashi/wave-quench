@@ -176,7 +176,10 @@ constexpr std::size_t kBlock = 64;  // frames the volume and pitch hold for, ram
 constexpr int kReleaseBlocks = 8;   // a voice left out fades out over them (about 10 ms)
 
 std::int64_t frames_of(double seconds) {
-    return std::llround(std::max(seconds, 0.0) * kMixRate);
+    if (!std::isfinite(seconds) || seconds <= 0.0) {
+        return 0;
+    }
+    return std::llround(std::min(seconds, 1e9) * kMixRate);
 }
 
 double seconds_of(std::int64_t frame) {
@@ -187,7 +190,8 @@ double seconds_of(std::int64_t frame) {
 double step_at(const Voice& voice, std::int64_t frame) {
     const double cents = voice.mix.pitch_cents +
                          (voice.mix.pitch.points.empty() ? 0.0 : curve_value(voice.mix.pitch, seconds_of(frame)));
-    return std::exp2(cents / 1200.0) * voice.pcm->sample_rate / kMixRate;
+    const double safe = std::isfinite(cents) ? cents : 0.0;
+    return std::exp2(safe / 1200.0) * voice.pcm->sample_rate / kMixRate;
 }
 
 double source_frames(const Voice& voice) {
@@ -298,7 +302,7 @@ float level(const Voice& voice, std::int64_t frame, std::int64_t elapsed, double
     if (!mix.volume.points.empty()) {
         db += curve_value(mix.volume, seconds_of(frame));
     }
-    double gain = std::pow(10.0, db / 20.0);
+    double gain = std::isfinite(db) ? std::pow(10.0, db / 20.0) : 0.0;
     const auto fade_in = static_cast<double>(frames_of(mix.fade_in));
     if (fade_in > 0 && static_cast<double>(elapsed) < fade_in) {
         gain *= curve_ratio(mix.fade_in_shape, static_cast<double>(elapsed) / fade_in);
@@ -316,7 +320,7 @@ float level(const Voice& voice, std::int64_t frame, std::int64_t elapsed, double
     if (voice.release > 0) {
         gain *= static_cast<double>(voice.release - 1) / kReleaseBlocks;
     }
-    return static_cast<float>(gain);
+    return std::isfinite(gain) ? static_cast<float>(gain) : 0.0f;
 }
 
 // Cubic Hermite through b and c, `t` of the way from b.
@@ -483,9 +487,9 @@ std::vector<std::string> decode_sounds(std::span<const std::shared_ptr<MixSound>
 LiveMix::LiveMix(std::vector<MixVoice> voices, double seconds, std::optional<MixLoop> loop) {
     format_.channels = kChannels;
     format_.sample_rate = kMixRate;
-    format_.samples = frames_of(std::min(seconds, kMaxMixSeconds));
+    format_.samples = frames_of(std::isfinite(seconds) ? std::clamp(seconds, 0.0, kMaxMixSeconds) : 0.0);
     format_.codec = "mix";
-    if (loop) {
+    if (loop && std::isfinite(loop->start) && std::isfinite(loop->end)) {
         const std::int64_t start = frames_of(loop->start);
         const std::int64_t end = std::min(frames_of(loop->end), frames_of(kMaxMixSeconds));
         if (end > start) {
@@ -528,7 +532,6 @@ std::size_t LiveMix::read(std::span<float> out) {
         for (Voice& voice : released_) {
             render(voice, block, position_, count);
         }
-        std::erase_if(released_, [](const Voice& voice) { return voice.state == State::Done; });
         position_ += static_cast<std::int64_t>(count);
         written += count;
     }
@@ -546,7 +549,9 @@ void LiveMix::seek(std::int64_t frame) {
             place(voice, position_);
         }
     }
-    released_.clear();
+    for (Voice& voice : released_) {
+        voice.state = State::Done;
+    }
 }
 
 // Back to the start of the loop: the voices play from there again, but an
@@ -562,26 +567,46 @@ void LiveMix::wrap() {
 
 // Voices of the same id, in their order, go on from where they have got to;
 // one this mix cuts already fades out, as do those it leaves out.
-void LiveMix::continue_from(const SoundSource& playing) {
+void LiveMix::continue_from(SoundSource& playing) {
     seek(playing.position());
-    const auto* old = dynamic_cast<const LiveMix*>(&playing);
+    auto* old = dynamic_cast<LiveMix*>(&playing);
     if (!old) {
         return;
     }
-    std::vector<bool> taken(old->voices_.size(), false);
+    const std::size_t old_count = old->voices_.size();
+    std::array<bool, 64> stack_taken{};
+    std::vector<bool> heap_taken;
+    bool* taken = stack_taken.data();
+    if (old_count > stack_taken.size()) {
+        heap_taken.assign(old_count, false);
+    }
+    const auto is_taken = [&](std::size_t i) { return old_count > stack_taken.size() ? heap_taken[i] : taken[i]; };
+    const auto mark_taken = [&](std::size_t i) {
+        if (old_count > stack_taken.size()) {
+            heap_taken[i] = true;
+        } else {
+            taken[i] = true;
+        }
+    };
+    released_.reserve(released_.size() + old_count + old->released_.size());
     for (Voice& voice : voices_) {
-        if (!voice.pcm) {
+        if (!voice.pcm && !decoded_now(voice, position_)) {
             continue;  // comes in when decoded; the old one fades out
         }
-        for (std::size_t i = 0; i < old->voices_.size(); ++i) {
-            if (taken[i] || old->voices_[i].mix.id != voice.mix.id) {
+        for (std::size_t i = 0; i < old_count; ++i) {
+            if (is_taken(i) || old->voices_[i].mix.id != voice.mix.id) {
                 continue;
             }
-            taken[i] = true;
-            const Voice& before = old->voices_[i];
+            mark_taken(i);
+            Voice& before = old->voices_[i];
             if (before.state == State::Playing) {
+                double cursor = before.cursor;
+                if (before.pcm && voice.pcm && before.pcm->sample_rate > 0 &&
+                    before.pcm->sample_rate != voice.pcm->sample_rate) {
+                    cursor *= static_cast<double>(voice.pcm->sample_rate) / before.pcm->sample_rate;
+                }
                 voice.state = State::Playing;
-                voice.cursor = before.cursor;
+                voice.cursor = cursor;
                 voice.elapsed = before.elapsed;
                 voice.gain = before.gain;
                 voice.lowpass = before.lowpass;
@@ -590,7 +615,7 @@ void LiveMix::continue_from(const SoundSource& playing) {
                     std::ranges::copy(before.eq, voice.eq.begin());
                 }
                 if (finished(voice, position_)) {
-                    released_.push_back(voice);
+                    released_.push_back(std::move(before));
                     released_.back().release = kReleaseBlocks;
                     voice.state = State::Done;
                 }
@@ -598,14 +623,16 @@ void LiveMix::continue_from(const SoundSource& playing) {
             break;
         }
     }
-    for (std::size_t i = 0; i < old->voices_.size(); ++i) {
-        if (!taken[i] && old->voices_[i].state == State::Playing) {
-            released_.push_back(old->voices_[i]);
+    for (std::size_t i = 0; i < old_count; ++i) {
+        if (!is_taken(i) && old->voices_[i].state == State::Playing) {
+            released_.push_back(std::move(old->voices_[i]));
             released_.back().release = kReleaseBlocks;
         }
     }
-    for (const Voice& voice : old->released_) {
-        released_.push_back(voice);
+    for (Voice& voice : old->released_) {
+        if (voice.state != State::Done) {
+            released_.push_back(std::move(voice));
+        }
     }
 }
 

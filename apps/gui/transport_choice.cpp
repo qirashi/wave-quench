@@ -47,19 +47,25 @@ constexpr double kCutTolerance = 1e-3;      // seconds: an end at the loop's end
 constexpr double kOneChangeSeconds = 0.25;  // changes of the game closer than this are one
 constexpr double kFirstSeconds = 0.5;       // the sounds starting this soon are decoded before the mix plays
 
-// Errors of decoding on a worker thread, told on the GUI thread if the
-// session is still there (the global pool outlives the windows).
-void log_decode_errors(const QPointer<Session>& session, const std::vector<std::string>& errors) {
-    if (errors.empty()) {
+// Errors of decoding on a worker thread, told on the GUI thread while both
+// the transport and its session are still alive.
+void log_decode_errors(const std::shared_ptr<Transport::DecodeHub>& hub, const std::vector<std::string>& errors) {
+    if (errors.empty() || !hub) {
+        return;
+    }
+    const std::lock_guard lock(hub->mutex);
+    if (!hub->session || hub->stop.stop_requested()) {
         return;
     }
     QMetaObject::invokeMethod(
-        qApp,
-        [session, errors] {
-            if (session) {
-                for (const auto& error : errors) {
-                    session->log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
-                }
+        hub->session,
+        [hub, errors] {
+            const std::lock_guard inner(hub->mutex);
+            if (!hub->session) {
+                return;
+            }
+            for (const auto& error : errors) {
+                hub->session->log(wwiser::LogLevel::Error, tx(Text::PlaybackSound).arg(qs(error)));
             }
         },
         Qt::QueuedConnection);
@@ -121,13 +127,19 @@ bool same_mix(const wq::Pick& a, const wq::Pick& b) {
     const auto same_point = [](const wq::CurvePoint& p, const wq::CurvePoint& q) {
         return p.x == q.x && p.y == q.y && p.shape == q.shape;
     };
-    const auto same_voice = [&same_point](const wq::Voice& x, const wq::Voice& y) {
+    const auto same_pass = [&same_point](const wq::PlaybackPassFilter& x, const wq::PlaybackPassFilter& y) {
+        return x.amount == y.amount && std::ranges::equal(x.states.points, y.states.points, same_point) &&
+               std::ranges::equal(x.clip.points, y.clip.points, same_point);
+    };
+    const auto same_voice = [&same_point, &same_pass](const wq::Voice& x, const wq::Voice& y) {
         return x.media.source_id == y.media.source_id && x.start == y.start && x.length == y.length &&
                std::ranges::equal(x.volume.points, y.volume.points, same_point) &&
                std::ranges::equal(x.pitch.points, y.pitch.points, same_point) && x.offset == y.offset &&
                x.volume_db == y.volume_db && x.pitch_cents == y.pitch_cents && x.plays == y.plays &&
-               x.infinite == y.infinite && x.fade_in == y.fade_in && x.fade_out == y.fade_out &&
-               x.fade_in_shape == y.fade_in_shape && x.fade_out_shape == y.fade_out_shape && x.end == y.end;
+               x.infinite == y.infinite && x.wem_loop == y.wem_loop && x.fade_in == y.fade_in &&
+               x.fade_out == y.fade_out && x.fade_in_shape == y.fade_in_shape && x.fade_out_shape == y.fade_out_shape &&
+               x.end == y.end && same_pass(x.filters.lowpass, y.filters.lowpass) &&
+               same_pass(x.filters.highpass, y.filters.highpass) && x.filters.eq == y.filters.eq;
     };
     return loop(a) == loop(b) && std::ranges::equal(a.voices, b.voices, same_voice);
 }
@@ -264,7 +276,7 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool 
     Playback::Sound sound{key, QStringLiteral("mix"), {}};
     // In place of a mix playing, this one goes on from where that one gets to.
     const double from = playback_.active() ? playback_.position() + playback_.load_seconds() : 0.0;
-    sound.make = [voices = std::move(voices), seconds, loop, from, session = QPointer<Session>(&session_)](
+    sound.make = [voices = std::move(voices), seconds, loop, from, hub = decode_hub_](
                      std::optional<std::stop_token> waveform) -> std::unique_ptr<wq::audio::SoundSource> {
         // What plays at once is decoded now, the rest while the mix plays.
         std::vector<std::shared_ptr<wq::audio::MixSound>> first;
@@ -272,7 +284,7 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool 
         for (const auto& voice : voices) {
             (waveform || voice.start < from + kFirstSeconds ? first : later).push_back(voice.sound);
         }
-        log_decode_errors(session, wq::audio::decode_sounds(first, waveform.value_or(std::stop_token{})));
+        log_decode_errors(hub, wq::audio::decode_sounds(first, waveform.value_or(std::stop_token{})));
         if (waveform && waveform->stop_requested()) {
             return nullptr;
         }
@@ -280,8 +292,22 @@ Playback::Sound Transport::mix_sound(const wq::Pick& pick, double seconds, bool 
             throw std::runtime_error("no sound of the event could be decoded");
         }
         if (!later.empty()) {
-            QThreadPool::globalInstance()->start(
-                [later = std::move(later), session] { log_decode_errors(session, wq::audio::decode_sounds(later)); });
+            std::stop_token stop;
+            bool start = false;
+            {
+                const std::lock_guard lock(hub->mutex);
+                if (hub->session && !hub->stop.stop_requested()) {
+                    hub->batch_stop.request_stop();
+                    hub->batch_stop = std::stop_source{};
+                    stop = hub->batch_stop.get_token();
+                    start = true;
+                }
+            }
+            if (start) {
+                hub->pool.start([later = std::move(later), hub, stop] {
+                    log_decode_errors(hub, wq::audio::decode_sounds(later, stop));
+                });
+            }
         }
         return std::make_unique<wq::audio::LiveMix>(voices, seconds, loop);
     };

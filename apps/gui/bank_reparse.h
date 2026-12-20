@@ -12,7 +12,8 @@ namespace wq::gui {
 // Property edits keep the file list and the HIRC objects, but may reparse the banks.
 class BankReparse {
 public:
-    BankReparse(std::span<const std::shared_ptr<const wwiser::Root>> previous, std::span<const wq::BankFile> current) {
+    BankReparse(std::span<const std::shared_ptr<const wwiser::Root>> previous, std::span<const wq::BankFile> current)
+        : previous_(previous.begin(), previous.end()) {
         if (previous.size() != current.size()) {
             compatible_ = false;
             return;
@@ -28,6 +29,7 @@ public:
     }
 
     bool compatible() const { return compatible_; }
+    const std::vector<std::shared_ptr<const wwiser::Root>>& previous_roots() const noexcept { return previous_; }
 
     const wwiser::Object* object(const wwiser::Object* object) const {
         const auto found = objects_.find(object);
@@ -64,6 +66,7 @@ private:
     }
 
     bool compatible_ = true;
+    std::vector<std::shared_ptr<const wwiser::Root>> previous_;
     std::unordered_map<const wwiser::Root*, const wwiser::Root*> banks_;
     std::unordered_map<const wwiser::Object*, const wwiser::Object*> objects_;
 };

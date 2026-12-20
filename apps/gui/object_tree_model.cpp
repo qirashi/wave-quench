@@ -95,11 +95,36 @@ void ObjectTreeModel::rebind(const BankReparse& banks) {
     const auto visit = [&](auto&& self, Item& item) -> void {
         auto& node = item.node;
         const auto* object = banks.object(node.object);
-        if (node.media && object != node.object) {
+        if (node.media && object && object != node.object) {
+            const auto old_sources = wwiser::Hierarchy::sources(*node.object);
             const auto sources = wwiser::Hierarchy::sources(*object);
-            const auto source = std::ranges::find(sources, node.media->source_id, &wwiser::MediaRef::source_id);
-            if (source != sources.end()) {
-                node.media = *source;
+            const auto old_it = std::ranges::find(old_sources, node.media->source, &wwiser::MediaRef::source);
+            const wwiser::MediaRef* matched = nullptr;
+            if (old_it != old_sources.end()) {
+                const auto index = static_cast<std::size_t>(old_it - old_sources.begin());
+                if (index < sources.size() && sources[index].source_id == node.media->source_id) {
+                    matched = &sources[index];
+                } else {
+                    const auto occurrence = std::count_if(
+                        old_sources.begin(), old_it,
+                        [&](const wwiser::MediaRef& ref) { return ref.source_id == node.media->source_id; });
+                    std::ptrdiff_t seen = 0;
+                    for (const auto& candidate : sources) {
+                        if (candidate.source_id == node.media->source_id && seen++ == occurrence) {
+                            matched = &candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!matched) {
+                const auto source = std::ranges::find(sources, node.media->source_id, &wwiser::MediaRef::source_id);
+                if (source != sources.end()) {
+                    matched = &*source;
+                }
+            }
+            if (matched) {
+                node.media = *matched;
             } else {
                 node.media->owner = object;
                 node.media->source = nullptr;

@@ -37,7 +37,7 @@ public:
 
     // Takes the place of `playing` (of the same format) with no gap: goes
     // on from where it has got to.
-    virtual void continue_from(const SoundSource& playing) { seek(playing.position()); }
+    virtual void continue_from(SoundSource& playing) { seek(playing.position()); }
 
 protected:
     SoundSource() = default;

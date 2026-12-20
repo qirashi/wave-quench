@@ -191,8 +191,9 @@ public:
     std::optional<std::size_t> packed_bank(std::size_t package, const wwiser::PackageEntry& entry) const;
     // A changed bank whose copy in the package is saved with it.
     bool packed_copy_changed(std::size_t package, const wwiser::PackageEntry& entry) const;
-    // The package a bank opened from a package entry lives in.
+    // The package (and its entry language id) a bank opened from a package entry lives in.
     std::optional<std::size_t> home_package(std::size_t bank) const;
+    std::optional<std::pair<std::size_t, std::uint32_t>> home_packed_bank(std::size_t bank) const;
     // A bank entry of a package to open (load_packed_banks), named from the
     // names of the open banks or after its id; nothing if a loaded bank is
     // that entry already. The bytes are copied: it can be read elsewhere.
@@ -378,6 +379,7 @@ private:
     void update_change(std::size_t index, Change change);
     template <class Match>
     std::optional<std::size_t> live_field_change(std::size_t bank, Match match) const;
+    std::optional<std::size_t> live_media_change(const MediaLocation& location) const;
     const Change* value_change(const wwiser::FieldRef& field, std::optional<std::size_t> offset) const;
     void switch_change(std::optional<Change>& from, std::optional<Change>& to);
     void switch_structure(std::optional<Change>& from, std::optional<Change>& to);
@@ -413,10 +415,9 @@ private:
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,
                       const std::filesystem::path& source);
-    void write_file(FileRef file, const std::filesystem::path& out);
-    // The banks that read their DATA from `file` (wwiser::parse_bank_file)
-    // read it into memory, as the file is about to be replaced.
-    void load_from_disk(const std::filesystem::path& file);
+    // The banks, BankImages and packages reading from `file` load their bytes
+    // into memory before `file` is replaced (`skip_package`: reloaded via commit_temp).
+    void load_from_disk(const std::filesystem::path& file, std::optional<std::size_t> skip_package = std::nullopt);
     std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
     // Reads the written files again on all cores; the problems in the order of `files`.
     std::vector<std::string> verify_files(std::span<const std::pair<FileRef, std::filesystem::path>> files) const;

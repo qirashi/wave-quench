@@ -142,8 +142,11 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
     }
     const std::optional<std::size_t> offset = block ? std::optional(block->offset) : std::nullopt;
     auto address = address_of(field);
-    const auto existing = live_field_change(
+    auto existing = live_field_change(
         *bank, [&](const Change& change) { return change.field == address && same_block(change, offset); });
+    if (existing && !blockers(*existing).empty()) {
+        existing.reset();  // keep the earlier edit ordered before its cross-file blocker
+    }
     const auto original = existing ? changes_[*existing].original_value : current_value(field, block);
     write_keeping_layout(field, block, value);
     if (block) {
@@ -378,15 +381,24 @@ std::vector<std::size_t> Workspace::blockers(std::size_t index) const {
                                         (change.kind == ChangeKind::Structure || removed_media) &&
                                         other.location.id == change.location.id &&
                                         other.location.language == change.location.language;
-        const bool added_media = change.added_media && (other.kind == ChangeKind::Media || removed_media) &&
-                                 other.location.id == change.added_media->id;
+        const bool is_source_field =
+            other.kind == ChangeKind::Field &&
+            (other.field_name == "sourceID" || other.field_name == "uFileID" || other.field_name == "sourceId");
+        const bool added_media =
+            change.added_media && ((other.kind == ChangeKind::Media && other.location.id == change.added_media->id) ||
+                                   (removed_media && other.media == change.added_media->id) ||
+                                   (is_source_field && (other.media_id == change.added_media->id ||
+                                                        wwiser::as_int(other.value) == change.added_media->id)));
+        const bool same_field = change.kind == ChangeKind::Field && other.kind == ChangeKind::Field &&
+                                other.file == change.file && other.field == change.field &&
+                                same_block(other, change.block ? std::optional(change.block->offset) : std::nullopt);
         const bool detached_media =
             removed_media && std::ranges::find(change.detached_media, other.media) != change.detached_media.end();
         const bool reused_package_entry =
             change.file.kind == FileKind::Package && change.kind == ChangeKind::Structure && other.added_media &&
             other.added_media->file == change.file && other.added_media->id == change.media &&
             other.added_media->language == change.location.language;
-        if (same_bank || same_package_entry || added_media || detached_media || reused_package_entry) {
+        if (same_bank || same_package_entry || added_media || same_field || detached_media || reused_package_entry) {
             found.push_back(later);
         }
     }

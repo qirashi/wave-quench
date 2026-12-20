@@ -43,6 +43,17 @@ std::optional<std::filesystem::path> relative_below(const std::filesystem::path&
     }
     return relative;
 }
+
+bool same_path(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code error;
+    if (std::filesystem::exists(a, error) && !error && std::filesystem::exists(b, error) && !error) {
+        const bool equivalent = std::filesystem::equivalent(a, b, error);
+        if (!error) {
+            return equivalent;
+        }
+    }
+    return file_key(a) == file_key(b);
+}
 }  // namespace
 
 
@@ -73,11 +84,16 @@ bool Workspace::packed_copy_changed(std::size_t package, const wwiser::PackageEn
 }
 
 std::optional<std::size_t> Workspace::home_package(std::size_t bank) const {
+    const auto home = home_packed_bank(bank);
+    return home ? std::optional(home->first) : std::nullopt;
+}
+
+std::optional<std::pair<std::size_t, std::uint32_t>> Workspace::home_packed_bank(std::size_t bank) const {
     if (!banks_.at(bank).in_package) {
         return std::nullopt;
     }
     const auto packed = std::ranges::find(packed_banks_, bank, &PackedBank::bank);
-    return packed != packed_banks_.end() ? std::optional(packed->package) : std::nullopt;
+    return packed != packed_banks_.end() ? std::optional(std::pair{packed->package, packed->language}) : std::nullopt;
 }
 
 std::optional<PackedBankInput> Workspace::packed_bank_input(std::size_t package,
@@ -122,11 +138,10 @@ std::filesystem::path Workspace::output_path(FileRef file, const SaveOptions& op
 }
 
 // The bank saved in place, the bytes kept for reverting and redoing its
-// changes, or another bank opened from the folder the mod is saved to.
-void Workspace::load_from_disk(const std::filesystem::path& file) {
-    const auto key = file_key(file);
-    const auto reads = [&key](const std::optional<wwiser::DiskBytes>& disk) {
-        return disk && file_key(disk->file) == key;
+// changes, or another bank/package opened from the folder the mod is saved to.
+void Workspace::load_from_disk(const std::filesystem::path& file, std::optional<std::size_t> skip_package) {
+    const auto reads = [&file](const std::optional<wwiser::DiskBytes>& disk) {
+        return disk && same_path(disk->file, file);
     };
     for (auto& bank : banks_) {
         if (reads(bank.root->reader().disk())) {
@@ -144,25 +159,13 @@ void Workspace::load_from_disk(const std::filesystem::path& file) {
             }
         }
     }
-}
-
-void Workspace::write_file(FileRef file, const std::filesystem::path& out) {
-    switch (file.kind) {
-        case FileKind::Bank: {
-            const auto bytes = wwiser::write_bank(*banks_.at(file.index).root);
-            load_from_disk(out);
-            write_bytes(out, bytes);
-            return;
+    for (std::size_t i = 0; i < packages_.size(); ++i) {
+        if (i == skip_package) {
+            continue;
         }
-        case FileKind::Package:
-            packages_.at(file.index).package->save(out);
-            return;
-        case FileKind::Media: {
-            const auto& media = media_.at(file.index);
-            if (media.replacement) {
-                write_bytes(out, *media.replacement);
-            }
-            return;
+        auto& package = *packages_[i].package;
+        if (!package.source().empty() && same_path(package.source(), file)) {
+            package.load_from_disk();
         }
     }
 }
@@ -278,28 +281,97 @@ std::vector<FileRef> Workspace::files_to_save() {
 }
 
 SaveReport Workspace::save(const SaveOptions& options) {
+    struct Staged {
+        FileRef file;
+        std::filesystem::path out;
+        std::filesystem::path temp;
+        bool staged = false;
+        bool committed = false;
+    };
+
     SaveReport report;
-    std::vector<std::pair<FileRef, std::filesystem::path>> written;
+    std::vector<Staged> targets;
     for (const FileRef file : files_to_save()) {
         const auto out = output_path(file, options);
+        targets.push_back({file, out, unique_part_path(out)});
+    }
+    const auto cleanup_temp = [&targets] {
+        for (const auto& target : targets) {
+            if (target.staged && !target.committed) {
+                std::error_code ignored;
+                std::filesystem::remove(target.temp, ignored);
+            }
+        }
+    };
+
+    // Phase 1: back up originals (in-place) and stage every file without replacing any target.
+    for (auto& target : targets) {
         try {
             if (options.target == SaveTarget::InPlace) {
-                auto backup = out;
+                auto backup = target.out;
                 backup += ".bak";
                 if (!std::filesystem::exists(backup)) {
-                    std::filesystem::copy_file(out, backup);
+                    std::filesystem::copy_file(target.out, backup);
                 }
-            } else if (out.has_parent_path()) {
-                std::filesystem::create_directories(out.parent_path());
+            } else if (target.out.has_parent_path()) {
+                std::filesystem::create_directories(target.out.parent_path());
             }
-            write_file(file, out);
-            report.written.push_back(out);
-            written.emplace_back(file, out);
-            log(LogLevel::Info, std::format("written {}", path_to_utf8(out)));
+            switch (target.file.kind) {
+                case FileKind::Bank: {
+                    const auto bytes = wwiser::write_bank(*banks_.at(target.file.index).root);
+                    write_bytes(target.temp, bytes);
+                    break;
+                }
+                case FileKind::Package: packages_.at(target.file.index).package->write_to(target.temp); break;
+                case FileKind::Media: {
+                    const auto& media = media_.at(target.file.index);
+                    if (media.replacement) {
+                        write_bytes(target.temp, *media.replacement);
+                    } else {
+                        continue;
+                    }
+                    break;
+                }
+            }
+            target.staged = true;
         } catch (const std::exception& e) {
-            report.errors.push_back(std::format("{}: {}", path_to_utf8(out), e.what()));
+            report.errors.push_back(std::format("{}: {}", path_to_utf8(target.out), e.what()));
         }
     }
+    if (!report.errors.empty()) {
+        cleanup_temp();
+        for (const auto& error : report.errors) {
+            log(LogLevel::Error, error);
+        }
+        return report;
+    }
+
+    // Phase 2: preload any disk-backed handles aliasing each target and commit.
+    std::vector<std::pair<FileRef, std::filesystem::path>> written;
+    for (auto& target : targets) {
+        if (!target.staged) {
+            continue;
+        }
+        try {
+            const bool in_place_own_pkg = options.target == SaveTarget::InPlace &&
+                                          target.file.kind == FileKind::Package &&
+                                          !packages_.at(target.file.index).package->source().empty() &&
+                                          same_path(target.out, packages_.at(target.file.index).package->source());
+            load_from_disk(target.out, in_place_own_pkg ? std::optional(target.file.index) : std::nullopt);
+            if (in_place_own_pkg) {
+                packages_.at(target.file.index).package->commit_temp(target.temp, target.out);
+            } else {
+                std::filesystem::rename(target.temp, target.out);
+            }
+            target.committed = true;
+            report.written.push_back(target.out);
+            written.emplace_back(target.file, target.out);
+            log(LogLevel::Info, std::format("written {}", path_to_utf8(target.out)));
+        } catch (const std::exception& e) {
+            report.errors.push_back(std::format("{}: {}", path_to_utf8(target.out), e.what()));
+        }
+    }
+    cleanup_temp();
     if (options.verify) {
         std::ranges::move(verify_files(written), std::back_inserter(report.errors));
     }

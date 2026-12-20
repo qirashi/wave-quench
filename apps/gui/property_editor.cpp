@@ -141,6 +141,10 @@ void PropertyEditor::reset() {
         }
         delete item;
     }
+    if (!pinned_roots_.empty()) {
+        // Keep previous roots alive until deleteLater() widgets finish destroying.
+        QTimer::singleShot(0, this, [roots = std::move(pinned_roots_)] {});
+    }
 }
 
 void PropertyEditor::set_header(const QIcon& icon, const QString& title, const QString& subtitle) {
@@ -190,7 +194,13 @@ void PropertyEditor::show_target(const Target& target) {
     if (pages_->switching()) {
         // Set off by the switch (an edit written as its editor closed): the
         // pages are filled once it is over.
-        QTimer::singleShot(0, this, [this] { show_target(target_); });
+        if (!show_pending_) {
+            show_pending_ = true;
+            QTimer::singleShot(0, this, [this] {
+                show_pending_ = false;
+                show_target(target_);
+            });
+        }
         return;
     }
     reset();
@@ -308,13 +318,21 @@ void PropertyEditor::rebuild() {
 }
 
 void PropertyEditor::rebind(const BankReparse& banks) {
+    const auto& previous = banks.previous_roots();
+    pinned_roots_.insert(pinned_roots_.end(), previous.begin(), previous.end());
     banks.rebind(target_);
     fields_->set_root(nullptr);
 }
 
 void PropertyEditor::refresh() {
     if (pages_->switching()) {
-        QTimer::singleShot(0, this, &PropertyEditor::refresh);  // as in show_target()
+        if (!refresh_pending_) {
+            refresh_pending_ = true;
+            QTimer::singleShot(0, this, [this] {
+                refresh_pending_ = false;
+                refresh();
+            });
+        }
         return;
     }
     if (target_.kind == Target::Kind::Object || target_.kind == Target::Kind::Bank) {

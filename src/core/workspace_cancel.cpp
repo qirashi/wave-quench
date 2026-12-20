@@ -8,9 +8,11 @@
 #include "core/workspace.h"
 
 #include "core/curve_edit.h"
+#include "core/variants.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/errors.h>
+#include <wwiser/finder.h>
 
 #include <algorithm>
 #include <array>
@@ -66,6 +68,49 @@ bool independent(const Change& pair, const Change& other) {
         return true;
     }
     return track_edit(pair.structure) && track_edit(other.structure) && other.object != pair.object;
+}
+
+// Switch IDs in `container_id` that play `child_id` (sorted, unique).
+std::vector<std::int64_t> child_switches(const wwiser::Root& bank, std::int64_t container_id, std::int64_t child_id) {
+    std::vector<std::int64_t> switches;
+    const auto* container = hirc_object(bank, container_id);
+    if (!container || container_kind(*container) != ContainerKind::Switch) {
+        return switches;
+    }
+    const auto* initial = wwiser::find_object(*container, "SwitchCntrInitialValues");
+    if (!initial) {
+        return switches;
+    }
+    for (const auto* child : initial->children()) {
+        if (child->kind() != wwiser::NodeKind::List || child->name() != "SwitchList") {
+            continue;
+        }
+        for (const auto* item : child->children()) {
+            if (item->kind() != wwiser::NodeKind::Object) {
+                continue;
+            }
+            const auto& group = static_cast<const wwiser::Object&>(*item);
+            const auto* id_field = wwiser::direct_field(group, "ulSwitchID");
+            if (!id_field) {
+                continue;
+            }
+            for (const auto* sub : group.children()) {
+                if (sub->kind() != wwiser::NodeKind::Object || sub->name() != "NodeList") {
+                    continue;
+                }
+                for (const auto* entry : sub->children()) {
+                    if (entry->kind() == wwiser::NodeKind::Field && entry->name() == "NodeID" &&
+                        static_cast<const wwiser::Field&>(*entry).int_value() == child_id) {
+                        switches.push_back(id_field->int_value());
+                    }
+                }
+            }
+        }
+    }
+    std::ranges::sort(switches);
+    const auto unique = std::ranges::unique(switches);
+    switches.erase(unique.begin(), unique.end());
+    return switches;
 }
 
 }  // namespace
@@ -143,6 +188,29 @@ bool Workspace::drop_undone(std::size_t bank) {
     }
     if (!pair) {
         return false;
+    }
+    // Never drop or reorder changes that a later change outside this set depends on.
+    std::vector<std::size_t> touched = between;
+    touched.push_back(*pair);
+    touched.push_back(last);
+    for (const auto index : touched) {
+        for (const auto blocker : blockers(index)) {
+            if (std::ranges::find(touched, blocker) == touched.end()) {
+                return false;
+            }
+        }
+    }
+    // Moving a child out of a Switch container and back under a different switch is not a no-op.
+    if (undo.structure == StructureEdit::ChildMoved) {
+        try {
+            const auto before_pair = changes_[*pair].bank_before->parse();
+            if (child_switches(*before_pair, undo.container, undo.object) !=
+                child_switches(*banks_[bank].root, undo.container, undo.object)) {
+                return false;
+            }
+        } catch (const wwiser::Error&) {
+            return false;
+        }
     }
     if (between.empty()) {
         revert_change(last);

@@ -21,10 +21,12 @@ struct Player::Device {
     std::unique_ptr<SoundSource> sound;
     std::mutex mutex;  // the sound, between the device thread and the caller
     std::atomic<bool> finished = false;
+    std::atomic<std::int64_t> position = 0;
     std::atomic<float> peak_left = 0.0f;
     std::atomic<float> peak_right = 0.0f;
 
-    explicit Device(std::unique_ptr<SoundSource> source) : sound(std::move(source)) {}
+    explicit Device(std::unique_ptr<SoundSource> source)
+        : sound(std::move(source)), position(sound ? sound->position() : 0) {}
     ~Device() {
         if (initialized) {
             ma_device_uninit(&device);  // waits for the callback
@@ -40,10 +42,11 @@ struct Player::Device {
         const std::span out(static_cast<float*>(output), std::size_t{frames} * device->playback.channels);
         std::size_t written = 0;
         {
-            const std::lock_guard lock(self.mutex);
-            if (!self.finished) {
+            const std::unique_lock lock(self.mutex, std::try_to_lock);
+            if (lock.owns_lock() && !self.finished) {
                 try {
                     written = self.sound->read(out) * device->playback.channels;
+                    self.position.store(self.sound->position(), std::memory_order_relaxed);
                     self.finished = self.sound->done();
                 } catch (const std::exception&) {
                     // anything escaping a callback of the device thread ends the program
@@ -66,9 +69,14 @@ struct Player::Device {
         if (channels == 1) {
             right = left;
         }
-        // Only this thread raises them; the caller takes them away.
-        peak_left = std::max(peak_left.load(), left);
-        peak_right = std::max(peak_right.load(), right);
+        // Raise without losing a concurrent take_peaks() reset.
+        const auto raise_peak = [](std::atomic<float>& target, float value) noexcept {
+            float current = target.load(std::memory_order_relaxed);
+            while (value > current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
+            }
+        };
+        raise_peak(peak_left, left);
+        raise_peak(peak_right, right);
     }
 };
 
@@ -114,6 +122,7 @@ void Player::replace(std::unique_ptr<SoundSource> sound) {
         const std::lock_guard lock(device_->mutex);
         sound->continue_from(*device_->sound);
         old = std::exchange(device_->sound, std::move(sound));
+        device_->position.store(device_->sound->position(), std::memory_order_relaxed);
         device_->finished = device_->sound->done();
     }
 }
@@ -157,11 +166,7 @@ const StreamFormat* Player::format() const noexcept {
 }
 
 std::int64_t Player::position() const {
-    if (!device_) {
-        return 0;
-    }
-    const std::lock_guard lock(device_->mutex);
-    return device_->sound->position();
+    return device_ ? device_->position.load(std::memory_order_relaxed) : 0;
 }
 
 Player::Peaks Player::take_peaks() noexcept {
@@ -177,6 +182,7 @@ void Player::seek(std::int64_t frame) {
     }
     const std::lock_guard lock(device_->mutex);
     device_->sound->seek(frame);
+    device_->position.store(device_->sound->position(), std::memory_order_relaxed);
     device_->finished = device_->sound->done();
 }
 

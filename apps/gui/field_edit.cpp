@@ -41,6 +41,9 @@ std::optional<double> number_of(const wwiser::FieldValue& value) {
 
 bool editable(const wwiser::FieldRef& field) {
     const auto& stored = field.field();
+    if (field.is_part() && stored.parts_from_other()) {
+        return false;
+    }
     return stored.type() != wwiser::FieldType::Gap && !stored.is_size();
 }
 
