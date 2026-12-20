@@ -164,7 +164,8 @@ struct Change {
     bool drop_references = false;
     std::vector<std::int64_t> removed_objects;
     std::vector<ObjectReference> added_references;
-    std::vector<std::int64_t> detached_media;          // sources that no longer use this ID in the edited bank
+    std::vector<std::int64_t> detached_media;          // media IDs no longer referenced after this edit
+    std::vector<std::int64_t> removed_media;           // DIDX MediaHeader IDs removed by a field edit
     std::vector<wwiser::DroppedReference> dropped;     // removed: references of other objects removed with it
     std::size_t rule = 0;                              // music rules: index in the container's rules
     std::size_t index = 0;                             // curve points: the point; blend tracks: the track

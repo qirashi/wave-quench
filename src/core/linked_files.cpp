@@ -1,5 +1,6 @@
 #include "core/linked_files.h"
 
+#include "core/media.h"
 #include "core/parallel.h"
 
 #include <wwiser/bank_edit.h>
@@ -260,11 +261,11 @@ std::vector<InputFile> banks_with_bytes(std::span<const InputFile> banks, const 
     return found;
 }
 
-// Whether a source or the DIDX of the bank names one of the ids.
+// Whether a media reference or the DIDX of the bank names one of the ids.
 bool names_media(const wwiser::Root& bank, const std::unordered_set<std::int64_t>& ids) {
     for (const auto* item : wwiser::hirc_items(bank)) {
-        for (const auto& source : wwiser::Hierarchy::sources(*item)) {
-            if (ids.contains(source.source_id)) {
+        for (const auto id : referenced_media(*item)) {
+            if (ids.contains(id)) {
                 return true;
             }
         }

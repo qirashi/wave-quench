@@ -156,6 +156,7 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
         } else {
             Change updated = changes_[*existing];
             updated.value = std::move(value);
+            record_field_reference_changes(field, original, updated);
             update_change(*existing, std::move(updated));
         }
     } else if (value != original) {
@@ -173,6 +174,7 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
         change.value = std::move(value);
         change.media_id = media_id;
         change.block = block;
+        record_field_reference_changes(field, original, change);
         insert_change(changes_.size(), std::move(change));
     }
 }

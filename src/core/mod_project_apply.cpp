@@ -249,11 +249,15 @@ private:
             }
             const auto it = new_media_ids_.find(record.media);
             const auto id = it == new_media_ids_.end() ? record.media : it->second;
-            if (!workspace_.media_owners(id).empty()) {
-                throw Skip{ApplyReason::MediaStillUsed};
+            const auto copies = workspace_.locate_media(id);
+            const bool present = std::ranges::any_of(copies, [&](const MediaLocation& copy) {
+                return copy.file == file && (file.kind != FileKind::Package || copy.language == record.language);
+            });
+            if (!present) {
+                throw Skip{ApplyReason::ObjectMissing};
             }
             if (!workspace_.remove_unused_media(file, id, record.language)) {
-                throw Skip{ApplyReason::ObjectMissing};
+                throw Skip{ApplyReason::MediaStillUsed};
             }
             return {index};
         }

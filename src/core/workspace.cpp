@@ -1,5 +1,7 @@
 #include "core/workspace.h"
 
+#include "core/media.h"
+
 #include <wwiser/errors.h>
 #include <wwiser/parser.h>
 
@@ -334,8 +336,8 @@ void Workspace::index_hierarchy() {
     hierarchy_ = std::make_unique<wwiser::Hierarchy>(hierarchy_banks_);
     media_owners_.clear();
     for (const auto* object : hierarchy_->objects()) {
-        for (const auto& source : wwiser::Hierarchy::sources(*object)) {
-            media_owners_.emplace(source.source_id, object);
+        for (const auto id : referenced_media(*object)) {
+            media_owners_.emplace(id, object);
         }
     }
 }

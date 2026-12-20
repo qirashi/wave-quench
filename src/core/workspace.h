@@ -146,8 +146,10 @@ public:
     // A whole copy of the .wem if one is loaded, else a prefetched start;
     // of each, one in_voice_language first.
     std::optional<MediaLocation> preferred_copy(std::int64_t id) const;
-    // Sounds and music tracks that play a .wem.
+    // Objects (sounds, music tracks, FX/AudioDevices) that reference a .wem.
     std::vector<const wwiser::Object*> media_owners(std::int64_t id) const;
+    // Whether any open bank or unopened packed/loose bank compatible with this copy's language references `id`.
+    bool media_in_use(FileRef file, std::int64_t id, std::uint32_t language = 0) const;
     // "ambient.bnk", "voiceover_crew.bnk · ru", "music.pck · ru".
     std::string location_name(const MediaLocation& location) const;
     // All .wem of a file (empty for loose files).
@@ -264,7 +266,7 @@ public:
     // stays in its package: other banks may play it.
     std::vector<wwiser::DroppedReference> remove_variant(const wwiser::Object& container, const wwiser::Object& sound,
                                                  bool drop_references);
-    // Delete a copy in a bank or package only while no loaded source uses the ID.
+    // Delete a copy in a bank or package only while no compatible open or unopened bank uses the ID.
     bool remove_unused_media(FileRef file, std::int64_t media, std::uint32_t language = 0);
     // The child of a Switch container played by the switch `to` instead of
     // `from` (0: by none).
@@ -353,6 +355,8 @@ private:
     void reindex();
     void check_references(std::vector<Issue>& issues) const;
     static void record_reference_changes(const wwiser::Root& before, const wwiser::Root& after, Change& change);
+    static void record_field_reference_changes(const wwiser::FieldRef& field, const wwiser::FieldValue& original,
+                                               Change& change);
     void index_hierarchy();
     void index_languages();
     std::vector<const wwiser::Root*> hierarchy_roots() const;

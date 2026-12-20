@@ -212,21 +212,21 @@ std::vector<wwiser::DroppedReference> Workspace::remove_variant(const wwiser::Ob
 }
 
 bool Workspace::remove_unused_media(FileRef file, std::int64_t media, std::uint32_t language) {
-    if (file.kind == FileKind::Media || !media_owners(media).empty()) {
+    if (file.kind == FileKind::Media) {
         return false;
     }
-    Change change;
-    change.kind = ChangeKind::Structure;
-    change.structure = StructureEdit::UnusedMediaRemoved;
-    change.file = file;
-    change.media = media;
     if (file.kind == FileKind::Package) {
         auto& package = *packages_.at(file.index).package;
         const auto id = static_cast<std::uint64_t>(media);
         const auto* entry = package.find(wwiser::PackageTable::Sounds, id, language);
-        if (!entry) {
+        if (!entry || media_in_use(file, media, language)) {
             return false;
         }
+        Change change;
+        change.kind = ChangeKind::Structure;
+        change.structure = StructureEdit::UnusedMediaRemoved;
+        change.file = file;
+        change.media = media;
         change.location = {file, media, language, static_cast<std::size_t>(entry->size)};
         change.original = package.bytes(*entry);
         change.package_block_size = entry->block_size;
@@ -238,6 +238,11 @@ bool Workspace::remove_unused_media(FileRef file, std::int64_t media, std::uint3
         return true;
     }
     const auto& current = *banks_.at(file.index).root;
+    const auto entries = wwiser::bank_media(current);
+    const auto found = std::ranges::find(entries, media, &wwiser::BankMedia::id);
+    if (found == entries.end() || media_in_use(file, media, 0)) {
+        return false;
+    }
     auto work = wwiser::rebuild(current);
     if (!wwiser::remove_media(*work, media)) {
         return false;
@@ -246,6 +251,11 @@ bool Workspace::remove_unused_media(FileRef file, std::int64_t media, std::uint3
     if (root->error_count() > current.error_count()) {
         throw wwiser::Error(std::format("could not remove {}.wem from {}", media, current.filename()));
     }
+    Change change;
+    change.kind = ChangeKind::Structure;
+    change.structure = StructureEdit::UnusedMediaRemoved;
+    change.file = file;
+    change.media = media;
     replace_bank(file.index, std::move(root), std::move(change));
     return true;
 }

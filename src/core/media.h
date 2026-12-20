@@ -25,4 +25,12 @@ std::unordered_set<std::int64_t> prefetched_media(const wwiser::Root& bank);
 // (prefetched ones too), in the bank's order.
 std::vector<std::int64_t> streamed_media(const wwiser::Root& bank);
 
+// All valid media IDs referenced by an object (AkBankSourceData including
+// non-codec plugins and legacy uFileID, FxBase/AudioDevice AkMediaMap, and
+// CAkMusicTrack pPlaylist AkTrackSrcInfo), deduplicated in bank order.
+std::vector<std::int64_t> referenced_media(const wwiser::Object& object);
+
+// Whether `field` is one of the media-ID reference fields handled by referenced_media().
+bool is_media_reference_field(const wwiser::Field& field);
+
 }  // namespace wq
