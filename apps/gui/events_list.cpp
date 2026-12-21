@@ -498,15 +498,17 @@ void EventsList::add_in_folders(const std::vector<EventRow>& rows, Grouping grou
 const wwiser::Object* EventsList::updated_event(const wwiser::Object* previous) const {
     if (!previous) return nullptr;
     const auto id = object_id(*previous);
-    const bool by_bank = chosen(*group_) == static_cast<int>(Grouping::Bank);
-    const wwiser::Object* result = nullptr;
+    const wwiser::Object* by_id_match = nullptr;
+    const wwiser::Object* exact = nullptr;
     for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
         const auto* event = event_of(item.index());
-        if (event == previous || (!by_bank && id && object_id(*event) == id)) {
-            result = event;
+        if (event == previous) {
+            exact = event;
+        } else if (id && object_id(*event) == id) {
+            by_id_match = event;
         }
     });
-    return result;
+    return exact ? exact : by_id_match;
 }
 
 void EventsList::refresh_language() {
@@ -515,6 +517,25 @@ void EventsList::refresh_language() {
     const auto used = grouping(rows);
     const auto paths = folders_of(workspace, rows, used);
     const auto titles = bank_titles(workspace);
+    struct ExpectedBankEvent {
+        QString bank_title;
+        const wwiser::Object* event;
+    };
+    std::vector<ExpectedBankEvent> expected_bank_events;
+    if (used == Grouping::Bank) {
+        std::map<std::size_t, std::vector<const wwiser::Object*>> by_bank;
+        for (const auto* event : workspace.hierarchy().events()) {
+            by_bank[workspace.bank_index(event->root()).value_or(0)].push_back(event);
+        }
+        for (const auto& [bank, events] : by_bank) {
+            const QString title = bank < titles.size()
+                                      ? titles[bank]
+                                      : (events.empty() ? QString() : qs(events.front()->root().filename()));
+            for (const auto* event : events) {
+                expected_bank_events.push_back({title, event});
+            }
+        }
+    }
     std::unordered_map<std::int64_t, std::size_t> by_id;
     std::unordered_map<const wwiser::Object*, std::size_t> by_pointer;
     for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -533,7 +554,13 @@ void EventsList::refresh_language() {
     for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
         const auto* old = event_of(item.index());
         if (used == Grouping::Bank) {
-            updates.push_back({&item, old, {}});
+            const std::size_t pos = updates.size();
+            if (pos >= expected_bank_events.size() || expected_bank_events[pos].event != old || !item.parent() ||
+                item.parent()->text() != expected_bank_events[pos].bank_title || item.text() != object_title(*old)) {
+                compatible = false;
+                return;
+            }
+            updates.push_back({&item, old, item.toolTip()});
             return;
         }
         std::optional<std::size_t> index;
@@ -565,7 +592,7 @@ void EventsList::refresh_language() {
     const auto selected_id = selected ? object_id(*selected) : std::nullopt;
     const int scroll = tree_->verticalScrollBar()->value();
     const QSignalBlocker selection(tree_->selectionModel());
-    if (!compatible || updates.size() != (used == Grouping::Bank ? workspace.hierarchy().events().size() : rows.size())) {
+    if (!compatible || updates.size() != (used == Grouping::Bank ? expected_bank_events.size() : rows.size())) {
         QSet<QString> expanded;
         const auto visit = [&](auto&& self, const QModelIndex& parent, QStringList path, bool restore) -> void {
             for (int i = 0; i < filter_->rowCount(parent); ++i) {
@@ -583,13 +610,22 @@ void EventsList::refresh_language() {
         rebuild();
         visit(visit, {}, {}, true);
         if (selected) {
+            QModelIndex exact_match;
+            QModelIndex id_match;
             for_each_event(*model_->invisibleRootItem(), [&](QStandardItem& item) {
                 const auto* event = event_of(item.index());
-                if (event == selected || (used != Grouping::Bank && selected_id && object_id(*event) == selected_id)) {
-                    const auto proxy = filter_->mapFromSource(item.index());
-                    if (proxy.isValid()) tree_->setCurrentIndex(proxy);
+                if (event == selected) {
+                    exact_match = item.index();
+                } else if (selected_id && object_id(*event) == selected_id) {
+                    id_match = item.index();
                 }
             });
+            const auto target = exact_match.isValid() ? exact_match : id_match;
+            if (target.isValid()) {
+                const auto proxy = filter_->mapFromSource(target);
+                if (proxy.isValid())
+                    tree_->setCurrentIndex(proxy);
+            }
         }
     } else {
         // Keep the source rows and their persistent indexes. Refilter once after

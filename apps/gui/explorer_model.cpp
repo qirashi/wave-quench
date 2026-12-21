@@ -430,14 +430,32 @@ void ExplorerModel::refresh_language() {
 void ExplorerModel::refresh_branch(Item& parent) {
     const auto& hierarchy = session_.workspace().hierarchy();
     const auto kind = parent.target.kind;
-    if (kind == Target::Kind::Category || kind == Target::Kind::Object) {
-        if (!parent.populated) {
-            return;
+    if (kind == Target::Kind::Category) {
+        std::size_t count = 0;
+        for (const auto* object : wwiser::hirc_items(*parent.target.bank)) {
+            if (object_category(*object) == parent.target.category) {
+                ++count;
+            }
         }
+        const QString text = QString::number(count);
+        if (parent.count != text) {
+            parent.count = text;
+            const auto count_index = index_of(parent).siblingAtColumn(Count);
+            emit dataChanged(count_index, count_index, {Qt::DisplayRole});
+        }
+    }
+    if (kind == Target::Kind::Category || kind == Target::Kind::Object) {
         const auto objects = kind == Target::Kind::Category
                                  ? top_objects(hierarchy, *parent.target.bank, parent.target.category)
                                  : hierarchy.children(*parent.target.object);
         const auto index = index_of(parent);
+        if (!parent.populated) {
+            if (objects.empty()) {
+                parent.populated = true;
+                emit dataChanged(index, index);
+            }
+            return;
+        }
         for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
             if (i < static_cast<int>(parent.children.size()) && parent.children[i]->target.object == objects[i]) {
                 continue;
