@@ -17,7 +17,8 @@ if(MSVC)
 else()
     set(audio_dependency_warnings -w)
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(WQ_FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libswresample libavutil)
+    pkg_check_modules(WQ_FFMPEG REQUIRED IMPORTED_TARGET
+        "libavformat>=59" "libavcodec>=59.24.100" "libswresample>=4" "libavutil>=57")
     find_package(Threads REQUIRED)
 endif()
 

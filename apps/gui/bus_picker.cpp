@@ -28,10 +28,16 @@ constexpr int kBusId = Qt::UserRole;
 class BusPopup final : public QFrame {
 public:
     explicit BusPopup(QWidget* parent)
+#ifdef _WIN32
         : QFrame(parent, Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint) {
         setObjectName(QStringLiteral("busPickerPopup"));
         setAttribute(Qt::WA_TranslucentBackground);
     }
+#else
+        : QFrame(parent, Qt::Popup) {
+        setObjectName(QStringLiteral("busPickerPopup"));
+    }
+#endif
 
 protected:
     void paintEvent(QPaintEvent*) override {

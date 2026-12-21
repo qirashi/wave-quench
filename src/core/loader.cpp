@@ -282,11 +282,7 @@ std::string file_key(const std::filesystem::path& file) {
     const auto absolute = std::filesystem::absolute(file, error);
     auto normal = (error ? file : absolute).lexically_normal();
     const std::string key = wwiser::path_to_utf8(normal.make_preferred());
-#ifdef _WIN32
-    return lowercase(key);  // Windows paths ignore case
-#else
-    return key;
-#endif
+    return lowercase(key);  // keep Windows/Linux project and report lookups consistent
 }
 
 std::optional<FileKind> file_kind(const std::filesystem::path& file) {

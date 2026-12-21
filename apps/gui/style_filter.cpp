@@ -95,7 +95,8 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
 #ifdef __linux__
         case QEvent::Show:
             if (auto* window = qobject_cast<QWidget*>(object); window && window->isWindow()) {
-                const bool dialog = qobject_cast<QDialog*>(window) && !qobject_cast<QFileDialog*>(window);
+                const bool dialog = qobject_cast<QDialog*>(window) && !qobject_cast<QFileDialog*>(window) &&
+                                    window->windowFlags().testFlag(Qt::FramelessWindowHint);
                 const bool custom_main =
                     qobject_cast<QMainWindow*>(window) && window->windowFlags().testFlag(Qt::FramelessWindowHint);
                 if ((dialog || custom_main) &&
@@ -158,8 +159,12 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
 }
 
 void StyleFilter::make_translucent(QWidget* window) {
+#ifdef _WIN32
     window->setAttribute(Qt::WA_TranslucentBackground);
     window->overrideWindowFlags(window->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+#else
+    Q_UNUSED(window);
+#endif
 }
 
 // Plain mouse wheel notches over a scroll area's viewport or vertical bar.

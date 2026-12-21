@@ -31,6 +31,7 @@
 #else
 #include "gui_text.h"
 
+#include <QElapsedTimer>
 #include <QMouseEvent>
 
 #include <array>
@@ -82,6 +83,16 @@ constexpr int kResizeCorner = 12;
 bool supports_client_title_bar() {
     const auto platform = QGuiApplication::platformName();
     return platform == QLatin1StringView("xcb") || platform.startsWith(QLatin1StringView("wayland"));
+}
+
+bool is_fixed_size(const QWidget* window) {
+    if (window->windowFlags().testFlag(Qt::MSWindowsFixedSizeDialogHint)) {
+        return true;
+    }
+    if (const auto* layout = window->layout(); layout && layout->sizeConstraint() == QLayout::SetFixedSize) {
+        return true;
+    }
+    return window->minimumWidth() >= window->maximumWidth() && window->minimumHeight() >= window->maximumHeight();
 }
 
 class ResizeHandle final : public QWidget {
@@ -173,14 +184,14 @@ public:
         const bool show_min_max = main_window != nullptr;
 #endif
         if (show_min_max) {
-            QToolButton* minimize = create_button(kMinimizeGlyph, "titleBarButton");
+            minimize_ = create_button(kMinimizeGlyph, "titleBarButton");
             maximize_ = create_button(kMaximizeGlyph, "titleBarButton");
-            buttons_layout->addWidget(minimize);
+            buttons_layout->addWidget(minimize_);
             buttons_layout->addWidget(maximize_);
-            connect(minimize, &QToolButton::clicked, window, &QWidget::showMinimized);
+            connect(minimize_, &QToolButton::clicked, window, &QWidget::showMinimized);
             connect(maximize_, &QToolButton::clicked, window, [this] { toggle_maximized(); });
 #ifdef __linux__
-            localized(minimize, Text::WindowMinimize, &QWidget::setAccessibleName);
+            localized(minimize_, Text::WindowMinimize, &QWidget::setAccessibleName);
             bind_ui_text(this, [this] { update_maximize_button(); });
 #endif
         }
@@ -241,7 +252,11 @@ public:
     }
 
 #ifdef _WIN32
-    ~TitleBar() override { qApp->removeNativeEventFilter(this); }
+    ~TitleBar() override {
+        if (qApp) {
+            qApp->removeNativeEventFilter(this);
+        }
+    }
 #endif
 
     QWidget* bar() const { return bar_; }
@@ -344,7 +359,14 @@ public:
 #endif
 
 private:
-    void toggle_maximized() { window_->isMaximized() ? window_->showNormal() : window_->showMaximized(); }
+    void toggle_maximized() {
+#ifndef _WIN32
+        if (is_dialog_ && is_fixed_size(window_)) {
+            return;
+        }
+#endif
+        window_->isMaximized() ? window_->showNormal() : window_->showMaximized();
+    }
 
     void update_maximize_button() {
         const bool maximized = window_->isMaximized();
@@ -504,7 +526,11 @@ private:
     // WM_NCCALCSIZE, since Qt adds them to the frame margins it maps the window
     // geometry with.
     void update_frame() {
-        auto* native = window_->windowHandle()->nativeInterface<QNativeInterface::Private::QWindowsWindow>();
+        auto* handle = window_->windowHandle();
+        if (!handle || hwnd_ == nullptr) {
+            return;
+        }
+        auto* native = handle->nativeInterface<QNativeInterface::Private::QWindowsWindow>();
         if (native == nullptr) {
             return;
         }
@@ -538,6 +564,7 @@ private:
     }
 #else
     bool handle_title_mouse(QEvent* event) {
+        const bool wayland = QGuiApplication::platformName().startsWith(QLatin1StringView("wayland"));
         switch (event->type()) {
             case QEvent::MouseButtonPress:
             case QEvent::MouseButtonDblClick: {
@@ -547,7 +574,22 @@ private:
                 }
                 if (event->type() == QEvent::MouseButtonDblClick) {
                     drag_origin_.reset();
+                    last_press_.invalidate();
                     toggle_maximized();
+                } else if (wayland) {
+                    if (last_press_.isValid() && last_press_.elapsed() <= QApplication::doubleClickInterval() &&
+                        (mouse->globalPosition() - last_press_pos_).manhattanLength() <
+                            QApplication::startDragDistance()) {
+                        last_press_.invalidate();
+                        toggle_maximized();
+                        return true;
+                    }
+                    last_press_.start();
+                    last_press_pos_ = mouse->globalPosition();
+                    // Keep the Wayland button-press serial fresh for strict compositors.
+                    if (auto* handle = window_->windowHandle()) {
+                        return handle->startSystemMove();
+                    }
                 } else {
                     // A system move grabs the pointer. Wait for a drag so a click can still become a double-click.
                     drag_origin_ = mouse->globalPosition();
@@ -573,7 +615,16 @@ private:
     }
 
     void update_resize_border() {
-        const bool resizable = !window_->isMaximized() && !window_->isFullScreen();
+        const bool fixed = is_fixed_size(window_);
+        if (is_dialog_) {
+            if (minimize_) {
+                minimize_->setVisible(!fixed);
+            }
+            if (maximize_) {
+                maximize_->setVisible(!fixed);
+            }
+        }
+        const bool resizable = !fixed && !window_->isMaximized() && !window_->isFullScreen();
         const int border = resizable ? kResizeBorder : 0;
         const QMargins margins(border, border, border, border);
         if (window_->contentsMargins() != margins) {
@@ -582,11 +633,13 @@ private:
         const int width = window_->width();
         const int height = window_->height();
         constexpr int corner = kResizeCorner;
+        const int edge_w = std::max(0, width - 2 * corner);
+        const int edge_h = std::max(0, height - 2 * corner);
         const std::array<QRect, 8> rects = {
-            QRect(corner, 0, width - 2 * corner, border),
-            QRect(corner, height - border, width - 2 * corner, border),
-            QRect(0, corner, border, height - 2 * corner),
-            QRect(width - border, corner, border, height - 2 * corner),
+            QRect(corner, 0, edge_w, border),
+            QRect(corner, height - border, edge_w, border),
+            QRect(0, corner, border, edge_h),
+            QRect(width - border, corner, border, edge_h),
             QRect(0, 0, corner, corner),
             QRect(width - corner, 0, corner, corner),
             QRect(0, height - corner, corner, corner),
@@ -607,6 +660,7 @@ private:
     QLabel* icon_ = nullptr;
     QLabel* caption_ = nullptr;
     QWidget* buttons_ = nullptr;
+    QToolButton* minimize_ = nullptr;
     QToolButton* maximize_ = nullptr;
 
 #ifdef _WIN32
@@ -617,6 +671,8 @@ private:
 #else
     std::array<ResizeHandle*, 8> resize_handles_{};
     std::optional<QPointF> drag_origin_;
+    QElapsedTimer last_press_;
+    QPointF last_press_pos_;
 #endif
 };
 

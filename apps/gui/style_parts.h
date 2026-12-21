@@ -37,7 +37,11 @@
 namespace wq::gui::style_parts {
 // Menus: the radius of their corners, and the size of the radio button of an
 // item (the one the style picks is meant for regular-height items).
+#ifdef _WIN32
 constexpr int kMenuRadius = 6;
+#else
+constexpr int kMenuRadius = 0;
+#endif
 constexpr int kMenuIndicatorSize = 14;
 
 // The small icons of resources/icons/12 (chevrons, check boxes).

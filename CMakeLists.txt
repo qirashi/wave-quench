@@ -636,7 +636,12 @@ qt_add_resources(wavequench_gui "app_assets"
 
 # Qt's own texts in Russian (standard buttons, menus of text fields); ours
 # are in src/i18n.
-set(WAVEQUENCH_QT_RUSSIAN "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_ru.qm")
+if(IS_ABSOLUTE "${QT6_INSTALL_TRANSLATIONS}")
+    set(WAVEQUENCH_QT_TRANSLATIONS_DIR "${QT6_INSTALL_TRANSLATIONS}")
+else()
+    set(WAVEQUENCH_QT_TRANSLATIONS_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}")
+endif()
+set(WAVEQUENCH_QT_RUSSIAN "${WAVEQUENCH_QT_TRANSLATIONS_DIR}/qtbase_ru.qm")
 set_source_files_properties("${WAVEQUENCH_QT_RUSSIAN}" PROPERTIES QT_RESOURCE_ALIAS qtbase_ru.qm)
 qt_add_resources(wavequench_gui "qt_translations"
     PREFIX "/i18n"
@@ -650,11 +655,13 @@ if(WAVEQUENCH_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
     add_test(NAME gui.reflect COMMAND wavequench_gui_tests --reflect
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/reflect/ReflectTest.bnk")
-    set_tests_properties(gui.properties gui.reflect PROPERTIES
+    add_test(NAME gui.language COMMAND wavequench_gui_tests --language
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
+    set_tests_properties(gui.properties gui.reflect gui.language PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
     if(WIN32)
-        set_tests_properties(gui.properties gui.reflect PROPERTIES
+        set_tests_properties(gui.properties gui.reflect gui.language PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 endif()
@@ -666,7 +673,19 @@ if(WIN32)
         --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The GUI already embeds the Qt translation it loads.
-    set(qt_deploy_options NO_TRANSLATIONS INCLUDE_PLUGINS qwayland)
+    if(QT6_INSTALL_PLUGINS)
+        if(IS_ABSOLUTE "${QT6_INSTALL_PLUGINS}")
+            set(WAVEQUENCH_QT_PLUGINS_DIR "${QT6_INSTALL_PLUGINS}")
+        else()
+            set(WAVEQUENCH_QT_PLUGINS_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
+        endif()
+    else()
+        set(WAVEQUENCH_QT_PLUGINS_DIR "${QT6_INSTALL_PREFIX}/plugins")
+    endif()
+    set(qt_deploy_options NO_TRANSLATIONS)
+    if(EXISTS "${WAVEQUENCH_QT_PLUGINS_DIR}/platforms/libqwayland.so")
+        list(APPEND qt_deploy_options INCLUDE_PLUGINS qwayland)
+    endif()
 endif()
 qt_generate_deploy_app_script(
     TARGET wavequench
@@ -679,10 +698,10 @@ set(QT_PLATFORM_NOTICE "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(QT_PLATFORM_LIBRARIES "Qt shared libraries under lib/")
     set(qt_linux_modules)
-    if(EXISTS "${QT6_INSTALL_PREFIX}/plugins/platforms/libqwayland.so")
+    if(EXISTS "${WAVEQUENCH_QT_PLUGINS_DIR}/platforms/libqwayland.so")
         list(APPEND qt_linux_modules qtwayland)
     endif()
-    if(EXISTS "${QT6_INSTALL_PREFIX}/plugins/imageformats/libqsvg.so")
+    if(EXISTS "${WAVEQUENCH_QT_PLUGINS_DIR}/imageformats/libqsvg.so")
         list(APPEND qt_linux_modules qtsvg)
     endif()
     foreach(module IN LISTS qt_linux_modules)

@@ -8,6 +8,7 @@
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <cctype>
 #include <format>
 #include <map>
 #include <stdexcept>
@@ -24,6 +25,21 @@ std::string generic_text(const std::filesystem::path& path) {
     std::string text = wwiser::path_to_utf8(path);
     std::ranges::replace(text, '\\', '/');
     return text;
+}
+
+bool is_windows_drive_path(std::string_view text) noexcept {
+    return text.size() >= 3 && std::isalpha(static_cast<unsigned char>(text[0])) && text[1] == ':' &&
+           (text[2] == '/' || text[2] == '\\');
+}
+
+bool is_portable_absolute(std::string_view text) noexcept {
+    return is_windows_drive_path(text) || text.starts_with('/') || text.starts_with('\\');
+}
+
+std::filesystem::path portable_path(std::string_view text) {
+    std::string normalized(text);
+    std::ranges::replace(normalized, '\\', '/');
+    return wwiser::utf8_to_path(normalized);
 }
 
 // `path` below `base` ("." for `base` itself), or nothing if it is more than
@@ -237,7 +253,7 @@ std::optional<ChangeRecord> record_of(const Workspace& workspace, const Change& 
             break;
     }
     record.source = content.source(change.source, record.wem);
-    record.source_path = change.source.empty() ? std::string() : wwiser::path_to_utf8(change.source);
+    record.source_path = change.source.empty() ? std::string() : generic_text(change.source);
     return record;
 }
 
@@ -271,14 +287,9 @@ std::string project_path_text(const std::filesystem::path& folder, const std::fi
 }
 
 std::filesystem::path project_path(std::string_view text, const std::filesystem::path& project_file) {
-    const auto path = wwiser::utf8_to_path(text);
-#ifndef _WIN32
-    // Keep an unavailable Windows drive path intact for the folder chooser.
-    if (text.size() >= 3 && text[1] == ':' && text[2] == '/') {
-        return path.lexically_normal();
-    }
-#endif
-    return (path.is_absolute() ? path : project_file.parent_path() / path).lexically_normal();
+    const auto path = portable_path(text);
+    return (is_portable_absolute(text) || path.is_absolute() ? path : project_file.parent_path() / path)
+        .lexically_normal();
 }
 
 SaveOptions export_options(const ModProject& project) {
@@ -291,8 +302,8 @@ SaveOptions export_options(const ModProject& project) {
 }
 
 std::filesystem::path game_file_path(const std::filesystem::path& game_folder, const ProjectFile& file) {
-    const auto path = wwiser::utf8_to_path(file.path);
-    return (path.is_absolute() ? path : game_folder / path).lexically_normal();
+    const auto path = portable_path(file.path);
+    return (is_portable_absolute(file.path) || path.is_absolute() ? path : game_folder / path).lexically_normal();
 }
 
 std::filesystem::path common_folder(const Workspace& workspace) {
@@ -410,7 +421,8 @@ std::vector<InputFile> project_inputs(const ModProject& project) {
     }
     for (const auto& file : project.files) {
         // With the whole folder only the files added from elsewhere.
-        if (file.bank == 0 && (!project.whole_folder || wwiser::utf8_to_path(file.path).is_absolute())) {
+        if (file.bank == 0 &&
+            (!project.whole_folder || is_portable_absolute(file.path) || portable_path(file.path).is_absolute())) {
             paths.push_back(game_file_path(project.game_folder, file));
         }
     }
