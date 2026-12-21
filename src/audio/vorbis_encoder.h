@@ -34,7 +34,9 @@ public:
     long block_size(int index) const;
 
     // The whole sound; it must have the encoder's channels.
-    std::vector<VorbisPacket> encode(const Pcm& pcm);
+    // Set `xiph_channel_order` for standard Ogg Vorbis streams (Vorbis I §4.3.9);
+    // Wwise WEM Vorbis keeps WAV channel order.
+    std::vector<VorbisPacket> encode(const Pcm& pcm, bool xiph_channel_order = false);
 
 private:
     struct State;

@@ -102,23 +102,50 @@ Layout layout_of(const WemVorbisFormat& format, std::span<const WemVorbisPacket>
     return layout;
 }
 
-std::vector<std::uint8_t> seek_table(std::uint32_t granularity, const Layout& layout,
-                                     std::span<const WemVorbisPacket> packets, std::size_t setup_size) {
+std::optional<std::vector<std::uint8_t>> try_seek_table(std::uint32_t granularity, const Layout& layout,
+                                                        std::span<const WemVorbisPacket> packets,
+                                                        std::size_t setup_size) {
+    constexpr std::uint32_t kMinPacketFrames = 0x80;
+    constexpr std::uint32_t kMaxPacketFrames = 0x8000;
+    constexpr std::size_t kMaxByteStep = std::numeric_limits<std::uint16_t>::max();
     std::vector<std::uint8_t> table;
     std::uint32_t last_frame = 0;
     std::size_t last_offset = 0;
     std::size_t offset = 2 + setup_size;  // from the start of the setup
     ByteWriter out(table);
     for (std::size_t i = 0; i < packets.size(); ++i) {
-        if (layout.starts[i] - last_frame >= granularity) {
-            out.u16(checked_u16(layout.starts[i] - last_frame, "a seek table step"));
-            out.u16(checked_u16(offset - last_offset, "a seek table step"));
+        const std::size_t next_offset = offset + 2 + packets[i].bytes.size();
+        const std::uint32_t delta_frames = layout.starts[i] - last_frame;
+        const bool byte_would_overflow =
+            i > 0 && delta_frames >= kMinPacketFrames && (next_offset - last_offset) > kMaxByteStep;
+        if (delta_frames >= granularity || byte_would_overflow) {
+            const std::size_t delta_bytes = offset - last_offset;
+            if (delta_frames > kMaxPacketFrames || delta_bytes > kMaxByteStep) {
+                return std::nullopt;
+            }
+            out.u16(delta_frames);
+            out.u16(static_cast<std::uint32_t>(delta_bytes));
             last_frame = layout.starts[i];
             last_offset = offset;
         }
-        offset += 2 + packets[i].bytes.size();
+        offset = next_offset;
     }
     return table;
+}
+
+std::vector<std::uint8_t> seek_table(std::uint32_t granularity, const Layout& layout,
+                                     std::span<const WemVorbisPacket> packets, std::size_t setup_size) {
+    std::uint32_t g = std::max(granularity, kMinGranularity);
+    while (g >= kMinGranularity) {
+        if (auto table = try_seek_table(g, layout, packets, setup_size)) {
+            return *table;
+        }
+        if (g == kMinGranularity) {
+            break;
+        }
+        g = std::max(g / 2, kMinGranularity);
+    }
+    return {};
 }
 
 // The loop of "fmt ": bytes from the start of the setup (after the seek
@@ -182,7 +209,8 @@ std::vector<std::uint8_t> fmt_chunk(const WemVorbisFormat& format, std::uint32_t
     out.u32(static_cast<std::uint32_t>(format.sample_rate));
     const auto bytes_per_second =
         frames > 0 ? static_cast<std::uint64_t>(data_size) * static_cast<std::uint64_t>(format.sample_rate) / frames : 0;
-    out.u32(static_cast<std::uint32_t>(bytes_per_second));
+    out.u32(static_cast<std::uint32_t>(
+        std::min<std::uint64_t>(bytes_per_second, std::numeric_limits<std::uint32_t>::max())));
     out.u16(0);  // block align
     out.u16(0);  // bits per sample
     out.u16(kFmtExtraSize);

@@ -77,9 +77,25 @@ long VorbisEncoder::block_size(int index) const {
     return vorbis_info_blocksize(&state_->info, index);
 }
 
-std::vector<VorbisPacket> VorbisEncoder::encode(const Pcm& pcm) {
+std::vector<VorbisPacket> VorbisEncoder::encode(const Pcm& pcm, bool xiph_channel_order) {
     if (pcm.channels != state_->info.channels) {
         throw std::invalid_argument("the sound has other channels than the encoder");
+    }
+    static constexpr int kMap3[] = {0, 2, 1};
+    static constexpr int kMap5[] = {0, 2, 1, 3, 4};
+    static constexpr int kMap6[] = {0, 2, 1, 4, 5, 3};
+    static constexpr int kMap7[] = {0, 2, 1, 5, 6, 4, 3};
+    static constexpr int kMap8[] = {0, 2, 1, 6, 7, 4, 5, 3};
+    const int* wav_order = nullptr;
+    if (xiph_channel_order) {
+        switch (pcm.channels) {
+            case 3: wav_order = kMap3; break;
+            case 5: wav_order = kMap5; break;
+            case 6: wav_order = kMap6; break;
+            case 7: wav_order = kMap7; break;
+            case 8: wav_order = kMap8; break;
+            default: break;
+        }
     }
     std::vector<VorbisPacket> packets;
     const auto channels = static_cast<std::size_t>(pcm.channels);
@@ -88,7 +104,8 @@ std::vector<VorbisPacket> VorbisEncoder::encode(const Pcm& pcm) {
         float** buffer = vorbis_analysis_buffer(&state_->dsp, static_cast<int>(count));
         for (std::size_t i = 0; i < count; ++i) {
             for (std::size_t c = 0; c < channels; ++c) {
-                buffer[c][i] = pcm.samples[(frame + i) * channels + c];
+                const std::size_t src = wav_order ? static_cast<std::size_t>(wav_order[c]) : c;
+                buffer[c][i] = pcm.samples[(frame + i) * channels + src];
             }
         }
         vorbis_analysis_wrote(&state_->dsp, static_cast<int>(count));

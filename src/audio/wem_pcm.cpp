@@ -8,6 +8,9 @@
 
 #include <wwiser/wem.h>
 
+#include <algorithm>
+#include <array>
+#include <limits>
 #include <stdexcept>
 
 namespace wq::audio {
@@ -35,15 +38,29 @@ void set_u32(std::vector<std::uint8_t>& fmt, std::size_t offset, std::uint32_t v
     set_u16(fmt, offset + 2, value >> 16);
 }
 
+constexpr std::array<std::uint8_t, 16> kPcmSubtypeGuid{0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+                                                       0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71};
+
 std::vector<std::uint8_t> pcm_fmt(std::span<const std::uint8_t> original, const Pcm& pcm) {
     const auto block_align = static_cast<std::uint32_t>(pcm.channels * kBits / 8);
     const auto info = wwiser::read_wem_info(original);
     const auto original_fmt = wem_fmt(original);
     if (info && (info->format_tag == kPcm || info->format_tag == kPcmExtensible)) {
         auto fmt = original_fmt;
-        set_u32(fmt, kBytesPerSecond, static_cast<std::uint32_t>(pcm.sample_rate) * block_align);
+        const auto bytes_per_second = static_cast<std::uint64_t>(pcm.sample_rate) * block_align;
+        set_u32(fmt, kBytesPerSecond,
+                static_cast<std::uint32_t>(
+                    std::min<std::uint64_t>(bytes_per_second, std::numeric_limits<std::uint32_t>::max())));
         set_u16(fmt, kBlockAlign, block_align);
         set_u16(fmt, kBitsPerSample, kBits);
+        if (info->format_tag == kPcmExtensible) {
+            if (fmt.size() >= 0x28) {
+                set_u16(fmt, 0x12, kBits);
+                std::copy(kPcmSubtypeGuid.begin(), kPcmSubtypeGuid.end(), fmt.begin() + 0x18);
+            } else if (fmt.size() >= 0x14 && u16_at(fmt, 0x12) != 0) {
+                set_u16(fmt, 0x12, kBits);
+            }
+        }
         return fmt;
     }
     std::vector<std::uint8_t> fmt;
@@ -88,20 +105,31 @@ std::vector<std::uint8_t> encode_adpcm_like(std::span<const std::uint8_t> origin
     if (pcm.channels <= 0) {
         throw std::invalid_argument("ADPCM needs at least one channel");
     }
-    const std::size_t frame_size = u16_at(fmt, kBlockAlign) / static_cast<std::size_t>(pcm.channels);
+    const auto ch = static_cast<std::size_t>(pcm.channels);
+    const std::size_t block_align = u16_at(fmt, kBlockAlign);
+    if (block_align == 0 || block_align % ch != 0) {
+        throw std::runtime_error("the original has an unsupported ADPCM block size");
+    }
+    const std::size_t frame_size = block_align / ch;
     const std::uint16_t tag = u16_at(fmt, 0);
     std::vector<std::uint8_t> data;
     std::size_t frames_per_block = 0;
     if (tag == kPtAdpcm) {
-        data = encode_ptadpcm(pcm, frame_size);
         frames_per_block = ptadpcm_frame_samples(frame_size);
+        if (frames_per_block <= 2) {
+            throw std::runtime_error("the original has an unsupported PTADPCM block size");
+        }
+        data = encode_ptadpcm(pcm, frame_size);
     } else if (tag == kImaAdpcm) {
+        if (frame_size != kImaFrameSize) {
+            throw std::runtime_error("the original has an unsupported IMA ADPCM block size");
+        }
         data = encode_wwise_ima(pcm);
         frames_per_block = kImaFrameSamples;
     } else {
         throw std::runtime_error("the original isn't an ADPCM .wem");
     }
-    const std::size_t blocks = data.size() / (frame_size * static_cast<std::size_t>(pcm.channels));
+    const std::size_t blocks = data.size() / block_align;
     return wem_of(fmt, pcm, blocks * frames_per_block, data);
 }
 

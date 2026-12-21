@@ -113,9 +113,13 @@ std::vector<Candidate> setup_candidates(const WemVorbisFormat& format, bool coup
     std::vector<Candidate> candidates;
     for (int step = kMinWemQuality; step <= kMaxWemQuality; ++step) {
         const float quality = static_cast<float>(step) / 10.0f;
-        VorbisEncoder encoder(format.channels, format.sample_rate, quality, coupling);
-        if (auto setup = setup_at(format, encoder)) {
-            candidates.push_back({quality, coupling, std::move(*setup)});
+        try {
+            VorbisEncoder encoder(format.channels, format.sample_rate, quality, coupling);
+            if (auto setup = setup_at(format, encoder)) {
+                candidates.push_back({quality, coupling, std::move(*setup)});
+            }
+        } catch (const std::runtime_error&) {
+            continue;
         }
     }
     return candidates;
@@ -219,8 +223,8 @@ std::vector<std::uint8_t> encode_vorbis_like(std::span<const std::uint8_t> origi
     const WemVorbisFormat format = read_wem_vorbis_format(original_wem);
     check_length(pcm);
     auto candidates = setup_candidates(format);
-    if (candidates.empty() && format.channels == 6) {
-        // aoTuV defaults to a dedicated coupled 5.1 template. Wwise can use the uncoupled template.
+    if (candidates.empty() && format.channels > 1) {
+        // aoTuV defaults to coupled templates for stereo/5.1. Wwise can use the uncoupled template.
         candidates = setup_candidates(format, false);
     }
     if (candidates.empty()) {

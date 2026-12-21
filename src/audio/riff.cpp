@@ -92,6 +92,8 @@ std::vector<std::uint8_t> chunk_bytes(std::string_view tag, std::span<const std:
 }
 
 std::vector<std::uint8_t> riff_wave(std::span<const std::uint8_t> chunks, std::span<const std::uint8_t> data) {
+    // Do not pad the trailing data chunk: Wwise CAkSrcBankVorbis requires
+    // uMediaSize == data_offset + data_size (chunks before data are padded by chunk_bytes).
     const std::size_t riff_size = 4 + chunks.size() + kChunkHeader + data.size();
     if (riff_size > std::numeric_limits<std::uint32_t>::max()) {
         throw std::runtime_error("the sound is too long for a .wem");

@@ -1,6 +1,8 @@
 #include "audio/pcm.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -100,6 +102,45 @@ Pcm with_channels(const Pcm& pcm, int channels) {
     Pcm out{channels, pcm.sample_rate, {}, pcm.loop, pcm.markers};
     out.ambisonic = pcm.ambisonic;
     out.samples.reserve(pcm.frames() * static_cast<std::size_t>(channels));
+    std::vector<double> left_weights;
+    std::vector<double> right_weights;
+    double left_sum = 0.0;
+    double right_sum = 0.0;
+    if (channels == 2 && pcm.channels > 2) {
+        static constexpr std::array<std::uint32_t, 9> kMasks{0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3F, 0x13F, 0x63F};
+        constexpr std::uint32_t kLeftBits = 0x1u | 0x10u | 0x40u | 0x200u | 0x1000u | 0x8000u;
+        constexpr std::uint32_t kRightBits = 0x2u | 0x20u | 0x80u | 0x400u | 0x4000u | 0x20000u;
+        const std::uint32_t mask =
+            pcm.channel_mask && std::popcount(*pcm.channel_mask) == pcm.channels
+                ? *pcm.channel_mask
+                : (pcm.channels >= 0 && pcm.channels < static_cast<int>(kMasks.size()) ? kMasks[pcm.channels] : 0u);
+        left_weights.resize(static_cast<std::size_t>(pcm.channels));
+        right_weights.resize(static_cast<std::size_t>(pcm.channels));
+        std::uint32_t remaining = mask;
+        for (int c = 0; c < pcm.channels; ++c) {
+            double wl = 0.0;
+            double wr = 0.0;
+            if (mask != 0) {
+                const std::uint32_t bit = remaining & (~remaining + 1u);
+                remaining ^= bit;
+                if ((bit & kLeftBits) != 0) {
+                    wl = 1.0;
+                } else if ((bit & kRightBits) != 0) {
+                    wr = 1.0;
+                } else {
+                    wl = 0.5;
+                    wr = 0.5;
+                }
+            } else {
+                wl = (c % 2 == 0) ? 1.0 : 0.0;
+                wr = (c % 2 == 1) ? 1.0 : 0.0;
+            }
+            left_weights[c] = wl;
+            right_weights[c] = wr;
+            left_sum += wl;
+            right_sum += wr;
+        }
+    }
     for (std::size_t f = 0; f < pcm.frames(); ++f) {
         const float* frame = pcm.samples.data() + f * static_cast<std::size_t>(pcm.channels);
         if (channels == 1 && !pcm.ambisonic) {
@@ -107,8 +148,14 @@ Pcm with_channels(const Pcm& pcm, int channels) {
         } else if (channels == 2 && pcm.channels == 1) {
             out.samples.insert(out.samples.end(), 2, frame[0]);
         } else if (channels == 2) {
-            out.samples.push_back(average(frame, 0, 2, pcm.channels));
-            out.samples.push_back(average(frame, 1, 2, pcm.channels));
+            double left = 0.0;
+            double right = 0.0;
+            for (int c = 0; c < pcm.channels; ++c) {
+                left += left_weights[c] * frame[c];
+                right += right_weights[c] * frame[c];
+            }
+            out.samples.push_back(left_sum > 0.0 ? static_cast<float>(left / left_sum) : 0.0f);
+            out.samples.push_back(right_sum > 0.0 ? static_cast<float>(right / right_sum) : 0.0f);
         } else {
             for (int c = 0; c < channels; ++c) {
                 out.samples.push_back(c < pcm.channels ? frame[c] : 0.0f);

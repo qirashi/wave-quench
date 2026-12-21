@@ -28,7 +28,7 @@ std::vector<std::uint8_t> ogg_vorbis_file(const Pcm& pcm, float quality) {
     }
     stream.pages_to(file, true);
 
-    auto packets = encoder.encode(pcm);
+    auto packets = encoder.encode(pcm, true);
     for (std::size_t i = 0; i < packets.size(); ++i) {
         stream.add(packets[i].bytes, packets[i].granule, false, i + 1 == packets.size());
         stream.pages_to(file, false);

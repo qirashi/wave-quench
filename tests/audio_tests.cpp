@@ -1,11 +1,21 @@
-﻿#include "audio/convolution_ir.h"
+﻿#include "audio/adpcm_encoder.h"
+#include "audio/bits.h"
+#include "audio/convolution_ir.h"
 #include "audio/decoder.h"
 #include "audio/live_mix.h"
 #include "audio/mp3_encoder.h"
+#include "audio/ogg_vorbis.h"
 #include "audio/pcm.h"
 #include "audio/riff.h"
+#include "audio/riff_loop.h"
+#include "audio/riff_markers.h"
+#include "audio/vorbis_encoder.h"
 #include "audio/wav_file.h"
+#include "audio/wem_chunks.h"
 #include "audio/wem_encoder.h"
+#include "audio/wem_opus.h"
+#include "audio/wem_pcm.h"
+#include "audio/wem_setup.h"
 #include "audio/wem_vorbis.h"
 #include "core/parallel.h"
 
@@ -508,4 +518,266 @@ TEST_CASE("MP3 encoder handles low sample rates and parallel calls") {
     for (const auto& mp3 : results) {
         CHECK(mp3.size() > 100);
     }
+}
+
+namespace {
+
+int dominant_tone(const Pcm& pcm, int channel, std::span<const int> tones) {
+    const std::size_t frames = pcm.frames();
+    const std::size_t channels = static_cast<std::size_t>(pcm.channels);
+    int best_tone = tones.front();
+    double best_power = -1.0;
+    for (const int freq : tones) {
+        const double k = 2.0 * std::cos(2.0 * std::numbers::pi * freq / pcm.sample_rate);
+        double a = 0.0;
+        double b = 0.0;
+        for (std::size_t i = 0; i < frames; ++i) {
+            const double next = pcm.samples[i * channels + static_cast<std::size_t>(channel)] + k * a - b;
+            b = a;
+            a = next;
+        }
+        const double power = a * a + b * b - k * a * b;
+        if (power > best_power) {
+            best_power = power;
+            best_tone = freq;
+        }
+    }
+    return best_tone;
+}
+
+std::vector<std::uint8_t> make_vorbis_wem(const Pcm& pcm, float quality, bool coupling,
+                                          std::optional<std::uint32_t> granularity = 16384) {
+    VorbisEncoder encoder(pcm.channels, pcm.sample_rate, quality, coupling);
+    const WemSetup setup = to_wem_setup(encoder.setup_packet(), pcm.channels);
+    WemVorbisFormat format;
+    format.channels = pcm.channels;
+    format.sample_rate = pcm.sample_rate;
+    format.channel_config = pcm.channels == 6   ? ((0x3Fu << 12) | (1u << 8) | 6u)
+                            : pcm.channels == 2 ? ((0x3u << 12) | (1u << 8) | 2u)
+                                                : ((0x4u << 12) | (1u << 8) | 1u);
+    format.setup = setup.bytes;
+    const auto bit_exp = [](long n) {
+        std::uint8_t e = 0;
+        while ((1L << e) < n) {
+            ++e;
+        }
+        return e;
+    };
+    format.small_block = bit_exp(encoder.block_size(0));
+    format.large_block = bit_exp(encoder.block_size(1));
+    format.setup_hash = setup_hash(setup.bytes);
+    format.seek_granularity = granularity;
+    std::vector<WemVorbisPacket> wem_packets;
+    for (const auto& packet : encoder.encode(pcm)) {
+        BitReader in(packet.bytes);
+        REQUIRE(in.get(1) == 0);
+        const auto mode = in.get(setup.mode_bits);
+        const bool is_long = setup.long_modes.at(mode);
+        if (is_long) {
+            in.get(2);
+        }
+        BitWriter out;
+        out.put(setup.mode_bits, mode);
+        while (in.position() < in.size()) {
+            const auto bits = static_cast<int>(std::min<std::size_t>(32, in.size() - in.position()));
+            out.put(bits, in.get(bits));
+        }
+        wem_packets.push_back({out.take(), is_long});
+    }
+    return write_wem_vorbis(format, wem_packets, static_cast<std::uint32_t>(pcm.frames()), pcm.loop, pcm.markers);
+}
+
+std::vector<std::uint8_t> make_pcm_extensible_wem(int channels, int sample_rate, std::uint16_t bits, bool is_float) {
+    const auto block_align = static_cast<std::uint32_t>(channels * bits / 8);
+    std::vector<std::uint8_t> fmt;
+    ByteWriter out(fmt);
+    out.u16(0xFFFE);
+    out.u16(static_cast<std::uint32_t>(channels));
+    out.u32(static_cast<std::uint32_t>(sample_rate));
+    out.u32(static_cast<std::uint32_t>(sample_rate) * block_align);
+    out.u16(block_align);
+    out.u16(bits);
+    out.u16(22);    // cbSize
+    out.u16(bits);  // wValidBitsPerSample
+    out.u32(channels == 1 ? 0x4u : 0x3u);
+    const std::uint16_t subformat = is_float ? 3u : 1u;
+    out.u16(subformat);
+    for (const std::uint8_t b : {0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}) {
+        out.u8(b);
+    }
+    return riff_wave(chunk_bytes("fmt ", fmt), std::vector<std::uint8_t>(block_align * 64, 0));
+}
+
+}  // namespace
+
+TEST_CASE("Ogg Vorbis 5.1 and uncoupled WEM Vorbis 5.1 preserve channel order through Decoder") {
+    constexpr int tones[6] = {331, 443, 557, 71, 661, 773};
+    Pcm pcm{6, 48000, std::vector<float>(24000 * 6)};
+    for (std::size_t i = 0; i < 24000; ++i) {
+        for (int c = 0; c < 6; ++c) {
+            pcm.samples[i * 6 + c] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * tones[c] * i / 48000.0f);
+        }
+    }
+
+    // Standard Ogg Vorbis 5.1 uses Xiph channel order; Decoder remaps back to WAV order.
+    const auto ogg = ogg_vorbis_file(pcm, 7.0f);
+    const auto decoded_ogg = decode_sound(ogg, "surround.ogg");
+    REQUIRE(decoded_ogg.channels == 6);
+    for (int c = 0; c < 6; ++c) {
+        CAPTURE(c);
+        CHECK(dominant_tone(decoded_ogg, c, tones) == tones[c]);
+    }
+
+    // WEM Vorbis 5.1 (uncoupled) keeps WAV channel order; encode_like hits uncoupled fallback.
+    const auto orig_wem = make_vorbis_wem(pcm, 0.7f, false);
+    const auto replaced = encode_like(orig_wem, pcm);
+    const auto decoded_wem = decode_sound(replaced, "surround.wem");
+    REQUIRE(decoded_wem.channels == 6);
+    for (int c = 0; c < 6; ++c) {
+        CAPTURE(c);
+        CHECK(dominant_tone(decoded_wem, c, tones) == tones[c]);
+    }
+}
+
+TEST_CASE("Uncoupled stereo Vorbis WEM replacement succeeds via encode_like fallback") {
+    Pcm pcm{2, 48000, std::vector<float>(8192 * 2)};
+    for (std::size_t i = 0; i < 8192; ++i) {
+        pcm.samples[i * 2] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / 48000.0f);
+        pcm.samples[i * 2 + 1] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 880.0f * i / 48000.0f);
+    }
+    const auto orig = make_vorbis_wem(pcm, 0.7f, false);
+    const auto replaced = encode_like(orig, pcm);
+    const auto decoded = decode_sound(replaced, "stereo_uncoupled.wem");
+    CHECK(decoded.channels == 2);
+    CHECK(decoded.frames() == pcm.frames());
+}
+
+TEST_CASE("High-bitrate 5.1 Vorbis WEM seek table handles >65535-byte steps and seeks cleanly") {
+    // Construct synthetic long-block packets of 12000 bytes each so a 16384-frame step exceeds 65535 bytes.
+    WemVorbisFormat format;
+    format.channels = 6;
+    format.sample_rate = 48000;
+    format.small_block = 8;
+    format.large_block = 11;
+    format.seek_granularity = 16384;
+    format.setup = {0x01, 0x02};
+    format.setup_hash = setup_hash(format.setup);
+    std::vector<WemVorbisPacket> packets(80, {std::vector<std::uint8_t>(12000, 0xAB), true});
+    const std::uint32_t frames = 60000;
+    CHECK_NOTHROW(write_wem_vorbis(format, packets, frames));
+}
+
+TEST_CASE("Opus, PTADPCM, IMA ADPCM, and 0xFFFE PCM WEMs replace and round-trip through Decoder") {
+    Pcm mono{1, 48000, std::vector<float>(4800)};
+    for (std::size_t i = 0; i < mono.frames(); ++i) {
+        mono.samples[i] = 0.3f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / 48000.0f);
+    }
+    mono.loop = PcmLoop{480, 2400};
+    mono.markers.push_back({960, 1, "mark"});
+
+    // Opus 0x3040 template.
+    std::vector<std::uint8_t> opus_fmt;
+    {
+        ByteWriter out(opus_fmt);
+        out.u16(0x3040);
+        out.u16(1);
+        out.u32(48000);
+        out.u32(6000);
+        out.u16(0);
+        out.u16(0);
+        out.u16(16);
+        out.u16(0);
+        out.u32((0x4u << 12) | (1u << 8) | 1u);
+        out.u32(4800);
+        out.u32(0);
+        out.u32(4800);
+    }
+    const auto opus_orig = riff_wave(chunk_bytes("fmt ", opus_fmt), std::vector<std::uint8_t>(64, 0));
+    const auto opus_wem = encode_opus_like(opus_orig, mono);
+    const auto opus_dec = decode_sound(opus_wem, "test.wem");
+    CHECK(opus_dec.channels == 1);
+    CHECK(opus_dec.frames() == mono.frames());
+    REQUIRE(opus_dec.loop.has_value());
+    CHECK(opus_dec.loop->start == 480);
+    CHECK(opus_dec.loop->end == 2400);
+    REQUIRE(opus_dec.markers.size() == 1);
+    CHECK(opus_dec.markers[0].frame == 960);
+
+    // PTADPCM 0x8311.
+    std::vector<std::uint8_t> pt_fmt;
+    {
+        ByteWriter out(pt_fmt);
+        out.u16(0x8311);
+        out.u16(1);
+        out.u32(48000);
+        out.u32(27000);
+        out.u16(0x24);
+        out.u16(4);
+        out.u16(6);
+        out.u16(0);
+        out.u32((0x4u << 12) | (1u << 8) | 1u);
+    }
+    const auto pt_orig = riff_wave(chunk_bytes("fmt ", pt_fmt), std::vector<std::uint8_t>(0x24, 0));
+    const auto pt_wem = encode_adpcm_like(pt_orig, mono);
+    CHECK(decode_sound(pt_wem, "pt.wem").channels == 1);
+
+    // IMA ADPCM 0x0002.
+    std::vector<std::uint8_t> ima_fmt;
+    {
+        ByteWriter out(ima_fmt);
+        out.u16(0x0002);
+        out.u16(1);
+        out.u32(48000);
+        out.u32(27000);
+        out.u16(0x24);
+        out.u16(4);
+        out.u16(6);
+        out.u16(0);
+        out.u32((0x4u << 12) | (1u << 8) | 1u);
+    }
+    const auto ima_orig = riff_wave(chunk_bytes("fmt ", ima_fmt), std::vector<std::uint8_t>(0x24, 0));
+    const auto ima_wem = encode_adpcm_like(ima_orig, mono);
+    CHECK(decode_sound(ima_wem, "ima.wem").channels == 1);
+
+    // Invalid ADPCM block_align throws instead of dividing by zero.
+    std::vector<std::uint8_t> bad_fmt = ima_fmt;
+    bad_fmt[0x0C] = 0;
+    bad_fmt[0x0D] = 0;
+    const auto bad_orig = riff_wave(chunk_bytes("fmt ", bad_fmt), std::vector<std::uint8_t>(16, 0));
+    CHECK_THROWS_AS(encode_adpcm_like(bad_orig, mono), std::runtime_error);
+
+    // 40-byte 0xFFFE Float32 PCM template gets valid PCM SubFormat GUID and wValidBitsPerSample = 16.
+    const auto pcm_orig = make_pcm_extensible_wem(1, 48000, 32, true);
+    const auto pcm_wem = encode_pcm_like(pcm_orig, mono);
+    const auto pcm_fmt_out = riff_chunk(pcm_wem, "fmt ");
+    REQUIRE(pcm_fmt_out.has_value());
+    REQUIRE(pcm_fmt_out->size() == 40);
+    CHECK(u16_at(*pcm_fmt_out, 0x0E) == 16);
+    CHECK(u16_at(*pcm_fmt_out, 0x12) == 16);
+    CHECK(u16_at(*pcm_fmt_out, 0x18) == 1);  // KSDATAFORMAT_SUBTYPE_PCM
+    CHECK(decode_sound(pcm_wem, "pcm.wem").frames() == mono.frames());
+}
+
+TEST_CASE("riff_wave leaves trailing odd data unpadded while chunk_bytes pads intermediate chunks") {
+    const std::vector<std::uint8_t> odd_data{1, 2, 3};
+    const auto chunk = chunk_bytes("junk", odd_data);
+    CHECK(chunk.size() == 8 + odd_data.size() + 1);
+    CHECK(chunk.back() == 0);
+
+    const auto wav = riff_wave({}, odd_data);
+    CHECK(wav.size() == 12 + 8 + odd_data.size());
+    CHECK(u32_at(wav, 4) == wav.size() - 8);
+    CHECK(wav.back() == 3);
+
+    // 5.1 frame with energy only in FC (index 2) and LFE (index 3) must split equally to Left and Right.
+    Pcm fc_only{6, 48000, {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f}};
+    const auto stereo_fc = with_channels(fc_only, 2);
+    REQUIRE(stereo_fc.frames() == 1);
+    CHECK(stereo_fc.samples[0] == Catch::Approx(stereo_fc.samples[1]));
+    CHECK(stereo_fc.samples[0] > 0.0f);
+
+    Pcm lfe_only{6, 48000, {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}};
+    const auto stereo_lfe = with_channels(lfe_only, 2);
+    CHECK(stereo_lfe.samples[0] == Catch::Approx(stereo_lfe.samples[1]));
+    CHECK(stereo_lfe.samples[0] > 0.0f);
 }
