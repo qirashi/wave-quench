@@ -657,11 +657,12 @@ if(WAVEQUENCH_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/reflect/ReflectTest.bnk")
     add_test(NAME gui.language COMMAND wavequench_gui_tests --language
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
-    set_tests_properties(gui.properties gui.reflect gui.language PROPERTIES
+    add_test(NAME gui.plugins COMMAND wavequench_gui_tests --plugins)
+    set_tests_properties(gui.properties gui.reflect gui.language gui.plugins PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
     if(WIN32)
-        set_tests_properties(gui.properties gui.reflect gui.language PROPERTIES
+        set_tests_properties(gui.properties gui.reflect gui.language gui.plugins PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 endif()

@@ -17,8 +17,7 @@ struct WemDecoderMemory {
 };
 
 // `quality` 0..10 as in Wwise, `channels` 1 or 2, block sizes in samples.
-// None where it wasn't measured or the setup of aoTuV isn't the one of Wwise
-// (mono at quality 0 and 1 with blocks of 256/2048).
+// None where it wasn't measured.
 std::optional<WemDecoderMemory> wem_decoder_memory(int channels, long small_block, long large_block, int quality);
 
 }  // namespace wq::audio

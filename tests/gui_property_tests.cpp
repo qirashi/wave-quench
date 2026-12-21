@@ -20,6 +20,7 @@
 #include "core/object_params.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QElapsedTimer>
@@ -40,6 +41,8 @@
 
 #include <wwiser/fnv.h>
 
+#include <bit>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -392,6 +395,357 @@ void check_language(MainWindow& window, Session& session, const QTemporaryDir& w
     std::cout << "GUI language switching regression passed\n";
 }
 
+QTreeWidgetItem* find_row(ValueTable& table, const QString& tooltip) {
+    for (QTreeWidgetItemIterator it(&table); *it; ++it) {
+        if ((*it)->toolTip(0) == tooltip) {
+            return *it;
+        }
+    }
+    return nullptr;
+}
+
+void show_plugin_tab(PropertyEditor& editor) {
+    auto* pages = editor.findChild<PageStack*>();
+    require(pages, "property pages missing");
+    for (int i = 0; i < pages->count(); ++i) {
+        if (pages->title(i) == tx(Text::PropsTabPlugin)) {
+            emit pages->chosen(i);
+            pages->show_page(i);
+            QApplication::processEvents();
+            return;
+        }
+    }
+    throw std::runtime_error("plugin tab missing");
+}
+
+ValueTable& current_plugin_table(PropertyEditor& editor) {
+    auto* pages = editor.findChild<PageStack*>();
+    require(pages && pages->current_page(), "plugin page missing");
+    auto* table = pages->current_page()->findChild<ValueTable*>();
+    require(table, "plugin value table missing");
+    return *table;
+}
+
+void edit_table_text(ValueTable& table, QTreeWidgetItem& row, int column, const QString& text) {
+    table.scrollToItem(&row, QAbstractItemView::PositionAtCenter);
+    table.setCurrentItem(&row, column);
+    table.editItem(&row, column);
+    auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget());
+    if (!line || !table.viewport()->isAncestorOf(line)) {
+        const auto lines = table.viewport()->findChildren<QLineEdit*>();
+        line = lines.isEmpty() ? nullptr : lines.last();
+    }
+    require(line, "delegate QLineEdit missing");
+    line->setText(text);
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(line, &enter);
+    QApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void edit_table_choice(ValueTable& table, QTreeWidgetItem& row, int column, qlonglong value) {
+    table.scrollToItem(&row, QAbstractItemView::PositionAtCenter);
+    table.setCurrentItem(&row, column);
+    table.editItem(&row, column);
+    auto* combo = qobject_cast<QComboBox*>(QApplication::focusWidget());
+    if (!combo || !table.viewport()->isAncestorOf(combo)) {
+        const auto combos = table.viewport()->findChildren<QComboBox*>();
+        combo = combos.isEmpty() ? nullptr : combos.last();
+    }
+    require(combo, "delegate QComboBox missing");
+    const int idx = combo->findData(value);
+    require(idx >= 0, "delegate choice value missing");
+    combo->setCurrentIndex(idx);
+    emit combo->activated(idx);
+    QApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void check_plugins(MainWindow& window, Session& session, PropertyEditor& editor, const QTemporaryDir& work) {
+    constexpr std::int64_t kMatrixId = 20001;
+    constexpr std::int64_t kTremoloId = 20002;
+    constexpr std::uint32_t kMatrixFxId = 0x00730003;
+    constexpr std::uint32_t kTremoloFxId = 0x00830003;
+
+    auto write_u32 = [](std::vector<std::uint8_t>& out, std::uint32_t v) {
+        for (int i = 0; i < 4; ++i) {
+            out.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+        }
+    };
+    auto write_u16 = [](std::vector<std::uint8_t>& out, std::uint16_t v) {
+        out.push_back(static_cast<std::uint8_t>(v));
+        out.push_back(static_cast<std::uint8_t>(v >> 8));
+    };
+    auto write_f32 = [&](std::vector<std::uint8_t>& out, float v) { write_u32(out, std::bit_cast<std::uint32_t>(v)); };
+    auto write_chunk = [&](std::vector<std::uint8_t>& bank, const char tag[4], const std::vector<std::uint8_t>& body) {
+        bank.insert(bank.end(), tag, tag + 4);
+        write_u32(bank, static_cast<std::uint32_t>(body.size()));
+        bank.insert(bank.end(), body.begin(), body.end());
+    };
+    auto make_fx_body = [&](std::uint32_t id, std::uint32_t fx_id, const std::vector<std::uint8_t>& params) {
+        std::vector<std::uint8_t> body;
+        write_u32(body, id);
+        write_u32(body, fx_id);
+        write_u32(body, static_cast<std::uint32_t>(params.size()));
+        body.insert(body.end(), params.begin(), params.end());
+        body.push_back(0);  // uNumBankData
+        write_u16(body, 0); // ulNumRTPC
+        body.push_back(0);  // ulNumStateProps
+        body.push_back(0);  // ulNumStateGroups
+        write_u16(body, 0); // numValues
+        return body;
+    };
+
+    std::vector<std::uint8_t> matrix_params;
+    write_f32(matrix_params, 4.0f);    // ReverbTime
+    write_f32(matrix_params, 2.0f);    // HFRatio
+    write_u32(matrix_params, 8u);      // NumberOfDelays
+    write_f32(matrix_params, -96.3f);  // DryLevel
+    write_f32(matrix_params, -35.0f);  // WetLevel
+    write_f32(matrix_params, 0.0f);    // PreDelay
+    matrix_params.push_back(1);        // ProcessLFE
+    write_u32(matrix_params, 0u);      // DelayLengthsMode = Default
+    require(matrix_params.size() == 29, "unexpected Matrix Reverb param size");
+
+    std::vector<std::uint8_t> tremolo_params;
+    write_f32(tremolo_params, 100.0f);  // ModDepth
+    write_f32(tremolo_params, 1.0f);    // ModFrequency
+    write_u32(tremolo_params, 0u);      // ModWaveform = Sine
+    write_f32(tremolo_params, 0.0f);    // ModSmoothing
+    write_f32(tremolo_params, 50.0f);   // ModPWM
+    write_f32(tremolo_params, 0.0f);    // ModPhaseOffset
+    write_u32(tremolo_params, 0u);      // ModPhaseMode
+    write_f32(tremolo_params, 0.0f);    // ModPhaseSpread
+    write_f32(tremolo_params, 0.0f);    // OutputGain
+    tremolo_params.push_back(1);        // ProcessCenter
+    tremolo_params.push_back(1);        // ProcessLFE
+    require(tremolo_params.size() == 38, "unexpected Tremolo param size");
+
+    std::vector<std::uint8_t> bkhd;
+    write_u32(bkhd, 135);
+    write_u32(bkhd, 9000);
+    write_u32(bkhd, 0);
+    write_u32(bkhd, 0);
+    write_u32(bkhd, 0);
+
+    std::vector<std::uint8_t> hirc;
+    write_u32(hirc, 2u);
+    const auto matrix_body = make_fx_body(static_cast<std::uint32_t>(kMatrixId), kMatrixFxId, matrix_params);
+    hirc.push_back(0x10);  // CAkFxShareSet (v135)
+    write_u32(hirc, static_cast<std::uint32_t>(matrix_body.size()));
+    hirc.insert(hirc.end(), matrix_body.begin(), matrix_body.end());
+    const auto tremolo_body = make_fx_body(static_cast<std::uint32_t>(kTremoloId), kTremoloFxId, tremolo_params);
+    hirc.push_back(0x10);  // CAkFxShareSet (v135)
+    write_u32(hirc, static_cast<std::uint32_t>(tremolo_body.size()));
+    hirc.insert(hirc.end(), tremolo_body.begin(), tremolo_body.end());
+
+    std::vector<std::uint8_t> bank_bytes;
+    write_chunk(bank_bytes, "BKHD", bkhd);
+    write_chunk(bank_bytes, "HIRC", hirc);
+
+    const QString bank_path = work.filePath(QStringLiteral("plugins.bnk"));
+    {
+        QFile file(bank_path);
+        require(file.open(QIODevice::WriteOnly | QIODevice::Truncate), "could not write plugin fixture");
+        require(file.write(reinterpret_cast<const char*>(bank_bytes.data()),
+                           static_cast<qint64>(bank_bytes.size())) == static_cast<qint64>(bank_bytes.size()),
+                "short write on plugin fixture");
+    }
+
+    const auto open = [&](const QString& path) {
+        window.open({path});
+        wait_for([&] { return !session.busy(); }, "plugin bank load timed out");
+    };
+    const auto fx_obj = [&](std::int64_t id) -> const wwiser::Object& {
+        const auto* obj = session.workspace().hierarchy().object(id);
+        require(obj != nullptr, "plugin fixture object missing");
+        return *obj;
+    };
+    const auto fx_params = [&](std::int64_t id) { return wq::read_effect(fx_obj(id)).params; };
+    const auto read_f32 = [](const std::vector<std::uint8_t>& data, std::size_t offset) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, data.data() + offset, 4);
+        return std::bit_cast<float>(bits);
+    };
+    const auto read_u32 = [](const std::vector<std::uint8_t>& data, std::size_t offset) {
+        std::uint32_t value = 0;
+        std::memcpy(&value, data.data() + offset, 4);
+        return value;
+    };
+
+    // --- Matrix Reverb editor ---
+    open(bank_path);
+    require(fx_params(kMatrixId).size() == 29, "initial Matrix Reverb block size mismatch");
+    focus_sound(editor, fx_obj(kMatrixId));
+    show_plugin_tab(editor);
+
+    auto* table = &current_plugin_table(editor);
+    require(find_row(*table, QStringLiteral("DelayTime1")) == nullptr, "default Matrix Reverb should hide DelayTime1");
+    auto* mode_combo = table->findChild<QComboBox*>(QStringLiteral("DelayLengthsMode"));
+    auto* count_combo = table->findChild<QComboBox*>(QStringLiteral("NumberOfDelays"));
+    require(mode_combo && count_combo, "Matrix Reverb combo boxes missing");
+    require(mode_combo->currentData().toLongLong() == 0, "initial DelayLengthsMode should be Default");
+    require(count_combo->currentData().toLongLong() == 8, "initial NumberOfDelays should be 8");
+
+    const int custom_idx = mode_combo->findData(qlonglong{1});
+    require(custom_idx >= 0, "Custom delay mode choice missing");
+    mode_combo->setCurrentIndex(custom_idx);
+    emit mode_combo->activated(custom_idx);
+    wait_for([&] { return fx_params(kMatrixId).size() == 29 + 8 * 4; }, "Matrix Reverb switch to Custom failed");
+
+    table = &current_plugin_table(editor);
+    mode_combo = table->findChild<QComboBox*>(QStringLiteral("DelayLengthsMode"));
+    require(mode_combo && mode_combo->property("modifiedValue").toBool(),
+            "DelayLengthsMode combo was not marked modified");
+    for (int i = 1; i <= 8; ++i) {
+        require(find_row(*table, QStringLiteral("DelayTime%1").arg(i)) != nullptr,
+                "missing custom DelayTime row after switching to Custom");
+    }
+
+    auto* changes = window.findChild<ChangesView*>();
+    require(changes != nullptr, "Changes view missing");
+    const QString matrix_change =
+        tx(Text::ChangesMatrixReverb).arg(named_id(session.workspace().names(), kMatrixId));
+    bool found_matrix_change = false;
+    for (auto* list : changes->findChildren<QTreeWidget*>()) {
+        for (QTreeWidgetItemIterator it(list); *it; ++it) {
+            found_matrix_change |= (*it)->text(0) == matrix_change;
+        }
+    }
+    require(found_matrix_change, "Changes view missing Matrix Reverb structural edit");
+
+    // Edit DelayTime1 inline.
+    auto* delay1_row = find_row(*table, QStringLiteral("DelayTime1"));
+    require(delay1_row != nullptr, "DelayTime1 row missing");
+    edit_table_text(*table, *delay1_row, 1, QStringLiteral("25.5"));
+    require(std::fabs(read_f32(fx_params(kMatrixId), 29) - 25.5f) < 1e-4f, "DelayTime1 inline edit did not persist");
+
+    // Switch NumberOfDelays to 12.
+    table = &current_plugin_table(editor);
+    count_combo = table->findChild<QComboBox*>(QStringLiteral("NumberOfDelays"));
+    require(count_combo != nullptr, "NumberOfDelays combo missing after DelayTime1 edit");
+    const int idx12 = count_combo->findData(qlonglong{12});
+    require(idx12 >= 0, "NumberOfDelays choice 12 missing");
+    count_combo->setCurrentIndex(idx12);
+    emit count_combo->activated(idx12);
+    wait_for([&] { return fx_params(kMatrixId).size() == 29 + 12 * 4; }, "Matrix Reverb resize to 12 delays failed");
+
+    table = &current_plugin_table(editor);
+    require(find_row(*table, QStringLiteral("DelayTime12")) != nullptr, "DelayTime12 row missing after resize");
+
+    session.undo();
+    require(fx_params(kMatrixId).size() == 61, "Matrix Reverb undo did not restore 61 bytes");
+    session.redo();
+    require(fx_params(kMatrixId).size() == 77, "Matrix Reverb redo did not restore 77 bytes");
+
+    table = &current_plugin_table(editor);
+    mode_combo = table->findChild<QComboBox*>(QStringLiteral("DelayLengthsMode"));
+    require(mode_combo != nullptr, "DelayLengthsMode combo missing after redo");
+    const int default_idx = mode_combo->findData(qlonglong{0});
+    require(default_idx >= 0, "Default delay mode choice missing");
+    mode_combo->setCurrentIndex(default_idx);
+    emit mode_combo->activated(default_idx);
+    wait_for([&] { return fx_params(kMatrixId).size() == 29; }, "Matrix Reverb switch back to Default failed");
+    table = &current_plugin_table(editor);
+    require(find_row(*table, QStringLiteral("DelayTime1")) == nullptr, "DelayTime1 should hide in Default mode");
+
+    session.undo();
+    wait_for([&] { return fx_params(kMatrixId).size() == 77; }, "Matrix Reverb undo back to 77 bytes failed");
+
+    // --- BlockValue editor (Wwise Tremolo) ---
+    focus_sound(editor, fx_obj(kTremoloId));
+    show_plugin_tab(editor);
+    const auto tremolo_fields = wq::plugin_fields(fx_obj(kTremoloId));
+    require(!tremolo_fields.fields.empty(), "Tremolo plugin fields missing");
+    for (const auto& field : tremolo_fields.fields) {
+        require(field.block.has_value(), "expected Tremolo fields to be backed by BlockValue");
+    }
+
+    // Number (F32): OutputGain at offset 32.
+    table = &current_plugin_table(editor);
+    auto* gain_row = find_row(*table, QStringLiteral("OutputGain"));
+    require(gain_row != nullptr, "OutputGain row missing");
+    edit_table_text(*table, *gain_row, 1, QStringLiteral("999"));
+    require(read_f32(fx_params(kTremoloId), 32) == 0.0f, "out-of-range BlockValue edit should be rejected");
+
+    table = &current_plugin_table(editor);
+    gain_row = find_row(*table, QStringLiteral("OutputGain"));
+    require(gain_row != nullptr, "OutputGain row missing after rejected edit");
+    edit_table_text(*table, *gain_row, 1, QStringLiteral("-6.5"));
+    require(std::fabs(read_f32(fx_params(kTremoloId), 32) - (-6.5f)) < 1e-4f, "OutputGain BlockValue edit failed");
+    table = &current_plugin_table(editor);
+    gain_row = find_row(*table, QStringLiteral("OutputGain"));
+    require(gain_row && gain_row->foreground(1).color() == colors::modified() &&
+                gain_row->background(1).color() == colors::modified_background(),
+            "modified BlockValue number row not highlighted");
+
+    // Choice (U32): ModWaveform at offset 8.
+    auto* wave_row = find_row(*table, QStringLiteral("ModWaveform"));
+    require(wave_row != nullptr, "ModWaveform row missing");
+    edit_table_choice(*table, *wave_row, 1, 2);
+    require(read_u32(fx_params(kTremoloId), 8) == 2u, "ModWaveform BlockValue choice edit failed");
+    table = &current_plugin_table(editor);
+    wave_row = find_row(*table, QStringLiteral("ModWaveform"));
+    require(wave_row && wave_row->foreground(1).color() == colors::modified() &&
+                wave_row->background(1).color() == colors::modified_background(),
+            "modified BlockValue choice row not highlighted");
+
+    // Flag (U8): ProcessLFE at offset 37.
+    auto* lfe_row = find_row(*table, QStringLiteral("ProcessLFE"));
+    require(lfe_row && lfe_row->checkState(1) == Qt::Checked, "ProcessLFE should start checked");
+    lfe_row->setCheckState(1, Qt::Unchecked);
+    QApplication::processEvents();
+    require(fx_params(kTremoloId)[37] == 0u, "ProcessLFE BlockValue flag edit failed");
+    table = &current_plugin_table(editor);
+    lfe_row = find_row(*table, QStringLiteral("ProcessLFE"));
+    require(lfe_row && lfe_row->foreground(1).color() == colors::modified() &&
+                lfe_row->background(1).color() == colors::modified_background(),
+            "modified BlockValue flag row not highlighted");
+
+    // Undo / redo all three BlockValue edits.
+    session.undo();
+    require(fx_params(kTremoloId)[37] == 1u, "undo did not restore ProcessLFE");
+    session.undo();
+    require(read_u32(fx_params(kTremoloId), 8) == 0u, "undo did not restore ModWaveform");
+    session.undo();
+    require(read_f32(fx_params(kTremoloId), 32) == 0.0f, "undo did not restore OutputGain");
+    session.redo();
+    require(std::fabs(read_f32(fx_params(kTremoloId), 32) - (-6.5f)) < 1e-4f, "redo did not restore OutputGain");
+    session.redo();
+    require(read_u32(fx_params(kTremoloId), 8) == 2u, "redo did not restore ModWaveform");
+    session.redo();
+    require(fx_params(kTremoloId)[37] == 0u, "redo did not restore ProcessLFE");
+
+    // Save project and export bank, then reopen both and verify persistence.
+    const auto project = work.filePath(QStringLiteral("plugins.wqmod"));
+    require(!session.save_mod_project(project, {}), "could not save the plugins project");
+    wq::SaveOptions options;
+    options.folder = to_path(work.filePath(QStringLiteral("plugins_out")));
+    const auto saved = session.save(options);
+    require(saved.errors.empty() && saved.written.size() == 1, "could not export the edited plugins bank");
+
+    const auto check_persisted = [&](const char* context) {
+        const auto mp = fx_params(kMatrixId);
+        const auto tp = fx_params(kTremoloId);
+        require(mp.size() == 77, context);
+        require(std::fabs(read_f32(mp, 29) - 25.5f) < 1e-4f, context);
+        require(tp.size() == 38, context);
+        require(std::fabs(read_f32(tp, 32) - (-6.5f)) < 1e-4f, context);
+        require(read_u32(tp, 8) == 2u, context);
+        require(tp[37] == 0u, context);
+    };
+
+    session.close_all();
+    open(qs(saved.written.front()));
+    check_persisted("reopened exported bank lost plugin edits");
+
+    session.close_all();
+    open(project);
+    check_persisted("reopened mod project lost plugin edits");
+
+    std::cout << "GUI Matrix Reverb and BlockValue widget tests passed\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -400,7 +754,8 @@ int main(int argc, char** argv) {
     const QTemporaryDir work;
     const bool reflect = args.size() == 3 && args.at(1) == QStringLiteral("--reflect");
     const bool language = args.size() == 3 && args.at(1) == QStringLiteral("--language");
-    if ((!reflect && !language && args.size() != 2) || !work.isValid()) {
+    const bool plugins = args.size() == 2 && args.at(1) == QStringLiteral("--plugins");
+    if ((!reflect && !language && !plugins && args.size() != 2) || !work.isValid()) {
         std::cerr << "Expected a bank path and a writable temporary directory.\n";
         return 1;
     }
@@ -426,6 +781,11 @@ int main(int argc, char** argv) {
             }
             if (language) {
                 check_language(window, session, work);
+                app.exit(0);
+                return;
+            }
+            if (plugins) {
+                check_plugins(window, session, editor, work);
                 app.exit(0);
                 return;
             }

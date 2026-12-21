@@ -129,19 +129,22 @@ struct LibraryBook {
     std::uint32_t id = 0;
 };
 
-std::vector<LibraryBook> codebook_library() {
-    std::vector<LibraryBook> library;
-    const unsigned count = wavequench_wem_codebook_count();
-    library.reserve(count);
-    for (unsigned id = 0; id < count; ++id) {
-        unsigned size = 0;
-        const unsigned char* data = wavequench_wem_codebook(id, &size);
-        if (!data) {
-            continue;
+const std::vector<LibraryBook>& codebook_library() {
+    static const std::vector<LibraryBook> library = [] {
+        std::vector<LibraryBook> books;
+        const unsigned count = wavequench_wem_codebook_count();
+        books.reserve(count);
+        for (unsigned id = 0; id < count; ++id) {
+            unsigned size = 0;
+            const unsigned char* data = wavequench_wem_codebook(id, &size);
+            if (!data) {
+                continue;
+            }
+            BitReader in({data, size});
+            books.push_back({read_packed_codebook(in), id});
         }
-        BitReader in({data, size});
-        library.push_back({read_packed_codebook(in), id});
-    }
+        return books;
+    }();
     return library;
 }
 
@@ -166,7 +169,7 @@ void copy(BitReader& in, BitWriter& out, int bits) {
 }
 
 void convert_codebooks(BitReader& in, BitWriter& out, std::span<const std::uint16_t> codebook_suffix) {
-    const auto library = codebook_library();
+    const auto& library = codebook_library();
     const auto count = in.get(8) + 1;
     if (codebook_suffix.size() > count) {
         throw std::runtime_error("Vorbis setup has fewer codebooks than expected");

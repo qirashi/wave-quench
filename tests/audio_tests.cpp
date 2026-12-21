@@ -2,10 +2,13 @@
 #include "audio/bits.h"
 #include "audio/convolution_ir.h"
 #include "audio/decoder.h"
+#include "audio/flac_encoder.h"
 #include "audio/live_mix.h"
+#include "audio/md5.h"
 #include "audio/mp3_encoder.h"
 #include "audio/ogg_vorbis.h"
 #include "audio/pcm.h"
+#include "audio/player.h"
 #include "audio/riff.h"
 #include "audio/riff_loop.h"
 #include "audio/riff_markers.h"
@@ -23,12 +26,21 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <complex>
+#include <cstdint>
+#include <format>
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <thread>
 
 using namespace wq::audio;
 
@@ -780,4 +792,557 @@ TEST_CASE("riff_wave leaves trailing odd data unpadded while chunk_bytes pads in
     const auto stereo_lfe = with_channels(lfe_only, 2);
     CHECK(stereo_lfe.samples[0] == Catch::Approx(stereo_lfe.samples[1]));
     CHECK(stereo_lfe.samples[0] > 0.0f);
+}
+
+namespace {
+
+std::string md5_hex(const std::array<std::uint8_t, 16>& digest) {
+    std::string out;
+    out.reserve(32);
+    for (const auto byte : digest) {
+        out += std::format("{:02x}", byte);
+    }
+    return out;
+}
+
+std::array<std::uint8_t, 16> compute_md5(std::string_view text) {
+    Md5 md5;
+    md5.add({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
+    return md5.finish();
+}
+
+std::uint32_t u32_be(std::span<const std::uint8_t> bytes, std::size_t offset) {
+    return (std::uint32_t{bytes[offset]} << 24) | (std::uint32_t{bytes[offset + 1]} << 16) |
+           (std::uint32_t{bytes[offset + 2]} << 8) | std::uint32_t{bytes[offset + 3]};
+}
+
+double tone_power(std::span<const float> samples, int channels, int channel, int sample_rate, double freq,
+                  std::size_t skip_frames = 2048) {
+    const std::size_t frames = samples.size() / static_cast<std::size_t>(channels);
+    REQUIRE(frames > skip_frames);
+    const double k = 2.0 * std::cos(2.0 * std::numbers::pi * freq / sample_rate);
+    double a = 0.0;
+    double b = 0.0;
+    for (std::size_t i = skip_frames; i < frames; ++i) {
+        const double next = samples[i * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)] +
+                            k * a - b;
+        b = a;
+        a = next;
+    }
+    return a * a + b * b - k * a * b;
+}
+
+std::vector<std::uint8_t> make_multitone_wav(int sample_rate, std::size_t frames, std::span<const double> freqs,
+                                             float amplitude = 0.2f) {
+    Pcm pcm{1, sample_rate, std::vector<float>(frames, 0.0f)};
+    for (std::size_t i = 0; i < frames; ++i) {
+        double sum = 0.0;
+        for (const double f : freqs) {
+            sum += std::sin(2.0 * std::numbers::pi * f * static_cast<double>(i) / sample_rate);
+        }
+        pcm.samples[i] = static_cast<float>(amplitude * sum);
+    }
+    return wav_file(pcm, WavSample::Float32);
+}
+
+void check_flac_round_trip(const Pcm& pcm, int bits) {
+    const auto flac = flac_file(pcm, bits);
+    REQUIRE(flac.size() >= 42);
+    CHECK(std::string_view(reinterpret_cast<const char*>(flac.data()), 4) == "fLaC");
+    CHECK(flac[4] == 0x80);
+    CHECK(((std::uint32_t{flac[5]} << 16) | (std::uint32_t{flac[6]} << 8) | flac[7]) == 34);
+
+    // STREAMINFO fields.
+    const std::uint32_t expected_block = static_cast<std::uint32_t>(std::clamp<std::size_t>(pcm.frames(), 16, 4096));
+    const std::uint32_t min_block = (std::uint32_t{flac[8]} << 8) | flac[9];
+    const std::uint32_t max_block = (std::uint32_t{flac[10]} << 8) | flac[11];
+    CHECK(min_block == expected_block);
+    CHECK(max_block == expected_block);
+
+    const std::uint32_t rate = (std::uint32_t{flac[18]} << 12) | (std::uint32_t{flac[19]} << 4) | (flac[20] >> 4);
+    const int channels = ((flac[20] >> 1) & 0x7) + 1;
+    const int bps = (((flac[20] & 0x1) << 4) | (flac[21] >> 4)) + 1;
+    const std::uint64_t total_frames = (static_cast<std::uint64_t>(flac[21] & 0xF) << 32) | u32_be(flac, 22);
+    CHECK(rate == static_cast<std::uint32_t>(pcm.sample_rate));
+    CHECK(channels == pcm.channels);
+    CHECK(bps == bits);
+    CHECK(total_frames == pcm.frames());
+
+    // Independent MD5 over little-endian interleaved integer samples.
+    const auto ints = integer_samples(pcm, bits);
+    const int width = bits / 8;
+    std::vector<std::uint8_t> raw;
+    raw.reserve(ints.size() * static_cast<std::size_t>(width));
+    for (const auto sample : ints) {
+        for (int b = 0; b < width; ++b) {
+            raw.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(sample) >> (8 * b)));
+        }
+    }
+    Md5 md5;
+    md5.add(raw);
+    const auto expected_md5 = md5.finish();
+    std::array<std::uint8_t, 16> stored_md5{};
+    std::copy_n(flac.begin() + 26, 16, stored_md5.begin());
+    CHECK(stored_md5 == expected_md5);
+
+    if (pcm.frames() == 0) {
+        CHECK(flac.size() == 42);
+        CHECK(((std::uint32_t{flac[12]} << 16) | (std::uint32_t{flac[13]} << 8) | flac[14]) == 0);
+        return;
+    }
+
+    const auto decoded = decode_sound(flac, "test.flac");
+    REQUIRE(decoded.channels == pcm.channels);
+    REQUIRE(decoded.sample_rate == pcm.sample_rate);
+    REQUIRE(decoded.samples.size() == ints.size());
+    const double scale = static_cast<double>(1LL << (bits - 1));
+    const double margin = bits == 16 ? 1e-4 : 1e-6;
+    for (std::size_t i = 0; i < ints.size(); ++i) {
+        const double expected = static_cast<double>(ints[i]) / scale;
+        CHECK(decoded.samples[i] == Catch::Approx(expected).margin(margin));
+    }
+}
+
+class StubSoundSource final : public SoundSource {
+public:
+    StubSoundSource(int channels, int sample_rate, std::int64_t total_frames, float left, float right,
+                    bool throw_on_read = false)
+        : left_(left), right_(right), throw_on_read_(throw_on_read) {
+        format_.channels = channels;
+        format_.sample_rate = sample_rate;
+        format_.samples = total_frames;
+        format_.codec = "stub";
+    }
+
+    const StreamFormat& format() const noexcept override { return format_; }
+
+    std::size_t read(std::span<float> out) override {
+        if (throw_on_read_) {
+            throw std::runtime_error("stub read failure");
+        }
+        const auto ch = static_cast<std::size_t>(format_.channels);
+        const std::size_t requested = out.size() / ch;
+        const auto remaining = static_cast<std::size_t>(std::max<std::int64_t>(0, format_.samples - pos_));
+        const std::size_t n = std::min(requested, remaining);
+        for (std::size_t i = 0; i < n; ++i) {
+            out[i * ch] = left_;
+            if (ch > 1) {
+                out[i * ch + 1] = right_;
+            }
+            for (std::size_t c = 2; c < ch; ++c) {
+                out[i * ch + c] = 0.0f;
+            }
+        }
+        pos_ += static_cast<std::int64_t>(n);
+        return n;
+    }
+
+    bool done() const noexcept override { return pos_ >= format_.samples; }
+
+    void seek(std::int64_t frame) override { pos_ = std::clamp<std::int64_t>(frame, 0, format_.samples); }
+
+    std::int64_t position() const noexcept override { return pos_; }
+
+    void continue_from(SoundSource& playing) override {
+        continued_ = true;
+        continued_from_pos_ = playing.position();
+        seek(playing.position());
+        if (continued_flag_) {
+            continued_flag_->store(true, std::memory_order_release);
+        }
+    }
+
+    void set_continued_flag(std::atomic<bool>* flag) { continued_flag_ = flag; }
+
+private:
+    StreamFormat format_;
+    float left_ = 0.0f;
+    float right_ = 0.0f;
+    bool throw_on_read_ = false;
+    std::int64_t pos_ = 0;
+    bool continued_ = false;
+    std::int64_t continued_from_pos_ = 0;
+    std::atomic<bool>* continued_flag_ = nullptr;
+};
+
+}  // namespace
+
+TEST_CASE("MD5 matches RFC 1321 vectors and streams identically across chunk boundaries") {
+    struct Vector {
+        std::string_view input;
+        std::string_view expected;
+    };
+    constexpr Vector vectors[] = {
+        {"", "d41d8cd98f00b204e9800998ecf8427e"},
+        {"a", "0cc175b9c0f1b6a831c399e269772661"},
+        {"abc", "900150983cd24fb0d6963f7d28e17f72"},
+        {"message digest", "f96b697d7cb7938d525a2f31aaf161d0"},
+        {"abcdefghijklmnopqrstuvwxyz", "c3fcd3d76192e4007dfb496cca67e13b"},
+        {"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", "d174ab98d277d9f5a5611c2c9f419d9f"},
+        {"12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+         "57edf4a22be3c955ac49da2e2107b67a"},
+    };
+    for (const auto& [input, expected] : vectors) {
+        CAPTURE(input);
+        CHECK(md5_hex(compute_md5(input)) == expected);
+    }
+
+    for (const std::size_t length : {55u, 56u, 63u, 64u, 65u, 200u}) {
+        CAPTURE(length);
+        std::vector<std::uint8_t> data(length);
+        for (std::size_t i = 0; i < length; ++i) {
+            data[i] = static_cast<std::uint8_t>((i * 37 + 13) & 0xFF);
+        }
+        Md5 single;
+        single.add(data);
+        const auto expected = single.finish();
+
+        for (const std::size_t chunk : {1u, 7u, 13u, 64u}) {
+            CAPTURE(chunk);
+            Md5 streamed;
+            for (std::size_t offset = 0; offset < data.size(); offset += chunk) {
+                streamed.add(std::span(data).subspan(offset, std::min(chunk, data.size() - offset)));
+            }
+            CHECK(streamed.finish() == expected);
+        }
+    }
+}
+
+TEST_CASE("FLAC encoder validates arguments, writes STREAMINFO MD5, and round-trips losslessly") {
+    const Pcm mono{1, 48000, std::vector<float>(64, 0.25f)};
+    CHECK_THROWS_AS(flac_file(mono, 8), std::invalid_argument);
+    CHECK_THROWS_AS(flac_file(mono, 32), std::invalid_argument);
+    CHECK_THROWS_AS(flac_file(Pcm{0, 48000, {}}, 16), std::invalid_argument);
+    CHECK_THROWS_AS(flac_file(Pcm{9, 48000, std::vector<float>(9 * 64)}, 16), std::invalid_argument);
+    CHECK_THROWS_AS(flac_file(Pcm{1, 0, std::vector<float>(64)}, 16), std::invalid_argument);
+    CHECK_THROWS_AS(flac_file(Pcm{1, 1 << 20, std::vector<float>(64)}, 16), std::invalid_argument);
+
+    // Empty and very short (<16 frames) streams.
+    check_flac_round_trip(Pcm{1, 48000, {}}, 16);
+    check_flac_round_trip(Pcm{2, 44100, {0.1f, -0.2f, 0.3f, -0.4f, 0.5f, -0.5f, 0.0f, 0.25f, -0.25f, 0.125f}}, 16);
+
+    // Constant / silent subframes.
+    check_flac_round_trip(Pcm{1, 48000, std::vector<float>(5000, 0.0f)}, 16);
+    check_flac_round_trip(Pcm{1, 48000, std::vector<float>(2048, -0.375f)}, 24);
+
+    // Multi-block (>4096 frames) smooth multi-tone signal.
+    Pcm smooth{1, 48000, std::vector<float>(5000)};
+    for (std::size_t i = 0; i < smooth.frames(); ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        smooth.samples[i] = static_cast<float>(0.4 * std::sin(2.0 * std::numbers::pi * 440.0 * t) +
+                                               0.2 * std::sin(2.0 * std::numbers::pi * 1320.0 * t));
+    }
+    check_flac_round_trip(smooth, 16);
+    check_flac_round_trip(smooth, 24);
+
+    // Stereo decorrelation: identical, inverted, and independent channels.
+    Pcm stereo_same{2, 48000, std::vector<float>(4096 * 2)};
+    Pcm stereo_inv{2, 48000, std::vector<float>(4096 * 2)};
+    Pcm stereo_indep{2, 48000, std::vector<float>(4096 * 2)};
+    for (std::size_t i = 0; i < 4096; ++i) {
+        const float l = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 330.0f * i / 48000.0f);
+        const float r = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 990.0f * i / 48000.0f);
+        stereo_same.samples[2 * i] = l;
+        stereo_same.samples[2 * i + 1] = l;
+        stereo_inv.samples[2 * i] = l;
+        stereo_inv.samples[2 * i + 1] = -l;
+        stereo_indep.samples[2 * i] = l;
+        stereo_indep.samples[2 * i + 1] = r;
+    }
+    check_flac_round_trip(stereo_same, 16);
+    check_flac_round_trip(stereo_inv, 16);
+    check_flac_round_trip(stereo_indep, 24);
+
+    // Multichannel 5.1 and varied sample rates (preset, 8-bit kHz, 16-bit Hz).
+    Pcm surround{6, 48000, std::vector<float>(512 * 6)};
+    for (std::size_t i = 0; i < 512; ++i) {
+        for (int c = 0; c < 6; ++c) {
+            surround.samples[i * 6 + c] =
+                0.2f * std::sin(2.0f * std::numbers::pi_v<float> * (200.0f + 150.0f * c) * i / 48000.0f);
+        }
+    }
+    check_flac_round_trip(surround, 16);
+    for (const int rate : {96000, 26000, 11025}) {
+        CAPTURE(rate);
+        Pcm varied{1, rate, std::vector<float>(256)};
+        for (std::size_t i = 0; i < 256; ++i) {
+            varied.samples[i] = 0.3f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / rate);
+        }
+        check_flac_round_trip(varied, 16);
+    }
+
+    // High-entropy full-scale signal (exercises verbatim / wide Rice paths).
+    Pcm noisy{1, 48000, std::vector<float>(1024)};
+    std::uint32_t state = 0x12345678u;
+    for (float& s : noisy.samples) {
+        state = state * 1664525u + 1013904223u;
+        s = static_cast<float>(static_cast<std::int32_t>(state)) / 2147483648.0f;
+    }
+    check_flac_round_trip(noisy, 24);
+}
+
+TEST_CASE("LiveMix applies lowpass, highpass, and all seven EQ filter types with continuity") {
+    constexpr double kTones[] = {200.0, 1500.0, 8000.0};
+    constexpr std::size_t kFrames = 12000;
+    const auto wav = std::make_shared<MixSound>("tones.wav", make_multitone_wav(48000, kFrames, kTones, 0.25f));
+    const std::vector<std::shared_ptr<MixSound>> list{wav};
+    REQUIRE(decode_sounds(list).empty());
+
+    const auto render = [&](wq::PlaybackFilters filters) {
+        MixVoice voice;
+        voice.id = 1;
+        voice.sound = wav;
+        voice.filters = std::move(filters);
+        LiveMix mix({voice}, static_cast<double>(kFrames) / 48000.0, std::nullopt);
+        std::vector<float> out(kFrames * 2);
+        REQUIRE(mix.read(out) == kFrames);
+        for (const float s : out) {
+            REQUIRE(std::isfinite(s));
+        }
+        return out;
+    };
+
+    const auto dry = render({});
+    const double dry_lo = tone_power(dry, 2, 0, 48000, 200.0);
+    const double dry_mid = tone_power(dry, 2, 0, 48000, 1500.0);
+    const double dry_hi = tone_power(dry, 2, 0, 48000, 8000.0);
+
+    // Wwise LPF: 0 passes, 70 strongly attenuates 8 kHz relative to 200 Hz, 0.5 blends dry/wet.
+    wq::PlaybackFilters lpf70;
+    lpf70.lowpass.amount = 70.0;
+    const auto out_lpf70 = render(lpf70);
+    CHECK(tone_power(out_lpf70, 2, 0, 48000, 8000.0) < dry_hi * 0.05);
+    CHECK(tone_power(out_lpf70, 2, 0, 48000, 200.0) > dry_lo * 0.5);
+
+    wq::PlaybackFilters lpf_blend;
+    lpf_blend.lowpass.amount = 0.5;
+    const auto out_blend = render(lpf_blend);
+    const double blend_hi = tone_power(out_blend, 2, 0, 48000, 8000.0);
+    CHECK(blend_hi > 0.0);
+    CHECK(blend_hi <= dry_hi * 1.1);
+
+    // Time-varying LPF states curve ramps cleanly.
+    wq::PlaybackFilters lpf_curve;
+    lpf_curve.lowpass.states.points = {{0.0, 0.0}, {0.1, 70.0}, {0.25, 70.0}};
+    const auto out_curve = render(lpf_curve);
+    CHECK(tone_power(out_curve, 2, 0, 48000, 8000.0, 6000) <
+          tone_power(dry, 2, 0, 48000, 8000.0, 6000) * 0.05);
+
+    // Wwise HPF: 70 strongly attenuates 200 Hz relative to 8 kHz.
+    wq::PlaybackFilters hpf70;
+    hpf70.highpass.amount = 70.0;
+    const auto out_hpf70 = render(hpf70);
+    CHECK(tone_power(out_hpf70, 2, 0, 48000, 200.0) < dry_lo * 0.05);
+    CHECK(tone_power(out_hpf70, 2, 0, 48000, 8000.0) > dry_hi * 0.5);
+
+    // All 7 EqFilterType modes.
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::Lowpass, 1000.0, 0.707, 0.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 8000.0) < dry_hi * 0.05);
+        CHECK(tone_power(out, 2, 0, 48000, 200.0) > dry_lo * 0.5);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::Highpass, 2000.0, 0.707, 0.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 200.0) < dry_lo * 0.05);
+        CHECK(tone_power(out, 2, 0, 48000, 8000.0) > dry_hi * 0.5);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::Bandpass, 1500.0, 4.0, 0.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 1500.0) > tone_power(out, 2, 0, 48000, 200.0) * 5.0);
+        CHECK(tone_power(out, 2, 0, 48000, 1500.0) > tone_power(out, 2, 0, 48000, 8000.0) * 5.0);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::Notch, 1500.0, 4.0, 0.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 1500.0) < dry_mid * 0.05);
+        CHECK(tone_power(out, 2, 0, 48000, 200.0) > dry_lo * 0.5);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::Peaking, 1500.0, 2.0, 12.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 1500.0) > dry_mid * 4.0);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::LowShelf, 1000.0, 0.707, -12.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 200.0) < dry_lo * 0.25);
+        CHECK(tone_power(out, 2, 0, 48000, 8000.0) > dry_hi * 0.5);
+    }
+    {
+        const auto out = render({{}, {}, {{wq::EqFilterType::HighShelf, 3000.0, 0.707, 12.0}}});
+        CHECK(tone_power(out, 2, 0, 48000, 8000.0) > dry_hi * 4.0);
+        CHECK(tone_power(out, 2, 0, 48000, 200.0) > dry_lo * 0.5);
+    }
+
+    // Continuity across continue_from() with matching EQ and mismatched EQ band counts, plus deterministic seek(0).
+    MixVoice v_match;
+    v_match.id = 9;
+    v_match.sound = wav;
+    v_match.filters.lowpass.amount = 60.0;
+    v_match.filters.eq.push_back({wq::EqFilterType::Peaking, 1500.0, 2.0, 6.0});
+    LiveMix m1({v_match}, 0.25, std::nullopt);
+    std::vector<float> buf(1024 * 2);
+    REQUIRE(m1.read(buf) == 1024);
+
+    LiveMix m2({v_match}, 0.25, std::nullopt);
+    m2.continue_from(m1);
+    REQUIRE(m2.read(buf) == 1024);
+    for (const float s : buf) {
+        CHECK(std::isfinite(s));
+    }
+
+    MixVoice v_mismatch = v_match;
+    v_mismatch.filters.eq.push_back({wq::EqFilterType::Notch, 8000.0, 3.0, 0.0});
+    LiveMix m3({v_mismatch}, 0.25, std::nullopt);
+    m3.continue_from(m2);
+    REQUIRE(m3.read(buf) == 1024);
+    for (const float s : buf) {
+        CHECK(std::isfinite(s));
+    }
+
+    m2.seek(0);
+    std::vector<float> after_seek(512 * 2);
+    REQUIRE(m2.read(after_seek) == 512);
+    LiveMix fresh({v_match}, 0.25, std::nullopt);
+    std::vector<float> fresh_out(512 * 2);
+    REQUIRE(fresh.read(fresh_out) == 512);
+    CHECK(after_seek == fresh_out);
+}
+
+TEST_CASE("MixSound background decode handles unreadable, corrupt, duplicate, cancelled, and concurrent calls") {
+    const auto unreadable = MixSound::unreadable("bad.wem", "missing");
+    CHECK(unreadable->pcm() == nullptr);
+    const std::vector<std::shared_ptr<MixSound>> bad_list{unreadable};
+    const auto bad_err1 = decode_sounds(bad_list);
+    REQUIRE(bad_err1.size() == 1);
+    CHECK(bad_err1[0] == "bad.wem: missing");
+    CHECK(decode_sounds(bad_list).empty());
+
+    const auto corrupt = std::make_shared<MixSound>("corrupt.wav", std::vector<std::uint8_t>{1, 2, 3, 4});
+    const std::vector<std::shared_ptr<MixSound>> dup_list{corrupt, corrupt};
+    const auto corrupt_err = decode_sounds(dup_list);
+    REQUIRE(corrupt_err.size() == 1);
+    CHECK(corrupt->pcm() == nullptr);
+    CHECK(decode_sounds(dup_list).empty());
+
+    // Cancelled stop token skips decoding; later call succeeds.
+    const auto valid = std::make_shared<MixSound>("late.wav", make_sine_wav(48000, 4800, 0.5f));
+    std::stop_source stop;
+    stop.request_stop();
+    const std::vector<std::shared_ptr<MixSound>> valid_list{valid};
+    CHECK(decode_sounds(valid_list, stop.get_token()).empty());
+    CHECK(valid->pcm() == nullptr);
+
+    // LiveMix picks up a voice decoded concurrently after initial silence.
+    MixVoice voice;
+    voice.id = 5;
+    voice.sound = valid;
+    LiveMix mix({voice}, 0.1, std::nullopt);
+    std::vector<float> silence(256 * 2);
+    REQUIRE(mix.read(silence) == 256);
+    CHECK(std::ranges::all_of(silence, [](float s) { return s == 0.0f; }));
+
+    std::vector<std::string> err_a;
+    std::vector<std::string> err_b;
+    {
+        std::jthread t1([&] { err_a = decode_sounds(valid_list); });
+        std::jthread t2([&] { err_b = decode_sounds(valid_list); });
+    }
+    CHECK(err_a.empty());
+    CHECK(err_b.empty());
+    REQUIRE(valid->pcm() != nullptr);
+
+    std::vector<float> audio(512 * 2);
+    REQUIRE(mix.read(audio) == 512);
+    float peak = 0.0f;
+    for (const float s : audio) {
+        peak = std::max(peak, std::abs(s));
+    }
+    CHECK(peak > 0.05f);
+}
+
+TEST_CASE("Player unloaded state, silent live playback, peaks, replace, and throwing sources") {
+    Player player;
+    CHECK_FALSE(player.loaded());
+    CHECK_FALSE(player.paused());
+    CHECK_FALSE(player.finished());
+    CHECK(player.format() == nullptr);
+    CHECK(player.position() == 0);
+    const auto idle_peaks = player.take_peaks();
+    CHECK(idle_peaks.left == 0.0f);
+    CHECK(idle_peaks.right == 0.0f);
+
+    player.set_volume(2.0f);
+    player.set_volume(-1.0f);
+    player.set_volume(0.0f);  // Keep live playback silent.
+    player.set_paused(true);
+    player.seek(100);
+    player.stop();
+
+    bool opened = false;
+    try {
+        player.play(std::make_unique<StubSoundSource>(2, 48000, 48000 * 5, 0.25f, 0.5f));
+        opened = true;
+    } catch (const std::runtime_error& e) {
+        if (std::string_view(e.what()).starts_with("no sound device")) {
+            SUCCEED("No audio output device available; skipped live Player assertions.");
+            return;
+        }
+        throw;
+    }
+    REQUIRE(opened);
+    CHECK(player.loaded());
+    CHECK_FALSE(player.paused());
+    REQUIRE(player.format() != nullptr);
+    CHECK(player.format()->channels == 2);
+    CHECK(player.format()->sample_rate == 48000);
+
+    // Wait for audio callback to pull samples and record peaks.
+    Player::Peaks peaks{};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < deadline && (player.position() == 0 || peaks.right == 0.0f)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const auto next = player.take_peaks();
+        peaks.left = std::max(peaks.left, next.left);
+        peaks.right = std::max(peaks.right, next.right);
+    }
+    CHECK(player.position() > 0);
+    CHECK(peaks.left == Catch::Approx(0.25f).margin(0.01f));
+    CHECK(peaks.right == Catch::Approx(0.5f).margin(0.01f));
+
+    player.set_paused(true);
+    CHECK(player.paused());
+    (void)player.take_peaks();
+    const auto cleared = player.take_peaks();
+    CHECK(cleared.left == 0.0f);
+    CHECK(cleared.right == 0.0f);
+
+    player.seek(24000);
+    CHECK(player.position() == 24000);
+
+    // Same-format replace invokes continue_from().
+    std::atomic<bool> continued = false;
+    auto replacement = std::make_unique<StubSoundSource>(2, 48000, 48000 * 5, 0.25f, 0.5f);
+    replacement->set_continued_flag(&continued);
+    player.replace(std::move(replacement));
+    CHECK(continued.load(std::memory_order_acquire));
+    CHECK(player.paused());
+    CHECK(player.position() == 24000);
+
+    // Different-format replace scales position and preserves paused state.
+    player.replace(std::make_unique<StubSoundSource>(1, 24000, 24000 * 5, 0.2f, 0.2f));
+    CHECK(player.paused());
+    REQUIRE(player.format() != nullptr);
+    CHECK(player.format()->channels == 1);
+    CHECK(player.format()->sample_rate == 24000);
+    CHECK(player.position() == 12000);
+
+    // Throwing source ends cleanly without terminating the process.
+    player.play(std::make_unique<StubSoundSource>(2, 48000, 48000, 0.0f, 0.0f, true));
+    const auto err_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!player.finished() && std::chrono::steady_clock::now() < err_deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(player.finished());
+
+    player.stop();
+    CHECK_FALSE(player.loaded());
+    CHECK(player.format() == nullptr);
 }
