@@ -12,13 +12,11 @@ namespace wq {
 namespace {
 
 std::string state_parameter_name(const NodeView& node, std::int64_t id) {
-    // v146+ encodes the effect slot in the high byte of the BypassFX property.
-    constexpr std::string_view bypass[] = {"BypassFX0", "BypassFX1", "BypassFX2", "BypassFX3"};
-    const auto slot = id >> 8;
-    const auto& root = node.node()->root();
-    if (root.version() >= 146 && root.defs().prop_id().find(id & 0xFF) == "BypassFX" &&
-        slot >= 0 && slot < std::ssize(bypass)) {
-        return std::string(bypass[slot]);
+    if (is_plugin_sync_node(node.node())) {
+        return std::to_string(id);
+    }
+    if (auto bypass = bypass_fx_parameter_name(node.node()->root(), id)) {
+        return *bypass;
     }
     return parameter_name(node, id);
 }

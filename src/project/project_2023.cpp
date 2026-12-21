@@ -7,6 +7,7 @@
 #include <charconv>
 #include <format>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -101,8 +102,11 @@ void write_rtpcs(XmlElement& object) {
 struct Slot {
     std::optional<XmlElement> effect;
     std::optional<XmlElement> states;
+    std::optional<XmlElement> bypass_rtpcs;
     bool bypass = false;
     bool render = false;
+
+    bool empty() const noexcept { return !effect && !states && !bypass_rtpcs && !bypass && !render; }
 };
 
 using LocalIds = std::unordered_map<std::string, std::string>;
@@ -131,67 +135,104 @@ void replace_local_ids(XmlElement& element, const LocalIds& ids) {
     }
 }
 
-Slot* effect_slot(std::vector<Slot>& slots, std::string_view name, std::string_view prefix) {
+std::optional<std::size_t> effect_slot_index(std::string_view name, std::string_view prefix) {
     if (!name.starts_with(prefix)) {
-        return nullptr;
+        return std::nullopt;
     }
     name.remove_prefix(prefix.size());
     std::size_t index = 0;
     const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), index);
     if (error != std::errc{} || end != name.data() + name.size() || index >= 255) {
-        return nullptr;
+        return std::nullopt;
     }
-    if (index >= slots.size()) {
-        slots.resize(index + 1);
-    }
-    return &slots[index];
+    return index;
 }
 
-void move_slot_states(XmlElement& object, std::vector<Slot>& slots) {
+bool is_slot_bypass_name(std::string_view name) {
+    return effect_slot_index(name, "BypassEffect").has_value();
+}
+
+bool property_is_true(const XmlElement& property) noexcept {
+    if (property.attribute("Value") == "True") {
+        return true;
+    }
+    const auto values = std::ranges::find(property.children(), "ValueList", &XmlElement::name);
+    if (values == property.children().end()) {
+        return false;
+    }
+    return std::ranges::any_of(
+        values->children(), [](const XmlElement& entry) { return entry.name() == "Value" && entry.text() == "True"; });
+}
+
+void move_slot_states(XmlElement& object, std::map<std::size_t, Slot>& slots) {
     const auto info = find_child(object, "StateInfo");
     if (info == object.children().end()) {
         return;
     }
     const auto states = find_child(*info, "CustomStateList");
-    if (states == info->children().end()) {
-        return;
-    }
-    for (auto& assignment : states->children()) {
-        const auto ref = find_child(assignment, "StateRef");
-        const auto state = find_child(assignment, "CustomState");
-        if (ref == assignment.children().end() || state == assignment.children().end()) {
-            continue;
-        }
-        const auto props = find_child(*state, "PropertyList");
-        if (props == state->children().end()) {
-            continue;
-        }
-        auto& properties = props->children();
-        for (auto property = properties.begin(); property != properties.end();) {
-            auto* slot = effect_slot(slots, property->attribute("Name"), "BypassEffect");
-            if (!slot) {
-                ++property;
+    if (states != info->children().end()) {
+        for (auto assignment = states->children().begin(); assignment != states->children().end();) {
+            const auto ref = find_child(*assignment, "StateRef");
+            const auto state = find_child(*assignment, "CustomState");
+            if (ref == assignment->children().end() || state == assignment->children().end()) {
+                ++assignment;
                 continue;
             }
-            if (!slot->states) {
-                slot->states.emplace("StateInfo");
-                slot->states->add("StatePropertyList").add("Property").attr("Name", "Bypass");
-                slot->states->add("CustomStateList");
+            const auto props = find_child(*state, "PropertyList");
+            if (props == state->children().end()) {
+                ++assignment;
+                continue;
             }
-            const auto key = std::format("slot-state:{}:{}", state->attribute("ID"), property->attribute("Name"));
-            property->replace_attribute("Name", "Bypass");
-            auto& target = slot->states->children().back().add("CustomState");
-            target.add(*ref);
-            target.add("CustomState")
-                .attr("Name", "")
-                .attr("ID", Guid::from_key(key).text())
-                .add("PropertyList")
-                .add(std::move(*property));
-            property = properties.erase(property);
+            bool moved_any = false;
+            auto& properties = props->children();
+            for (auto property = properties.begin(); property != properties.end();) {
+                const auto index = effect_slot_index(property->attribute("Name"), "BypassEffect");
+                if (!index) {
+                    ++property;
+                    continue;
+                }
+                auto& slot = slots[*index];
+                if (!slot.states) {
+                    slot.states.emplace("StateInfo");
+                    slot.states->add("StatePropertyList").add("Property").attr("Name", "Bypass");
+                    slot.states->add("CustomStateList");
+                }
+                const auto key = std::format("slot-state:{}:{}", state->attribute("ID"), property->attribute("Name"));
+                property->replace_attribute("Name", "Bypass");
+                auto& target = slot.states->children().back().add("CustomState");
+                target.add(*ref);
+                target.add("CustomState")
+                    .attr("Name", "")
+                    .attr("ID", Guid::from_key(key).text())
+                    .add("PropertyList")
+                    .add(std::move(*property));
+                property = properties.erase(property);
+                moved_any = true;
+            }
+            if (moved_any && !props->has_children()) {
+                state->children().erase(props);
+                if (!state->has_children()) {
+                    assignment = states->children().erase(assignment);
+                    continue;
+                }
+            }
+            ++assignment;
         }
-        if (!props->has_children()) {
-            state->children().erase(props);
+        if (!states->has_children()) {
+            info->children().erase(states);
         }
+    }
+    if (const auto prop_list = find_child(*info, "StatePropertyList"); prop_list != info->children().end()) {
+        prop_list->children().remove_if(
+            [](const XmlElement& entry) { return is_slot_bypass_name(entry.attribute("Name")); });
+        if (!prop_list->has_children()) {
+            info->children().erase(prop_list);
+        }
+    }
+    if (find_child(*info, "CustomStateList") == info->children().end() &&
+        find_child(*info, "StatePropertyList") == info->children().end() &&
+        find_child(*info, "StateGroupList") == info->children().end()) {
+        object.children().erase(info);
     }
 }
 
@@ -200,14 +241,14 @@ void write_effects(XmlElement& object) {
     if (object.name() == "Action" || object.name() == "CustomState") {
         return;
     }
-    std::vector<Slot> slots;
+    std::map<std::size_t, Slot> slots;
     const auto refs = find_child(object, "ReferenceList");
     if (refs != object.children().end()) {
         auto& entries = refs->children();
         for (auto ref = entries.begin(); ref != entries.end();) {
-            auto* slot = ref->has_children() ? effect_slot(slots, ref->attribute("Name"), "Effect") : nullptr;
-            if (slot) {
-                slot->effect = std::move(ref->children().front());
+            const auto index = ref->has_children() ? effect_slot_index(ref->attribute("Name"), "Effect") : std::nullopt;
+            if (index) {
+                slots[*index].effect = std::move(ref->children().front());
                 ref = entries.erase(ref);
             } else {
                 ++ref;
@@ -219,18 +260,39 @@ void write_effects(XmlElement& object) {
     }
     const auto props = find_child(object, "PropertyList");
     if (props != object.children().end()) {
-        props->children().remove_if([&](const XmlElement& property) {
-            const auto name = property.attribute("Name");
-            if (auto* slot = effect_slot(slots, name, "BypassEffect")) {
-                slot->bypass = true;
-                return true;
+        auto& properties = props->children();
+        for (auto property = properties.begin(); property != properties.end();) {
+            const auto name = property->attribute("Name");
+            if (const auto index = effect_slot_index(name, "BypassEffect")) {
+                const bool bypass_on = property_is_true(*property);
+                const auto rtpcs = find_child(*property, "RTPCList");
+                if (bypass_on || rtpcs != property->children().end()) {
+                    auto& slot = slots[*index];
+                    if (bypass_on) {
+                        slot.bypass = true;
+                    }
+                    if (rtpcs != property->children().end()) {
+                        if (slot.bypass_rtpcs) {
+                            for (auto& rtpc : rtpcs->children()) {
+                                slot.bypass_rtpcs->add(std::move(rtpc));
+                            }
+                        } else {
+                            slot.bypass_rtpcs = std::move(*rtpcs);
+                        }
+                    }
+                }
+                property = properties.erase(property);
+                continue;
             }
-            if (auto* slot = effect_slot(slots, name, "RenderEffect")) {
-                slot->render = true;
-                return true;
+            if (const auto index = effect_slot_index(name, "RenderEffect")) {
+                if (property_is_true(*property)) {
+                    slots[*index].render = true;
+                }
+                property = properties.erase(property);
+                continue;
             }
-            return false;
-        });
+            ++property;
+        }
         if (!props->has_children()) {
             object.children().erase(props);
         }
@@ -239,31 +301,50 @@ void write_effects(XmlElement& object) {
     if (slots.empty()) {
         return;
     }
+    std::optional<std::size_t> max_slot;
+    for (const auto& [i, slot] : slots) {
+        if (!slot.empty()) {
+            max_slot = i;
+        }
+    }
+    if (!max_slot) {
+        return;
+    }
     auto& list = object_list(object, "Effects");
-    for (std::size_t i = 0; i < slots.size(); ++i) {
-        auto& slot = slots[i];
+    for (std::size_t i = 0; i <= *max_slot; ++i) {
         XmlElement item("EffectSlot");
         item.attr("Name", "")
             .attr("ID", Guid::from_key(std::format("effect-slot:{}:{}", object.attribute("ID"), i)).text());
-        if (slot.bypass || slot.render) {
-            auto& property_list = item.add("PropertyList");
-            if (slot.bypass) {
-                property_list.add(property_xml({"Bypass", PropType::Bool, true}));
+        if (const auto it = slots.find(i); it != slots.end() && !it->second.empty()) {
+            auto& slot = it->second;
+            if (slot.bypass || slot.render || slot.bypass_rtpcs) {
+                auto& property_list = item.add("PropertyList");
+                if (slot.bypass || slot.bypass_rtpcs) {
+                    XmlElement bypass("Property");
+                    bypass.attr("Name", "Bypass").attr("Type", "bool");
+                    if (slot.bypass) {
+                        bypass.attr("Value", "True");
+                    }
+                    if (slot.bypass_rtpcs) {
+                        bypass.add(std::move(*slot.bypass_rtpcs));
+                    }
+                    property_list.add(std::move(bypass));
+                }
+                if (slot.render) {
+                    property_list.add(property_xml({"Render", PropType::Bool, true}));
+                }
             }
-            if (slot.render) {
-                property_list.add(property_xml({"Render", PropType::Bool, true}));
+            if (slot.effect) {
+                if (slot.effect->name() == "Custom") {
+                    LocalIds ids;
+                    collect_local_ids(*slot.effect, item.attribute("ID"), ids);
+                    replace_local_ids(*slot.effect, ids);
+                }
+                references(item).add("Reference").attr("Name", "Effect").add(std::move(*slot.effect));
             }
-        }
-        if (slot.effect) {
-            if (slot.effect->name() == "Custom") {
-                LocalIds ids;
-                collect_local_ids(*slot.effect, item.attribute("ID"), ids);
-                replace_local_ids(*slot.effect, ids);
+            if (slot.states) {
+                item.add(std::move(*slot.states));
             }
-            references(item).add("Reference").attr("Name", "Effect").add(std::move(*slot.effect));
-        }
-        if (slot.states) {
-            item.add(std::move(*slot.states));
         }
         add_local(list, std::move(item));
     }
@@ -275,11 +356,13 @@ void write_playlist(XmlElement& object, std::string_view work_unit_id) {
         return;
     }
     if (object.name() == "MusicPlaylistContainer") {
-        references(object)
-            .add("Reference")
-            .attr("Name", "PlaylistRoot")
-            .add("Custom")
-            .add(std::move(playlist->children().front()));
+        if (playlist->has_children()) {
+            references(object)
+                .add("Reference")
+                .attr("Name", "PlaylistRoot")
+                .add("Custom")
+                .add(std::move(playlist->children().front()));
+        }
     } else {
         auto& list = object_list(object, "Playlist");
         for (auto& item : playlist->children()) {
@@ -294,15 +377,17 @@ void write_playlist(XmlElement& object, std::string_view work_unit_id) {
 void write_music(XmlElement& object) {
     const auto transitions = find_child(object, "TransitionList");
     if (transitions != object.children().end() && object.name() != "StateGroup") {
-        auto& root = transitions->children().front();
-        if (object.name() != "MusicTrack" && find_child(root, "ChildrenList") == root.children().end()) {
-            XmlElement rule("MusicTransition");
-            rule.attr("Name", "Transition")
-                .attr("ID", Guid::from_key(std::format("default-transition:{}", root.attribute("ID"))).text());
-            rule.add("TransitionInfo");
-            root.children().emplace(find_child(root, "TransitionInfo"), "ChildrenList")->add(std::move(rule));
+        if (transitions->has_children()) {
+            auto& root = transitions->children().front();
+            if (object.name() != "MusicTrack" && find_child(root, "ChildrenList") == root.children().end()) {
+                XmlElement rule("MusicTransition");
+                rule.attr("Name", "Transition")
+                    .attr("ID", Guid::from_key(std::format("default-transition:{}", root.attribute("ID"))).text());
+                rule.add("TransitionInfo");
+                root.children().emplace(find_child(root, "TransitionInfo"), "ChildrenList")->add(std::move(rule));
+            }
+            references(object).add("Reference").attr("Name", "TransitionRoot").add("Custom").add(std::move(root));
         }
-        references(object).add("Reference").attr("Name", "TransitionRoot").add("Custom").add(std::move(root));
         object.children().erase(transitions);
     }
     for (const auto& [tag, name] :
@@ -323,8 +408,8 @@ void write_music(XmlElement& object) {
 
 void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
     if (!object.attribute("ID").empty()) {
-        write_rtpcs(object);
         write_effects(object);
+        write_rtpcs(object);
         write_playlist(object, work_unit_id);
         write_music(object);
     }

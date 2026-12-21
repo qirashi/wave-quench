@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <string_view>
 
 namespace wq {
@@ -222,6 +223,14 @@ const ValueSpec* sync_value_spec(std::string_view param, std::int64_t param_id, 
         return found ? &found->edit : nullptr;
     }
     const PropertyInfo* info = property_info(param);
+    if (!info && param.starts_with("BypassFX")) {
+        const auto suffix = param.substr(std::string_view("BypassFX").size());
+        std::size_t slot = 0;
+        const auto [end, error] = std::from_chars(suffix.data(), suffix.data() + suffix.size(), slot);
+        if (error == std::errc{} && end == suffix.data() + suffix.size() && slot < 255) {
+            info = property_info("BypassFX0");
+        }
+    }
     if (!info) {
         info = modulator_parameter_info(param);
     }

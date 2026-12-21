@@ -1,0 +1,482 @@
+#include "core/effects.h"
+#include "core/loader.h"
+#include "core/rtpc.h"
+#include "core/states.h"
+#include "core/workspace.h"
+#include "project/project_2023.h"
+#include "project/project_export.h"
+#include "project/xml.h"
+
+#include <wwiser/finder.h>
+#include <wwiser/parser.h>
+
+#include "../external/wwiserlib/tests/bank_builder.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <bit>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace wq;
+using namespace wq::project;
+namespace fs = std::filesystem;
+
+struct TempDir {
+    fs::path path;
+    explicit TempDir(const char* name) : path(fs::temp_directory_path() / name) {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+};
+
+void write_raw(const fs::path& file, const std::vector<std::uint8_t>& bytes) {
+    if (file.has_parent_path()) {
+        fs::create_directories(file.parent_path());
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    REQUIRE(out.good());
+}
+
+std::string read_text(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void append_bytes(BankBuilder& builder, std::span<const std::uint8_t> bytes) {
+    for (const std::uint8_t byte : bytes) {
+        builder.u8(byte);
+    }
+}
+
+void append_f32(BankBuilder& builder, float value) {
+    builder.u32(std::bit_cast<std::uint32_t>(value));
+}
+
+void append_var(BankBuilder& builder, std::uint32_t value) {
+    std::uint8_t bytes[5]{};
+    int count = 0;
+    bytes[count++] = static_cast<std::uint8_t>(value & 0x7F);
+    while ((value >>= 7) != 0) {
+        bytes[count++] = static_cast<std::uint8_t>(0x80 | (value & 0x7F));
+    }
+    for (int i = count - 1; i >= 0; --i) {
+        builder.u8(bytes[i]);
+    }
+}
+
+// Writes a v150 RTPC list containing the given ParamIDs.
+void append_rtpcs_v150(BankBuilder& out, const std::vector<std::uint32_t>& param_ids, std::uint32_t rtpc_id = 1000) {
+    out.u16(static_cast<std::uint16_t>(param_ids.size()));
+    for (std::size_t i = 0; i < param_ids.size(); ++i) {
+        out.u32(rtpc_id);                               // RTPCID
+        out.u8(0);                                      // rtpcType = GameParameter
+        out.u8(2);                                      // rtpcAccum = Additive
+        append_var(out, param_ids[i]);                  // ParamID
+        out.u32(static_cast<std::uint32_t>(2000 + i));  // rtpcCurveID
+        out.u8(0);                                      // eScaling = None
+        out.u16(2);                                     // ulSize
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        out.u32(4);  // Linear
+        append_f32(out, 1.0f);
+        append_f32(out, 1.0f);
+        out.u32(4);  // Linear
+    }
+}
+
+// Writes a v150 StateChunk containing the given PropertyIds and one state assignment.
+void append_states_v150(BankBuilder& out, const std::vector<std::uint32_t>& prop_ids, std::uint32_t group_id = 3000,
+                        std::uint32_t state_id = 3001) {
+    append_var(out, static_cast<std::uint32_t>(prop_ids.size()));
+    for (const auto id : prop_ids) {
+        append_var(out, id);
+        out.u8(0);  // accumType
+        out.u8(0);  // inDb
+    }
+    append_var(out, 1);  // pStateChunks count
+    out.u32(group_id);
+    out.u8(0);           // eStateSyncType
+    append_var(out, 1);  // pStates count
+    out.u32(state_id);
+    out.u16(static_cast<std::uint16_t>(prop_ids.size()));  // AkPropBundle<float,unsigned short> cProps
+    for (const auto id : prop_ids) {
+        out.u16(static_cast<std::uint16_t>(id));
+    }
+    for (std::size_t i = 0; i < prop_ids.size(); ++i) {
+        append_f32(out, 1.0f);
+    }
+}
+
+std::vector<std::uint8_t> build_v150_bypass_and_plugin_bank() {
+    auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& body) {
+        hirc.u8(type).u32(static_cast<std::uint32_t>(body.data().size()));
+        append_bytes(hirc, body.data());
+    };
+
+    // CAkFxShareSet (Gain, 8 bytes) with plugin rtpc_id == 0x30 in both StateChunk and InitialRTPC.
+    BankBuilder fx;
+    fx.u32(500);
+    fx.u32((139u << 16) | 3u);  // Wwise Gain
+    fx.u32(8);
+    append_f32(fx, 0.0f);
+    append_f32(fx, 0.0f);
+    fx.u8(0);  // media count
+    append_rtpcs_v150(fx, {0x30});
+    append_states_v150(fx, {0x30});
+    fx.u16(0);  // numValues
+
+    // CAkSound with BypassFX0 (0x30), BypassFX1 (0x130), BypassFX5 (0x530) in RTPC and StateChunk,
+    // and sparse effect slot 5 referencing ShareSet 500.
+    BankBuilder sound;
+    sound.u32(600);
+    sound.u32(0x00040001);  // PCM codec source
+    sound.u8(0);            // StreamType = Bank
+    sound.u32(0).u32(0).u8(0);
+    // NodeBaseParams (v150)
+    sound.u8(0);                           // bIsOverrideParentFX
+    sound.u8(1);                           // uNumFx
+    sound.u8(0);                           // bitsFXBypass
+    sound.u8(5).u32(500).u8(2);            // slot 5, fxID=500, bitVector=shareset(2)
+    sound.u8(0);                           // bIsOverrideParentMetadata
+    sound.u8(0);                           // uNumFx (metadata)
+    sound.u32(0);                          // OverrideBusId
+    sound.u32(0);                          // DirectParentID
+    sound.u8(0);                           // byBitVector
+    sound.u8(0).u8(0);                     // empty prop bundles
+    sound.u8(0);                           // positioning
+    sound.u8(0).u32(0);                    // aux
+    sound.u8(0).u8(0).u16(0).u8(0).u8(0);  // advanced settings
+    append_states_v150(sound, {0x30, 0x130, 0x530});
+    append_rtpcs_v150(sound, {0x30, 0x130, 0x530});
+
+    BankBuilder hirc;
+    hirc.u32(2);
+    add_obj(hirc, 0x10, fx);     // CAkFxShareSet
+    add_obj(hirc, 0x02, sound);  // CAkSound
+
+    BankBuilder bkhd;
+    bkhd.u32(150).u32(7777).u32(0).u32(0).u32(0);  // version, id, language, alt, project
+    bkhd.u32(0).u32(0).u32(0).u32(0).u32(0);       // dwSoundBankType + 16-byte abyBankHash (v143+)
+
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd);
+    bank.chunk("HIRC", hirc);
+    return bank.data();
+}
+
+}  // namespace
+
+TEST_CASE("v146+ BypassFX slot decoding supports >4 slots and does not mislabel plugin 0x30") {
+    const auto bytes = build_v150_bypass_and_plugin_bank();
+    const auto root = wwiser::parse_bank(bytes, "v150.bnk", "");
+    REQUIRE(root->error_count() == 0);
+
+    const auto* fx = wwiser::find_hirc_object(*root, 500);
+    REQUIRE(fx != nullptr);
+    const auto effect = read_effect(*fx);
+    REQUIRE(effect.rtpcs.size() == 1);
+    CHECK(effect.rtpcs[0].param_id == 0x30);
+    CHECK(effect.rtpcs[0].param != "BypassFX0");
+    REQUIRE(effect.states.properties.size() == 1);
+    CHECK(effect.states.properties[0].param_id == 0x30);
+    CHECK(effect.states.properties[0].param != "BypassFX0");
+
+    const auto* sound = wwiser::find_hirc_object(*root, 600);
+    REQUIRE(sound != nullptr);
+    const auto* rtpcs_node = wwiser::find_object(*sound, "InitialRTPC");
+    REQUIRE(rtpcs_node != nullptr);
+    const auto rtpcs = read_rtpcs(NodeView(rtpcs_node));
+    REQUIRE(rtpcs.size() == 3);
+    CHECK(rtpcs[0].param == "BypassFX0");
+    CHECK(rtpcs[1].param == "BypassFX1");
+    CHECK(rtpcs[2].param == "BypassFX5");
+
+    const auto* state_node = wwiser::find_object(*sound, "StateChunk");
+    REQUIRE(state_node != nullptr);
+    const auto states = read_state_chunk(NodeView(state_node));
+    REQUIRE(states.properties.size() == 3);
+    CHECK(states.properties[0].param == "BypassFX0");
+    CHECK(states.properties[1].param == "BypassFX1");
+    CHECK(states.properties[2].param == "BypassFX5");
+    REQUIRE(states.groups.size() == 1);
+    REQUIRE(states.groups[0].states.size() == 1);
+    REQUIRE(states.groups[0].states[0].values.size() == 3);
+    CHECK(states.groups[0].states[0].values[0].param == "BypassFX0");
+    CHECK(states.groups[0].states[0].values[1].param == "BypassFX1");
+    CHECK(states.groups[0].states[0].values[2].param == "BypassFX5");
+}
+
+TEST_CASE("Wwise 2023.1 write_2023_object moves BypassEffect RTPCs/states into positional EffectSlots") {
+    XmlElement sound("Sound");
+    sound.attr("Name", "Test").attr("ID", "{11111111-1111-1111-1111-111111111111}");
+
+    auto& props = sound.add("PropertyList");
+    // BypassEffect0 with Value="False" and an RTPC -> must NOT emit Bypass Value="True", must move RTPC.
+    auto& bypass0 = props.add("Property");
+    bypass0.attr("Name", "BypassEffect0").attr("Type", "bool").attr("Value", "False");
+    auto& rtpc0 = bypass0.add("RTPCList").add("RTPC");
+    rtpc0.attr("Name", "").attr("ID", "{22222222-2222-2222-2222-222222222222}");
+    rtpc0.add("Curve").attr("Name", "").attr("ID", "{33333333-3333-3333-3333-333333333333}");
+
+    // Linked BypassEffect2 and RenderEffect2 stored via <ValueList><Value>True</Value></ValueList>.
+    props.add("Property").attr("Name", "BypassEffect2").attr("Type", "bool").add("ValueList").add("Value").text("True");
+    props.add("Property").attr("Name", "RenderEffect2").attr("Type", "bool").add("ValueList").add("Value").text("True");
+
+    // Sparse slot 5 with BypassEffect5 RTPC only.
+    auto& bypass5 = props.add("Property");
+    bypass5.attr("Name", "BypassEffect5").attr("Type", "bool");
+    auto& rtpc5 = bypass5.add("RTPCList").add("RTPC");
+    rtpc5.attr("Name", "").attr("ID", "{44444444-4444-4444-4444-444444444444}");
+    rtpc5.add("Curve").attr("Name", "").attr("ID", "{55555555-5555-5555-5555-555555555555}");
+
+    // BypassEffect9 with Value="False" and no RTPC/state must NOT extend positional slots past 5.
+    props.add("Property").attr("Name", "BypassEffect9").attr("Type", "bool").attr("Value", "False");
+
+    // StateInfo with only BypassEffect5 state -> state moves to slot 5, StateGroupList stays on parent.
+    auto& state_info = sound.add("StateInfo");
+    state_info.add("StatePropertyList").add("Property").attr("Name", "BypassEffect5");
+    state_info.add("StateGroupList")
+        .add("StateGroupInfo")
+        .add("StateGroupRef")
+        .attr("Name", "Group")
+        .attr("ID", "{66666666-6666-6666-6666-666666666666}");
+    auto& assignment = state_info.add("CustomStateList").add("CustomState");
+    assignment.add("StateRef").attr("Name", "On").attr("ID", "{77777777-7777-7777-7777-777777777777}");
+    assignment.add("CustomState")
+        .attr("Name", "")
+        .attr("ID", "{88888888-8888-8888-8888-888888888888}")
+        .add("PropertyList")
+        .add("Property")
+        .attr("Name", "BypassEffect5")
+        .attr("Type", "bool")
+        .attr("Value", "True");
+
+    write_2023_object(sound, "{99999999-9999-9999-9999-999999999999}");
+    const std::string xml = xml_document(sound);
+
+    // Exactly 6 positional EffectSlots (0..5), keeping slots 1, 3, 4 as empty placeholders.
+    const auto object_lists = std::ranges::find(sound.children(), "ObjectLists", &XmlElement::name);
+    REQUIRE(object_lists != sound.children().end());
+    const auto effects_list = std::ranges::find_if(object_lists->children(), [](const XmlElement& c) {
+        return c.name() == "ObjectList" && c.attribute("Name") == "Effects";
+    });
+    REQUIRE(effects_list != object_lists->children().end());
+    REQUIRE(effects_list->children().size() == 6);
+
+    auto slot_at = [&](std::size_t index) -> const XmlElement& {
+        auto it = effects_list->children().begin();
+        std::advance(it, index);
+        return it->children().front().children().front();
+    };
+    const auto& slot0 = slot_at(0);
+    const auto& slot1 = slot_at(1);
+    const auto& slot2 = slot_at(2);
+    const auto& slot3 = slot_at(3);
+    const auto& slot4 = slot_at(4);
+    const auto& slot5 = slot_at(5);
+    CHECK_FALSE(slot1.has_children());
+    CHECK_FALSE(slot3.has_children());
+    CHECK_FALSE(slot4.has_children());
+
+    // Slot 0 has Bypass RTPC moved into ObjectLists/ObjectList[Name="RTPC"], and no PropertyList (Value was False).
+    CHECK(std::ranges::find(slot0.children(), "PropertyList", &XmlElement::name) == slot0.children().end());
+    const auto slot0_lists = std::ranges::find(slot0.children(), "ObjectLists", &XmlElement::name);
+    REQUIRE(slot0_lists != slot0.children().end());
+    const auto slot0_rtpc_list = std::ranges::find_if(slot0_lists->children(), [](const XmlElement& c) {
+        return c.name() == "ObjectList" && c.attribute("Name") == "RTPC";
+    });
+    REQUIRE(slot0_rtpc_list != slot0_lists->children().end());
+    CHECK(xml_document(*slot0_rtpc_list).find("PropertyName\" Type=\"string\" Value=\"Bypass\"") != std::string::npos);
+
+    // Slot 2 has Bypass="True" and Render="True" from ValueList.
+    const auto slot2_props = std::ranges::find(slot2.children(), "PropertyList", &XmlElement::name);
+    REQUIRE(slot2_props != slot2.children().end());
+    CHECK(std::ranges::any_of(slot2_props->children(), [](const XmlElement& p) {
+        return p.attribute("Name") == "Bypass" && p.attribute("Value") == "True";
+    }));
+    CHECK(std::ranges::any_of(slot2_props->children(), [](const XmlElement& p) {
+        return p.attribute("Name") == "Render" && p.attribute("Value") == "True";
+    }));
+
+    // Slot 5 has StateInfo WITHOUT duplicated StateGroupList.
+    const auto slot5_state_info = std::ranges::find(slot5.children(), "StateInfo", &XmlElement::name);
+    REQUIRE(slot5_state_info != slot5.children().end());
+    CHECK(std::ranges::find(slot5_state_info->children(), "StateGroupList", &XmlElement::name) ==
+          slot5_state_info->children().end());
+
+    CHECK(xml.find("PropertyName\" Type=\"string\" Value=\"Bypass\"") != std::string::npos);
+    CHECK(xml.find("BypassEffect0") == std::string::npos);
+    CHECK(xml.find("BypassEffect2") == std::string::npos);
+    CHECK(xml.find("BypassEffect5") == std::string::npos);
+    CHECK(xml.find("BypassEffect9") == std::string::npos);
+    CHECK(xml.find("RenderEffect2") == std::string::npos);
+    CHECK(xml.find("<Property Name=\"Bypass\" Type=\"bool\" Value=\"True\"/>") != std::string::npos);
+
+    // Parent keeps StateInfo with StateGroupList, and no dangling CustomStateList or StatePropertyList.
+    const auto parent_state_info = std::ranges::find(sound.children(), "StateInfo", &XmlElement::name);
+    REQUIRE(parent_state_info != sound.children().end());
+    CHECK(std::ranges::find(parent_state_info->children(), "StateGroupList", &XmlElement::name) !=
+          parent_state_info->children().end());
+    CHECK(std::ranges::find(parent_state_info->children(), "CustomStateList", &XmlElement::name) ==
+          parent_state_info->children().end());
+    CHECK(std::ranges::find(parent_state_info->children(), "StatePropertyList", &XmlElement::name) ==
+          parent_state_info->children().end());
+
+    // Empty Playlist and TransitionList do not crash.
+    XmlElement mpc("MusicPlaylistContainer");
+    mpc.attr("Name", "MPC").attr("ID", "{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}");
+    mpc.add("Playlist");
+    mpc.add("TransitionList");
+    CHECK_NOTHROW(write_2023_object(mpc, "{99999999-9999-9999-9999-999999999999}"));
+}
+
+TEST_CASE("Wwise 2023.1 export converts music objects and EffectSlots end-to-end") {
+    const fs::path fixture_dir = fs::path(WQ_TEST_FIXTURES_DIR);
+    TempDir dir("wq_project_2023_export");
+    const fs::path out_dir = dir.path / "Proj2023";
+
+    const auto init_file = fixture_dir / "wwise2019" / "game" / "Init.bnk";
+    const auto music_file = fixture_dir / "wwise2019" / "game" / "MusicBank.bnk";
+    const auto test_file = fixture_dir / "wwise2019" / "game" / "TestBank.bnk";
+    if (!fs::is_regular_file(init_file) || !fs::is_regular_file(music_file) || !fs::is_regular_file(test_file)) {
+        SKIP("wwise2019 fixture banks missing");
+    }
+
+    Workspace ws;
+    const InputFile inputs[] = {
+        {init_file, init_file.parent_path(), FileKind::Bank, true},
+        {music_file, music_file.parent_path(), FileKind::Bank, true},
+        {test_file, test_file.parent_path(), FileKind::Bank, true},
+    };
+    ws.add(load_inputs(inputs, {}, {}));
+
+    ProjectExportOptions options;
+    options.folder = out_dir;
+    options.version = ProjectVersion::Wwise2023_1;
+    options.write_audio = false;
+    const auto report = export_project(ws, options);
+    CHECK(fs::is_regular_file(report.project_file));
+    CHECK(report.music > 0);
+    CHECK(report.soundbanks > 0);
+
+    bool found_transition_root = false;
+    bool found_music_list = false;
+    for (const auto& entry : fs::recursive_directory_iterator(out_dir)) {
+        if (entry.path().extension() != ".wwu") {
+            continue;
+        }
+        const std::string xml = read_text(entry.path());
+        if (xml.find("Name=\"TransitionRoot\"") != std::string::npos) {
+            found_transition_root = true;
+        }
+        if (xml.find("Name=\"Cues\"") != std::string::npos || xml.find("Name=\"Clips\"") != std::string::npos ||
+            xml.find("Name=\"Sequences\"") != std::string::npos) {
+            found_music_list = true;
+        }
+    }
+    CHECK(found_transition_root);
+    CHECK(found_music_list);
+}
+
+TEST_CASE("Wwise 2023.1 export recovers Convolution Reverb IR and writes SoundEngineBlockSize") {
+    auto put = [](std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value, unsigned width) {
+        for (unsigned i = 0; i < width; ++i) {
+            bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+        }
+    };
+    // Minimal type-0 (overlap-save, full precision) IR with block_size=256, 48 kHz, 1ch, 2 zeroed partitions.
+    constexpr unsigned kBlock = 256;
+    constexpr unsigned kFft = 2 * kBlock;
+    constexpr std::size_t kPartitions = 2;
+    const std::size_t payload_offset = ((48 + 2 * kPartitions + 15) / 16) * 16;
+    std::vector<std::uint8_t> ir(payload_offset, 0);
+    put(ir, 0, kBlock, 2);
+    put(ir, 2, 0, 2);  // media type 0 (full precision float32)
+    put(ir, 4, kFft, 4);
+    put(ir, 8, 48000, 4);
+    put(ir, 12, 0x4101, 4);  // 1ch standard mono (mask 0x4)
+    put(ir, 16, kPartitions, 4);
+    put(ir, 28, static_cast<std::uint32_t>(kPartitions), 4);
+    put(ir, 32, 2, 4);
+    put(ir, 36, 2, 2);
+
+    BankBuilder didx;
+    didx.u32(777).u32(0).u32(static_cast<std::uint32_t>(ir.size()));
+    BankBuilder data;
+    append_bytes(data, ir);
+
+    BankBuilder fx;
+    fx.u32(555);
+    fx.u32(static_cast<std::uint32_t>(kConvolutionReverb));
+    fx.u32(57);  // 56-byte params + 1-byte v150 trailer {2}
+    for (int i = 0; i < 14; ++i) {
+        fx.u32(0);
+    }
+    fx.u8(2);           // v150 trailer
+    fx.u8(1);           // 1 media entry
+    fx.u8(0);           // media index 0
+    fx.u32(777);        // sourceId
+    fx.u16(0);          // InitialRTPC count
+    append_var(fx, 0);  // StateChunk stateProps
+    append_var(fx, 0);  // StateChunk pStateChunks
+    fx.u16(0);          // numValues
+
+    BankBuilder hirc;
+    hirc.u32(1);
+    hirc.u8(0x10).u32(static_cast<std::uint32_t>(fx.data().size()));
+    append_bytes(hirc, fx.data());
+
+    BankBuilder bkhd;
+    bkhd.u32(150).u32(8888).u32(0).u32(0).u32(0);
+
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd);
+    bank.chunk("DIDX", didx);
+    bank.chunk("DATA", data);
+    bank.chunk("HIRC", hirc);
+
+    TempDir dir("wq_project_2023_conv");
+    const auto bank_file = dir.path / "Conv.bnk";
+    const auto out_dir = dir.path / "Proj2023";
+    write_raw(bank_file, bank.data());
+
+    Workspace ws;
+    const InputFile inputs[] = {{bank_file, dir.path, FileKind::Bank, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+
+    ProjectExportOptions options;
+    options.folder = out_dir;
+    options.version = ProjectVersion::Wwise2023_1;
+    options.write_audio = true;
+    const auto report = export_project(ws, options);
+    CHECK(report.effects == 1);
+
+    const fs::path ir_dir = out_dir / "Originals" / "Plugins" / "Wwise Convolution Reverb" / "Wave Quench";
+    REQUIRE(fs::is_directory(ir_dir));
+    std::size_t wav_count = 0;
+    for (const auto& entry : fs::directory_iterator(ir_dir)) {
+        if (entry.path().extension() == ".wav") {
+            ++wav_count;
+        }
+    }
+    CHECK(wav_count == 1);
+
+    const auto effects_wwu = out_dir / "Effects" / "Default Work Unit.wwu";
+    REQUIRE(fs::is_regular_file(effects_wwu));
+    const std::string xml = read_text(effects_wwu);
+    CHECK(xml.find("Name=\"SoundEngineBlockSize\" Type=\"int32\" Value=\"256\"") != std::string::npos);
+    CHECK(xml.find("Name=\"FullPrecisionMedia\" Type=\"bool\" Value=\"True\"") != std::string::npos);
+}

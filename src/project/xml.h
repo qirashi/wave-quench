@@ -24,6 +24,7 @@ public:
     void replace_attribute(std::string_view key, std::string value);
     // Text content; an element with empty text is written as <a></a>.
     XmlElement& text(std::string value);
+    std::string_view text() const noexcept { return text_ ? std::string_view(*text_) : std::string_view{}; }
 
     // A new child at the end. References stay valid when more are added.
     XmlElement& add(std::string name);

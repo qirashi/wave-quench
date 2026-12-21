@@ -264,6 +264,26 @@ std::string parameter_name(const NodeView& node, std::int64_t param_id) {
     return lut_name(nullptr, param_id, node.node()->root().defs().rtpc_parameter_id());
 }
 
+bool is_plugin_sync_node(const wwiser::Node* node) noexcept {
+    for (const wwiser::Node* current = node; current != nullptr; current = current->parent()) {
+        if (current->kind() == wwiser::NodeKind::Object) {
+            const std::string_view name = current->name();
+            if (name == "FxBaseInitialValues" || name == "CAkFxShareSet" || name == "CAkFxCustom") {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::optional<std::string> bypass_fx_parameter_name(const wwiser::Root& root, std::int64_t param_id) {
+    const auto slot = param_id >> 8;
+    if (root.version() >= 146 && root.defs().prop_id().find(param_id & 0xFF) == "BypassFX" && slot >= 0 && slot < 255) {
+        return std::format("BypassFX{}", slot);
+    }
+    return std::nullopt;
+}
+
 RtpcSource read_rtpc_source(const NodeView& node) {
     if (!node || !node.field("rtpcType")) {
         return RtpcSource::GameParameter;
@@ -282,13 +302,29 @@ std::vector<Rtpc> read_rtpcs(const NodeView& initial_rtpc) {
     if (!initial_rtpc) {
         return rtpcs;
     }
+    const bool plugin_sync = is_plugin_sync_node(initial_rtpc.node());
     for (const NodeView& item : initial_rtpc.list("pRTPCMgr").items()) {
         Rtpc rtpc;
         rtpc.control_id = item.integer_or("RTPCID", 0);
         rtpc.source = read_rtpc_source(item);
         rtpc.param_id = item.integer_or("ParamID", 0);
         // Modulators have their own parameter table, set on the field by the parser.
-        rtpc.param = lut_name(item.field("ParamID"), rtpc.param_id, item.node()->root().defs().rtpc_parameter_id());
+        const auto* param_field = item.field("ParamID");
+        const auto& root = item.node()->root();
+        const auto& rtpc_table = root.defs().rtpc_parameter_id();
+        const bool is_default_table =
+            !param_field || !param_field->formatter() || param_field->formatter()->lookup_table() == &rtpc_table;
+        if (plugin_sync) {
+            rtpc.param = std::to_string(rtpc.param_id);
+        } else if (is_default_table) {
+            if (auto bypass = bypass_fx_parameter_name(root, rtpc.param_id)) {
+                rtpc.param = std::move(*bypass);
+            } else {
+                rtpc.param = lut_name(param_field, rtpc.param_id, rtpc_table);
+            }
+        } else {
+            rtpc.param = lut_name(param_field, rtpc.param_id, rtpc_table);
+        }
         rtpc.accumulation = item.integer_or("rtpcAccum", 0);
         if (item.field("rtpcAccum")) {
             rtpc.accumulation_name = item.node()->root().defs().rtpc_accum().find(rtpc.accumulation).value_or("");

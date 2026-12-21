@@ -563,6 +563,9 @@ std::vector<CurveEntry> PropertyEditor::add_reflect_rows(ValueTable& table, cons
                 return false;
             }
             auto points = source.points;
+            if ((!point || count != 0) ? (at >= points.size() || at >= authored.points.size()) : (at > points.size())) {
+                return false;
+            }
             const auto position = points.begin() + static_cast<std::ptrdiff_t>(at);
             if (!point) {
                 points.erase(position);
@@ -626,11 +629,20 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
         return;
     }
     const auto& workspace = session_.workspace();
+    const wq::PluginLayout* plugin = wq::effect_layout(object);
+    const auto sync_label = [plugin](std::string_view param, std::int64_t param_id) {
+        if (plugin) {
+            if (const auto* found = wq::param_by_rtpc_id(*plugin, param_id)) {
+                return qs(found->label.empty() ? found->name : found->label);
+            }
+            return QString::number(param_id);
+        }
+        return param_label(param);
+    };
     QStringList changed;
     for (const auto& property : states.properties) {
-        changed << param_label(property.param);
+        changed << sync_label(property.param, property.param_id);
     }
-    const wq::PluginLayout* plugin = wq::effect_layout(object);
     // Music says when a state change applies: at once or at a sync point.
     const bool music = object.name().starts_with("CAkMusic");
     auto* title = table.add_group(tx(Text::PropsStatesTitle));
@@ -658,7 +670,7 @@ void PropertyEditor::add_state_rows(ValueTable& table, const wwiser::Object& obj
             for (std::size_t i = 0; i < values->size(); ++i) {
                 const auto& value = (*values)[i];
                 auto* row = table.add_row(group_row, i == 0 ? name : QString());
-                table.set_text(row, 1, param_label(value.param));
+                table.set_text(row, 1, sync_label(value.param, value.param_id));
                 const wq::ValueSpec* spec = wq::sync_value_spec(value.param, value.param_id, plugin);
                 if (value.field) {
                     table.set_field(row, 2, *value.field, spec);
@@ -693,7 +705,13 @@ std::vector<CurveEntry> PropertyEditor::add_rtpc_rows(ValueTable& table, const w
             control = tx(Text::PropsModulator).arg(control);
         }
         auto* row = table.add_row(title, control);
-        const QString property = param_label(rtpc.param);
+        const QString property = plugin ? [&] {
+            if (const auto* found = wq::param_by_rtpc_id(*plugin, rtpc.param_id)) {
+                return qs(found->label.empty() ? found->name : found->label);
+            }
+            return QString::number(rtpc.param_id);
+        }()
+                                        : param_label(rtpc.param);
         table.set_text(row, 1, property);
         const wq::ValueSpec* spec = wq::sync_value_spec(rtpc.param, rtpc.param_id, plugin);
         const int index = static_cast<int>(curves.size());

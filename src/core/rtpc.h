@@ -122,6 +122,12 @@ struct ObsOccCurve {
 // bank `node` belongs to; "0x.." when the table has none.
 std::string parameter_name(const NodeView& node, std::int64_t param_id);
 
+// True when `node` belongs to an effect or source plugin parameter block.
+bool is_plugin_sync_node(const wwiser::Node* node) noexcept;
+
+// v146+ encodes the effect slot index (0..254) in the high byte of BypassFX.
+std::optional<std::string> bypass_fx_parameter_name(const wwiser::Root& root, std::int64_t param_id);
+
 // Y in property units (dB for dB curves). Silence is -200 dB.
 double curve_y(double stored, CurveScaling scaling);
 

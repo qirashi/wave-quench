@@ -1,6 +1,8 @@
 #include "project/property_rules.h"
 
+#include <charconv>
 #include <cmath>
+#include <format>
 
 namespace wq::project {
 namespace {
@@ -22,6 +24,14 @@ std::optional<ParameterProperty> parameter_property(std::string_view param) {
         const ProjectProperty& project = info->project;
         const bool filter = info->exported == PropExport::Property && is_filter(project.name);
         return ParameterProperty{std::string(project.name), project.type, project.linked, filter};
+    }
+    if (param.starts_with("BypassFX")) {
+        const auto suffix = param.substr(std::string_view("BypassFX").size());
+        std::size_t slot = 0;
+        const auto [end, error] = std::from_chars(suffix.data(), suffix.data() + suffix.size(), slot);
+        if (error == std::errc{} && end == suffix.data() + suffix.size() && slot < 255) {
+            return ParameterProperty{std::format("BypassEffect{}", slot), PropType::Bool, false, false};
+        }
     }
     if (const PropertyInfo* modulator = modulator_parameter_info(param)) {
         return ParameterProperty{std::string(modulator->project.name), modulator->project.type, false, false};

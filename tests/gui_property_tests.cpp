@@ -1,6 +1,8 @@
 #include "application.h"
 #include "changes_view.h"
 #include "contents_view.h"
+#include "events_list.h"
+#include "explorer_model.h"
 #include "explorer_view.h"
 #include "fields_model.h"
 #include "gui_text.h"
@@ -19,7 +21,10 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -33,6 +38,9 @@
 #include <QTreeView>
 #include <QTreeWidgetItemIterator>
 
+#include <wwiser/fnv.h>
+
+#include <cstring>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -240,6 +248,150 @@ void check_reflect(MainWindow& window, Session& session, PropertyEditor& editor,
     require(params() == edited, "reopened mod project lost the Reflect edit");
 }
 
+void check_language(MainWindow& window, Session& session, const QTemporaryDir& work) {
+    auto write_u32 = [](std::vector<std::uint8_t>& out, std::uint32_t v) {
+        for (int i = 0; i < 4; ++i) {
+            out.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+        }
+    };
+    auto write_chunk = [&](std::vector<std::uint8_t>& bank, const char tag[4], const std::vector<std::uint8_t>& body) {
+        bank.insert(bank.end(), tag, tag + 4);
+        write_u32(bank, static_cast<std::uint32_t>(body.size()));
+        bank.insert(bank.end(), body.begin(), body.end());
+    };
+    auto make_voice_bank = [&](std::uint32_t language_hash, std::uint32_t event_id, std::uint32_t sound_id) {
+        std::vector<std::uint8_t> bkhd;
+        write_u32(bkhd, 135);
+        write_u32(bkhd, 8000);
+        write_u32(bkhd, language_hash);
+        write_u32(bkhd, 0);
+        write_u32(bkhd, 0);
+
+        std::vector<std::uint8_t> event_body;
+        write_u32(event_body, event_id);
+        event_body.push_back(0);  // 0 actions
+
+        std::vector<std::uint8_t> sound_body;
+        write_u32(sound_body, sound_id);
+        write_u32(sound_body, 0x00040001);
+        sound_body.push_back(0);
+        write_u32(sound_body, 5555);
+        write_u32(sound_body, 16);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        write_u32(sound_body, 0);
+        write_u32(sound_body, 9001);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        sound_body.push_back(0);
+        write_u32(sound_body, 0);
+        sound_body.insert(sound_body.end(), {0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+
+        std::vector<std::uint8_t> hirc;
+        write_u32(hirc, sound_id != 0 ? 2u : 1u);
+        hirc.push_back(0x04);  // CAkEvent
+        write_u32(hirc, static_cast<std::uint32_t>(event_body.size()));
+        hirc.insert(hirc.end(), event_body.begin(), event_body.end());
+        if (sound_id != 0) {
+            hirc.push_back(0x02);  // CAkSound
+            write_u32(hirc, static_cast<std::uint32_t>(sound_body.size()));
+            hirc.insert(hirc.end(), sound_body.begin(), sound_body.end());
+        }
+
+        std::vector<std::uint8_t> bank;
+        write_chunk(bank, "BKHD", bkhd);
+        write_chunk(bank, "HIRC", hirc);
+        return bank;
+    };
+    auto write_file = [](const QString& path, const std::vector<std::uint8_t>& bytes) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        require(file.open(QIODevice::WriteOnly | QIODevice::Truncate), "could not write voice fixture");
+        require(file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size())) ==
+                    static_cast<qint64>(bytes.size()),
+                "short write on voice fixture");
+    };
+
+    const QString root_dir = work.filePath(QStringLiteral("langs"));
+    write_file(root_dir + QStringLiteral("/en/voice.bnk"), make_voice_bank(wwiser::fnv::hash("en"), 123456, 7001));
+    write_file(root_dir + QStringLiteral("/ru/voice.bnk"), make_voice_bank(wwiser::fnv::hash("ru"), 123456, 0));
+
+    // Switch EventsList grouping to Bank before opening.
+    settings().setValue(QStringLiteral("events/grouping"), static_cast<int>(EventsList::Grouping::Bank));
+
+    session.open_project(root_dir);
+    wait_for([&] { return !session.busy(); }, "language fixture load timed out");
+
+    auto* events = window.findChild<EventsList*>();
+    require(events != nullptr, "EventsList missing");
+    // Verify EventsList under Grouping::None switches representative pointer from en -> ru.
+    settings().setValue(QStringLiteral("events/grouping"), static_cast<int>(EventsList::Grouping::None));
+    events->rebuild();
+
+    session.set_voice_language(QStringLiteral("en"));
+    QApplication::processEvents();
+    const auto en_events = session.workspace().hierarchy().events();
+    require(en_events.size() == 2, "expected 2 loaded events across en and ru");
+    const auto* en_event = en_events.front();
+    require(static_cast<std::uint32_t>(en_event->root().lang()) == wwiser::fnv::hash("en"),
+            "active en bank should come first in hierarchy");
+
+    auto* tree = events->findChild<QTreeView*>();
+    require(tree && tree->model(), "EventsList tree missing");
+    auto* proxy = tree->model();
+    require(proxy->rowCount() == 1, "expected 1 merged event row in Grouping::None");
+    const auto* merged_en =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0).data(Qt::UserRole + 1).value<quintptr>());
+    require(merged_en == en_event, "EventsList should hold en event pointer when en is active");
+
+    session.set_voice_language(QStringLiteral("ru"));
+    QApplication::processEvents();
+    const auto ru_events = session.workspace().hierarchy().events();
+    require(ru_events.size() == 2, "expected 2 loaded events across ru and en");
+    const auto* ru_event = ru_events.front();
+    require(static_cast<std::uint32_t>(ru_event->root().lang()) == wwiser::fnv::hash("ru"),
+            "active ru bank should come first in hierarchy");
+    require(en_event != ru_event, "en and ru events should be distinct objects");
+    const auto* merged_ru =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0).data(Qt::UserRole + 1).value<quintptr>());
+    require(merged_ru == ru_event, "EventsList should switch pointer to ru event when ru is active");
+    require(events->updated_event(en_event) == ru_event, "EventsList::updated_event should return ru event");
+
+    // Verify EventsList under Grouping::Bank keeps both banks and valid pointers across language switches.
+    settings().setValue(QStringLiteral("events/grouping"), static_cast<int>(EventsList::Grouping::Bank));
+    events->rebuild();
+    require(proxy->rowCount() == 2, "expected 2 bank groups in Grouping::Bank");
+    const auto bank0 = proxy->index(0, 0);
+    const auto bank1 = proxy->index(1, 0);
+    require(proxy->rowCount(bank0) == 1 && proxy->rowCount(bank1) == 1, "expected 1 event per bank group");
+    const auto ptr_before_0 =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0, bank0).data(Qt::UserRole + 1).value<quintptr>());
+    const auto ptr_before_1 =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0, bank1).data(Qt::UserRole + 1).value<quintptr>());
+    session.set_voice_language(QStringLiteral("en"));
+    QApplication::processEvents();
+    const auto ptr_after_0 =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0, bank0).data(Qt::UserRole + 1).value<quintptr>());
+    const auto ptr_after_1 =
+        reinterpret_cast<const wwiser::Object*>(proxy->index(0, 0, bank1).data(Qt::UserRole + 1).value<quintptr>());
+    require(ptr_after_0 == ptr_before_0 && ptr_after_1 == ptr_before_1,
+            "EventsList bank groups lost valid pointers across language switch");
+    require(events->updated_event(en_event) == en_event, "updated_event should preserve exact bank match");
+
+    // Verify ExplorerModel updates cleanly across language switches.
+    auto* explorer = window.findChild<ExplorerView*>();
+    require(explorer != nullptr, "ExplorerView missing");
+    auto* explorer_tree = explorer->findChild<QTreeView*>();
+    require(explorer_tree && explorer_tree->model(), "ExplorerView tree missing");
+    explorer->refresh_language();
+    QApplication::processEvents();
+    std::cout << "GUI language switching regression passed\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -247,7 +399,8 @@ int main(int argc, char** argv) {
     const auto args = app.arguments();
     const QTemporaryDir work;
     const bool reflect = args.size() == 3 && args.at(1) == QStringLiteral("--reflect");
-    if ((!reflect && args.size() != 2) || !work.isValid()) {
+    const bool language = args.size() == 3 && args.at(1) == QStringLiteral("--language");
+    if ((!reflect && !language && args.size() != 2) || !work.isValid()) {
         std::cerr << "Expected a bank path and a writable temporary directory.\n";
         return 1;
     }
@@ -268,6 +421,11 @@ int main(int argc, char** argv) {
             auto& editor = *property_widget;
             if (reflect) {
                 check_reflect(window, session, editor, args.at(2), work);
+                app.exit(0);
+                return;
+            }
+            if (language) {
+                check_language(window, session, work);
                 app.exit(0);
                 return;
             }
