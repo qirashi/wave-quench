@@ -14,7 +14,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
-#include <set>
+#include <unordered_set>
 
 namespace wq::cli {
 
@@ -47,18 +47,48 @@ wwiser::FieldValue property_value(const ObjectParam& p, std::string_view text) {
         if (value < 0 || value > std::numeric_limits<std::uint32_t>::max()) throw wwiser::Error("invalid bus ID");
         return value;
     }
+    const bool is_float_field =
+        !p.property && p.value &&
+        (p.value.field().type() == wwiser::FieldType::F32 || p.value.field().type() == wwiser::FieldType::D64 ||
+         p.value.field().type() == wwiser::FieldType::Uni);
+    if (p.info->integer || (!p.property && p.value && !is_float_field)) {
+        const auto value = integer_value(text);
+        if (spec.range && !spec.range->contains(static_cast<double>(value))) {
+            throw wwiser::Error("value outside range");
+        }
+        if (p.info->integer && !spec.range && (value < 0 || value > std::numeric_limits<std::uint32_t>::max())) {
+            throw wwiser::Error("value outside range");
+        }
+        return value;
+    }
     double value = 0;
     const auto end = text.data() + text.size();
     const auto parsed = std::from_chars(text.data(), end, value);
     if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(value))
         throw wwiser::Error("invalid numeric value");
     if (spec.range && !spec.range->contains(value)) throw wwiser::Error("value outside range");
-    if (p.info->integer) {
-        if (std::trunc(value) != value || value < -9223372036854775808.0 || value >= 9223372036854775808.0)
-            throw wwiser::Error("expected integer value");
-        return static_cast<std::int64_t>(value);
-    }
     return value;
+}
+
+std::vector<ObjectParam> resolve_param(const wwiser::Object& object, std::string_view name) {
+    auto params = object_params(object, name);
+    const PropOwner owner = wwiser::Hierarchy::is_bus(object) ? PropOwner::Bus : PropOwner::Audio;
+    if (params.size() == 1 && params.front().property && params.front().info && !params.front().fallback) {
+        params.front().fallback = params.front().info->default_for(owner);
+    }
+    if (!params.empty()) {
+        return params;
+    }
+    if (!value_bundle(object)) {
+        return params;
+    }
+    const PropertyInfo* info = has_modulator_params(object) ? modulator_property_info(name) : property_info(name);
+    if (!info || info->source != PropSource::Bundle || !property_id(object, info->name)) {
+        return params;
+    }
+    ObjectParam absent{info->group, std::string(info->name), true, {}, nullptr, nullptr, info->default_for(owner), info};
+    params.push_back(std::move(absent));
+    return params;
 }
 
 void print_param(const ObjectParam& p, bool verbose) {
@@ -89,14 +119,14 @@ void print_param(const ObjectParam& p, bool verbose) {
 }  // namespace
 
 int properties(wq::Workspace& workspace, const Options& options) {
-    if (!options.id || (!options.list && options.settings.empty() && options.property_edits.empty() && options.gets.empty())) return usage();
+    if (!options.id || (!options.list && options.property_edits.empty() && options.gets.empty())) return usage();
     const auto object = [&]() -> const wwiser::Object& {
         const auto* found = workspace.hierarchy().object(*options.id);
         if (!found) throw wwiser::Error("object not loaded");
         return *found;
     };
     if (options.command == "rtpc" || options.command == "state") {
-        if (!options.settings.empty()) throw wwiser::Error("structural sync editing is not supported yet");
+        if (!options.list) return usage();
         if (options.command == "rtpc") {
             for (const auto& r : read_rtpcs(NodeView(wwiser::find_object(object(), "InitialRTPC")))) {
                 std::cout << r.index << " " << r.param << " source=" << r.control_id << " " << r.accumulation_name << '\n';
@@ -117,18 +147,18 @@ int properties(wq::Workspace& workspace, const Options& options) {
     if (!options.property_edits.empty() && options.output.empty() && !options.dry_run) return usage();
     for (const auto& [operation, setting] : options.property_edits) {
         if (operation == "--reset" || operation == "--remove") {
-            const auto params = object_params(object(), setting);
+            const auto params = resolve_param(object(), setting);
             if (params.size() != 1 || !params.front().info) throw wwiser::Error("unknown or ambiguous property");
             const auto& p = params.front();
             if (!p.property || !value_bundle(object())) throw wwiser::Error("not an optional bundle property");
+            if (!p.value) throw wwiser::Error("property is not stored");
             if (operation == "--remove") {
-                if (!p.value) throw wwiser::Error("property is not stored");
                 workspace.remove_property(object(), setting);
                 std::cout << setting << " removed\n";
             } else {
                 if (!p.fallback) throw wwiser::Error("no known default");
                 const auto value = wq::property_value(*p.info, *p.fallback);
-                if (p.value) workspace.set_field(p.value, value);
+                workspace.set_field(p.value, value);
                 std::cout << setting << "=" << wwiser::python_str(value) << " (reset)\n";
             }
             continue;
@@ -136,7 +166,7 @@ int properties(wq::Workspace& workspace, const Options& options) {
         const auto eq = setting.find('=');
         if (eq == std::string::npos) throw wwiser::Error("expected Name=Value");
         const auto name = setting.substr(0, eq);
-        const auto params = object_params(object(), name);
+        const auto params = resolve_param(object(), name);
         if (params.size() != 1 || !params.front().info) throw wwiser::Error("unknown or ambiguous property");
         const auto& p = params.front();
         if (operation == "--add" && p.value) throw wwiser::Error("property already stored");
@@ -145,29 +175,27 @@ int properties(wq::Workspace& workspace, const Options& options) {
         if (editor == Editor::Bus || editor == Editor::AuxBus) {
             const auto id = std::get<std::int64_t>(value);
             if (id) {
-                const auto* bus = workspace.hierarchy().object(id);
+                const auto* bus = workspace.hierarchy().object(id, object());
                 if (!bus || !wwiser::Hierarchy::is_bus(*bus) ||
                     (editor == Editor::AuxBus && bus->name() != "CAkAuxBus"))
                     throw wwiser::Error("target bus not loaded or wrong type; load Init.bnk too");
-                std::set<std::int64_t> seen{*options.id};
-                auto next = id;
-                while (next) {
-                    if (!seen.insert(next).second) throw wwiser::Error("routing cycle");
-                    const auto* node = workspace.hierarchy().object(next);
-                    if (!node) break;
-                    const auto parents = object_params(*node, "OverrideBusId");
-                    if (parents.size() != 1 || !parents.front().value) break;
-                    next = integer_value(wwiser::python_str(parents.front().value.value()));
+                if (wwiser::Hierarchy::is_bus(object())) {
+                    std::unordered_set<const wwiser::Object*> seen{&object()};
+                    for (const auto* node = bus; node && wwiser::Hierarchy::is_bus(*node);
+                         node = workspace.hierarchy().parent(*node)) {
+                        if (!seen.insert(node).second) throw wwiser::Error("routing cycle");
+                    }
                 }
             }
         }
         if (p.value) workspace.set_field(p.value, value);
-        else if (p.property && p.fallback) workspace.add_property(object(), name, value);
+        else if (p.property && value_bundle(object()) && property_id(object(), p.info->name))
+            workspace.add_property(object(), name, value);
         else throw wwiser::Error("property cannot be added");
         std::cout << name << "=" << wwiser::python_str(value) << '\n';
     }
     for (const auto& name : options.gets) {
-        const auto params = object_params(object(), name);
+        const auto params = resolve_param(object(), name);
         if (params.empty()) throw wwiser::Error("unknown property");
         for (const auto& p : params) print_param(p, options.verbose);
     }

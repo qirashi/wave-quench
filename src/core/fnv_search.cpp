@@ -27,7 +27,13 @@ bool plausible(const std::string& name) {
 }
 
 void recover_fnv(FnvSearch& job, const std::string& prefix, const std::string& suffix,
-             const std::string& alphabet, int minimum, int maximum, bool heuristic, std::uint32_t id, const FnvMatch& match) {
+             const std::string& alphabet_in, int minimum, int maximum, bool heuristic, std::uint32_t id, const FnvMatch& match) {
+    std::string alphabet;
+    alphabet.reserve(alphabet_in.size());
+    for (char c : alphabet_in) {
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (alphabet.find(c) == std::string::npos) alphabet.push_back(c);
+    }
     if (alphabet.empty() || minimum < 0 || maximum > 12 || minimum > maximum) {
         throw std::invalid_argument("invalid FNV search parameters");
     }

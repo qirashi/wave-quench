@@ -27,3 +27,6 @@ target_link_libraries(wavequench_project_tests PRIVATE wavequench_project Catch2
 target_compile_definitions(wavequench_project_tests PRIVATE
     WQ_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME project.regression COMMAND wavequench_project_tests)
+add_executable(wavequench_utility_tests utility_tests.cpp)
+target_link_libraries(wavequench_utility_tests PRIVATE wavequench_core Catch2::Catch2WithMain)
+add_test(NAME utility.regression COMMAND wavequench_utility_tests)

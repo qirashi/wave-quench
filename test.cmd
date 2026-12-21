@@ -57,7 +57,7 @@ if exist "%DIR%\CMakeCache.txt" if not exist "%DIR%\CMakeFiles\wavequench-ninja-
 cmake --preset %PRESET% %WQ_CONFIGURE_FRESH% -U "Qt6*_DIR" -DWAVEQUENCH_BUILD_GUI=%TEST_GUI% -DWAVEQUENCH_BUILD_TESTS=ON -DWAVEQUENCH_PACKAGE_MSVC_RUNTIME=OFF "-DWWISER_TESTDATA_DIR=%WQ_TESTDATA%" || exit /b 1
 if defined WQ_CONFIGURE_FRESH cmake --build --preset %PRESET% --target clean || exit /b 1
 if not exist "%DIR%\CMakeFiles\wavequench-ninja-utf8" type nul > "%DIR%\CMakeFiles\wavequench-ninja-utf8" || exit /b 1
-cmake --build --preset %PRESET% --target wavequench_cli wavequench_audio_tests wavequench_event_tests wavequench_action_tests wwiser_tests %GUI_TEST_TARGET% || exit /b 1
+cmake --build --preset %PRESET% --target wavequench_cli wavequench_audio_tests wavequench_event_tests wavequench_action_tests wavequench_workspace_tests wavequench_project_tests wavequench_utility_tests wwiser_tests %GUI_TEST_TARGET% || exit /b 1
 ctest --test-dir "%DIR%" --output-on-failure --no-tests=error
 exit /b %errorlevel%
 

@@ -2,6 +2,7 @@
 #include "core/loader.h"
 #include "core/node_text.h"
 #include "core/name_bases.h"
+#include "core/strings.h"
 #include <wwiser/names.h>
 #include <wwiser/bank_edit.h>
 #include <wwiser/writer.h>
@@ -42,7 +43,7 @@ Digest file_digest(const std::filesystem::path& path, CompareProgress& progress)
     std::array<std::uint8_t, 65536> buffer;
     Digest d;
     while (!progress.stop && file.read(reinterpret_cast<char*>(buffer.data()), buffer.size())) d.add(buffer);
-    d.add(std::span(buffer).first(static_cast<std::size_t>(file.gcount())));
+    if (!progress.stop) d.add(std::span(buffer).first(static_cast<std::size_t>(file.gcount())));
     if (!progress.stop && !file.eof()) throw std::runtime_error("Cannot read " + wwiser::path_to_utf8(path));
     return d;
 }
@@ -142,12 +143,13 @@ std::uint64_t size(const std::vector<Digest>& values) {
 std::vector<std::uint8_t> comparison_media(const std::filesystem::path& folder, const VersionChange& change) {
     const auto file = folder / wwiser::utf8_to_path(change.file);
     if (change.kind != CompareKind::Media || change.name != "WEM") throw std::runtime_error("Not WEM media");
-    if (file.extension() == ".wem" && std::filesystem::is_regular_file(file)) {
+    const auto ext = lowercase(wwiser::path_to_utf8(file.extension()));
+    if (ext == ".wem" && std::filesystem::is_regular_file(file)) {
         std::ifstream in(file, std::ios::binary);
         if (!in) throw std::runtime_error("Cannot read " + change.file);
         return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
-    if (file.extension() == ".pck") {
+    if (ext == ".pck") {
         auto package = wwiser::Package::open(file);
         const wwiser::PackageEntry* found = nullptr;
         for (const auto& entry : package.entries()) {

@@ -326,7 +326,7 @@ std::vector<PlaylistWeight> playlist_weights(const wwiser::Object& container) {
 wwiser::FieldValue weight_value(const wwiser::Field& field, double weight) {
     const bool scaled = field.name() == "weight";
     const double stored = std::round(scaled ? weight * kWeightScale : weight);
-    if (stored < 1 || weight > kMaxWeight) {
+    if (!std::isfinite(weight) || stored < 1 || weight > kMaxWeight) {
         throw wwiser::Error(scaled ? "the weight goes from 0.001 to 100" : "the weight goes from 1 to 100");
     }
     if (std::holds_alternative<std::uint64_t>(field.value())) {

@@ -363,6 +363,7 @@ void Workspace::remove_property(const wwiser::Object& object, std::string_view n
     change.container = id;
     change.field_name = std::string(name);
     replace_bank(bank, without_property(*banks_[bank].root, id, name), std::move(change));
+    log(LogLevel::Info, std::format("{}: property {} removed from {}", file_name({FileKind::Bank, bank}), name, id));
 }
 
 void Workspace::set_matrix_reverb(const wwiser::Object& effect, std::string_view property, std::int64_t value) {

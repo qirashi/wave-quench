@@ -1,6 +1,7 @@
 #include "core/block_value.h"
 #include "core/effects.h"
 #include "core/files.h"
+#include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/mod_project.h"
 #include "core/plugin_layouts.h"
@@ -24,11 +25,14 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -715,4 +719,224 @@ TEST_CASE("BlockValue, versioned plugin layouts, big-endian decode, and Matrix R
     const auto be_value = read_block_value(be_gap, {0, wwiser::FieldType::U32, "BE"});
     REQUIRE(std::holds_alternative<std::int64_t>(be_value));
     CHECK(std::get<std::int64_t>(be_value) == std::int64_t{0x12345678});
+}
+
+TEST_CASE("write_keeping_layout rejects size fields and structural counts without mutating state") {
+    TempDir dir("wq_layout_guard_test");
+    const auto bank_path = dir.path / "Guard.bnk";
+    write_raw(bank_path, switch_and_random_bank(1234, 0));
+
+    Workspace workspace;
+    const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true}};
+    workspace.add(load_inputs(inputs, {}, {}));
+    const auto& root = *workspace.banks()[0].root;
+    REQUIRE(root.reader().disk().has_value());
+
+    // Size field inside HIRC object.
+    const auto* sound = hirc_object(root, 4001);
+    REQUIRE(sound != nullptr);
+    const auto* section_size = wwiser::direct_field(*sound, "dwSectionSize");
+    REQUIRE(section_size != nullptr);
+    const auto orig_section = section_size->int_value();
+    CHECK_THROWS_AS(workspace.set_field(*section_size, orig_section - 4), LayoutChangedError);
+    CHECK(section_size->int_value() == orig_section);
+    CHECK(workspace.changes().empty());
+    // Setting to the same value is a no-op.
+    CHECK_NOTHROW(workspace.set_field(*section_size, orig_section));
+    CHECK(workspace.changes().empty());
+
+    // Size field on a chunk outside HIRC.
+    const auto* hirc = wwiser::find_object(root, "HircChunk");
+    REQUIRE(hirc != nullptr);
+    const auto* chunk_size = wwiser::direct_field(*hirc, "dwChunkSize");
+    REQUIRE(chunk_size != nullptr);
+    const auto orig_chunk = chunk_size->int_value();
+    CHECK_THROWS_AS(workspace.set_field(*chunk_size, orig_chunk + 4), LayoutChangedError);
+    CHECK(chunk_size->int_value() == orig_chunk);
+    CHECK(workspace.changes().empty());
+
+    // Structural count inside HIRC object (Random container playlist count).
+    const auto* random = hirc_object(root, 3001);
+    REQUIRE(random != nullptr);
+    const auto* playlist_count = wwiser::find_field(*random, "ulPlayListItem");
+    REQUIRE(playlist_count != nullptr);
+    const auto orig_playlist = playlist_count->int_value();
+    CHECK_THROWS_AS(workspace.set_field(*playlist_count, orig_playlist - 1), LayoutChangedError);
+    CHECK(playlist_count->int_value() == orig_playlist);
+    CHECK(workspace.changes().empty());
+
+    // Structural count outside HIRC (NumReleasableHircItem) — also verifies non-HIRC disk-backed check keeps disk().
+    const auto* hirc_count = wwiser::direct_field(*hirc, "NumReleasableHircItem");
+    REQUIRE(hirc_count != nullptr);
+    const auto orig_hirc_count = hirc_count->int_value();
+    CHECK_THROWS_AS(workspace.set_field(*hirc_count, orig_hirc_count - 1), LayoutChangedError);
+    CHECK(hirc_count->int_value() == orig_hirc_count);
+    CHECK(workspace.changes().empty());
+    CHECK(workspace.banks()[0].root->reader().disk().has_value());
+
+    // Valid non-HIRC field edit (e.g. dwSoundBankID) succeeds and keeps disk-backed DATA on disk.
+    const auto* bank_id = wwiser::find_field(root, "dwSoundBankID");
+    REQUIRE(bank_id != nullptr);
+    workspace.set_field(*bank_id, std::int64_t{5678});
+    CHECK(workspace.banks()[0].root->reader().disk().has_value());
+    CHECK(workspace.changes().size() == 1);
+    CHECK(wwiser::find_field(*workspace.banks()[0].root, "dwSoundBankID")->int_value() == 5678);
+}
+
+TEST_CASE("Workspace::remove_property writes an info log entry") {
+    std::vector<std::string> logs;
+    Workspace workspace([&](wwiser::LogLevel, std::string_view message) { logs.emplace_back(message); });
+    LoadBatch batch;
+    batch.banks.push_back(
+        {{"Props.bnk", ".", FileKind::Bank}, wwiser::parse_bank(switch_and_random_bank(1234, 0), "Props.bnk")});
+    workspace.add(std::move(batch));
+
+    const auto* sound = hirc_object(*workspace.banks()[0].root, 4001);
+    REQUIRE(sound != nullptr);
+    workspace.add_property(*sound, "Volume", -6.0);
+    logs.clear();
+    workspace.remove_property(*hirc_object(*workspace.banks()[0].root, 4001), "Volume");
+    REQUIRE_FALSE(logs.empty());
+    CHECK(logs.back().find("Volume") != std::string::npos);
+    CHECK(logs.back().find("removed") != std::string::npos);
+}
+
+TEST_CASE("Variant operations, weight validation, and playlist order restoration") {
+    Workspace workspace;
+    LoadBatch batch;
+    batch.banks.push_back(
+        {{"Variants.bnk", ".", FileKind::Bank}, wwiser::parse_bank(switch_and_random_bank(1234, 0), "Variants.bnk")});
+    workspace.add(std::move(batch));
+
+    const auto& root0 = *workspace.banks()[0].root;
+    const auto* cntr = hirc_object(root0, 3001);
+    const auto* s1 = hirc_object(root0, 4001);
+    REQUIRE(cntr);
+    REQUIRE(s1);
+    const auto weights = playlist_weights(*cntr);
+    REQUIRE(weights.size() == 2);
+    CHECK_THROWS_AS(weight_value(*weights[0].field, std::numeric_limits<double>::quiet_NaN()), wwiser::Error);
+    CHECK_THROWS_AS(weight_value(*weights[0].field, std::numeric_limits<double>::infinity()), wwiser::Error);
+    CHECK_THROWS_AS(weight_value(*weights[0].field, 0.0), wwiser::Error);
+    CHECK_THROWS_AS(weight_value(*weights[0].field, 101.0), wwiser::Error);
+    CHECK(std::get<std::int64_t>(weight_value(*weights[0].field, 25.0)) == 25000);
+
+    // Setting unequal weights enables _bIsUsingWeight bit.
+    workspace.set_weight(*cntr, 4001, 25.0);
+    CHECK(weight_flag_edit(*hirc_object(*workspace.banks()[0].root, 3001)) == std::nullopt);
+
+    // Add variant to Random container, remove original with drop_references, undo/redo.
+    const auto added_id =
+        workspace.add_variant(*hirc_object(*workspace.banks()[0].root, 3001),
+                              *hirc_object(*workspace.banks()[0].root, 4001), {'R', 'I', 'F', 'F'}, "extra.wem", {});
+    REQUIRE(added_id != 0);
+    CHECK(hirc_object(*workspace.banks()[0].root, added_id) != nullptr);
+    workspace.remove_variant(*hirc_object(*workspace.banks()[0].root, 3001),
+                             *hirc_object(*workspace.banks()[0].root, 4001), true);
+    CHECK(hirc_object(*workspace.banks()[0].root, 4001) == nullptr);
+    REQUIRE(workspace.undo());
+    CHECK(hirc_object(*workspace.banks()[0].root, 4001) != nullptr);
+    REQUIRE(workspace.redo());
+    CHECK(hirc_object(*workspace.banks()[0].root, 4001) == nullptr);
+
+    // Last-child removal is rejected.
+    CHECK_THROWS_AS(without_variant(*workspace.banks()[0].root, 3003, 4004, false), wwiser::Error);
+
+    // Moving a switch child and moving between containers.
+    const auto switch_moved = with_switch_moved(*workspace.banks()[0].root, 3002, 4003, 111, 222);
+    const auto groups = switch_groups(*hirc_object(*switch_moved, 3002));
+    REQUIRE(groups.size() == 2);
+    CHECK(std::ranges::find(groups[0].nodes, 4003) == groups[0].nodes.end());
+    CHECK(std::ranges::find(groups[1].nodes, 4003) != groups[1].nodes.end());
+
+    // Add a variant to Switch container under switch 222.
+    Workspace::VariantOptions sw_opts;
+    sw_opts.switch_id = 222;
+    const auto sw_added =
+        workspace.add_variant(*hirc_object(*workspace.banks()[0].root, 3002),
+                              *hirc_object(*workspace.banks()[0].root, 4003), {'W', 'A', 'V', 'E'}, "sw.wem", sw_opts);
+    const auto sw_groups = switch_groups(*hirc_object(*workspace.banks()[0].root, 3002));
+    CHECK(std::ranges::find(sw_groups[1].nodes, sw_added) != sw_groups[1].nodes.end());
+
+    // child_place / with_child_moved / with_child_at roundtrip preserves playlist position.
+    const auto orig_place = child_place(*workspace.banks()[0].root, 3001, 4002);
+    REQUIRE(orig_place.has_value());
+    const auto moved_out = with_child_moved(*workspace.banks()[0].root, 3001, 3003, 4002, std::nullopt);
+    CHECK(child_place(*moved_out, 3001, 4002) == std::nullopt);
+    const auto moved_back = with_child_moved(*moved_out, 3003, 3001, 4002, std::nullopt);
+    const auto restored = with_child_at(*moved_back, 3001, 4002, *orig_place);
+    CHECK(child_place(*restored, 3001, 4002)->item == orig_place->item);
+}
+
+TEST_CASE("load_sharing_banks scans neighbor folders and filters false positives") {
+    TempDir dir("wq_sharing_banks_test");
+    const auto open_dir = dir.path / "sub";
+    const auto open_bank = open_dir / "open.bnk";
+    const auto same_dir_match = open_dir / "neighbor.bnk";
+    const auto parent_match = dir.path / "parent_neighbor.bnk";
+    const auto data_only_false = open_dir / "data_only.bnk";
+
+    // Build a minimal bank referencing media ID 0x11223344 in HIRC.
+    const auto make_ref_bank = [](std::uint32_t bank_id, std::uint32_t sound_id, std::uint32_t media_id) {
+        BankBuilder hirc;
+        hirc.u32(1);
+        BankBuilder body;
+        body.u32(sound_id).u32(0x00040001).u8(2).u32(media_id).u32(16).u8(0);
+        body.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        body.u8(0).u8(0).u8(0).u8(0).u32(0).u8(0).u8(0).u16(0).u8(0).u8(0).u8(0).u8(0).u16(0);
+        hirc.u8(0x02).u32(static_cast<std::uint32_t>(body.data().size()));
+        append_bytes(hirc, body.data());
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        return bank.data();
+    };
+    constexpr std::uint32_t kTarget = 0x11223344u;
+    write_raw(open_bank, make_ref_bank(1, 1001, kTarget));
+    write_raw(same_dir_match, make_ref_bank(2, 1002, kTarget));
+    write_raw(parent_match, make_ref_bank(3, 1003, kTarget));
+
+    // A bank that contains kTarget bytes ONLY inside DATA (not in HIRC or DIDX).
+    {
+        BankBuilder hirc;
+        hirc.u32(1);
+        BankBuilder body;
+        body.u32(1004).u32(0x00040001).u8(0).u32(9999).u32(16).u8(0);
+        body.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        body.u8(0).u8(0).u8(0).u8(0).u32(0).u8(0).u8(0).u16(0).u8(0).u8(0).u8(0).u8(0).u16(0);
+        hirc.u8(0x02).u32(static_cast<std::uint32_t>(body.data().size()));
+        append_bytes(hirc, body.data());
+        BankBuilder didx;
+        didx.u32(9999).u32(0).u32(16);
+        BankBuilder data_chunk;
+        data_chunk.u32(kTarget).u32(0).u32(0).u32(0);
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(4).u32(0).u32(0).u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("DIDX", didx).chunk("DATA", data_chunk).chunk("HIRC", hirc);
+        write_raw(data_only_false, bank.data());
+    }
+
+    // False positive: kTarget appears as unrelated HIRC field bytes (ulID), not media ref or DIDX.
+    const auto hirc_false = open_dir / "hirc_false.bnk";
+    write_raw(hirc_false, make_ref_bank(5, kTarget, 8888));
+
+    Workspace workspace;
+    const InputFile inputs[] = {{open_bank, dir.path, FileKind::Bank, true}};
+    workspace.add(load_inputs(inputs, {}, {}));
+    const std::int64_t ids[] = {static_cast<std::int64_t>(kTarget)};
+    const auto loaded = load_sharing_banks(workspace, ids, {});
+    REQUIRE(loaded.banks.size() == 2);
+    std::vector<std::string> names;
+    for (const auto& b : loaded.banks) {
+        names.push_back(b.root->filename());
+    }
+    std::ranges::sort(names);
+    CHECK(names == std::vector<std::string>{"neighbor.bnk", "parent_neighbor.bnk"});
+
+    // Cancellation stops before returning results.
+    std::stop_source stop;
+    stop.request_stop();
+    CHECK(load_sharing_banks(workspace, ids, {}, stop.get_token()).banks.empty());
 }

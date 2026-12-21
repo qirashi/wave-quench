@@ -33,12 +33,23 @@ void write_value(const wwiser::FieldRef& field, const std::optional<BlockValue>&
     }
 }
 
+bool in_hirc_item(const wwiser::Node& node) {
+    for (const wwiser::Node* up = &node; up; up = up->parent()) {
+        const wwiser::Node* list = up->parent();
+        if (up->kind() == wwiser::NodeKind::Object && list && list->kind() == wwiser::NodeKind::List &&
+            list->name() == "listLoadedItem") {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Whether the part of the bank `node` is in still reads as `before` (parse_part_again).
 bool reads_like(const wwiser::Root& before, const wwiser::Node& node) {
     try {
         return wwiser::same_layout(before, *wwiser::parse_part_again(node));
-    } catch (const wwiser::ReaderError&) {
-        return false;  // the bytes don't read at all now
+    } catch (const wwiser::Error&) {
+        return false;  // the bytes don't read cleanly now
     }
 }
 
@@ -58,12 +69,21 @@ void keep_media_inside(const wwiser::Field& field) {
 // Writes the value unless the object of the field would read as other fields then.
 void write_keeping_layout(const wwiser::FieldRef& field, const std::optional<BlockValue>& block,
                           const wwiser::FieldValue& value) {
-    const auto before = wwiser::parse_part_again(field.field());
     const auto previous = current_value(field, block);
+    if (!block && field.field().is_size()) {
+        if (value == previous) {
+            return;
+        }
+        throw LayoutChangedError(std::format("{} decides which fields are read after it", field.name()));
+    }
+    const wwiser::Root& root = field.field().root();
+    const bool use_live_root = !in_hirc_item(field.field()) && root.removals().empty() && root.insertions().empty();
+    const auto parsed_before = use_live_root ? nullptr : wwiser::parse_part_again(field.field());
+    const wwiser::Root& before = use_live_root ? root : *parsed_before;
     write_value(field, block, value);
     bool same = false;
     try {
-        same = reads_like(*before, field.field());
+        same = reads_like(before, field.field());
         keep_media_inside(field.field());
     } catch (...) {
         write_value(field, block, previous);  // the bank can't be written with it: a DIDX entry outside DATA

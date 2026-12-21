@@ -1,14 +1,17 @@
 #include "core/event_pick.h"
 #include "core/bank_view.h"
 #include "core/music.h"
+#include "core/rtpc.h"
 #include "core/states.h"
 
+#include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 #include <wwiser/parser.h>
 
 #include "../external/wwiserlib/tests/bank_builder.h"
 #include "../external/wwiserlib/tests/sample_banks.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -292,4 +295,66 @@ TEST_CASE("Lakville Stop action resolves its target from ui_buttons_tasks", "[te
     REQUIRE(target);
     CHECK(&target->root() == targets.get());
     CHECK(wwiser::Hierarchy::id(*target) == 251988040);
+}
+
+TEST_CASE("curve_ratio applies Wwise polynomials for bank versions 135 and above") {
+    using Catch::Approx;
+    const CurveShape shapes[] = {CurveShape::Sine, CurveShape::InvSCurve, CurveShape::SCurve, CurveShape::SineRecip};
+    for (const CurveShape shape : shapes) {
+        const double exact = curve_ratio(shape, 0.35);
+        CHECK(curve_ratio(shape, 0.35, 0) == Approx(exact));
+        CHECK(curve_ratio(shape, 0.35, 120) == Approx(exact));
+
+        const double v135 = curve_ratio(shape, 0.35, 135);
+        const double v150 = curve_ratio(shape, 0.35, 150);
+        for (const std::uint32_t ver : {140u, 145u, 146u, 150u, 152u}) {
+            CHECK(curve_ratio(shape, 0.35, ver) == Approx(v150));
+        }
+        if (shape != CurveShape::SCurve) {
+            CHECK(v135 == Approx(v150));
+        }
+    }
+    // SCurve polynomial near t=0.99 slightly exceeds 1.0: unclamped on <=135, clamped on >135.
+    const double s_v135 = curve_ratio(CurveShape::SCurve, 0.99, 135);
+    const double s_v140 = curve_ratio(CurveShape::SCurve, 0.99, 140);
+    const double s_v150 = curve_ratio(CurveShape::SCurve, 0.99, 150);
+    const double s_v152 = curve_ratio(CurveShape::SCurve, 0.99, 152);
+    CHECK(s_v135 >= s_v140);
+    CHECK(s_v140 <= 1.0);
+    CHECK(s_v140 == Approx(s_v150));
+    CHECK(s_v150 == Approx(s_v152));
+}
+
+TEST_CASE("read_obs_occ_curves propagates bank_version on v135 and v150 ENVS chunks") {
+    auto build_envs_bank = [](std::uint32_t version) {
+        BankBuilder envs;
+        for (int i = 0; i < 2; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                envs.u8(1).u8(0).u16(2);  // enabled, linear scaling, 2 points
+                real(envs, 0.0f);
+                real(envs, 0.0f);
+                envs.u32(4);
+                real(envs, 100.0f);
+                real(envs, -12.0f);
+                envs.u32(4);
+            }
+        }
+        BankBuilder bkhd;
+        bkhd.u32(version).u32(1).u32(0).u32(0).u32(0);
+        if (version >= 145) {
+            bkhd.u32(0).zeros(16);  // dwSoundBankType, abyBankHash
+        }
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("ENVS", envs);
+        return wwiser::parse_bank(bank.data(), "envs.bnk");
+    };
+    for (const std::uint32_t version : {135u, 150u}) {
+        const auto root = build_envs_bank(version);
+        REQUIRE(root->error_count() == 0);
+        const auto curves = read_obs_occ_curves(NodeView(wwiser::find_object(*root, "EnvSettingsChunk")));
+        REQUIRE(curves.size() == 6);
+        for (const auto& c : curves) {
+            CHECK(c.curve.bank_version == version);
+        }
+    }
 }

@@ -16,7 +16,6 @@ struct Options {
     bool verbose = false;
     std::vector<std::string> gets;
     bool dry_run = false;
-    std::vector<std::string> settings;
     std::vector<std::pair<std::string, std::string>> property_edits;
     std::string fnv_prefix;
     std::string fnv_suffix;

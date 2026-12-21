@@ -135,7 +135,7 @@ double curve_ratio_wwise(CurveShape shape, double t, std::uint32_t bank_version)
             const double squared = angle * angle;
             const double value =
                 ((0.00048483399 * squared - 0.01961384) * squared + 0.24767479) * squared + 0.00069670216;
-            return bank_version == 135 ? value : std::min(1.0, value);
+            return bank_version <= 135 ? value : std::min(1.0, value);
         }
         case CurveShape::SineRecip: {
             const double angle = t * kPi / 2;
@@ -173,8 +173,7 @@ double interpolate_curve(const Curve& curve, double x, CurveScaling scale) {
 }  // namespace
 
 double curve_ratio(CurveShape shape, double t, std::uint32_t bank_version) {
-    return bank_version == 135 || bank_version == 150 ? curve_ratio_wwise(shape, t, bank_version)
-                                                      : curve_ratio(shape, t);
+    return bank_version >= 135 ? curve_ratio_wwise(shape, t, bank_version) : curve_ratio(shape, t);
 }
 
 double curve_segment_value(const CurvePoint& from, const CurvePoint& to, double t, CurveScaling scaling,
@@ -373,9 +372,7 @@ std::vector<ObsOccCurve> read_obs_occ_curves(const NodeView& env_settings) {
                 continue;  // old banks have no high-pass curves
             }
             ObsOccCurve curve{input, output, node.integer_or("bCurveEnabled", 0) != 0, {}};
-            if (node.node()->root().version() == 135) {
-                curve.curve.bank_version = 135;
-            }
+            curve.curve.bank_version = node.node()->root().version();
             curve.curve.scaling = static_cast<CurveScaling>(node.integer_or("eCurveScaling", 0));
             curve.curve.points = read_points(node.list("aPoints"), curve.curve.scaling);
             curves.push_back(std::move(curve));

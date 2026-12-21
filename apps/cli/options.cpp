@@ -203,8 +203,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
         } else if (options.command == "property" && has_value &&
                    (arg == "--set" || arg == "--add" || arg == "--reset" || arg == "--remove")) {
             options.property_edits.emplace_back(arg, path_to_utf8(args[++i]));
-        } else if (arg == "--set" && has_value) {
-            options.settings.push_back(path_to_utf8(args[++i]));
+        } else if (arg == "--set") {
+            return std::nullopt;
         } else if (arg == "-o" && has_value) {
             options.output = args[++i];
         } else if (arg == "--wem" && has_value) {
