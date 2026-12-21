@@ -40,7 +40,10 @@ constexpr std::array kCurves{
 double reflect_project_y(float stored, CurveScaling scaling) {
     double y = stored;
     if (scaling == CurveScaling::DB) {
-        y = stored == -1 ? -200 : stored < 0 ? 20 * std::log10(1 + stored) : -20 * std::log10(1 - stored);
+        y = stored == -1  ? -200
+            : stored == 1 ? 200
+            : stored < 0  ? 20 * std::log10(1 + stored)
+                          : -20 * std::log10(1 - stored);
     } else if (scaling == CurveScaling::Log) {
         y = std::pow(10, stored);
     }

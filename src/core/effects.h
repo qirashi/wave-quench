@@ -46,6 +46,8 @@ struct Effect {
     std::int64_t id = 0;
     std::int64_t fx_id = 0;  // plugin id
     bool shareset = false;
+    bool big_endian = false;
+    std::uint32_t bank_version = 0;
     std::vector<std::uint8_t> params;  // the plugin's parameter block
     std::vector<std::int64_t> media;   // .wem the plugin uses (impulse responses)
     std::vector<Rtpc> rtpcs;            // on plugin properties: param_id is their rtpc_id

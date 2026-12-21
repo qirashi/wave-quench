@@ -149,7 +149,7 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& s
         note(Text::ExportSourceLayoutUnknown, plugin->name);
     } else if (effect == effects_.end()) {
         note(Text::ExportSourceParamsNotFound, plugin->name);
-    } else if (const auto values = decode_params(*plugin, effect->second.params)) {
+    } else if (const auto values = decode_params(*plugin, effect->second.params, effect->second.big_endian)) {
         apply_plugin_values(effect->second, *plugin, *values, source);
     } else {
         note(Text::ExportSourceParamsSize, plugin->name);

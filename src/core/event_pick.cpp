@@ -827,7 +827,7 @@ void Picker::apply_bus_eq(const wwiser::Object& bus, Voice& voice) {
             plugin->id.number != kParametricEq) {
             continue;
         }
-        const auto values = decode_params(*plugin, read_effect(*object).params);
+        const auto values = decode_params(*plugin, read_effect(*object).params, object->root().big_endian());
         if (!values) {
             continue;
         }

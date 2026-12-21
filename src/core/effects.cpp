@@ -93,6 +93,8 @@ Effect read_effect(const wwiser::Object& fx) {
     Effect effect;
     effect.id = wwiser::Hierarchy::id(fx).value_or(0);
     effect.shareset = fx.name() == "CAkFxShareSet";
+    effect.big_endian = fx.root().big_endian();
+    effect.bank_version = fx.root().version();
     const NodeView base = first_object(fx);
     effect.fx_id = base.integer_or("fxID", 0);
     if (base.integer_or("uSize", 0) > 0) {
@@ -118,7 +120,8 @@ const PluginLayout* effect_layout(const wwiser::Object& object) {
     }
     const NodeView base = first_object(object);
     const auto size = base.integer_or("uSize", 0);
-    return plugin_layout(base.integer_or("fxID", 0), size > 0 ? static_cast<std::size_t>(size) : 0);
+    return plugin_layout(base.integer_or("fxID", 0), size > 0 ? static_cast<std::size_t>(size) : 0,
+                         object.root().version());
 }
 
 PluginFields plugin_fields(const wwiser::Object& fx) {
@@ -132,7 +135,7 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
     std::vector<const wwiser::Field*> fields;
     block_fields(*params.node(), fields);
     std::ranges::sort(fields, {}, [](const wwiser::Field* field) { return field->offset(); });
-    const auto table = block_params(*result.plugin, wwiser::node_bytes(*params.node()));
+    const auto table = block_params(*result.plugin, wwiser::node_bytes(*params.node()), fx.root().big_endian());
     if (table.empty()) {
         return result;
     }
@@ -140,8 +143,17 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
         result.fields = block_values(table, *fields.front());
         return result;
     }
-    if (fields.size() < table.size() || (result.plugin->trailer.empty() && fields.size() != table.size())) {
+    if (fields.size() < table.size()) {
         return result;
+    }
+    if (result.plugin->source != LayoutSource::Prefix) {
+        std::size_t trailing_size = 0;
+        for (std::size_t i = table.size(); i < fields.size(); ++i) {
+            trailing_size += fields[i]->size();
+        }
+        if (trailing_size != result.plugin->trailer.size()) {
+            return result;
+        }
     }
     for (std::size_t i = 0; i < table.size(); ++i) {
         if (fields[i]->size() != encoding_size(table[i]->encoding)) {

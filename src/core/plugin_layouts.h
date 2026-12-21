@@ -73,11 +73,14 @@ struct PluginLayout {
     std::span<const PluginParam> params;
     LayoutSource source = LayoutSource::Built;
     std::span<const std::uint8_t> trailer{};  // fixed format bytes outside the property table
+    std::uint32_t min_version = 0;            // 0: unbounded
+    std::uint32_t max_version = 0;            // 0: unbounded
 };
 
-// The plugin of a bank plugin id, optionally selecting a layout by block size.
-// Returns nullptr when the id isn't in the table.
-const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size = 0) noexcept;
+// The plugin of a bank plugin id, optionally selecting a layout by block size
+// and bank version. Returns nullptr when the id (or version) isn't in the table.
+const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size = 0,
+                                  std::uint32_t bank_version = 0) noexcept;
 
 std::size_t params_size(const PluginLayout& plugin) noexcept;
 
@@ -85,7 +88,8 @@ const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtp
 
 // For variable layouts, the parameters actually present in a specific block.
 // Empty for an invalid block; fixed layouts return their declared parameters.
-std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block);
+std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block,
+                                             bool big_endian = false);
 
 struct PluginValue {
     const PluginParam* param;
@@ -94,12 +98,13 @@ struct PluginValue {
 
 // Values of a parameter block; nullopt when the layout is unknown or the block
 // size is invalid (a Prefix layout may have trailing plugin data).
-std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin,
-                                                      std::span<const std::uint8_t> block);
+std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin, std::span<const std::uint8_t> block,
+                                                      bool big_endian = false);
 
 // Change a Matrix Reverb layout control, keeping the delays still present and defaulting new ones.
 std::optional<std::vector<std::uint8_t>> resize_matrix_reverb(const PluginLayout& plugin,
                                                               std::span<const std::uint8_t> block,
-                                                              std::string_view property, std::int64_t value);
+                                                              std::string_view property, std::int64_t value,
+                                                              bool big_endian = false);
 
 }  // namespace wq

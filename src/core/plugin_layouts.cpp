@@ -1,5 +1,7 @@
 #include "core/plugin_layouts.h"
 
+#include "core/reflect.h"
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -509,8 +511,21 @@ constexpr PluginParam kMatrixDelayTimes[] = {
     {"DelayTime16", ParamKind::Real, ParamEncoding::F32, 30.86f, -1, "Delay Time 16", "Delay Lengths", number(1, 35)},
 };
 
-constexpr std::size_t kMatrixDelayCountOffset = 8;
-constexpr std::size_t kMatrixDelayModeOffset = 25;
+consteval std::size_t param_offset(std::span<const PluginParam> params, std::string_view name) {
+    std::size_t offset = 0;
+    for (const PluginParam& param : params) {
+        if (param.name == name) {
+            return offset;
+        }
+        offset += (param.encoding == ParamEncoding::U8 || param.encoding == ParamEncoding::Flag) ? 1 : 4;
+    }
+    throw "parameter not found";
+}
+
+constexpr std::size_t kMatrixDelayCountOffset = param_offset(kMatrixReverb, "NumberOfDelays");
+constexpr std::size_t kMatrixDelayModeOffset = param_offset(kMatrixReverb, "DelayLengthsMode");
+static_assert(kMatrixDelayCountOffset == 8);
+static_assert(kMatrixDelayModeOffset == 25);
 
 // Guitar Distortion: 126 bytes; a pre and a post EQ of three bands.
 constexpr PluginParam kGuitarDistortion[] = {
@@ -959,23 +974,25 @@ constexpr PluginLayout kPlugins[] = {
     {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
     {{125, 0, kPluginEffect}, "Wwise Flanger", kFlanger},
     {{126, 0, kPluginEffect}, "Wwise Guitar Distortion", kGuitarDistortion},
-    {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb},
+    {{127, 0, kPluginEffect}, "Wwise Convolution Reverb", kConvolutionReverb, LayoutSource::Built, {}, 0, 144},
     {{127, 0, kPluginEffect},
      "Wwise Convolution Reverb",
      kConvolutionReverb,
      LayoutSource::Built,
-     kConvolution2023Trailer},
-    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter},
-    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2023},
+     kConvolution2023Trailer,
+     145,
+     0},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter, LayoutSource::Built, {}, 0, 143},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2023, LayoutSource::Built, {}, 144, 0},
     {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
     {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
     {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
     {{138, 0, kPluginEffect}, "Wwise Harmonizer", kHarmonizer},
     {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
-    {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix},
+    {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix, {}, 0, 149},
     {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1},
-    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox},
-    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox2023},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox, LayoutSource::Built, {}, 0, 144},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox2023, LayoutSource::Built, {}, 145, 0},
     {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion},
     {{100, 0, kPluginSource}, "Wwise Sine", kSine},
     {{101, 0, kPluginSource}, "Wwise Silence", kSilence},
@@ -987,11 +1004,12 @@ constexpr PluginLayout kPlugins[] = {
     {{120, 0, kPluginSource}, "SoundSeed Air Woosh", {}, LayoutSource::Unknown},
 };
 
-double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes) {
-    // Banks are little-endian on every platform these plugins are read for.
+double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes, bool big_endian) {
+    const std::size_t size = encoding_size(encoding);
     std::uint32_t raw = 0;
-    for (std::size_t i = 0; i < encoding_size(encoding); ++i) {
-        raw |= static_cast<std::uint32_t>(bytes[i]) << (8 * i);
+    for (std::size_t i = 0; i < size; ++i) {
+        const std::uint32_t byte = big_endian ? bytes[i] : bytes[size - 1 - i];
+        raw = (raw << 8) | byte;
     }
     switch (encoding) {
         case ParamEncoding::F32: return std::bit_cast<float>(raw);
@@ -1003,10 +1021,19 @@ double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes) {
     return 0;
 }
 
-void write_word(std::span<std::uint8_t> bytes, std::uint32_t value) {
+void write_word(std::span<std::uint8_t> bytes, std::uint32_t value, bool big_endian) {
     for (std::size_t i = 0; i < sizeof(value); ++i) {
-        bytes[i] = static_cast<std::uint8_t>(value >> (8 * i));
+        const std::size_t shift = big_endian ? (sizeof(value) - 1 - i) * 8 : i * 8;
+        bytes[i] = static_cast<std::uint8_t>(value >> shift);
     }
+}
+
+bool matches_version(const PluginLayout& plugin, std::uint32_t bank_version) noexcept {
+    if (bank_version == 0) {
+        return true;
+    }
+    return (plugin.min_version == 0 || bank_version >= plugin.min_version) &&
+           (plugin.max_version == 0 || bank_version <= plugin.max_version);
 }
 
 }  // namespace
@@ -1019,20 +1046,28 @@ PluginId PluginId::from(std::int64_t fx_id) noexcept {
     return {fx_id >> 16, (fx_id & 0xFFFF) >> 4, fx_id & 0xF};
 }
 
-const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size) noexcept {
+const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size, std::uint32_t bank_version) noexcept {
     const PluginId id = PluginId::from(fx_id);
     const auto matches_id = [&id](const PluginLayout& plugin) {
         return plugin.id.number == id.number && plugin.id.company == id.company && plugin.id.type == id.type;
     };
+    const auto matches = [&](const PluginLayout& plugin) {
+        return matches_id(plugin) && matches_version(plugin, bank_version);
+    };
     if (block_size != 0) {
-        const auto exact = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
-            return matches_id(plugin) && params_size(plugin) == block_size;
-        });
+        const auto exact = std::ranges::find_if(
+            kPlugins, [&](const PluginLayout& plugin) { return matches(plugin) && params_size(plugin) == block_size; });
         if (exact != std::end(kPlugins)) {
             return &*exact;
         }
+        const auto exact_any_version = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
+            return matches_id(plugin) && params_size(plugin) == block_size;
+        });
+        if (exact_any_version != std::end(kPlugins)) {
+            return &*exact_any_version;
+        }
     }
-    const auto found = std::ranges::find_if(kPlugins, matches_id);
+    const auto found = std::ranges::find_if(kPlugins, matches);
     return found == std::end(kPlugins) ? nullptr : &*found;
 }
 
@@ -1055,50 +1090,18 @@ const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtp
 // The v150 plugin has different parameter IDs and a different binary prefix;
 // verify the complete curve signature before presenting editable 2019 fields.
 bool reflect_2019_block(std::span<const std::uint8_t> block) {
-    constexpr std::size_t kPrefix = 56;
-    if (block.size() < kPrefix + 2) {
-        return false;
-    }
-    const auto word16 = [&block](std::size_t offset) {
-        return static_cast<unsigned>(block[offset]) | (static_cast<unsigned>(block[offset + 1]) << 8);
-    };
-    if (word16(kPrefix) != 8) {
-        return false;
-    }
-    std::size_t at = kPrefix + 2;
-    unsigned seen_ids = 0;
-    for (unsigned index = 0; index != 8; ++index) {
-        if (at + 6 > block.size()) {
-            return false;
-        }
-        const unsigned id = word16(at);
-        const unsigned reserved = word16(at + 2);
-        const unsigned count = word16(at + 4);
-        at += 6;
-        if (id >= 8 || reserved != 0 || (seen_ids & (1u << id)) != 0 || count < 2 || count > (block.size() - at) / 12) {
-            return false;
-        }
-        seen_ids |= 1u << id;
-        for (unsigned point = 0; point < count; ++point) {
-            if (!std::isfinite(read_value(ParamEncoding::F32, block.subspan(at))) ||
-                !std::isfinite(read_value(ParamEncoding::F32, block.subspan(at + 4))) ||
-                read_value(ParamEncoding::U32, block.subspan(at + 8)) > 9) {
-                return false;
-            }
-            at += 12;
-        }
-    }
-    return seen_ids == 0xFF && at == block.size();
+    return reflect_curves(block).has_value();
 }
 
-std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block) {
+std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::span<const std::uint8_t> block,
+                                             bool big_endian) {
     std::vector<const PluginParam*> params;
     const std::size_t fixed_size = params_size(plugin);
     if (plugin.source == LayoutSource::Unknown || block.size() < fixed_size) {
         return params;
     }
     if (plugin.source == LayoutSource::Prefix && plugin.id.number == 171 && plugin.id.company == 0 &&
-        !reflect_2019_block(block)) {
+        (big_endian || !reflect_2019_block(block))) {
         return {};
     }
     std::size_t expected_size = fixed_size;
@@ -1106,10 +1109,10 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
     if (plugin.source == LayoutSource::MatrixReverb) {
         // Require an exact size so a corrupt/unsupported block is never
         // mistaken for a different number of custom delays.
-        const auto delays =
-            static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset)));
-        const auto mode =
-            static_cast<std::uint32_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset)));
+        const auto delays = static_cast<std::uint32_t>(
+            read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset), big_endian));
+        const auto mode = static_cast<std::uint32_t>(
+            read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset), big_endian));
         if (mode == 1) {
             if (std::ranges::find(kNumberOfDelaysChoices, delays, &Choice::value) == std::end(kNumberOfDelaysChoices)) {
                 return {};
@@ -1136,15 +1139,16 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
     return params;
 }
 
-std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin, std::span<const std::uint8_t> block) {
-    const auto params = block_params(plugin, block);
+std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin, std::span<const std::uint8_t> block,
+                                                      bool big_endian) {
+    const auto params = block_params(plugin, block, big_endian);
     if (params.empty()) {
         return std::nullopt;
     }
     std::vector<PluginValue> values;
     std::size_t offset = 0;
     for (const PluginParam* param : params) {
-        values.push_back({param, read_value(param->encoding, block.subspan(offset))});
+        values.push_back({param, read_value(param->encoding, block.subspan(offset), big_endian)});
         offset += encoding_size(param->encoding);
     }
     return values;
@@ -1152,13 +1156,16 @@ std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin
 
 std::optional<std::vector<std::uint8_t>> resize_matrix_reverb(const PluginLayout& plugin,
                                                               std::span<const std::uint8_t> block,
-                                                              std::string_view property, std::int64_t value) {
-    if (plugin.source != LayoutSource::MatrixReverb || block_params(plugin, block).empty()) {
+                                                              std::string_view property, std::int64_t value,
+                                                              bool big_endian) {
+    if (plugin.source != LayoutSource::MatrixReverb || block_params(plugin, block, big_endian).empty()) {
         return std::nullopt;
     }
     const auto fixed_size = params_size(plugin);
-    auto delays = static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset)));
-    auto mode = static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset)));
+    auto delays =
+        static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayCountOffset), big_endian));
+    auto mode =
+        static_cast<std::int64_t>(read_value(ParamEncoding::U32, block.subspan(kMatrixDelayModeOffset), big_endian));
     if (property == "NumberOfDelays") {
         delays = value;
     } else if (property == "DelayLengthsMode") {
@@ -1176,11 +1183,11 @@ std::optional<std::vector<std::uint8_t>> resize_matrix_reverb(const PluginLayout
     const auto previous = (block.size() - fixed_size) / sizeof(float);
     result.resize(fixed_size + extra * sizeof(float));
     const std::span bytes(result);
-    write_word(bytes.subspan(kMatrixDelayCountOffset), static_cast<std::uint32_t>(delays));
-    write_word(bytes.subspan(kMatrixDelayModeOffset), static_cast<std::uint32_t>(mode));
+    write_word(bytes.subspan(kMatrixDelayCountOffset), static_cast<std::uint32_t>(delays), big_endian);
+    write_word(bytes.subspan(kMatrixDelayModeOffset), static_cast<std::uint32_t>(mode), big_endian);
     for (std::size_t i = previous; i < extra; ++i) {
         write_word(bytes.subspan(fixed_size + i * sizeof(float)),
-                   std::bit_cast<std::uint32_t>(kMatrixDelayTimes[i].default_value));
+                   std::bit_cast<std::uint32_t>(kMatrixDelayTimes[i].default_value), big_endian);
     }
     return result;
 }

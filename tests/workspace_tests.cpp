@@ -1,5 +1,10 @@
+#include "core/block_value.h"
+#include "core/effects.h"
 #include "core/files.h"
+#include "core/loader.h"
 #include "core/mod_project.h"
+#include "core/plugin_layouts.h"
+#include "core/reflect.h"
 #include "core/variants.h"
 #include "core/workspace.h"
 #include "core/zip_archive.h"
@@ -503,4 +508,211 @@ TEST_CASE("drop_undone does not reorder VariantRemoved after package UnusedMedia
     REQUIRE(removed_variant.has_value());
     REQUIRE(removed_media.has_value());
     CHECK(*removed_variant < *removed_media);
+}
+
+TEST_CASE("Cross-platform wqmod paths and case-insensitive file_key work on all platforms") {
+    const fs::path project_file = fs::temp_directory_path() / "proj" / "test.wqmod";
+    CHECK(project_path("D:/Game/audio", project_file) == fs::path("D:/Game/audio").lexically_normal());
+    CHECK(project_path("D:\\Game\\audio", project_file) == fs::path("D:/Game/audio").lexically_normal());
+    CHECK(project_path("/home/user/game/audio", project_file) == fs::path("/home/user/game/audio").lexically_normal());
+
+    const fs::path game_folder = fs::path("/home/user/game");
+    CHECK(game_file_path(game_folder, {"D:/Other/Test.bnk"}) == fs::path("D:/Other/Test.bnk").lexically_normal());
+    CHECK(game_file_path(game_folder, {"D:\\Other\\Test.bnk"}) == fs::path("D:/Other/Test.bnk").lexically_normal());
+    CHECK(game_file_path(game_folder, {"res/Test.bnk"}) == (game_folder / "res/Test.bnk").lexically_normal());
+
+    // file_key ignores case for cross-platform project/report matching.
+    CHECK(file_key(fs::temp_directory_path() / "Audio" / "TestBank.BNK") ==
+          file_key(fs::temp_directory_path() / "audio" / "testbank.bnk"));
+
+    // project_inputs treats Windows drive paths as absolute even when whole_folder is true.
+    TempDir dir("wq_cross_platform_wqmod");
+    const auto bnk_path = dir.path / "Sample.bnk";
+    const auto wav_source = dir.path / "sub" / "sound.wav";
+    write_raw(bnk_path, switch_and_random_bank());
+    write_raw(wav_source, std::vector<std::uint8_t>(16, 0x55));
+
+    ModProject project;
+    project.whole_folder = true;
+    project.game_folder = dir.path;
+    project.files.push_back({"D:/NonExistent/Extra.bnk"});
+    // Ensure project_inputs does not prepend game_folder to D:/NonExistent/Extra.bnk.
+    const auto collected = project_inputs(project);
+    REQUIRE(collected.size() == 2);
+    CHECK(file_key(collected[0].file) == file_key(bnk_path));
+    CHECK(collected[1].file == fs::path("D:/NonExistent/Extra.bnk").lexically_normal());
+
+    // record.source_path saves forward slashes.
+    Workspace ws;
+    const InputFile inputs[] = {{bnk_path, dir.path, FileKind::Bank, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+    REQUIRE(ws.replace_media(5001, std::vector<std::uint8_t>(16, 0x77), wav_source) == 1);
+    const auto wqmod_path = dir.path / "paths.wqmod";
+    std::vector<fs::path> missing;
+    save_mod_project(ws, {.game_folder = dir.path}, wqmod_path, missing);
+    ZipReader reader(wqmod_path);
+    const auto reread = read_mod_project(reader, wqmod_path);
+    REQUIRE(reread.changes.size() == 1);
+    CHECK(reread.changes[0].source_path.find('\\') == std::string::npos);
+    CHECK(reread.changes[0].source_path.find('/') != std::string::npos);
+}
+
+TEST_CASE("Reflect v135 +200 dB round-trips and block_params validates Reflect limits") {
+    auto make_reflect_block = [](std::uint16_t count0, float stored_y0) {
+        std::vector<std::uint8_t> block(56, 0);
+        auto put16 = [&](std::uint16_t v) {
+            block.push_back(static_cast<std::uint8_t>(v));
+            block.push_back(static_cast<std::uint8_t>(v >> 8));
+        };
+        auto put32 = [&](std::uint32_t v) {
+            for (int i = 0; i < 4; ++i) {
+                block.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+            }
+        };
+        put16(8);
+        for (std::uint16_t id = 0; id < 8; ++id) {
+            const std::uint16_t count = id == 0 ? count0 : 2;
+            const float y = id == 0 ? stored_y0 : 0.0f;
+            put16(id);
+            put16(0);
+            put16(count);
+            for (std::uint16_t p = 0; p < count; ++p) {
+                const float x = count > 1 ? static_cast<float>(p) / static_cast<float>(count - 1) : 0.0f;
+                put32(std::bit_cast<std::uint32_t>(x));
+                put32(std::bit_cast<std::uint32_t>(y));
+                put32(4);  // Linear
+            }
+        }
+        return block;
+    };
+
+    const auto valid = make_reflect_block(2, 0.0f);
+    const auto* layout = plugin_layout(kReflect, 0, 135);
+    REQUIRE(layout != nullptr);
+    CHECK(plugin_layout(kReflect, 0, 140) != nullptr);
+    CHECK(plugin_layout(kReflect, 0, 150) == nullptr);
+    CHECK_FALSE(block_params(*layout, valid, false).empty());
+    CHECK(block_params(*layout, valid, true).empty());
+
+    // +200 dB corresponds to stored_y == 1.0f.
+    const ReflectPoint plus200[] = {{0.0f, 1.0f, 4}, {1.0f, 0.0f, 4}};
+    const auto edited = replace_reflect_curve(valid, 0, plus200);
+    const auto parsed = reflect_curves(edited);
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->front().authored().points[0].y == 200.0);
+
+    // Reject invalid dB stored_y and point count exceeding kReflectMaxPoints.
+    const auto invalid_db = make_reflect_block(2, 2.0f);
+    CHECK_FALSE(reflect_curves(invalid_db).has_value());
+    CHECK(block_params(*layout, invalid_db, false).empty());
+
+    const auto too_many = make_reflect_block(static_cast<std::uint16_t>(kReflectMaxPoints + 1), 0.0f);
+    CHECK_FALSE(reflect_curves(too_many).has_value());
+    CHECK(block_params(*layout, too_many, false).empty());
+}
+
+TEST_CASE("BlockValue, versioned plugin layouts, big-endian decode, and Matrix Reverb round-trip") {
+    // Version-aware layout dispatch (v135 vs v150).
+    constexpr std::int64_t kMeterFx = (129 << 16) | kPluginEffect;
+    constexpr std::int64_t kConvFx = (127 << 16) | kPluginEffect;
+    constexpr std::int64_t kFutzFx = (110 << 16) | (256 << 4) | kPluginEffect;
+    const auto* meter_135 = plugin_layout(kMeterFx, 0, 135);
+    const auto* meter_144 = plugin_layout(kMeterFx, 0, 144);
+    const auto* meter_150 = plugin_layout(kMeterFx, 0, 150);
+    const auto* meter_exact_28_in_140 = plugin_layout(kMeterFx, 28, 140);
+    REQUIRE(meter_135 != nullptr);
+    REQUIRE(meter_144 != nullptr);
+    REQUIRE(meter_150 != nullptr);
+    REQUIRE(meter_exact_28_in_140 != nullptr);
+    CHECK(params_size(*meter_135) == 27);
+    CHECK(params_size(*meter_144) == 28);
+    CHECK(params_size(*meter_150) == 28);
+    CHECK(params_size(*meter_exact_28_in_140) == 28);
+
+    const auto* conv_135 = plugin_layout(kConvFx, 0, 135);
+    const auto* conv_145 = plugin_layout(kConvFx, 0, 145);
+    const auto* conv_150 = plugin_layout(kConvFx, 0, 150);
+    REQUIRE(conv_135 != nullptr);
+    REQUIRE(conv_145 != nullptr);
+    REQUIRE(conv_150 != nullptr);
+    CHECK(conv_135->trailer.empty());
+    CHECK(conv_145->trailer.size() == 1);
+    CHECK(conv_150->trailer.size() == 1);
+
+    const auto* futz_135 = plugin_layout(kFutzFx, 0, 135);
+    const auto* futz_150 = plugin_layout(kFutzFx, 0, 150);
+    REQUIRE(futz_135 != nullptr);
+    REQUIRE(futz_150 != nullptr);
+    CHECK(params_size(*futz_150) > params_size(*futz_135));
+
+    // Big-endian Gain plugin block.
+    constexpr std::int64_t kGainFx = (139 << 16) | kPluginEffect;
+    const auto* gain = plugin_layout(kGainFx, 8, 135);
+    REQUIRE(gain != nullptr);
+    auto push_word = [](std::vector<std::uint8_t>& out, std::uint32_t v, bool be) {
+        for (int i = 0; i < 4; ++i) {
+            out.push_back(static_cast<std::uint8_t>(v >> (be ? (3 - i) * 8 : i * 8)));
+        }
+    };
+    std::vector<std::uint8_t> gain_be;
+    push_word(gain_be, std::bit_cast<std::uint32_t>(-6.0f), true);
+    push_word(gain_be, std::bit_cast<std::uint32_t>(3.0f), true);
+    const auto gain_vals = decode_params(*gain, gain_be, true);
+    REQUIRE(gain_vals.has_value());
+    REQUIRE(gain_vals->size() == 2);
+    CHECK((*gain_vals)[0].value == -6.0);
+    CHECK((*gain_vals)[1].value == 3.0);
+
+    // Matrix Reverb resize (default -> custom 12 delays -> default) in both endiannesses.
+    constexpr std::int64_t kMatrixFx = (115 << 16) | kPluginEffect;
+    const auto* matrix = plugin_layout(kMatrixFx, 0, 135);
+    REQUIRE(matrix != nullptr);
+    for (const bool be : {false, true}) {
+        std::vector<std::uint8_t> block;
+        push_word(block, std::bit_cast<std::uint32_t>(4.0f), be);    // ReverbTime
+        push_word(block, std::bit_cast<std::uint32_t>(2.0f), be);    // HFRatio
+        push_word(block, 8u, be);                                    // NumberOfDelays
+        push_word(block, std::bit_cast<std::uint32_t>(-96.3f), be);  // DryLevel
+        push_word(block, std::bit_cast<std::uint32_t>(-35.0f), be);  // WetLevel
+        push_word(block, std::bit_cast<std::uint32_t>(0.0f), be);    // PreDelay
+        block.push_back(1);                                          // ProcessLFE
+        push_word(block, 0u, be);                                    // DelayLengthsMode = Default
+        REQUIRE(block.size() == params_size(*matrix));
+
+        const auto custom = resize_matrix_reverb(*matrix, block, "DelayLengthsMode", 1, be);
+        REQUIRE(custom.has_value());
+        CHECK(custom->size() == params_size(*matrix) + 8 * sizeof(float));
+
+        const auto grown = resize_matrix_reverb(*matrix, *custom, "NumberOfDelays", 12, be);
+        REQUIRE(grown.has_value());
+        CHECK(grown->size() == params_size(*matrix) + 12 * sizeof(float));
+
+        const auto back = resize_matrix_reverb(*matrix, *grown, "DelayLengthsMode", 0, be);
+        REQUIRE(back.has_value());
+        CHECK(back->size() == params_size(*matrix));
+    }
+
+    // BlockValue: U32 0xFFFFFFFF stays 4294967295 (not -1), big-endian works, and SIZE_MAX offset throws.
+    const std::vector<std::uint8_t> gap_bytes{0xFF, 0xFF, 0xFF, 0xFF, 0x12, 0x34, 0x56, 0x78};
+    wwiser::Root root(std::make_unique<wwiser::Reader>(gap_bytes), "Test.bnk", "");
+    wwiser::Field& gap = root.node("Test").gap("Gap", static_cast<std::int64_t>(gap_bytes.size()));
+    const BlockValue u32_max{0, wwiser::FieldType::U32, "Max"};
+    const auto value = read_block_value(gap, u32_max);
+    REQUIRE(std::holds_alternative<std::int64_t>(value));
+    CHECK(std::get<std::int64_t>(value) == std::int64_t{0xFFFFFFFF});
+    const BlockValue overflow{std::numeric_limits<std::size_t>::max() - 1, wwiser::FieldType::U32, "Overflow"};
+    CHECK_THROWS_AS(read_block_value(gap, overflow), wwiser::Error);
+    const auto patched = with_block_value(gap, {4, wwiser::FieldType::U32, "Next"}, std::int64_t{42});
+    REQUIRE(patched.size() == gap_bytes.size());
+    gap.set_bytes(patched);
+    CHECK(std::get<std::int64_t>(read_block_value(gap, {4, wwiser::FieldType::U32, "Next"})) == 42);
+
+    const std::vector<std::uint8_t> be_bytes{0x12, 0x34, 0x56, 0x78};
+    auto be_reader = std::make_unique<wwiser::Reader>(be_bytes);
+    be_reader->set_big_endian(true);
+    wwiser::Root be_root(std::move(be_reader), "TestBE.bnk", "");
+    wwiser::Field& be_gap = be_root.node("Test").gap("Gap", static_cast<std::int64_t>(be_bytes.size()));
+    const auto be_value = read_block_value(be_gap, {0, wwiser::FieldType::U32, "BE"});
+    REQUIRE(std::holds_alternative<std::int64_t>(be_value));
+    CHECK(std::get<std::int64_t>(be_value) == std::int64_t{0x12345678});
 }

@@ -24,7 +24,7 @@ std::size_t type_size(wwiser::FieldType type) {
 std::span<const std::uint8_t> value_bytes(const wwiser::Field& field, const BlockValue& at) {
     const auto bytes = field.bytes();
     const std::size_t size = type_size(at.type);
-    if (field.type() != wwiser::FieldType::Gap || at.offset + size > bytes.size()) {
+    if (field.type() != wwiser::FieldType::Gap || at.offset > bytes.size() || size > bytes.size() - at.offset) {
         throw wwiser::Error(std::format("{} isn't in the bytes of {}", at.name, field.name()));
     }
     return bytes.subspan(at.offset, size);
@@ -40,10 +40,7 @@ wwiser::FieldValue read_block_value(const wwiser::Field& field, const BlockValue
         case wwiser::FieldType::F32: return static_cast<double>(reader.f32());
         case wwiser::FieldType::S32: return std::int64_t{reader.s32()};
         case wwiser::FieldType::U8: return std::int64_t{reader.u8()};
-        default: {
-            const std::uint32_t raw = reader.u32();
-            return raw == 0xFFFFFFFF ? std::int64_t{-1} : std::int64_t{raw};  // as wwiser reads ids
-        }
+        default: return std::int64_t{reader.u32()};
     }
 }
 

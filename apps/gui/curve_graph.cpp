@@ -13,7 +13,6 @@
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QLocale>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -245,7 +244,10 @@ void CurveGraph::write_drag() {
     const wq::CurvePoint& point = curve.points[drag_->point];
     if (graph.edit) {
         if (drag_->x != point.x || drag_->y != point.y) {
-            graph.edit(static_cast<std::size_t>(drag_->point), 1, wq::CurvePoint{drag_->x, drag_->y, point.shape});
+            if (graph.edit(static_cast<std::size_t>(drag_->point), 1,
+                           wq::CurvePoint{drag_->x, drag_->y, point.shape})) {
+                forget_curves();
+            }
         }
         return;
     }
@@ -376,7 +378,9 @@ void CurveGraph::point_menu(int point, const QPoint& at) {
     const QAction* edit_x = nullptr;
     const QAction* edit_y = nullptr;
     if (curves_[active_].edit) {
-        edit_x = menu.addAction(tx(Text::PropsReflectEditX));
+        if (point > 0 && point + 1 < static_cast<int>(curves_[active_].curve.points.size())) {
+            edit_x = menu.addAction(tx(Text::PropsReflectEditX));
+        }
         edit_y = menu.addAction(tx(Text::PropsReflectEditY));
     }
     add_shapes(menu, point);
@@ -407,7 +411,9 @@ void CurveGraph::point_menu(int point, const QPoint& at) {
     if (const auto& edit = curves_[active_].edit) {
         auto changed = chosen;
         changed.shape = static_cast<wq::CurveShape>(picked->data().toLongLong());
-        edit(static_cast<std::size_t>(point), 1, changed);
+        if (edit(static_cast<std::size_t>(point), 1, changed)) {
+            forget_curves();
+        }
         return;
     }
     if (const auto error = session_.set_field(*chosen.shape_field, std::int64_t{picked->data().toLongLong()})) {
@@ -416,29 +422,53 @@ void CurveGraph::point_menu(int point, const QPoint& at) {
 }
 
 void CurveGraph::edit_coordinate(int point, bool x) {
+    if (active_ < 0 || point < 0) {
+        return;
+    }
     const auto& graph = curves_[active_];
     const auto& points = graph.curve.points;
     const auto index = static_cast<std::size_t>(point);
+    if (index >= points.size() || (x && (index == 0 || index + 1 >= points.size()))) {
+        return;
+    }
     auto changed = points[index];
     double& coordinate = x ? changed.x : changed.y;
-    const QLocale locale;
     const QString label = x ? x_name_ : y_name_;
     bool accepted = false;
     const auto text = QInputDialog::getText(this, tx(x ? Text::PropsReflectEditX : Text::PropsReflectEditY), label,
-                                            QLineEdit::Normal, locale.toString(coordinate, 'g', 12), &accepted);
+                                            QLineEdit::Normal, QString::number(coordinate, 'g', 12), &accepted);
     if (!accepted) {
         return;
     }
+    const QString trimmed = text.trimmed();
     bool parsed = false;
-    const double value = locale.toDouble(text, &parsed);
+    const double value = trimmed.toDouble(&parsed);
     if (!parsed || !std::isfinite(value)) {
         session_.log(wwiser::LogLevel::Warning,
                      tx(Text::FieldEditDoesntFitType).arg(label, text, QStringLiteral("f32")));
         return;
     }
+    if (x) {
+        const double min_x = points[index - 1].x;
+        const double max_x = points[index + 1].x;
+        if (value < min_x || value > max_x) {
+            session_.log(wwiser::LogLevel::Warning,
+                         tx(Text::FieldEditOutOfRange)
+                             .arg(label, trimmed, QString::number(min_x, 'g', 7), QString::number(max_x, 'g', 7)));
+            return;
+        }
+    } else if (graph.spec && graph.spec->range && !graph.spec->range->contains(value)) {
+        const auto& range = *graph.spec->range;
+        session_.log(wwiser::LogLevel::Warning,
+                     tx(Text::FieldEditOutOfRange)
+                         .arg(label, trimmed, QString::number(range.min, 'g', 7), QString::number(range.max, 'g', 7)));
+        return;
+    }
     if (coordinate != value) {
         coordinate = value;
-        graph.edit(index, 1, changed);
+        if (graph.edit(index, 1, changed)) {
+            forget_curves();
+        }
     }
 }
 
