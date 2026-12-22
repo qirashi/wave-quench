@@ -69,9 +69,10 @@ int apply(const Options& options) {
     wq::Workspace workspace(print_log);
     if (!options.xorpad.empty()) {
         workspace.set_xorpad(read_xorpad(options.xorpad));
+    } else if (!project.xorpad.empty()) {
+        workspace.set_xorpad(project.xorpad, project.xorpad_recovered);
     } else {
-        workspace.set_xorpad(project.xorpad.empty() ? wq::find_xorpad(project.game_folder)
-                                                    : std::optional{project.xorpad});
+        workspace.set_xorpad(wq::find_xorpad(project.game_folder));
     }
     const auto add = [&](wq::LoadBatch batch) {
         if (std::ranges::any_of(batch.failures, &wq::LoadFailure::needs_xorpad)) {
@@ -100,6 +101,9 @@ int apply(const Options& options) {
     print_results(project, results);
 
     Options save = options;
+    if (!save.bank_header) {
+        save.bank_header = project.bank_header;
+    }
     if (save.output.empty()) {
         save.output = project.mod_folder;
     }

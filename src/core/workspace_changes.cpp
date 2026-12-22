@@ -575,9 +575,31 @@ std::vector<std::filesystem::path> Workspace::package_folders() const {
     return folders;
 }
 
-std::vector<FileRef> Workspace::saved_files() const {
+std::vector<FileRef> Workspace::saved_files(const SaveOptions& options) const {
     auto files = changed_files();
     std::erase_if(files, [this](FileRef file) { return file.kind == FileKind::Bank && banks_[file.index].in_package; });
+    const auto mode = header_mode(options);
+    if (mode == HeaderMode::Keep) {
+        return files;
+    }
+    const auto add = [&files](FileRef file) {
+        if (std::ranges::find(files, file) == files.end()) {
+            files.push_back(file);
+        }
+    };
+    const auto rekeyed = [&](std::span<const std::uint8_t> stored) {
+        return !std::ranges::equal(header_key(mode, stored), stored);
+    };
+    for (std::size_t i = 0; i < banks_.size(); ++i) {
+        if (!banks_[i].in_package && rekeyed(stored_key(i, banks_[i].written_key))) {
+            add({FileKind::Bank, i});
+        }
+    }
+    for (const auto& packed : packed_banks_) {
+        if (rekeyed(stored_key(packed.bank, packed.written_key))) {
+            add({FileKind::Package, packed.package});
+        }
+    }
     return files;
 }
 

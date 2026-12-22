@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/changes.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -30,6 +32,7 @@ struct Options {
     std::filesystem::path xorpad;
     bool recover_xorpad = false;
     std::optional<std::uint32_t> bank_version;  // restrict recovery to this BKHD version
+    std::optional<wq::HeaderMode> bank_header;  // --bank-header keep|encrypt|plain
     std::filesystem::path folder;  // replace: sounds matched by their names
     bool every_wem = false;        // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;

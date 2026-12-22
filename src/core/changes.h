@@ -219,11 +219,20 @@ enum class SaveTarget : std::uint8_t {
     InPlace,    // overwrite the originals, keeping a .bak of each once
 };
 
+// How the bank headers are written (the xorpad, Workspace::set_xorpad).
+enum class HeaderMode : std::uint8_t {
+    Keep,     // each bank with the key it was read with, if any
+    Encrypt,  // with the workspace's key: plain banks are encrypted, others re-encrypted
+    Plain,    // without a key, for tools that can't read encrypted banks
+};
+
 struct SaveOptions {
     SaveTarget target = SaveTarget::ModFolder;
     std::filesystem::path folder;
     bool keep_structure = true;  // the path below the opened folder, like the game's folders
     bool verify = true;          // read every written file again
+    // Nothing: Encrypt with a key loaded, else Keep (Workspace::header_mode).
+    std::optional<HeaderMode> bank_header;
 };
 
 struct SaveReport {

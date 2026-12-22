@@ -113,10 +113,12 @@ struct ModProject {
     bool export_in_place = false;
     bool keep_structure = true;
     bool verify_export = true;
+    std::optional<HeaderMode> bank_header;  // nothing: by the key (Workspace::header_mode)
     bool whole_folder = false;         // the game folder was opened as a whole
     std::vector<ProjectFile> files;    // the files that were open
     std::string voice_language;        // the one chosen, if any
     std::vector<std::uint8_t> xorpad;  // the project's shared bank-header key, if any
+    bool xorpad_recovered = false;     // the key was recovered from the banks, not read from a file
     std::vector<ChangeRecord> changes;
 };
 

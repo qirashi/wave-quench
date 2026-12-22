@@ -377,6 +377,20 @@ QWidget* ChangesView::make_options() {
 
     keep_structure_ = localized(new QCheckBox(panel), Text::ChangesKeepTheGamesFolderStructure);
     verify_ = localized(new QCheckBox(panel), Text::ChangesReloadTheFilesAfterWriting);
+    header_row_ = new QWidget(panel);
+    auto* header_layout = new QHBoxLayout(header_row_);
+    header_layout->setContentsMargins(0, 0, 0, 0);
+    header_layout->addWidget(localized(new QLabel(header_row_), Text::ChangesBankHeaders));
+    bank_header_ = new QComboBox(header_row_);
+    add_localized_item(*bank_header_, Text::ChangesBankHeaderKeep, static_cast<int>(wq::HeaderMode::Keep));
+    add_localized_item(*bank_header_, Text::ChangesBankHeaderEncrypt, static_cast<int>(wq::HeaderMode::Encrypt));
+    add_localized_item(*bank_header_, Text::ChangesBankHeaderPlain, static_cast<int>(wq::HeaderMode::Plain));
+    header_layout->addWidget(bank_header_, 1);
+
+    header_warning_ = new QLabel(panel);
+    header_warning_->setWordWrap(true);
+    header_warning_->hide();
+
     export_ = new QPushButton(icons::get(QStringLiteral("extract")), QString(), panel);
     export_->setDefault(true);
     export_->setObjectName(QStringLiteral("primaryButton"));
@@ -384,7 +398,7 @@ QWidget* ChangesView::make_options() {
     export_->setSizePolicy(QSizePolicy::Ignored, export_->sizePolicy().verticalPolicy());
 
     // Folded: the button says where the files go, a click shows the options.
-    target_group_ = localized(new QGroupBox(panel), Text::ChangesWhereToExport, &QGroupBox::setTitle);
+    target_group_ = localized(new QGroupBox(panel), Text::ChangesExportSettings, &QGroupBox::setTitle);
     target_group_->hide();
     auto* target_layout = new QVBoxLayout(target_group_);
     target_layout->setContentsMargins(10, 0, 10, 8);
@@ -392,6 +406,7 @@ QWidget* ChangesView::make_options() {
     target_layout->addLayout(folder_row);
     target_layout->addWidget(keep_structure_);
     target_layout->addWidget(verify_);
+    target_layout->addWidget(header_row_);
 
     where_ = new ExportFolderButton(panel);
     auto* save_row = new QHBoxLayout();
@@ -403,6 +418,7 @@ QWidget* ChangesView::make_options() {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
     layout->addWidget(target_group_);
+    layout->addWidget(header_warning_);
     layout->addLayout(save_row);
 
     const auto changed = [this] {
@@ -416,6 +432,10 @@ QWidget* ChangesView::make_options() {
     connect(folder_, &QLineEdit::textChanged, this, changed);
     connect(keep_structure_, &QCheckBox::toggled, this, changed);
     connect(verify_, &QCheckBox::toggled, this, changed);
+    connect(bank_header_, &QComboBox::currentIndexChanged, this, [this] {
+        bank_header_choice_ = selected_header_mode();
+        fill_outputs();
+    });
     connect(browse_, &QPushButton::clicked, this, &ChangesView::choose_folder);
     connect(export_, &QPushButton::clicked, this, &ChangesView::export_mod);
     connect(&session_, &Session::export_options_set, this, &ChangesView::set_export_options);
@@ -432,6 +452,7 @@ void ChangesView::set_export_options(const wq::SaveOptions& options) {
         keep_structure_->setChecked(options.keep_structure);
         verify_->setChecked(options.verify);
     }
+    bank_header_choice_ = options.bank_header;
     folder_->setEnabled(!in_place());
     browse_->setEnabled(!in_place());
     keep_structure_->setEnabled(!in_place());
@@ -440,6 +461,10 @@ void ChangesView::set_export_options(const wq::SaveOptions& options) {
 
 bool ChangesView::in_place() const {
     return target_->currentIndex() == 1;
+}
+
+wq::HeaderMode ChangesView::selected_header_mode() const {
+    return static_cast<wq::HeaderMode>(bank_header_->currentData().toInt());
 }
 
 void ChangesView::choose_folder() {
@@ -455,6 +480,7 @@ wq::SaveOptions ChangesView::export_options() const {
     options.folder = to_path(QDir::fromNativeSeparators(folder_->text().trimmed()));
     options.keep_structure = keep_structure_->isChecked();
     options.verify = verify_->isChecked();
+    options.bank_header = bank_header_choice_;
     return options;
 }
 
@@ -630,17 +656,50 @@ void ChangesView::fill_issues() {
 
 void ChangesView::fill_outputs() {
     const auto& workspace = session_.workspace();
-    const auto files = workspace.saved_files();
     const auto settings = export_options();
+    const auto files = workspace.saved_files(settings);
+    const auto mode = workspace.header_mode(settings);
+    const bool show_header = workspace.has_xorpad() || workspace.has_encrypted_bank() || bank_header_choice_.has_value();
+    header_row_->setVisible(show_header);
+    {
+        const QSignalBlocker block_header(bank_header_);
+        if (const int index = bank_header_->findData(static_cast<int>(mode)); index >= 0) {
+            bank_header_->setCurrentIndex(index);
+        }
+    }
+    if (show_header && mode == wq::HeaderMode::Encrypt && !workspace.has_xorpad()) {
+        header_warning_->setText(QStringLiteral("⚠  ") + tx(Text::ChangesBankHeaderEncryptNeedsKey));
+        header_warning_->setStyleSheet(QStringLiteral("color: %1").arg(colors::error().name()));
+        header_warning_->show();
+    } else if (show_header && mode == wq::HeaderMode::Encrypt && workspace.xorpad_recovered()) {
+        header_warning_->setText(QStringLiteral("⚠  ") + tx(Text::ChangesBankHeaderRecoveredWarning));
+        header_warning_->setStyleSheet(QStringLiteral("color: %1").arg(colors::modified().name()));
+        header_warning_->show();
+    } else {
+        header_warning_->hide();
+    }
+
     const bool mod_folder = settings.target == wq::SaveTarget::ModFolder;
     const bool no_folder = mod_folder && settings.folder.empty();
     QString where_text = !mod_folder ? tx(Text::ChangesOverTheOriginals)
-                         : no_folder ? tx(Text::ChangesNoModFolderSelected)
+                         : no_folder ? tx(Text::ChangesExportSettings)
                                      : tx(Text::ChangesSaveTo).arg(qs(settings.folder.filename()));
+    if (show_header && !no_folder) {
+        if (mode == wq::HeaderMode::Encrypt) {
+            where_text += tx(Text::ChangesBankHeaderEncryptBadge);
+        } else if (mode == wq::HeaderMode::Plain) {
+            where_text += tx(Text::ChangesBankHeaderPlainBadge);
+        }
+    }
     where_->setText(where_text.replace(QLatin1Char('&'), QStringLiteral("&&")));
-    QString where_tip = tx(Text::ChangesWhereAndHowToExport);
-    if (mod_folder && !no_folder) {
-        where_tip += QLatin1Char('\n') + QDir::toNativeSeparators(qs(settings.folder));
+    QString where_tip = tx(Text::ChangesExportSettings);
+    if (mod_folder) {
+        where_tip +=
+            QLatin1Char('\n') + (no_folder ? tx(Text::ChangesNoModFolderSelected)
+                                           : QDir::toNativeSeparators(qs(settings.folder)));
+    }
+    if (show_header) {
+        where_tip += QStringLiteral("\n%1: %2").arg(tx(Text::ChangesBankHeaders), bank_header_->currentText());
     }
     where_->setToolTip(where_tip);
     QString export_tip;
@@ -664,7 +723,12 @@ void ChangesView::fill_outputs() {
 
 bool ChangesView::export_mod() {
     const auto& workspace = session_.workspace();
-    if (workspace.changes().empty()) {
+    const auto options = export_options();
+    if (workspace.header_mode(options) == wq::HeaderMode::Encrypt && !workspace.has_xorpad()) {
+        QMessageBox::warning(this, tx(Text::ChangesExporting), tx(Text::ChangesBankHeaderEncryptNeedsKey));
+        return false;
+    }
+    if (workspace.saved_files(options).empty()) {
         return false;
     }
     if (!in_place() && folder_->text().trimmed().isEmpty()) {

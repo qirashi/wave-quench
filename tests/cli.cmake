@@ -189,3 +189,41 @@ run(0 fnv --id 3157003241 --min-length 4 --max-length 4 --alphabet est)
 if(NOT output MATCHES "(^|[\r\n ])test([\r\n ]|$)")
     message(FATAL_ERROR "Expected fnv recovery to find 'test': ${output}")
 endif()
+
+# Bank header xorpad export checks.
+set(xorpad_dir "${WORK}/xorpad")
+file(REMOVE_RECURSE "${xorpad_dir}")
+set(xorpad_key_dir "${xorpad_dir}/keys")
+set(xorpad_key "${xorpad_key_dir}/xorpad.bin")
+file(MAKE_DIRECTORY "${xorpad_key_dir}")
+# Write a 24-byte binary xorpad key (8 zero bytes + 16 non-zero bytes) outside output parents so find_xorpad won't grab it.
+if(WIN32)
+    execute_process(COMMAND powershell -NoProfile -Command
+        "[IO.File]::WriteAllBytes('${xorpad_key}', [byte[]](0,0,0,0,0,0,0,0,165,178,195,212,229,246,7,24,41,58,75,92,109,126,143,144))"
+        COMMAND_ERROR_IS_FATAL ANY)
+else()
+    execute_process(COMMAND python3 -c
+        "open('${xorpad_key}','wb').write(bytes([0,0,0,0,0,0,0,0,165,178,195,212,229,246,7,24,41,58,75,92,109,126,143,144]))"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+run(1 property "${bank}" --id 10002 --set Loop=2 --bank-header encrypt -o "${xorpad_dir}/no-key")
+if(NOT error MATCHES "no xorpad key")
+    message(FATAL_ERROR "Expected missing xorpad key error: ${error}")
+endif()
+
+run(0 property "${bank}" --id 10002 --set Loop=2 --xorpad "${xorpad_key}"
+    --bank-header encrypt -o "${xorpad_dir}/enc" --save-project "${xorpad_dir}/enc.wqmod")
+run(1 info "${xorpad_dir}/enc/TestBank.bnk")
+run(0 info "${xorpad_dir}/enc/TestBank.bnk" --xorpad "${xorpad_key}")
+
+file(ARCHIVE_EXTRACT INPUT "${xorpad_dir}/enc.wqmod" DESTINATION "${xorpad_dir}/manifest")
+file(READ "${xorpad_dir}/manifest/project.json" xor_project)
+string(JSON xor_header GET "${xor_project}" bank_header)
+string(JSON xor_key_len LENGTH "${xor_project}" xorpad)
+if(NOT xor_header STREQUAL "encrypt" OR NOT xor_key_len EQUAL 24)
+    message(FATAL_ERROR "Unexpected xorpad project.json: bank_header=${xor_header}, key_len=${xor_key_len}")
+endif()
+
+run(0 apply "${xorpad_dir}/enc.wqmod" --bank-header plain -o "${xorpad_dir}/plain")
+run(0 info "${xorpad_dir}/plain/TestBank.bnk")

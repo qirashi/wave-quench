@@ -238,7 +238,7 @@ wq::LoadBatch load_with_xorpad(wq::Workspace& workspace, const Options& options,
         return batch;
     }
     std::cerr << std::format("trying a recovered BKHD key for bank version {}\n", candidates.front().version);
-    workspace.set_xorpad(std::move(candidates.front().key));
+    workspace.set_xorpad(std::move(candidates.front().key), true);
     return load();
 }
 
@@ -359,6 +359,7 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
     }
     wq::SaveOptions save;
     save.folder = options.output;
+    save.bank_header = options.bank_header;
     const auto report = workspace.save(save);
     for (const auto& file : report.written) {
         std::cout << "written " << path_to_utf8(file) << '\n';
@@ -367,6 +368,7 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
         wq::ProjectSource source;
         source.game_folder = wq::common_folder(workspace);
         source.export_options.folder = std::filesystem::absolute(options.output);
+        source.export_options.bank_header = options.bank_header;
         source.voice_language = options.language.value_or("");
         std::vector<std::filesystem::path> missing;
         wq::save_mod_project(workspace, source, options.save_project, missing);

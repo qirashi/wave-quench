@@ -940,3 +940,204 @@ TEST_CASE("load_sharing_banks scans neighbor folders and filters false positives
     stop.request_stop();
     CHECK(load_sharing_banks(workspace, ids, {}, stop.get_token()).banks.empty());
 }
+
+TEST_CASE("bank headers follow SaveOptions::bank_header for loose banks, packages, and projects") {
+    const auto make_key = [](std::uint8_t seed) {
+        std::vector<std::uint8_t> key(24, 0);
+        for (std::size_t i = 8; i < key.size(); ++i) {
+            key[i] = static_cast<std::uint8_t>(seed + i * 7);
+        }
+        return key;
+    };
+    const auto xored = [](std::vector<std::uint8_t> bytes, std::span<const std::uint8_t> key) {
+        for (std::size_t i = 0; i < key.size() && i < bytes.size(); ++i) {
+            bytes[i] ^= key[i];
+        }
+        return bytes;
+    };
+    const auto key = make_key(0xA5);
+    const auto other = make_key(0x3C);
+    const auto plain = switch_and_random_bank(1234, 393239870);
+    const auto encrypted = xored(plain, key);
+
+    SECTION("plain bank with xorpad encrypts by default and appears in saved_files") {
+        TempDir dir("wq_xorpad_plain_test");
+        const auto bank_path = dir.path / "Test.bnk";
+        const auto out_dir = dir.path / "out";
+        write_raw(bank_path, plain);
+
+        Workspace ws;
+        ws.set_xorpad(key);
+        const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, ws.bank_options()));
+        CHECK_FALSE(ws.has_encrypted_bank());
+
+        SaveOptions opts{.target = SaveTarget::ModFolder, .folder = out_dir};
+        CHECK(ws.header_mode(opts) == HeaderMode::Encrypt);
+        REQUIRE(ws.saved_files(opts).size() == 1);
+
+        const auto report = ws.save(opts);
+        CHECK(report.errors.empty());
+        REQUIRE(report.written.size() == 1);
+        CHECK(read_bytes(out_dir / "Test.bnk") == encrypted);
+
+        const auto without_key = load_inputs(
+            std::array{InputFile{out_dir / "Test.bnk", out_dir, FileKind::Bank, true}}, {},
+            wwiser::ParseOptions{.search_xorpad = false});
+        REQUIRE(without_key.failures.size() == 1);
+        CHECK(without_key.failures.front().needs_xorpad);
+
+        const auto with_key = load_inputs(
+            std::array{InputFile{out_dir / "Test.bnk", out_dir, FileKind::Bank, true}}, {},
+            wwiser::ParseOptions{.xorpad = key, .search_xorpad = false});
+        REQUIRE(with_key.banks.size() == 1);
+        CHECK(with_key.banks.front().root->error_count() == 0);
+    }
+
+    SECTION("encrypted bank keeps original bytes for Keep/Encrypt and decrypts for Plain") {
+        TempDir dir("wq_xorpad_enc_test");
+        const auto bank_path = dir.path / "Enc.bnk";
+        const auto out_dir = dir.path / "out";
+        write_raw(bank_path, encrypted);
+
+        Workspace ws;
+        ws.set_xorpad(key);
+        const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, ws.bank_options()));
+        CHECK(ws.has_encrypted_bank());
+
+        CHECK(ws.saved_files(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Keep}).empty());
+        CHECK(ws.saved_files(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Encrypt}).empty());
+        CHECK(ws.saved_files(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Plain}).size() == 1);
+
+        const auto plain_report = ws.save(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Plain});
+        CHECK(plain_report.errors.empty());
+        CHECK(read_bytes(out_dir / "Enc.bnk") == plain);
+        const auto parsed_plain = wwiser::parse_bank_file(out_dir / "Enc.bnk", {.search_xorpad = false});
+        CHECK(parsed_plain->error_count() == 0);
+
+        // Re-encrypt with a different key.
+        ws.set_xorpad(other);
+        const SaveOptions rekey_opts{.folder = dir.path / "rekey", .bank_header = HeaderMode::Encrypt};
+        CHECK(ws.saved_files(rekey_opts).size() == 1);
+        const auto rekey_report = ws.save(rekey_opts);
+        CHECK(rekey_report.errors.empty());
+        CHECK(read_bytes(dir.path / "rekey" / "Enc.bnk") == xored(plain, other));
+    }
+
+    SECTION("Encrypt without key fails and recovered key emits a warning") {
+        TempDir dir("wq_xorpad_errors_test");
+        const auto bank_path = dir.path / "Plain.bnk";
+        const auto out_dir = dir.path / "out";
+        write_raw(bank_path, plain);
+
+        std::vector<std::pair<wwiser::LogLevel, std::string>> logs;
+        Workspace ws([&](wwiser::LogLevel level, std::string_view msg) { logs.emplace_back(level, msg); });
+        ws.set_xorpad(std::vector<std::uint8_t>{}, true);  // empty key never marks recovered
+        CHECK_FALSE(ws.has_xorpad());
+        CHECK_FALSE(ws.xorpad_recovered());
+
+        const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, {}));
+
+        const auto fail_report = ws.save(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Encrypt});
+        CHECK_FALSE(fail_report.errors.empty());
+        CHECK(fail_report.written.empty());
+        CHECK_FALSE(fs::exists(out_dir / "Plain.bnk"));
+
+        ws.set_xorpad(key, true);
+        CHECK(ws.xorpad_recovered());
+        logs.clear();
+        const auto warn_report = ws.save(SaveOptions{.folder = out_dir, .bank_header = HeaderMode::Encrypt});
+        CHECK(warn_report.errors.empty());
+        const bool warned = std::ranges::any_of(logs, [](const auto& entry) {
+            return entry.first == wwiser::LogLevel::Warning && entry.second.find("recovered key") != std::string::npos;
+        });
+        CHECK(warned);
+    }
+
+    SECTION("package copy encrypts repeatedly in ModFolder, keeps plain on Keep, and updates written_key InPlace") {
+        TempDir dir("wq_xorpad_pck_test");
+        const auto bank_path = dir.path / "Test.bnk";
+        const auto pck_path = dir.path / "Test.pck";
+        write_raw(bank_path, plain);
+        write_raw(pck_path, localized_package(plain, 1234));
+
+        Workspace ws;
+        ws.set_xorpad(key);
+        const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true},
+                                    {pck_path, dir.path, FileKind::Package, true}};
+        ws.add(load_inputs(inputs, {}, ws.bank_options()));
+
+        const auto read_pck_bank = [](const fs::path& file) {
+            const auto pkg = wwiser::Package::open(file);
+            const auto* entry = pkg.find(wwiser::PackageTable::Banks, 1234, 1);
+            REQUIRE(entry != nullptr);
+            return pkg.bytes(*entry);
+        };
+
+        const auto out1 = dir.path / "out1";
+        const auto out2 = dir.path / "out2";
+        const auto out_keep = dir.path / "out_keep";
+        const SaveOptions enc1{.folder = out1, .bank_header = HeaderMode::Encrypt};
+        const SaveOptions enc2{.folder = out2, .bank_header = HeaderMode::Encrypt};
+        REQUIRE(ws.saved_files(enc1).size() == 2);
+        CHECK(ws.save(enc1).errors.empty());
+        CHECK(read_bytes(out1 / "Test.bnk") == encrypted);
+        CHECK(read_pck_bank(out1 / "Test.pck") == encrypted);
+
+        // Second ModFolder Encrypt export must still rewrite both bank and package encrypted.
+        REQUIRE(ws.saved_files(enc2).size() == 2);
+        CHECK(ws.save(enc2).errors.empty());
+        CHECK(read_bytes(out2 / "Test.bnk") == encrypted);
+        CHECK(read_pck_bank(out2 / "Test.pck") == encrypted);
+
+        // In-place Keep after ModFolder Encrypt writes nothing.
+        CHECK(ws.saved_files(SaveOptions{.folder = out_keep, .bank_header = HeaderMode::Keep}).empty());
+
+        // In-place Encrypt updates written_key for both loose bank and package copy.
+        const SaveOptions inplace_enc{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Encrypt};
+        REQUIRE(ws.saved_files(inplace_enc).size() == 2);
+        CHECK(ws.save(inplace_enc).errors.empty());
+        CHECK(read_bytes(bank_path) == encrypted);
+        CHECK(read_pck_bank(pck_path) == encrypted);
+        CHECK(ws.saved_files(inplace_enc).empty());
+        CHECK(ws.saved_files(SaveOptions{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Keep}).empty());
+        CHECK(ws.saved_files(SaveOptions{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Plain}).size() == 2);
+    }
+
+    SECTION("wqmod round-trips bank_header and xorpad_recovered") {
+        TempDir dir("wq_xorpad_project_test");
+        const auto bank_path = dir.path / "Test.bnk";
+        write_raw(bank_path, plain);
+
+        Workspace ws;
+        ws.set_xorpad(key, true);
+        const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, ws.bank_options()));
+
+        std::vector<fs::path> missing;
+        const auto save_and_read = [&](std::optional<HeaderMode> mode, const char* name) {
+            const auto file = dir.path / name;
+            ProjectSource src;
+            src.game_folder = dir.path;
+            src.export_options.bank_header = mode;
+            save_mod_project(ws, src, file, missing);
+            const ZipReader reader(file);
+            return read_mod_project(reader, file);
+        };
+
+        const auto p_plain = save_and_read(HeaderMode::Plain, "plain.wqmod");
+        CHECK(p_plain.bank_header == HeaderMode::Plain);
+        CHECK(p_plain.xorpad == key);
+        CHECK(p_plain.xorpad_recovered);
+        CHECK(export_options(p_plain).bank_header == HeaderMode::Plain);
+
+        const auto p_keep = save_and_read(HeaderMode::Keep, "keep.wqmod");
+        CHECK(p_keep.bank_header == HeaderMode::Keep);
+
+        const auto p_default = save_and_read(std::nullopt, "default.wqmod");
+        CHECK_FALSE(p_default.bank_header.has_value());
+        CHECK(p_default.xorpad_recovered);
+    }
+}

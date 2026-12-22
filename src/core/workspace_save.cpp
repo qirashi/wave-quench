@@ -170,13 +170,14 @@ void Workspace::load_from_disk(const std::filesystem::path& file, std::optional<
     }
 }
 
-std::optional<std::string> Workspace::verify_file(FileRef file, const std::filesystem::path& out) const {
+std::optional<std::string> Workspace::verify_file(FileRef file, const std::filesystem::path& out,
+                                                 std::span<const std::uint8_t> key) const {
     switch (file.kind) {
         case FileKind::Bank: {
             const auto& root = *banks_.at(file.index).root;
-            // The copy lies elsewhere: an encrypted bank is read with its own key.
+            // The copy lies elsewhere: an encrypted bank is read with the key it was written with.
             wwiser::ParseOptions options{.search_xorpad = false};
-            if (const auto key = root.reader().xorpad(); !key.empty()) {
+            if (!key.empty()) {
                 options.xorpad.emplace(key.begin(), key.end());
             }
             const auto again = wwiser::parse_bank_file(out, options);
@@ -201,12 +202,11 @@ std::optional<std::string> Workspace::verify_file(FileRef file, const std::files
     return std::nullopt;
 }
 
-std::vector<std::string> Workspace::verify_files(
-    std::span<const std::pair<FileRef, std::filesystem::path>> files) const {
+std::vector<std::string> Workspace::verify_files(std::span<const Written> files) const {
     std::vector<std::optional<std::string>> problems(files.size());
     parallel_for(files.size(), [&](std::size_t i) {
         try {
-            problems[i] = verify_file(files[i].first, files[i].second);
+            problems[i] = verify_file(files[i].file, files[i].out, files[i].key);
         } catch (const std::exception& e) {
             problems[i] = e.what();
         }
@@ -214,7 +214,7 @@ std::vector<std::string> Workspace::verify_files(
     std::vector<std::string> errors;
     for (std::size_t i = 0; i < files.size(); ++i) {
         if (problems[i]) {
-            errors.push_back(std::format("{}: {}", path_to_utf8(files[i].second), *problems[i]));
+            errors.push_back(std::format("{}: {}", path_to_utf8(files[i].out), *problems[i]));
         }
     }
     return errors;
@@ -241,42 +241,66 @@ void Workspace::find_packed_banks() {
                     loose = read_bytes(banks_[b].input.file);
                 }
                 if (std::ranges::equal(package.bytes(entry), *loose)) {
-                    packed_banks_.push_back({b, p, entry.language_id});
+                    packed_banks_.push_back({b, p, entry.language_id, banks_[b].written_key});
                 }
             }
         }
     }
 }
 
-// Each package copy as its bank is now; the packages that changed.
-std::vector<FileRef> Workspace::update_packed_banks() {
-    std::vector<FileRef> updated;
+bool Workspace::has_encrypted_bank() const noexcept {
+    return std::ranges::any_of(banks_, [](const BankFile& bank) {
+        return !bank.root->reader().xorpad().empty() || (bank.written_key && !bank.written_key->empty());
+    });
+}
+
+HeaderMode Workspace::header_mode(const SaveOptions& options) const {
+    return options.bank_header.value_or(has_xorpad() ? HeaderMode::Encrypt : HeaderMode::Keep);
+}
+
+std::span<const std::uint8_t> Workspace::stored_key(std::size_t bank,
+                                                    const std::optional<std::vector<std::uint8_t>>& written) const {
+    return written ? std::span<const std::uint8_t>(*written) : banks_.at(bank).root->reader().xorpad();
+}
+
+// Without a key loaded, Encrypt has nothing to write with: save() refuses it.
+std::span<const std::uint8_t> Workspace::header_key(HeaderMode mode, std::span<const std::uint8_t> stored) const {
+    switch (mode) {
+        case HeaderMode::Keep: break;
+        case HeaderMode::Encrypt:
+            if (has_xorpad()) {
+                return *bank_options_.xorpad;
+            }
+            break;
+        case HeaderMode::Plain: return {};
+    }
+    return stored;
+}
+
+// Each package copy in `targets` as its bank is now.
+void Workspace::update_packed_banks(HeaderMode mode, std::span<const FileRef> targets) {
     for (const auto& packed : packed_banks_) {
+        const FileRef file{FileKind::Package, packed.package};
+        if (std::ranges::find(targets, file) == targets.end()) {
+            continue;
+        }
         const auto& root = *banks_.at(packed.bank).root;
         auto& package = *packages_.at(packed.package).package;
         const auto* entry = package.find(wwiser::PackageTable::Banks, static_cast<std::uint64_t>(*root.id()),
                                          packed.language);
-        auto bytes = wwiser::write_bank(root);
+        const auto key = header_key(mode, stored_key(packed.bank, packed.written_key));
+        auto bytes = wwiser::write_bank(root, wwiser::WriteOptions{.xorpad = key});
         if (!entry || std::ranges::equal(package.bytes(*entry), bytes)) {
             continue;
         }
         package.replace(wwiser::PackageTable::Banks, entry->id, std::move(bytes), packed.language);
-        const FileRef file{FileKind::Package, packed.package};
-        if (std::ranges::find(updated, file) == updated.end()) {
-            updated.push_back(file);
-        }
         log(LogLevel::Info, std::format("{}: its copy in {} updated", root.filename(), file_name(file)));
     }
-    return updated;
 }
 
-std::vector<FileRef> Workspace::files_to_save() {
-    auto files = saved_files();
-    for (const FileRef package : update_packed_banks()) {
-        if (std::ranges::find(files, package) == files.end()) {
-            files.push_back(package);
-        }
-    }
+std::vector<FileRef> Workspace::files_to_save(const SaveOptions& options) {
+    auto files = saved_files(options);
+    update_packed_banks(header_mode(options), files);
     return files;
 }
 
@@ -285,13 +309,24 @@ SaveReport Workspace::save(const SaveOptions& options) {
         FileRef file;
         std::filesystem::path out;
         std::filesystem::path temp;
+        std::vector<std::uint8_t> key;  // banks: the header key they are written with
         bool staged = false;
         bool committed = false;
     };
 
     SaveReport report;
+    const auto mode = header_mode(options);
+    if (mode == HeaderMode::Encrypt && !has_xorpad()) {
+        report.errors.emplace_back("bank headers can't be encrypted: no xorpad key is loaded");
+        log(LogLevel::Error, report.errors.back());
+        return report;
+    }
+    if (mode == HeaderMode::Encrypt && xorpad_recovered_) {
+        log(LogLevel::Warning, "bank headers are encrypted with a recovered key: its bank or language bytes may "
+                               "differ from the game's xorpad.bin");
+    }
     std::vector<Staged> targets;
-    for (const FileRef file : files_to_save()) {
+    for (const FileRef file : files_to_save(options)) {
         const auto out = output_path(file, options);
         targets.push_back({file, out, unique_part_path(out)});
     }
@@ -318,7 +353,10 @@ SaveReport Workspace::save(const SaveOptions& options) {
             }
             switch (target.file.kind) {
                 case FileKind::Bank: {
-                    const auto bytes = wwiser::write_bank(*banks_.at(target.file.index).root);
+                    const auto bank = target.file.index;
+                    const auto key = header_key(mode, stored_key(bank, banks_.at(bank).written_key));
+                    target.key.assign(key.begin(), key.end());
+                    const auto bytes = wwiser::write_bank(*banks_.at(bank).root, wwiser::WriteOptions{.xorpad = key});
                     write_bytes(target.temp, bytes);
                     break;
                 }
@@ -347,7 +385,7 @@ SaveReport Workspace::save(const SaveOptions& options) {
     }
 
     // Phase 2: preload any disk-backed handles aliasing each target and commit.
-    std::vector<std::pair<FileRef, std::filesystem::path>> written;
+    std::vector<Written> written;
     for (auto& target : targets) {
         if (!target.staged) {
             continue;
@@ -365,7 +403,27 @@ SaveReport Workspace::save(const SaveOptions& options) {
             }
             target.committed = true;
             report.written.push_back(target.out);
-            written.emplace_back(target.file, target.out);
+            if (options.target == SaveTarget::InPlace) {
+                if (target.file.kind == FileKind::Bank) {
+                    auto& bank = banks_.at(target.file.index);
+                    bank.written_key.reset();
+                    if (!std::ranges::equal(target.key, bank.root->reader().xorpad())) {
+                        bank.written_key = target.key;
+                    }
+                } else if (target.file.kind == FileKind::Package) {
+                    for (auto& packed : packed_banks_) {
+                        if (packed.package != target.file.index) {
+                            continue;
+                        }
+                        const auto key = header_key(mode, stored_key(packed.bank, packed.written_key));
+                        packed.written_key.reset();
+                        if (!std::ranges::equal(key, banks_.at(packed.bank).root->reader().xorpad())) {
+                            packed.written_key.emplace(key.begin(), key.end());
+                        }
+                    }
+                }
+            }
+            written.push_back({target.file, target.out, target.key});
             log(LogLevel::Info, std::format("written {}", path_to_utf8(target.out)));
         } catch (const std::exception& e) {
             report.errors.push_back(std::format("{}: {}", path_to_utf8(target.out), e.what()));

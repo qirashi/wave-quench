@@ -802,8 +802,16 @@ constexpr Entry kRussian[] = {
     {Text::ChangesToAModFolder, "В папку мода"},
     {Text::ChangesToBeWritten, "Будут записаны:\n%1"},
     {Text::ChangesWemReplaced, "%1.wem → %2  (%3 → %4)"},
-    {Text::ChangesWhereAndHowToExport, "Куда и как экспортировать"},
-    {Text::ChangesWhereToExport, "Куда экспортировать"},
+    {Text::ChangesExportSettings, "Настройки экспорта"},
+    {Text::ChangesBankHeaders, "Заголовки банков"},
+    {Text::ChangesBankHeaderKeep, "Как в оригинале"},
+    {Text::ChangesBankHeaderEncrypt, "Шифровать ключом"},
+    {Text::ChangesBankHeaderPlain, "Без шифрования"},
+    {Text::ChangesBankHeaderEncryptBadge, " · шифр."},
+    {Text::ChangesBankHeaderPlainBadge, " · без шифр."},
+    {Text::ChangesBankHeaderRecoveredWarning,
+     "Ключ подобран, а не загружен из файла: неверные байты dwLanguageID могут попасть в файлы игры."},
+    {Text::ChangesBankHeaderEncryptNeedsKey, "Заголовки банков нельзя зашифровать: ключ xorpad не загружен."},
     {Text::ChangesWriteOverTheOriginalsACopy, "Заменить оригиналы? Рядом с каждым файлом останется копия .bak."},
 
     // Log

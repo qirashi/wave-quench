@@ -57,8 +57,11 @@ class Session final : public QObject {
 
 public:
     using RecoverXorpad = std::function<std::vector<wwiser::XorpadCandidate>()>;
-    using ChooseXorpad =
-        std::function<std::optional<std::vector<std::uint8_t>>(bool replacing, const RecoverXorpad& recover)>;
+    struct ChosenXorpad {
+        std::vector<std::uint8_t> key;
+        bool recovered = false;
+    };
+    using ChooseXorpad = std::function<std::optional<ChosenXorpad>(bool replacing, const RecoverXorpad& recover)>;
     explicit Session(ChooseXorpad choose_xorpad, QObject* parent = nullptr);
     ~Session() override;
 

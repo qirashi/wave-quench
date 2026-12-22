@@ -53,3 +53,24 @@ The first eight bytes are known under this scheme. Bank structure provides a str
 In a separate WoT 2023 test, both keys opened 493 banks, but the recovered key gave `Init.bnk` a `dwLanguageID` of `1751805340` instead of `393239870` (`SFX`). Recomputing those bytes from the known language ID restored the exact key.
 
 The percentages measure matching bytes in those tests. To guarantee a byte-for-byte result, use the original `xorpad.bin`, a known plaintext header for a bank encrypted with the same key, or independent confirmation of all four original fields. More banks improve confidence when independent evidence implies the same key bytes.
+
+## Encrypting bank headers on export
+
+When exporting, you can choose how bank headers are written — both for loose `.bnk` files and for copies inside `.pck` packages:
+
+- **`keep`** — each bank keeps its original header key (plain stays plain, encrypted stays encrypted).
+- **`encrypt`** — headers are encrypted with the session key (precedence: `--xorpad`/`--recover-xorpad`, then the key stored in `.wqmod`, then `xorpad.bin`). Plain banks are encrypted, banks using another key are re-encrypted, and unedited banks that already match the key are left untouched.
+- **`plain`** — headers are written without XOR (useful for debugging and external tools). Decryption uses each bank's own key, so no session key is needed.
+
+The default is `encrypt` when a key is loaded, and `keep` otherwise.
+
+- Banks whose header state differs from the selected mode are included in the list of files to write even without other edits.
+- Choosing `encrypt` without a loaded key stops export with an error instead of writing plain banks.
+- If the key was recovered rather than loaded from a file, Wave Quench shows a warning because guessed `dwLanguageID` or `uAltValues` bytes will be written into game files.
+- In the GUI, choose the mode under **Export settings → Bank headers**. The dropdown appears when a key is loaded, an encrypted bank is open, or a mode is explicitly stored in the project.
+- In the CLI, pass `--bank-header keep|encrypt|plain`; this overrides the value stored in `.wqmod`:
+
+```bat
+WaveQuenchCLI.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
+WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
+```

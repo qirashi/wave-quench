@@ -61,6 +61,7 @@ private:
     void fill_outputs();
     void choose_folder();
     bool in_place() const;
+    wq::HeaderMode selected_header_mode() const;
 
     Session& session_;
     QTreeWidget* changes_ = nullptr;
@@ -74,6 +75,10 @@ private:
     QPushButton* browse_ = nullptr;
     QCheckBox* keep_structure_ = nullptr;
     QCheckBox* verify_ = nullptr;
+    QWidget* header_row_ = nullptr;
+    QComboBox* bank_header_ = nullptr;  // HeaderMode
+    QLabel* header_warning_ = nullptr;
+    std::optional<wq::HeaderMode> bank_header_choice_;
     QPushButton* export_ = nullptr;
 };
 

@@ -806,8 +806,16 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesToAModFolder, "To a mod folder"},
     {Text::ChangesToBeWritten, "To be written:\n%1"},
     {Text::ChangesWemReplaced, "%1.wem → %2  (%3 → %4)"},
-    {Text::ChangesWhereAndHowToExport, "Where and how to export"},
-    {Text::ChangesWhereToExport, "Where to export"},
+    {Text::ChangesExportSettings, "Export settings"},
+    {Text::ChangesBankHeaders, "Bank headers"},
+    {Text::ChangesBankHeaderKeep, "Keep as original"},
+    {Text::ChangesBankHeaderEncrypt, "Encrypt with key"},
+    {Text::ChangesBankHeaderPlain, "Plain (unencrypted)"},
+    {Text::ChangesBankHeaderEncryptBadge, " · enc."},
+    {Text::ChangesBankHeaderPlainBadge, " · plain"},
+    {Text::ChangesBankHeaderRecoveredWarning,
+     "The key was recovered rather than loaded from a file: wrong dwLanguageID bytes may end up in game files."},
+    {Text::ChangesBankHeaderEncryptNeedsKey, "Bank headers can't be encrypted: no xorpad key is loaded."},
     {Text::ChangesWriteOverTheOriginalsACopy, "Overwrite the originals? A .bak copy stays next to each file."},
 
     // Log

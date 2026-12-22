@@ -746,8 +746,15 @@ enum class Text : std::uint16_t {
     ChangesToAModFolder,
     ChangesToBeWritten,
     ChangesWemReplaced,
-    ChangesWhereAndHowToExport,
-    ChangesWhereToExport,
+    ChangesExportSettings,
+    ChangesBankHeaders,
+    ChangesBankHeaderKeep,
+    ChangesBankHeaderEncrypt,
+    ChangesBankHeaderPlain,
+    ChangesBankHeaderEncryptBadge,
+    ChangesBankHeaderPlainBadge,
+    ChangesBankHeaderRecoveredWarning,
+    ChangesBankHeaderEncryptNeedsKey,
     ChangesWriteOverTheOriginalsACopy,
 
     // Log

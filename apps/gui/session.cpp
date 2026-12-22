@@ -349,9 +349,10 @@ void Session::finish_load() {
             const auto [files, packed] = failed_inputs(true);
             return wq::recover_xorpad(files, packed);
         };
-        auto key = choose_xorpad_(workspace_.bank_options().xorpad.has_value(), recover);
-        if (key && key != workspace_.bank_options().xorpad) {
-            workspace_.set_xorpad(std::move(key));
+        auto chosen = choose_xorpad_(workspace_.bank_options().xorpad.has_value(), recover);
+        if (chosen &&
+            (chosen->key != workspace_.bank_options().xorpad || chosen->recovered != workspace_.xorpad_recovered())) {
+            workspace_.set_xorpad(std::move(chosen->key), chosen->recovered);
             xorpad_changed_ = true;
             retry_xorpad = true;
         } else if (pending_project_) {
@@ -511,7 +512,7 @@ void Session::open_mod_project(const QString& file) {
     clear();
     mod_project_file_ = path;
     if (!project.xorpad.empty()) {
-        workspace_.set_xorpad(std::move(project.xorpad));
+        workspace_.set_xorpad(std::move(project.xorpad), project.xorpad_recovered);
         log(wwiser::LogLevel::Info, tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(qs(path))));
     }
     if (project.whole_folder) {

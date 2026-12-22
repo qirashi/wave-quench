@@ -38,6 +38,9 @@ struct BankFile {
     // Opened from a package entry (load_packed_banks): no file of its own,
     // saved into the package, closed with it.
     bool in_package = false;
+    // The header key of its file after saving it in place, if another than
+    // the one it was read with (Reader::xorpad).
+    std::optional<std::vector<std::uint8_t>> written_key;
 };
 
 struct PackageFile {
@@ -116,7 +119,15 @@ public:
     bool empty() const noexcept;
 
     const wwiser::ParseOptions& bank_options() const noexcept { return bank_options_; }
-    void set_xorpad(std::optional<std::vector<std::uint8_t>> key) { bank_options_.xorpad = std::move(key); }
+    // The shared bank-header key; `recovered`: guessed from the banks
+    // (recover_xorpad), not read from a file.
+    void set_xorpad(std::optional<std::vector<std::uint8_t>> key, bool recovered = false) {
+        bank_options_.xorpad = std::move(key);
+        xorpad_recovered_ = recovered && has_xorpad();
+    }
+    bool has_xorpad() const noexcept { return bank_options_.xorpad && !bank_options_.xorpad->empty(); }
+    bool xorpad_recovered() const noexcept { return xorpad_recovered_; }
+    bool has_encrypted_bank() const noexcept;
 
     // Names for every bank; usually loaded with load_names() for roots().
     void set_names(std::shared_ptr<wwiser::Names> names, NameCoverage coverage = {});
@@ -328,8 +339,9 @@ public:
     // with a copy of a changed bank.
     std::vector<FileRef> changed_files() const;
     // The files save() writes: the changed ones, without the banks that live
-    // in a package (the package is written instead).
-    std::vector<FileRef> saved_files() const;
+    // in a package (the package is written instead), and the banks whose
+    // header the options write with another key.
+    std::vector<FileRef> saved_files(const SaveOptions& options) const;
     bool unsaved() const noexcept { return unsaved_; }
     // Grows with every edit of the list of changes, undo and redo: a mod
     // project saved at one count is out of date at another.
@@ -347,6 +359,9 @@ public:
     std::vector<Issue> check() const;
     // Where save() writes a file.
     std::filesystem::path output_path(FileRef file, const SaveOptions& options) const;
+    // How save() writes the bank headers: SaveOptions::bank_header, else
+    // Encrypt with a key loaded and Keep without one.
+    HeaderMode header_mode(const SaveOptions& options) const;
     // Writes the changed files. A changed bank that a package also holds (as
     // the game's packages do: a copy of the loose bank) goes into it too, and
     // the package is written: the game may load either.
@@ -418,17 +433,30 @@ private:
     // The banks, BankImages and packages reading from `file` load their bytes
     // into memory before `file` is replaced (`skip_package`: reloaded via commit_temp).
     void load_from_disk(const std::filesystem::path& file, std::optional<std::size_t> skip_package = std::nullopt);
-    std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out) const;
+    std::optional<std::string> verify_file(FileRef file, const std::filesystem::path& out,
+                                           std::span<const std::uint8_t> key) const;
+    struct Written {
+        FileRef file;
+        std::filesystem::path out;
+        std::vector<std::uint8_t> key;  // banks: the header key they were written with
+    };
     // Reads the written files again on all cores; the problems in the order of `files`.
-    std::vector<std::string> verify_files(std::span<const std::pair<FileRef, std::filesystem::path>> files) const;
+    std::vector<std::string> verify_files(std::span<const Written> files) const;
     void find_packed_banks();
     std::vector<FileRef> with_home_banks(std::span<const FileRef> files) const;
     void add_home_bank(LoadedBank bank);
-    std::vector<FileRef> update_packed_banks();
-    std::vector<FileRef> files_to_save();
+    // The header key of a bank's file or package copy as it is now: the one
+    // `written` if any, else the one the bank was read with.
+    std::span<const std::uint8_t> stored_key(std::size_t bank,
+                                             const std::optional<std::vector<std::uint8_t>>& written) const;
+    // The key `mode` writes a header stored with `stored` with.
+    std::span<const std::uint8_t> header_key(HeaderMode mode, std::span<const std::uint8_t> stored) const;
+    void update_packed_banks(HeaderMode mode, std::span<const FileRef> targets);
+    std::vector<FileRef> files_to_save(const SaveOptions& options);
 
     wwiser::Logger logger_;
     wwiser::ParseOptions bank_options_{.search_xorpad = false};
+    bool xorpad_recovered_ = false;
     std::vector<BankFile> banks_;
     std::vector<PackageFile> packages_;
     std::vector<MediaFile> media_;
@@ -448,6 +476,9 @@ private:
         std::size_t bank = 0;
         std::size_t package = 0;
         std::uint32_t language = 0;
+        // The header key of the copy update_packed_banks put into the
+        // package, if another than the one the bank was read with.
+        std::optional<std::vector<std::uint8_t>> written_key;
     };
     std::vector<PackedBank> packed_banks_;
     bool unsaved_ = false;

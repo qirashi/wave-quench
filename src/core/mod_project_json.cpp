@@ -88,8 +88,9 @@ constexpr auto members(const ModProject*) {
         member("format", &P::format, Write::Always),  member("game_folder", &P::game_folder, Write::Always),
         member("mod_folder", &P::mod_folder),         member("export_in_place", &P::export_in_place),
         member("keep_structure", &P::keep_structure), member("verify_export", &P::verify_export),
-        member("whole_folder", &P::whole_folder),     member("files", &P::files),
-        member("voice_language", &P::voice_language), member("xorpad", &P::xorpad),
+        member("bank_header", &P::bank_header),       member("whole_folder", &P::whole_folder),
+        member("files", &P::files),                   member("voice_language", &P::voice_language),
+        member("xorpad", &P::xorpad),                 member("xorpad_recovered", &P::xorpad_recovered),
         member("changes", &P::changes, Write::Always)};
 }
 
@@ -132,11 +133,20 @@ constexpr std::array kStorages{
     EnumName<wwiser::MediaStorage>{wwiser::MediaStorage::Streamed, "streamed"},
 };
 
+constexpr std::array kHeaderModes{
+    EnumName<HeaderMode>{HeaderMode::Keep, "keep"},
+    EnumName<HeaderMode>{HeaderMode::Encrypt, "encrypt"},
+    EnumName<HeaderMode>{HeaderMode::Plain, "plain"},
+};
+
 constexpr const auto& enum_names(const RecordKind*) {
     return kRecordKinds;
 }
 constexpr const auto& enum_names(const wwiser::MediaStorage*) {
     return kStorages;
+}
+constexpr const auto& enum_names(const HeaderMode*) {
+    return kHeaderModes;
 }
 
 template <class T>

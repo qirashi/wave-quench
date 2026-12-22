@@ -236,8 +236,8 @@ XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
     return selection;
 }
 
-std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool replacing,
-                                                       const Session::RecoverXorpad& recover, Session& session) {
+std::optional<Session::ChosenXorpad> choose_xorpad(QMainWindow* parent, bool replacing,
+                                                    const Session::RecoverXorpad& recover, Session& session) {
     const auto title = tx(Text::SessionChooseXorpad);
     for (;;) {
         const auto selection = pick_xorpad(parent, replacing);
@@ -263,7 +263,7 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
                     continue;
                 }
                 if (candidates.size() == 1) {
-                    return std::move(candidates.front().key);
+                    return Session::ChosenXorpad{std::move(candidates.front().key), true};
                 }
                 QStringList versions;
                 for (const auto& candidate : candidates) {
@@ -273,7 +273,7 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
                 const auto version = QInputDialog::getItem(parent, title, tx(Text::SessionXorpadRecoveredVersion),
                                                            versions, 0, false, &accepted);
                 if (accepted) {
-                    return std::move(candidates[versions.indexOf(version)].key);
+                    return Session::ChosenXorpad{std::move(candidates[versions.indexOf(version)].key), true};
                 }
             } catch (const std::exception& e) {
                 QMessageBox::warning(parent, title,
@@ -298,7 +298,7 @@ std::optional<std::vector<std::uint8_t>> choose_xorpad(QMainWindow* parent, bool
                     settings().setValue(kLastXorpadFolder, selection.folder);
 #endif
                 }
-                return key;
+                return Session::ChosenXorpad{std::move(key), false};
             }
         } catch (const std::exception&) {
             // The picker stays available for choosing another file.

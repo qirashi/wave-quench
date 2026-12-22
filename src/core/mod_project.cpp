@@ -298,6 +298,7 @@ SaveOptions export_options(const ModProject& project) {
     options.folder = project.mod_folder;
     options.keep_structure = project.keep_structure;
     options.verify = project.verify_export;
+    options.bank_header = project.bank_header;
     return options;
 }
 
@@ -344,10 +345,12 @@ void save_mod_project(const Workspace& workspace, const ProjectSource& source, c
     project.export_in_place = source.export_options.target == SaveTarget::InPlace;
     project.keep_structure = source.export_options.keep_structure;
     project.verify_export = source.export_options.verify;
+    project.bank_header = source.export_options.bank_header;
     project.whole_folder = source.whole_folder;
     project.voice_language = source.voice_language;
     if (const auto& key = workspace.bank_options().xorpad) {
         project.xorpad = *key;
+        project.xorpad_recovered = workspace.xorpad_recovered();
     }
     project.files = open_files(workspace, source.game_folder);
 

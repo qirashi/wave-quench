@@ -89,6 +89,8 @@ int usage() {
                  "--xorpad <file>: use this shared bank-header key\n"
                  "--recover-xorpad: try recovering a BKHD key from an encrypted bank\n"
                  "--bank-version <number>: restrict --recover-xorpad to this Wwise bank version\n"
+                 "--bank-header keep|encrypt|plain: how saved bank headers are written (default: encrypt with a key, "
+                 "else keep)\n"
                  "--packed-banks: also the banks a .pck keeps without a .bnk of their own; a change\n"
                  "          of such a bank is saved into its .pck\n"
                  "--linked: also the .pck and <id>.wem next to the banks (in their folder and one up)\n"
@@ -143,6 +145,19 @@ std::optional<Number> parse_number(const std::string& text) {
         return std::nullopt;
     }
     return value;
+}
+
+std::optional<wq::HeaderMode> parse_header_mode(std::string_view text) {
+    if (text == "keep") {
+        return wq::HeaderMode::Keep;
+    }
+    if (text == "encrypt") {
+        return wq::HeaderMode::Encrypt;
+    }
+    if (text == "plain") {
+        return wq::HeaderMode::Plain;
+    }
+    return std::nullopt;
 }
 
 // The options with a number; false if the value isn't one.
@@ -222,6 +237,14 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             }
             options.bank_version = parse_number<std::uint32_t>(path_to_utf8(args[++i]));
             if (!options.bank_version || *options.bank_version == 0) {
+                return std::nullopt;
+            }
+        } else if (arg == "--bank-header") {
+            if (!has_value) {
+                return std::nullopt;
+            }
+            options.bank_header = parse_header_mode(path_to_utf8(args[++i]));
+            if (!options.bank_header) {
                 return std::nullopt;
             }
         } else if (arg == "--id" && has_value) {

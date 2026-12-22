@@ -162,6 +162,7 @@ void Workspace::add_home_bank(LoadedBank bank) {
 
 void Workspace::clear() {
     bank_options_.xorpad.reset();
+    xorpad_recovered_ = false;
     changes_.clear();
     history_.clear();
     hierarchy_.reset();  // points into the banks
