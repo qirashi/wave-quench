@@ -14,6 +14,7 @@
 #include "audio/riff_markers.h"
 #include "audio/vorbis_encoder.h"
 #include "audio/wav_file.h"
+#include "audio/wem_analysis.h"
 #include "audio/wem_chunks.h"
 #include "audio/wem_encoder.h"
 #include "audio/wem_opus.h"
@@ -824,8 +825,8 @@ double tone_power(std::span<const float> samples, int channels, int channel, int
     double a = 0.0;
     double b = 0.0;
     for (std::size_t i = skip_frames; i < frames; ++i) {
-        const double next = samples[i * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)] +
-                            k * a - b;
+        const double next =
+            samples[i * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)] + k * a - b;
         b = a;
         a = next;
     }
@@ -1125,8 +1126,7 @@ TEST_CASE("LiveMix applies lowpass, highpass, and all seven EQ filter types with
     wq::PlaybackFilters lpf_curve;
     lpf_curve.lowpass.states.points = {{0.0, 0.0}, {0.1, 70.0}, {0.25, 70.0}};
     const auto out_curve = render(lpf_curve);
-    CHECK(tone_power(out_curve, 2, 0, 48000, 8000.0, 6000) <
-          tone_power(dry, 2, 0, 48000, 8000.0, 6000) * 0.05);
+    CHECK(tone_power(out_curve, 2, 0, 48000, 8000.0, 6000) < tone_power(dry, 2, 0, 48000, 8000.0, 6000) * 0.05);
 
     // Wwise HPF: 70 strongly attenuates 200 Hz relative to 8 kHz.
     wq::PlaybackFilters hpf70;
@@ -1345,4 +1345,293 @@ TEST_CASE("Player unloaded state, silent live playback, peaks, replace, and thro
     player.stop();
     CHECK_FALSE(player.loaded());
     CHECK(player.format() == nullptr);
+}
+
+namespace {
+
+std::vector<std::uint8_t> make_akd_payload(float loudness_gain, float downmix_gain,
+                                           std::span<const WemEnvelopePoint> points, float peak_db) {
+    std::vector<std::uint8_t> payload;
+    ByteWriter out(payload);
+    out.u32(std::bit_cast<std::uint32_t>(loudness_gain));
+    out.u32(std::bit_cast<std::uint32_t>(downmix_gain));
+    out.u32(static_cast<std::uint32_t>(points.size()));
+    out.u32(std::bit_cast<std::uint32_t>(peak_db));
+    for (const auto& pt : points) {
+        out.u32(pt.position);
+        out.u16(pt.attenuation);
+    }
+    return payload;
+}
+
+std::vector<std::uint8_t> insert_chunk_before_data(std::span<const std::uint8_t> wem, std::string_view tag,
+                                                   std::span<const std::uint8_t> payload) {
+    std::vector<std::uint8_t> chunks;
+    std::span<const std::uint8_t> data;
+    for (const auto& chunk : riff_chunks(wem)) {
+        const std::string_view name(chunk.tag.data(), chunk.tag.size());
+        if (name == "data") {
+            data = chunk.payload;
+        } else {
+            const auto bytes = chunk_bytes(name, chunk.payload);
+            chunks.insert(chunks.end(), bytes.begin(), bytes.end());
+        }
+    }
+    const auto extra = chunk_bytes(tag, payload);
+    chunks.insert(chunks.end(), extra.begin(), extra.end());
+    return riff_wave(chunks, data);
+}
+
+Pcm make_decay_2s(int sr = 48000) {
+    Pcm pcm{1, sr, std::vector<float>(static_cast<std::size_t>(sr) * 2)};
+    for (std::size_t i = 0; i < pcm.frames(); ++i) {
+        const double t = static_cast<double>(i) / sr;
+        const double env = t < 0.2 ? 0.8 : 0.8 * std::exp(-(t - 0.2) * 3.0);
+        pcm.samples[i] = static_cast<float>(env * std::sin(2.0 * std::numbers::pi * 440.0 * t));
+    }
+    return pcm;
+}
+
+Pcm make_quiet_1s(int sr = 48000) {
+    Pcm pcm{1, sr, std::vector<float>(static_cast<std::size_t>(sr))};
+    for (std::size_t i = 0; i < pcm.frames(); ++i) {
+        const double t = static_cast<double>(i) / sr;
+        const double env = 0.05 * std::exp(-std::max(0.0, t - 0.2) * 2.0);
+        pcm.samples[i] = static_cast<float>(env * std::sin(2.0 * std::numbers::pi * 440.0 * t));
+    }
+    return pcm;
+}
+
+Pcm make_mid_burst_1s(int sr = 48000) {
+    Pcm pcm{1, sr, std::vector<float>(static_cast<std::size_t>(sr))};
+    for (std::size_t i = 0; i < pcm.frames(); ++i) {
+        const double t = static_cast<double>(i) / sr;
+        const double env =
+            (i >= static_cast<std::size_t>(sr / 2) && i < static_cast<std::size_t>(sr / 2 + sr / 10)) ? 0.9 : 0.01;
+        pcm.samples[i] = static_cast<float>(env * std::sin(2.0 * std::numbers::pi * 440.0 * t));
+    }
+    return pcm;
+}
+
+float eval_runtime_envelope(const WemHdrEnvelope& env, std::uint32_t sample) {
+    REQUIRE(!env.points.empty());
+    std::uint16_t att = env.points.back().attenuation;
+    float value = static_cast<float>(att);
+    for (std::size_t i = 0; i + 1 < env.points.size(); ++i) {
+        const auto& a = env.points[i];
+        const auto& b = env.points[i + 1];
+        if (sample >= a.position && sample < b.position) {
+            const float dt = static_cast<float>(static_cast<std::int32_t>(b.position - a.position));
+            const float da = static_cast<float>(b.attenuation) - static_cast<float>(a.attenuation);
+            value = static_cast<float>(a.attenuation) +
+                    da * static_cast<float>(static_cast<std::int32_t>(sample - a.position)) / dt;
+            break;
+        }
+    }
+    return -value - env.peak_db;
+}
+
+}  // namespace
+
+TEST_CASE("WEM loudness normalization gain matches Wwise 2019.2.14 references") {
+    // Verified with WwiseConsole 2019.2.14.7616.
+    CHECK(wem_loudness_normalization_gain(make_decay_2s()) == Catch::Approx(0.236487f).epsilon(0.005));
+    CHECK(wem_loudness_normalization_gain(make_quiet_1s()) == Catch::Approx(3.322872f).epsilon(0.005));
+    CHECK(wem_loudness_normalization_gain(make_mid_burst_1s()) == Catch::Approx(0.242028f).epsilon(0.005));
+
+    const Pcm silent{1, 48000, std::vector<float>(24000, 0.0f)};
+    CHECK(wem_loudness_normalization_gain(silent) == 1.0f);
+}
+
+TEST_CASE("WEM HDR envelope matches Wwise 2019.2.14 references and satisfies runtime invariants") {
+    const auto decay = wem_hdr_envelope(make_decay_2s());
+    REQUIRE(decay.points.size() >= 2);
+    CHECK(decay.peak_db == Catch::Approx(-4.0f));
+    CHECK(decay.points.front().position == 0);
+    CHECK(decay.points.front().attenuation == 4);
+    CHECK(decay.points.back().attenuation >= 50);
+
+    const auto burst = wem_hdr_envelope(make_mid_burst_1s());
+    REQUIRE(burst.points.size() >= 3);
+    CHECK(burst.peak_db == Catch::Approx(-3.0f));
+    CHECK(burst.points.front().position == 0);
+    CHECK(burst.points.front().attenuation >= 41);
+    CHECK(burst.points.front().attenuation <= 43);
+    CHECK(eval_runtime_envelope(burst, 24480) == Catch::Approx(0.0f).margin(0.5f));
+    CHECK(eval_runtime_envelope(burst, 0) < -30.0f);
+
+    const Pcm silent_pcm{1, 48000, std::vector<float>(24000, 0.0f)};
+    const auto silent = wem_hdr_envelope(silent_pcm);
+    REQUIRE(!silent.points.empty());
+    CHECK(silent.points.front().position == 0);
+    CHECK(silent.points.front().attenuation == 96);
+    CHECK(silent.peak_db == -96.0f);
+
+    // Stereo with energy only in right channel takes max across channels.
+    Pcm right_only{2, 48000, std::vector<float>(4800 * 2, 0.0f)};
+    for (std::size_t i = 0; i < right_only.frames(); ++i) {
+        right_only.samples[i * 2 + 1] =
+            static_cast<float>(0.8 * std::sin(2.0 * std::numbers::pi * 440.0 * i / 48000.0));
+    }
+    const auto stereo_env = wem_hdr_envelope(right_only);
+    CHECK(stereo_env.peak_db == Catch::Approx(-4.0f));
+
+    // 30-second modulated sound stays within the point cap and satisfies GetAnalyzedEnvelope invariants.
+    Pcm long_mod{1, 48000, std::vector<float>(48000 * 30)};
+    for (std::size_t i = 0; i < long_mod.frames(); ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        const double amp = 0.05 + 0.75 * std::abs(std::sin(2.0 * std::numbers::pi * 1.5 * t));
+        long_mod.samples[i] = static_cast<float>(amp * std::sin(2.0 * std::numbers::pi * 330.0 * t));
+    }
+    const auto long_env = wem_hdr_envelope(long_mod);
+    REQUIRE(long_env.points.size() <= 256);
+    CHECK(long_env.points.front().position == 0);
+    std::uint16_t min_att = long_env.points.front().attenuation;
+    for (std::size_t i = 1; i < long_env.points.size(); ++i) {
+        CHECK(long_env.points[i].position > long_env.points[i - 1].position);
+        CHECK(long_env.points[i].position - long_env.points[i - 1].position <=
+              static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()));
+        min_att = std::min(min_att, long_env.points[i].attenuation);
+    }
+    CHECK(long_env.peak_db == -static_cast<float>(min_att));
+    bool saw_peak = false;
+    for (std::uint32_t pos = 0; pos < long_mod.frames(); pos += 4800) {
+        const float env_db = eval_runtime_envelope(long_env, pos);
+        CHECK(env_db <= 0.001f);
+        CHECK(env_db >= -96.001f);
+        if (env_db > -0.5f) {
+            saw_peak = true;
+        }
+    }
+    CHECK(saw_peak);
+}
+
+TEST_CASE("encode_like recalculates akd chunks across Vorbis, Opus, PTADPCM, and PCM") {
+    const Pcm orig_pcm = make_quiet_1s();
+    Pcm repl_pcm = make_decay_2s();
+    repl_pcm.loop = PcmLoop{4800, 48000};
+    repl_pcm.markers.push_back({9600, 1, "M1"});
+
+    const std::array<WemEnvelopePoint, 2> dummy_pts{{{0, 20}, {24000, 40}}};
+    const auto akd_both = make_akd_payload(2.0f, 1.0f, dummy_pts, -20.0f);
+    const auto akd_loud_only = make_akd_payload(2.0f, 1.0f, {}, 0.0f);
+    const auto akd_env_only = make_akd_payload(1.0f, 1.0f, dummy_pts, -20.0f);
+    const auto akd_downmix_only = make_akd_payload(1.0f, std::numbers::sqrt2_v<float>, {}, 0.0f);
+
+    // Build templates for Vorbis, Opus 0x3040, PTADPCM 0x8311, and PCM 0xFFFE.
+    const auto vorbis_tpl = encode_wem(orig_pcm, 7);
+
+    std::vector<std::uint8_t> opus_fmt;
+    {
+        ByteWriter out(opus_fmt);
+        out.u16(0x3040);
+        out.u16(1);
+        out.u32(48000);
+        out.u32(6000);
+        out.u16(0);
+        out.u16(0);
+        out.u16(16);
+        out.u16(0);
+        out.u32((0x4u << 12) | (1u << 8) | 1u);
+        out.u32(48000);
+        out.u32(0);
+        out.u32(48000);
+    }
+    const auto opus_tpl =
+        encode_opus_like(riff_wave(chunk_bytes("fmt ", opus_fmt), std::vector<std::uint8_t>(64, 0)), orig_pcm);
+
+    std::vector<std::uint8_t> pt_fmt;
+    {
+        ByteWriter out(pt_fmt);
+        out.u16(0x8311);
+        out.u16(1);
+        out.u32(48000);
+        out.u32(27000);
+        out.u16(0x24);
+        out.u16(4);
+        out.u16(6);
+        out.u16(0);
+        out.u32((0x4u << 12) | (1u << 8) | 1u);
+    }
+    const auto pt_tpl = riff_wave(chunk_bytes("fmt ", pt_fmt), std::vector<std::uint8_t>(0x24, 0));
+    const auto pcm_tpl = make_pcm_extensible_wem(1, 48000, 16, false);
+
+    const std::vector<std::pair<std::string, std::vector<std::uint8_t>>> codecs{
+        {"vorbis", vorbis_tpl},
+        {"opus", opus_tpl},
+        {"ptadpcm", pt_tpl},
+        {"pcm", pcm_tpl},
+    };
+
+    for (const auto& [name, tpl] : codecs) {
+        CAPTURE(name);
+        // No akd -> no akd.
+        CHECK_FALSE(read_wem_analysis_header(encode_like(tpl, repl_pcm)).has_value());
+
+        // Loudness + HDR envelope + loop + marker.
+        const auto with_both = insert_chunk_before_data(tpl, "akd ", akd_both);
+        const auto replaced_both = encode_like(with_both, repl_pcm);
+        const auto hdr_both = read_wem_analysis_header(replaced_both);
+        REQUIRE(hdr_both.has_value());
+        CHECK(hdr_both->loudness_gain == Catch::Approx(0.236487f).epsilon(0.005));
+        CHECK(hdr_both->downmix_gain == 1.0f);
+        CHECK(hdr_both->envelope_points > 0);
+        CHECK(hdr_both->envelope_peak == Catch::Approx(-4.0f));
+        const auto dec = decode_sound(replaced_both, name + ".wem");
+        CHECK(dec.channels == 1);
+        CHECK(dec.loop.has_value());
+        REQUIRE(dec.markers.size() == 1);
+        CHECK(dec.markers[0].frame == 9600);
+
+        // Verify chunk order: akd before cue/data and after smpl.
+        int smpl_idx = -1, akd_idx = -1, cue_idx = -1, data_idx = -1, idx = 0;
+        for (const auto& chunk : riff_chunks(replaced_both)) {
+            const std::string_view tag(chunk.tag.data(), chunk.tag.size());
+            if (tag == "smpl")
+                smpl_idx = idx;
+            else if (tag == "akd ")
+                akd_idx = idx;
+            else if (tag == "cue ")
+                cue_idx = idx;
+            else if (tag == "data")
+                data_idx = idx;
+            ++idx;
+        }
+        CHECK(smpl_idx < akd_idx);
+        CHECK(akd_idx < cue_idx);
+        CHECK(cue_idx < data_idx);
+    }
+
+    // Loudness-only akd on Vorbis -> 16-byte akd with recalculated loudness and zero envelope.
+    {
+        const auto with_loud = insert_chunk_before_data(vorbis_tpl, "akd ", akd_loud_only);
+        const auto replaced = encode_like(with_loud, repl_pcm);
+        const auto payload = riff_chunk(replaced, "akd ");
+        REQUIRE(payload.has_value());
+        CHECK(payload->size() == 16);
+        const auto hdr = read_wem_analysis_header(replaced);
+        REQUIRE(hdr.has_value());
+        CHECK(hdr->loudness_gain == Catch::Approx(0.236487f).epsilon(0.005));
+        CHECK(hdr->downmix_gain == 1.0f);
+        CHECK(hdr->envelope_points == 0);
+        CHECK(hdr->envelope_peak == 0.0f);
+    }
+
+    // Envelope-only akd on Vorbis -> loudness stays 1.0f, envelope recalculated.
+    {
+        const auto with_env = insert_chunk_before_data(vorbis_tpl, "akd ", akd_env_only);
+        const auto replaced = encode_like(with_env, repl_pcm);
+        const auto hdr = read_wem_analysis_header(replaced);
+        REQUIRE(hdr.has_value());
+        CHECK(hdr->loudness_gain == 1.0f);
+        CHECK(hdr->envelope_points > 0);
+        CHECK(hdr->envelope_peak == Catch::Approx(-4.0f));
+    }
+
+    // Downmix-only akd -> omitted on replacement.
+    {
+        const auto with_downmix = insert_chunk_before_data(vorbis_tpl, "akd ", akd_downmix_only);
+        const auto replaced = encode_like(with_downmix, repl_pcm);
+        CHECK_FALSE(read_wem_analysis_header(replaced).has_value());
+    }
 }

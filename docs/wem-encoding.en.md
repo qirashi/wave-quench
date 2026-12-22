@@ -11,7 +11,7 @@ WaveQuenchCLI.exe convert replacement.wav --format wem --like original.wem -o co
 - WEM Opus (`0x3041`) is replaced with PCM at the original sample rate and channel layout. The output file may be larger.
 - Loop points in the replacement audio carry over. Without loop points, looped playback repeats the whole sound.
 - The replacement uses its own markers when present. Otherwise, original markers within the new duration are retained.
-- Newly encoded WEMs omit loudness analysis and HDR envelope data. If the game uses that data, check the mix after replacement.
+- When replacing a WEM that contains an `akd ` chunk, Wave Quench recalculates loudness normalization and the HDR envelope for the new audio. New WEMs encoded without `--like` do not include `akd `.
 
 
 ## Conversion options

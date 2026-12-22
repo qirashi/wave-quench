@@ -208,7 +208,8 @@ std::vector<std::uint8_t> fmt_chunk(const WemVorbisFormat& format, std::uint32_t
     out.u16(static_cast<std::uint32_t>(format.channels));
     out.u32(static_cast<std::uint32_t>(format.sample_rate));
     const auto bytes_per_second =
-        frames > 0 ? static_cast<std::uint64_t>(data_size) * static_cast<std::uint64_t>(format.sample_rate) / frames : 0;
+        frames > 0 ? static_cast<std::uint64_t>(data_size) * static_cast<std::uint64_t>(format.sample_rate) / frames
+                   : 0;
     out.u32(static_cast<std::uint32_t>(
         std::min<std::uint64_t>(bytes_per_second, std::numeric_limits<std::uint32_t>::max())));
     out.u16(0);  // block align
@@ -298,7 +299,7 @@ std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<con
 
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
                                            std::uint32_t frames, std::optional<PcmLoop> loop,
-                                           std::span<const PcmMarker> markers) {
+                                           std::span<const PcmMarker> markers, std::span<const std::uint8_t> akd) {
     const Layout layout = layout_of(format, packets);
     if (layout.decoded < frames) {
         throw std::runtime_error("the Vorbis packets are shorter than the sound");
@@ -327,7 +328,7 @@ std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::s
     }
     const auto fmt =
         fmt_chunk(format, frames, data.size(), seek_size, audio_offset, max_packet, granule_extra, packets_loop);
-    return riff_wave(wem_chunks({fmt, loop, markers, format.sample_rate, frames}), data);
+    return riff_wave(wem_chunks({fmt, loop, markers, format.sample_rate, frames, akd}), data);
 }
 
 }  // namespace wq::audio

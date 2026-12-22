@@ -3,6 +3,7 @@
 #include "audio/bits.h"
 #include "audio/ogg_stream.h"
 #include "audio/riff.h"
+#include "audio/wem_analysis.h"
 #include "audio/wem_chunks.h"
 #include "audio/wem_format.h"
 
@@ -181,8 +182,10 @@ std::vector<std::uint8_t> encode_opus_like(std::span<const std::uint8_t> origina
     const int skip = pre_skip(encoder.get());
     const OggOpus ogg = ogg_opus(pcm, encoder.get(), skip);
     const auto fmt = opus_fmt(ogg, pcm, wem_channel_config(wem_fmt(original_wem), pcm.channels), skip);
-    return riff_wave(wem_chunks({fmt, loop_within(pcm.loop, pcm.frames()), pcm.markers, kOpusSampleRate, pcm.frames()}),
-                     ogg.data);
+    const auto akd = akd_chunk_for(original_wem, pcm);
+    return riff_wave(
+        wem_chunks({fmt, loop_within(pcm.loop, pcm.frames()), pcm.markers, kOpusSampleRate, pcm.frames(), akd}),
+        ogg.data);
 }
 
 }  // namespace wq::audio

@@ -4,6 +4,7 @@
 #include "audio/decoder.h"
 #include "audio/riff_markers.h"
 #include "audio/vorbis_encoder.h"
+#include "audio/wem_analysis.h"
 #include "audio/wem_decoder_memory.h"
 #include "audio/wem_format.h"
 #include "audio/wem_opus.h"
@@ -92,13 +93,13 @@ void check_length(const Pcm& pcm) {
 }
 
 std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEncoder& encoder, const WemSetup& setup,
-                                         const Pcm& pcm) {
+                                         const Pcm& pcm, std::span<const std::uint8_t> akd = {}) {
     std::vector<WemVorbisPacket> packets;
     for (const auto& packet : encoder.encode(pcm)) {
         packets.push_back(to_wem_packet(packet, setup));
     }
     return write_wem_vorbis(format, packets, static_cast<std::uint32_t>(pcm.frames()),
-                            loop_within(pcm.loop, pcm.frames()), pcm.markers);
+                            loop_within(pcm.loop, pcm.frames()), pcm.markers, akd);
 }
 
 // A quality that gives the original's setup.
@@ -232,7 +233,8 @@ std::vector<std::uint8_t> encode_vorbis_like(std::span<const std::uint8_t> origi
     }
     const Candidate& chosen = chosen_quality(original_wem, format, candidates, pcm);
     VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality, chosen.coupling);
-    return encode_packets(format, encoder, chosen.setup, pcm);
+    const auto akd = akd_chunk_for(original_wem, pcm);
+    return encode_packets(format, encoder, chosen.setup, pcm, akd);
 }
 
 }  // namespace

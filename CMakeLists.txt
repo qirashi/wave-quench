@@ -319,6 +319,8 @@ add_library(wavequench_audio STATIC
     src/audio/wav_file.cpp
     src/audio/convolution_ir.cpp
     src/audio/wav_file.h
+    src/audio/wem_analysis.cpp
+    src/audio/wem_analysis.h
     src/audio/wem_chunks.cpp
     src/audio/wem_chunks.h
     src/audio/wem_codebooks.h

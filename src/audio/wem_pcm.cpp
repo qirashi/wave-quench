@@ -3,6 +3,7 @@
 #include "audio/adpcm_encoder.h"
 #include "audio/bits.h"
 #include "audio/riff.h"
+#include "audio/wem_analysis.h"
 #include "audio/wem_chunks.h"
 #include "audio/wem_format.h"
 
@@ -88,8 +89,8 @@ std::vector<std::uint8_t> pcm_data(const Pcm& pcm) {
 }
 
 std::vector<std::uint8_t> wem_of(std::span<const std::uint8_t> fmt, const Pcm& pcm, std::size_t frames,
-                                 std::span<const std::uint8_t> data) {
-    return riff_wave(wem_chunks({fmt, loop_within(pcm.loop, pcm.frames()), pcm.markers, pcm.sample_rate, frames}),
+                                 std::span<const std::uint8_t> data, std::span<const std::uint8_t> akd = {}) {
+    return riff_wave(wem_chunks({fmt, loop_within(pcm.loop, pcm.frames()), pcm.markers, pcm.sample_rate, frames, akd}),
                      data);
 }
 
@@ -97,7 +98,8 @@ std::vector<std::uint8_t> wem_of(std::span<const std::uint8_t> fmt, const Pcm& p
 
 std::vector<std::uint8_t> encode_pcm_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
     const auto fmt = pcm_fmt(original_wem, pcm);
-    return wem_of(fmt, pcm, pcm.frames(), pcm_data(pcm));
+    const auto akd = akd_chunk_for(original_wem, pcm);
+    return wem_of(fmt, pcm, pcm.frames(), pcm_data(pcm), akd);
 }
 
 std::vector<std::uint8_t> encode_adpcm_like(std::span<const std::uint8_t> original_wem, const Pcm& pcm) {
@@ -130,7 +132,8 @@ std::vector<std::uint8_t> encode_adpcm_like(std::span<const std::uint8_t> origin
         throw std::runtime_error("the original isn't an ADPCM .wem");
     }
     const std::size_t blocks = data.size() / block_align;
-    return wem_of(fmt, pcm, blocks * frames_per_block, data);
+    const auto akd = akd_chunk_for(original_wem, pcm);
+    return wem_of(fmt, pcm, blocks * frames_per_block, data, akd);
 }
 
 }  // namespace wq::audio

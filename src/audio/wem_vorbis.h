@@ -23,9 +23,9 @@ namespace wq::audio {
 struct WemVorbisFormat {
     int channels = 0;
     int sample_rate = 0;
-    std::uint32_t channel_config = 0;   // AkChannelConfig
-    std::vector<std::uint8_t> setup;    // the setup packet as stored
-    std::uint8_t small_block = 0;       // log2 of the block sizes
+    std::uint32_t channel_config = 0;  // AkChannelConfig
+    std::vector<std::uint8_t> setup;   // the setup packet as stored
+    std::uint8_t small_block = 0;      // log2 of the block sizes
     std::uint8_t large_block = 0;
     std::uint32_t decode_alloc = 0;
     std::uint32_t decode_alloc_x64 = 0;
@@ -50,14 +50,15 @@ std::vector<std::span<const std::uint8_t>> read_wem_vorbis_packets(std::span<con
 
 std::uint32_t setup_hash(std::span<const std::uint8_t> setup) noexcept;
 
-// The .wem: "fmt ", the loop in "smpl" if there is one, the markers and
-// "data" (analysis data of the original doesn't fit another sound). The loop
+// The .wem: "fmt ", the loop in "smpl" if there is one, optional analysis
+// data in "akd ", the markers and "data". The loop
 // of "fmt " is in packets: from the last one decoding up to its start, to the
 // first one decoding to its end, with the frames to skip at both; without
 // a loop, the whole sound. Throws std::runtime_error if a packet or the file
 // is too big for its fields.
 std::vector<std::uint8_t> write_wem_vorbis(const WemVorbisFormat& format, std::span<const WemVorbisPacket> packets,
                                            std::uint32_t frames, std::optional<PcmLoop> loop = std::nullopt,
-                                           std::span<const PcmMarker> markers = {});
+                                           std::span<const PcmMarker> markers = {},
+                                           std::span<const std::uint8_t> akd = {});
 
 }  // namespace wq::audio
