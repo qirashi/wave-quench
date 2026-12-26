@@ -1137,7 +1137,7 @@ TEST_CASE("Music clip curve points keep at least 1 ms gap in both double and flo
         search = close + 7;
     }
     REQUIRE(xs.size() >= 2);
-    CHECK(xs.back() == 10.294125);
+    CHECK(xs.back() == 10.29413);
     for (std::size_t i = 1; i < xs.size(); ++i) {
         CHECK(xs[i] - xs[i - 1] >= 0.001);
         CHECK(static_cast<float>(xs[i]) - static_cast<float>(xs[i - 1]) >= 0.001f);

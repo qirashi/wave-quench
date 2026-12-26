@@ -143,6 +143,13 @@ struct ClipSpan {
     double end = 0;
 };
 
+// Wwise Authoring rounds clip curve endpoints to 1e-5 s (0.01 ms) and
+// warns (MusicClipCurveAdjusted) when an endpoint sits on an exact .xxxx5
+// half-step (>= 5e-6 s from the rounded edge).
+double clip_curve_edge(double ms) {
+    return std::round(ms * 100.0) / 1e5;
+}
+
 void apply_clip_automation(const ClipAutomation& automation, const ClipSpan& span, ProjectObject& clip,
                            XmlElement*& curves) {
     if (automation.type == ClipAutomationType::FadeIn || automation.type == ClipAutomationType::FadeOut) {
@@ -165,8 +172,8 @@ void apply_clip_automation(const ClipAutomation& automation, const ClipSpan& spa
     // start of the source. Filter curves of clips have no filter flag: with
     // it the authoring tool rounds them to integers. Points outside the clip
     // or not reaching its edges get MusicClipCurveAdjusted.
-    const double begin = span.begin / kMsPerSecond;
-    const double end = std::max(begin, span.end / kMsPerSecond);
+    const double begin = clip_curve_edge(span.begin);
+    const double end = std::max(begin, clip_curve_edge(span.end));
     Curve curve = automation.curve;
     for (CurvePoint& point : curve.points) {
         point.x += begin;
