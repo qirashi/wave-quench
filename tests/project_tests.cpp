@@ -1030,3 +1030,116 @@ TEST_CASE("Parallel standalone and shared Originals project export writes and re
         CHECK(reused_no_audio.reused_audio_files == extracted.audio_files);
     }
 }
+
+TEST_CASE("Music clip curve points keep at least 1 ms gap in both double and float precision",
+          "[project][music][curves]") {
+    auto append_d64 = [](BankBuilder& out, double value) {
+        const auto bits = std::bit_cast<std::uint64_t>(value);
+        out.u32(static_cast<std::uint32_t>(bits & 0xFFFFFFFFULL));
+        out.u32(static_cast<std::uint32_t>(bits >> 32));
+    };
+
+    // CAkMusicTrack (v150) with one clip ending at 10294.125 ms (10.294125 s),
+    // matching the rounding edge case from WoT music_interactive.bnk (901355713).
+    BankBuilder track;
+    track.u32(791768726);  // ulID
+    track.u8(0);           // uFlags
+    track.u32(1);          // numSources
+    // AkBankSourceData (v150)
+    track.u32(0x00040001);  // ulPluginID (Vorbis)
+    track.u8(0);            // StreamType = Bank
+    track.u32(901355713);   // sourceID
+    track.u32(0);           // uInMemoryMediaSize
+    track.u8(0);            // uSourceBits
+    // pPlaylist (v150)
+    track.u32(1);          // numPlaylistItem
+    track.u32(0);          // trackID
+    track.u32(901355713);  // sourceID
+    track.u32(0);          // eventID
+    append_d64(track, 0.0);       // fPlayAt
+    append_d64(track, 0.0);       // fBeginTrimOffset
+    append_d64(track, -9.875);    // fEndTrimOffset (10304.0 - 9.875 = 10294.125)
+    append_d64(track, 10304.0);   // fSrcDuration
+    track.u32(1);                 // numSubTrack
+    // AkClipAutomation (Volume = 0) with points crowding the end boundary.
+    track.u32(1);  // numClipAutomationItem
+    track.u32(0);  // uClipIndex
+    track.u32(0);  // eAutoType = Volume
+    track.u32(2);  // uNumPoints
+    append_f32(track, 0.0f);
+    append_f32(track, -0.5f);
+    track.u32(4);  // Linear
+    append_f32(track, 10.294f);
+    append_f32(track, 0.0f);
+    track.u32(4);  // Linear
+    // NodeBaseParams (v150)
+    track.u8(0).u8(0).u8(0).u8(0);           // fx(2), metadata(2)
+    track.u32(0).u32(0).u8(0);               // override bus, parent, byBitVector
+    track.u8(0).u8(0);                       // empty prop bundles
+    track.u8(0);                             // positioning
+    track.u8(0).u32(0);                      // aux
+    track.u8(0).u8(0).u16(0).u8(0).u8(0);    // advanced
+    append_var(track, 0);                    // StateChunk stateProps
+    append_var(track, 0);                    // StateChunk pStateChunks
+    track.u16(0);                            // InitialRTPC
+    track.u8(0);                             // eTrackType = Normal
+    track.u32(100);                          // iLookAheadTime
+
+    BankBuilder hirc;
+    hirc.u32(1);
+    hirc.u8(0x0B).u32(static_cast<std::uint32_t>(track.data().size()));
+    append_bytes(hirc, track.data());
+
+    BankBuilder bkhd;
+    bkhd.u32(150).u32(12345).u32(0).u32(0).u32(0);
+    bkhd.u32(0).u32(0).u32(0).u32(0).u32(0);  // dwSoundBankType + 16-byte abyBankHash
+
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd);
+    bank.chunk("HIRC", hirc);
+
+    TempDir temp("wq_music_clip_gap");
+    const auto bank_file = temp.path / "MusicGap.bnk";
+    const auto out_dir = temp.path / "Project";
+    write_raw(bank_file, bank.data());
+
+    Workspace ws;
+    const InputFile inputs[] = {{bank_file, temp.path, FileKind::Bank, true}};
+    auto batch = load_inputs(inputs, {}, {});
+    REQUIRE(batch.failures.empty());
+    ws.add(std::move(batch));
+    REQUIRE(ws.roots().size() == 1);
+    REQUIRE(ws.roots()[0]->error_count() == 0);
+
+    ProjectExportOptions opts;
+    opts.folder = out_dir;
+    opts.version = ProjectVersion::Wwise2023_1;
+    opts.write_audio = false;
+    (void)export_project(ws, opts);
+
+    const std::string xml = read_text(out_dir / "Interactive Music Hierarchy" / "MusicGap.wwu");
+    const auto curve_pos = xml.find("PropertyName=\"Volume\"");
+    REQUIRE(curve_pos != std::string::npos);
+    const auto curve_end = xml.find("</PropertyCurve>", curve_pos);
+    REQUIRE(curve_end != std::string::npos);
+    const std::string_view curve_xml = std::string_view(xml).substr(curve_pos, curve_end - curve_pos);
+
+    std::vector<double> xs;
+    std::size_t search = 0;
+    while (true) {
+        const auto open = curve_xml.find("<XPos>", search);
+        if (open == std::string_view::npos) {
+            break;
+        }
+        const auto close = curve_xml.find("</XPos>", open + 6);
+        REQUIRE(close != std::string_view::npos);
+        xs.push_back(std::stod(std::string(curve_xml.substr(open + 6, close - (open + 6)))));
+        search = close + 7;
+    }
+    REQUIRE(xs.size() >= 2);
+    CHECK(xs.back() == 10.294125);
+    for (std::size_t i = 1; i < xs.size(); ++i) {
+        CHECK(xs[i] - xs[i - 1] >= 0.001);
+        CHECK(static_cast<float>(xs[i]) - static_cast<float>(xs[i - 1]) >= 0.001f);
+    }
+}

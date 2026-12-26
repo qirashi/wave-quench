@@ -84,12 +84,33 @@ constexpr double kPointGapSeconds = 0.001;
 // to the one before it (CurvePointMoved). Points near the clip edges come
 // that close when the edges move to the length of the WAV: the ones next
 // to the edges go 1 ms from them, as they were in the original project.
-void keep_points_apart(std::vector<CurvePoint>& points) {
-    for (std::size_t i = points.size(); i > 1 && points[i - 1].x - points[i - 2].x < kPointGapSeconds; --i) {
-        points[i - 2].x = points[i - 1].x - kPointGapSeconds;
+bool points_too_close(double left, double right) {
+    return right - left < kPointGapSeconds ||
+           static_cast<float>(right) - static_cast<float>(left) < static_cast<float>(kPointGapSeconds);
+}
+
+double step_left(double right) {
+    double left = right - kPointGapSeconds;
+    while (points_too_close(left, right)) {
+        left -= 1e-5;
     }
-    for (std::size_t i = 1; i < points.size() && points[i].x - points[i - 1].x < kPointGapSeconds; ++i) {
-        points[i].x = points[i - 1].x + kPointGapSeconds;
+    return left;
+}
+
+double step_right(double left) {
+    double right = left + kPointGapSeconds;
+    while (points_too_close(left, right)) {
+        right += 1e-5;
+    }
+    return right;
+}
+
+void keep_points_apart(std::vector<CurvePoint>& points) {
+    for (std::size_t i = points.size(); i > 1 && points_too_close(points[i - 2].x, points[i - 1].x); --i) {
+        points[i - 2].x = step_left(points[i - 1].x);
+    }
+    for (std::size_t i = 1; i < points.size() && points_too_close(points[i - 1].x, points[i].x); ++i) {
+        points[i].x = step_right(points[i - 1].x);
     }
 }
 
