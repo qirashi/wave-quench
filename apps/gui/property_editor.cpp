@@ -20,12 +20,14 @@
 #include "welcome_page.h"
 
 #include "core/bank_view.h"
+#include "core/mod_project.h"
 #include "icons/icons.h"
 
 #include <wwiser/bank_edit.h>
 #include <wwiser/hierarchy.h>
 
 #include <QAbstractScrollArea>
+#include <QDir>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -365,12 +367,33 @@ void PropertyEditor::show_session_overview() {
     set_header(icons::get(QStringLiteral("info")), tx(Text::WelcomeSession), QString());
     const auto& workspace = session_.workspace();
     auto* page = add_general_page();
-    page->set_columns(2);
+    page->set_columns(width() >= 620 ? 2 : 1);
     std::size_t media = 0;
+    std::size_t encrypted_banks = 0;
+    std::size_t parse_errors = 0;
+    std::size_t not_parsed = 0;
+    std::size_t banks_with_errors = 0;
     std::set<unsigned> versions;
     for (const auto& bank : workspace.banks()) {
         versions.insert(bank.root->version());
         media += wwiser::bank_media(*bank.root).size();
+        if (!bank.root->reader().xorpad().empty() || (bank.written_key && !bank.written_key->empty())) {
+            ++encrypted_banks;
+        }
+        const auto errs = bank.root->error_count();
+        const auto skips = bank.root->skip_count();
+        parse_errors += errs;
+        not_parsed += skips;
+        if (errs > 0 || skips > 0) {
+            ++banks_with_errors;
+        }
+    }
+    if (!session_.mod_project_file().empty()) {
+        page->add_row(tx(Text::WelcomeProject), QDir::fromNativeSeparators(qs(session_.mod_project_file())));
+    }
+    const auto folder = !session_.project_folder().empty() ? session_.project_folder() : wq::common_folder(workspace);
+    if (!folder.empty()) {
+        page->add_row(tx(Text::PropsFolder), QDir::fromNativeSeparators(qs(folder)));
     }
     page->add_row(tx(Text::WelcomeBankCount), QString::number(workspace.banks().size()));
     page->add_row(tx(Text::WelcomePackageCount), QString::number(workspace.packages().size()));
@@ -384,6 +407,22 @@ void PropertyEditor::show_session_overview() {
     }
     page->add_row(tx(Text::WelcomeBankVersions),
                   version_names.empty() ? QStringLiteral("\u2014") : version_names.join(QStringLiteral(", ")));
+    const auto languages = workspace.voice_languages();
+    if (languages.empty()) {
+        page->add_row(tx(Text::WelcomeVoiceLanguage), QStringLiteral("\u2014"));
+    } else {
+        const QString active = session_.voice_language().isEmpty() ? QStringLiteral("\u2014") : session_.voice_language();
+        const QString text =
+            languages.size() == 1 ? active : tx(Text::WelcomeVoiceLanguageOf).arg(active).arg(languages.size());
+        auto* voice_row = page->add_row(tx(Text::WelcomeVoiceLanguage), text);
+        if (languages.size() > 1) {
+            QStringList names;
+            for (const auto& language : languages) {
+                names << qs(language.name);
+            }
+            voice_row->setToolTip(names.join(QStringLiteral(", ")));
+        }
+    }
     const auto coverage = workspace.coverage();
     const QString names =
         coverage.total == 0
@@ -393,10 +432,52 @@ void PropertyEditor::show_session_overview() {
                   .arg(coverage.total)
                   .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1);
     page->add_row(tx(Text::WelcomeNameCoverage), names);
-    const auto& key = workspace.bank_options().xorpad;
-    page->add_row(tx(Text::WelcomeXorpad),
-                  tx(key && !key->empty() ? Text::WelcomeXorpadLoaded : Text::WelcomeXorpadMissing));
+    if (workspace.has_xorpad()) {
+        const auto& key = *workspace.bank_options().xorpad;
+        const QString text = QStringLiteral("%1 \u00B7 %2")
+                                 .arg(tx(workspace.xorpad_recovered() ? Text::WelcomeXorpadRecovered
+                                                                      : Text::WelcomeXorpadLoaded),
+                                      tx(Text::XorpadBasesBytes).arg(key.size()));
+        auto* xorpad_row = page->add_row(tx(Text::WelcomeXorpad), text);
+        if (workspace.xorpad_recovered()) {
+            xorpad_row->setObjectName(QStringLiteral("warning"));
+            xorpad_row->setToolTip(tx(Text::ChangesBankHeaderRecoveredWarning));
+        } else if (!session_.xorpad_source().empty()) {
+            xorpad_row->setToolTip(QDir::toNativeSeparators(qs(session_.xorpad_source())));
+        }
+    } else {
+        page->add_row(tx(Text::WelcomeXorpad), tx(Text::WelcomeXorpadMissing));
+    }
+    if (workspace.has_xorpad() || encrypted_banks > 0) {
+        page->add_row(tx(Text::WelcomeEncryptedBanks),
+                      QStringLiteral("%1 / %2").arg(encrypted_banks).arg(workspace.banks().size()));
+    }
     page->add_hint(tx(Text::PropsSelectABankEventOrObject));
+    const auto load_errors = session_.load_problems().size();
+    if (load_errors > 0 || parse_errors > 0 || not_parsed > 0) {
+        page->add_section(tx(Text::WelcomeErrorsAndWarnings));
+        if (load_errors > 0) {
+            page->add_row(tx(Text::WelcomeLoadErrors), QString::number(load_errors))
+                ->setObjectName(QStringLiteral("warning"));
+        }
+        if (parse_errors > 0) {
+            page->add_row(tx(Text::PropsParseErrors), QString::number(parse_errors))
+                ->setObjectName(QStringLiteral("warning"));
+        }
+        if (not_parsed > 0) {
+            page->add_row(tx(Text::PropsNotParsed), QString::number(not_parsed))
+                ->setObjectName(QStringLiteral("warning"));
+        }
+        if (banks_with_errors > 0) {
+            page->add_row(tx(Text::WelcomeBanksWithErrors), QString::number(banks_with_errors))
+                ->setObjectName(QStringLiteral("warning"));
+        }
+        if (load_errors > 0) {
+            auto* open_problems = flat_link(icons::get(QStringLiteral("log")), tx(Text::MainOpenProblems));
+            connect(open_problems, &QPushButton::clicked, this, &PropertyEditor::problems_requested);
+            page->add_widget(open_problems, true);
+        }
+    }
 }
 
 void PropertyEditor::show_empty(const QString& text) {

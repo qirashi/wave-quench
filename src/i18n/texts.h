@@ -81,6 +81,7 @@ enum class Text : std::uint16_t {
     WelcomeClearRecent,
     WelcomeMissingPath,
     WelcomeSession,
+    WelcomeProject,
     WelcomeBankCount,
     WelcomePackageCount,
     WelcomeBankMediaCount,
@@ -89,6 +90,13 @@ enum class Text : std::uint16_t {
     WelcomeXorpad,
     WelcomeXorpadLoaded,
     WelcomeXorpadMissing,
+    WelcomeVoiceLanguage,
+    WelcomeVoiceLanguageOf,
+    WelcomeXorpadRecovered,
+    WelcomeEncryptedBanks,
+    WelcomeErrorsAndWarnings,
+    WelcomeLoadErrors,
+    WelcomeBanksWithErrors,
 
     // Main window, menus, status bar
     MainAbout,

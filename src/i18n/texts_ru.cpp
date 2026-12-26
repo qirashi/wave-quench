@@ -80,6 +80,7 @@ constexpr Entry kRussian[] = {
     {Text::WelcomeClearRecent, "Очистить историю"},
     {Text::WelcomeMissingPath, "Файл или папка больше не существует:\n%1"},
     {Text::WelcomeSession, "Обзор сессии"},
+    {Text::WelcomeProject, "Проект"},
     {Text::WelcomeBankCount, "Банки"},
     {Text::WelcomePackageCount, "Пакеты"},
     {Text::WelcomeBankMediaCount, "WEM в банках"},
@@ -88,6 +89,13 @@ constexpr Entry kRussian[] = {
     {Text::WelcomeXorpad, "XOR-ключ"},
     {Text::WelcomeXorpadLoaded, "Загружен"},
     {Text::WelcomeXorpadMissing, "Не загружен"},
+    {Text::WelcomeVoiceLanguage, "Язык озвучки"},
+    {Text::WelcomeVoiceLanguageOf, "%1 (всего %2)"},
+    {Text::WelcomeXorpadRecovered, "Подобран"},
+    {Text::WelcomeEncryptedBanks, "Зашифровано банков"},
+    {Text::WelcomeErrorsAndWarnings, "Ошибки и предупреждения"},
+    {Text::WelcomeLoadErrors, "Ошибки загрузки"},
+    {Text::WelcomeBanksWithErrors, "Банков с ошибками"},
 
     // Main window, menus, status bar
     {Text::MainAbout, "&О программе"},

@@ -19,15 +19,46 @@
 #include <wwiser/finder.h>
 #include <wwiser/hierarchy.h>
 
+#include <QDir>
 #include <QLabel>
 #include <QPushButton>
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <map>
 #include <utility>
 
 namespace wq::gui {
+namespace {
+
+QString display_file_path(const std::filesystem::path& file, const std::filesystem::path& project_folder) {
+    const QString full = QDir::cleanPath(QDir::fromNativeSeparators(qs(file)));
+    if (project_folder.empty()) {
+        return full;
+    }
+    QString base = QDir::cleanPath(QDir::fromNativeSeparators(qs(project_folder)));
+    if (!base.endsWith(QLatin1Char('/'))) {
+        base += QLatin1Char('/');
+    }
+#ifdef Q_OS_WIN
+    constexpr auto cs = Qt::CaseInsensitive;
+#else
+    constexpr auto cs = Qt::CaseSensitive;
+#endif
+    if (full.startsWith(base, cs) && full.size() > base.size()) {
+        return full.mid(base.size());
+    }
+    return full;
+}
+
+void add_file_path_row(Inspector& page, const std::filesystem::path& file,
+                       const std::filesystem::path& project_folder) {
+    auto* row = page.add_row(tx(Text::CommonFile), display_file_path(file, project_folder));
+    row->setToolTip(QDir::toNativeSeparators(qs(file)));
+}
+
+}  // namespace
 
 // A .wem shown in a bank is replaced in the language of that bank, else in
 // the voice language; the header names it.
@@ -158,7 +189,7 @@ void PropertyEditor::show_bank(const wwiser::Root& bank) {
     if (home) {
         page->add_row(tx(Text::PropsPackage), package_link(*home));
     } else {
-        page->add_row(tx(Text::CommonFile), qs(file.input.file));
+        add_file_path_row(*page, file.input.file, session_.project_folder());
     }
     page->add_row(tx(Text::PropsVersion), QString::number(bank.version()));
     page->add_row(tx(Text::CommonID), id_text(bank.id().value_or(0)), true);
@@ -223,7 +254,7 @@ void PropertyEditor::show_package(std::size_t package) {
 
     auto* page = add_general_page();
     page->add_section(tx(Text::PropsPackage));
-    page->add_row(tx(Text::CommonFile), qs(file.input.file));
+    add_file_path_row(*page, file.input.file, session_.project_folder());
     page->add_row(tx(Text::PropsVersion), QString::number(pck.version()));
     page->add_row(tx(Text::PropsSoundCount), QString::number(pck.entries(wwiser::PackageTable::Sounds).size()));
     page->add_row(tx(Text::PropsBanks), QString::number(pck.entries(wwiser::PackageTable::Banks).size()));

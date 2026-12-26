@@ -379,6 +379,10 @@ void EventsList::reveal(const wwiser::Object& object) {
     reveal_row(*tree_, find_row(*filter_, [&](const QModelIndex& index) { return event_of(index) == &object; }));
 }
 
+void EventsList::clear_selection() {
+    tree_->selectionModel()->clear();
+}
+
 const wwiser::Object* EventsList::event_at(const QModelIndex& index) const {
     return event_of(index);
 }

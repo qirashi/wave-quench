@@ -37,6 +37,7 @@ public:
     void refresh_language();
     // Shows the object in the tree, opening its parents.
     void reveal(const Target& target);
+    void clear_selection();
     // The files of the selected rows; those with unsaved changes stay open
     // and are told about.
     void close_selected();

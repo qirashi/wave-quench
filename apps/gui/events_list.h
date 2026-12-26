@@ -40,6 +40,7 @@ public:
     ~EventsList() override;
 
     void reveal(const wwiser::Object& object);
+    void clear_selection();
     void rebuild();
     void rebind(const BankReparse& banks);
     void refresh();

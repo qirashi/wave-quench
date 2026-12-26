@@ -80,6 +80,7 @@ constexpr Entry kEnglish[] = {
     {Text::WelcomeClearRecent, "Clear history"},
     {Text::WelcomeMissingPath, "The file or folder no longer exists:\n%1"},
     {Text::WelcomeSession, "Session overview"},
+    {Text::WelcomeProject, "Project"},
     {Text::WelcomeBankCount, "Banks"},
     {Text::WelcomePackageCount, "Packages"},
     {Text::WelcomeBankMediaCount, "WEM in banks"},
@@ -88,6 +89,13 @@ constexpr Entry kEnglish[] = {
     {Text::WelcomeXorpad, "XOR key"},
     {Text::WelcomeXorpadLoaded, "Loaded"},
     {Text::WelcomeXorpadMissing, "Not loaded"},
+    {Text::WelcomeVoiceLanguage, "Voice language"},
+    {Text::WelcomeVoiceLanguageOf, "%1 (%2 total)"},
+    {Text::WelcomeXorpadRecovered, "Recovered"},
+    {Text::WelcomeEncryptedBanks, "Encrypted banks"},
+    {Text::WelcomeErrorsAndWarnings, "Errors and warnings"},
+    {Text::WelcomeLoadErrors, "Load errors"},
+    {Text::WelcomeBanksWithErrors, "Banks with errors"},
 
     // Main window, menus, status bar
     {Text::MainAbout, "&About"},

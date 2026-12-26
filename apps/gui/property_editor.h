@@ -66,6 +66,7 @@ signals:
     void navigate(const Target& target);
     void play_requested(const Target& target);
     void impulse_requested(const wwiser::Object& effect, std::int64_t media);
+    void problems_requested();
 
 private:
     QWidget* make_header();

@@ -286,7 +286,7 @@ std::optional<Session::ChosenXorpad> choose_xorpad(QMainWindow* parent, bool rep
                 if (selection.source == XorpadSource::Library) {
                     settings().setValue(kLastXorpadFolder, selection.folder);
                 }
-                return Session::ChosenXorpad{std::move(key), false};
+                return Session::ChosenXorpad{std::move(key), false, to_path(file)};
             }
         } catch (const std::exception&) {
             // The picker stays available for choosing another file.
@@ -451,6 +451,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(contents_, &ContentsView::opened, this, [this](const Target& t) { select(t, Origin::Link); });
     connect(properties_, &PropertyEditor::history_requested, this, &MainWindow::navigate_history);
     connect(properties_, &PropertyEditor::navigate, this, [this](const Target& t) { select(t, Origin::Link); });
+    connect(properties_, &PropertyEditor::problems_requested, this, [this] { show_export_dock(ProblemsPage); });
     connect(changes_, &ChangesView::selected, this, [this](const Target& t) { select(t, Origin::Link); });
     const auto play = [this](const Target& t) { player_->play(t); };
     connect(explorer_, &ExplorerView::play_requested, this, play);
@@ -1122,7 +1123,7 @@ void MainWindow::select(const Target& target, Origin origin) {
 }
 
 void MainWindow::remember_navigation(const Target& target) {
-    if (target.kind == Target::Kind::None) {
+    if (target.kind == Target::Kind::None && session_->workspace().empty()) {
         return;
     }
     const NavigationEntry entry{target,           contents_->target(), selection_origin_,
@@ -1160,15 +1161,20 @@ void MainWindow::navigate_history(int step) {
     selection_origin_ = entry.origin;
     properties_->show_target(entry.target);
     player_->choose(entry.target);
-    switch (entry.origin) {
-        case Origin::Explorer: explorer_->reveal(entry.target); break;
-        case Origin::Contents: contents_->reveal(entry.target); break;
-        case Origin::Events: events_->reveal(*entry.target.object); break;
-        case Origin::Link:
-            if (entry.target.kind == Target::Kind::Object) {
-                explorer_->reveal(entry.target);
-            }
-            break;
+    if (entry.target.kind == Target::Kind::None) {
+        explorer_->clear_selection();
+        events_->clear_selection();
+    } else {
+        switch (entry.origin) {
+            case Origin::Explorer: explorer_->reveal(entry.target); break;
+            case Origin::Contents: contents_->reveal(entry.target); break;
+            case Origin::Events: events_->reveal(*entry.target.object); break;
+            case Origin::Link:
+                if (entry.target.kind == Target::Kind::Object) {
+                    explorer_->reveal(entry.target);
+                }
+                break;
+        }
     }
     update_navigation_actions();
 }
@@ -1181,7 +1187,8 @@ void MainWindow::update_navigation_actions() {
     if (!navigation_.empty()) {
         titles.reserve(static_cast<qsizetype>(navigation_index_));
         for (std::size_t i = 0; i < navigation_index_; ++i) {
-            titles.push_back(navigation_[i].title);
+            titles.push_back(navigation_[i].target.kind == Target::Kind::None ? tx(Text::WelcomeSession)
+                                                                              : navigation_[i].title);
         }
     }
     properties_->set_breadcrumbs(std::move(titles), ready);
@@ -1388,6 +1395,7 @@ void MainWindow::files_changed() {
     changes_->refresh();
     update_title();
     update_status();
+    remember_navigation(properties_->target());
     update_actions();
     update_voice_language();
 }
@@ -1422,6 +1430,10 @@ void MainWindow::voice_language_changed() {
     update_status();
     update_actions();
     update_voice_language();
+    if (!session_->workspace().empty() && properties_->target().kind != Target::Kind::None) {
+        navigation_.push_back(
+            {Target{}, Target{}, Origin::Explorer, Origin::Explorer, nullptr, tx(Text::WelcomeSession)});
+    }
     remember_navigation(properties_->target());
 }
 

@@ -60,6 +60,7 @@ public:
     struct ChosenXorpad {
         std::vector<std::uint8_t> key;
         bool recovered = false;
+        std::filesystem::path source{};
     };
     using ChooseXorpad = std::function<std::optional<ChosenXorpad>(bool replacing, const RecoverXorpad& recover)>;
     explicit Session(ChooseXorpad choose_xorpad, QObject* parent = nullptr);
@@ -86,6 +87,7 @@ public:
     // The folder of open_project, empty if none; its files are opened with
     // it as their wq::InputFile::base.
     const std::filesystem::path& project_folder() const noexcept { return project_folder_; }
+    const std::filesystem::path& xorpad_source() const noexcept { return xorpad_source_; }
     // The mod project (core/mod_project.h): its file, empty until it is
     // saved or opened.
     const std::filesystem::path& mod_project_file() const noexcept { return mod_project_file_; }
@@ -244,6 +246,7 @@ private:
     wq::Workspace workspace_;
     ChooseXorpad choose_xorpad_;
     bool xorpad_changed_ = false;
+    std::filesystem::path xorpad_source_;
     std::map<LoadProblemKey, LoadProblem> load_problems_;
     std::unordered_map<std::int64_t, double> game_parameters_;  // as the player has them
     std::filesystem::path project_folder_;

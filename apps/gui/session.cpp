@@ -176,6 +176,7 @@ bool Session::load_xorpad(const std::filesystem::path& folder, bool search_paren
     std::filesystem::path source;
     if (auto key = wq::find_xorpad(folder, &source, search_parent)) {
         workspace_.set_xorpad(std::move(key));
+        xorpad_source_ = source;
         log(wwiser::LogLevel::Info, tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(qs(source))));
         return true;
     }
@@ -353,6 +354,7 @@ void Session::finish_load() {
         if (chosen &&
             (chosen->key != workspace_.bank_options().xorpad || chosen->recovered != workspace_.xorpad_recovered())) {
             workspace_.set_xorpad(std::move(chosen->key), chosen->recovered);
+            xorpad_source_ = chosen->recovered ? std::filesystem::path{} : std::move(chosen->source);
             xorpad_changed_ = true;
             retry_xorpad = true;
         } else if (pending_project_) {
@@ -513,6 +515,7 @@ void Session::open_mod_project(const QString& file) {
     mod_project_file_ = path;
     if (!project.xorpad.empty()) {
         workspace_.set_xorpad(std::move(project.xorpad), project.xorpad_recovered);
+        xorpad_source_ = project.xorpad_recovered ? std::filesystem::path{} : path;
         log(wwiser::LogLevel::Info, tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(qs(path))));
     }
     if (project.whole_folder) {
@@ -678,6 +681,7 @@ void Session::use_voice_language() {
 void Session::clear() {
     workspace_.clear();
     xorpad_changed_ = false;
+    xorpad_source_.clear();
     if (!load_problems_.empty()) {
         load_problems_.clear();
         emit load_problems_changed();

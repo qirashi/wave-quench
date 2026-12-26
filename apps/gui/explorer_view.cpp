@@ -254,4 +254,8 @@ void ExplorerView::reveal(const Target& target) {
     reveal_row(*tree_, proxy_->mapFromSource(source), QAbstractItemView::PositionAtCenter);
 }
 
+void ExplorerView::clear_selection() {
+    tree_->selectionModel()->clear();
+}
+
 }  // namespace wq::gui
