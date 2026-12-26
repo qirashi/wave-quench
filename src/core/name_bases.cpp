@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <charconv>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
@@ -79,11 +80,7 @@ std::string_view LocalizedText::in(std::string_view language) const {
     return values.empty() ? std::string_view{} : std::string_view(values.front().second);
 }
 
-NameBase read_name_base(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("can't open the file");
-    }
+NameBase read_name_base_stream(std::istream& in, const std::filesystem::path& file) {
     NameBase base;
     base.file = file;
     enum class Section { Ungrouped, States, Switches };
@@ -157,6 +154,19 @@ NameBase read_name_base(const std::filesystem::path& file) {
         base.name.set({}, wwiser::path_to_utf8(file.stem()));
     }
     return base;
+}
+
+NameBase read_name_base(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("can't open the file");
+    }
+    return read_name_base_stream(in, file);
+}
+
+NameBase read_name_base_text(std::string_view content, const std::filesystem::path& file) {
+    std::istringstream in(std::string(content), std::ios::binary);
+    return read_name_base_stream(in, file);
 }
 
 std::vector<std::filesystem::path> find_name_bases(const std::filesystem::path& folder) {

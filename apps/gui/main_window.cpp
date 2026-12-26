@@ -29,6 +29,8 @@
 #include "transport.h"
 #include "version_compare_dialog.h"
 #include "welcome_page.h"
+#include "xorpad_bases_dialog.h"
+#include "xorpad_store.h"
 
 #include "core/files.h"
 #include "icons/icons.h"
@@ -144,25 +146,14 @@ XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
     layout->addWidget(filter);
     auto* keys = new QListWidget(&box);
     layout->addWidget(keys, 1);
-    const auto root = QDir(QApplication::applicationDirPath()).filePath(QStringLiteral("WaveQuench/xorpads"));
     const auto previous = settings().value(kLastXorpadFolder).toString();
-    auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
-#ifdef __linux__
-    const auto user_data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    if (!user_data.isEmpty()) {
-        const QDir user_keys(QDir(user_data).filePath(QStringLiteral("xorpads")));
-        dirs.append(user_keys.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase));
-    }
-#endif
-    for (const auto& dir : dirs) {
-        const QFileInfo key(QDir(dir.absoluteFilePath()).filePath(QStringLiteral("xorpad.bin")));
-        if (!key.isFile() || !key.isReadable() || key.size() == 0) {
-            continue;
-        }
-        auto* item = new QListWidgetItem(icons::get(QStringLiteral("folder")), dir.fileName(), keys);
-        item->setData(Qt::UserRole, key.absoluteFilePath());
-        item->setToolTip(QDir::toNativeSeparators(key.absoluteFilePath()));
-        if (key.absoluteFilePath() == previous || (item->text() == previous && !keys->currentItem())) {
+    for (const auto& entry : list_xorpads()) {
+        const QString file_path = qs(entry.file);
+        auto* item = new QListWidgetItem(icons::get(QStringLiteral("folder")), entry.name, keys);
+        item->setData(Qt::UserRole, file_path);
+        item->setData(Qt::UserRole + 1, entry.key);
+        item->setToolTip(QDir::toNativeSeparators(file_path));
+        if (entry.key == previous || file_path == previous || (entry.name == previous && !keys->currentItem())) {
             keys->setCurrentItem(item);
         }
     }
@@ -212,7 +203,8 @@ XorpadSelection pick_xorpad(QMainWindow* parent, bool replacing) {
     });
     const auto select_local = [&box, &selection](const QListWidgetItem* item) {
         if (item && !item->isHidden()) {
-            selection = {XorpadSource::Library, item->data(Qt::UserRole).toString(), item->text()};
+            selection = {XorpadSource::Library, item->data(Qt::UserRole).toString(),
+                         item->data(Qt::UserRole + 1).toString()};
             box.accept();
         }
     };
@@ -292,11 +284,7 @@ std::optional<Session::ChosenXorpad> choose_xorpad(QMainWindow* parent, bool rep
                 session.log(wwiser::LogLevel::Info,
                             tx(Text::SessionXorpadLoadedFrom).arg(QDir::toNativeSeparators(file)));
                 if (selection.source == XorpadSource::Library) {
-#ifdef __linux__
-                    settings().setValue(kLastXorpadFolder, file);
-#else
                     settings().setValue(kLastXorpadFolder, selection.folder);
-#endif
                 }
                 return Session::ChosenXorpad{std::move(key), false};
             }
@@ -609,6 +597,11 @@ void MainWindow::create_actions() {
     localized(name_bases_action_, Text::MainWqnFilesNamesOfEventsSwitches, &QAction::setToolTip);
     connect(name_bases_action_, &QAction::triggered, this, &MainWindow::show_name_bases);
 
+    xorpad_bases_action_ =
+        localized(new QAction(icons::get(QStringLiteral("library")), QString(), this), Text::MainXorpadBases);
+    localized(xorpad_bases_action_, Text::MainXorpadBasesTip, &QAction::setToolTip);
+    connect(xorpad_bases_action_, &QAction::triggered, this, &MainWindow::show_xorpad_bases);
+
     // They work from anywhere in the window, menus closed or not.
     addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, save_as_action_,
                 close_selected_action_, extract_action_, undo_action_, redo_action_, batch_replace_action_,
@@ -757,6 +750,7 @@ void MainWindow::create_settings_menu(QMenuBar* menu_bar) {
               Text::MainPreferences);
     menu->addSeparator();
     menu->addAction(name_bases_action_);
+    menu->addAction(xorpad_bases_action_);
 }
 
 void MainWindow::show_preferences() {
@@ -860,6 +854,15 @@ void MainWindow::show_name_bases() {
     name_bases_->show();
     name_bases_->raise();
     name_bases_->activateWindow();
+}
+
+void MainWindow::show_xorpad_bases() {
+    if (!xorpad_bases_) {
+        xorpad_bases_ = new XorpadBasesDialog(*session_, this);
+    }
+    xorpad_bases_->show();
+    xorpad_bases_->raise();
+    xorpad_bases_->activateWindow();
 }
 
 // Icons only; it is dragged to any side of the window or out of it.

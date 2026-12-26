@@ -1,8 +1,10 @@
 #include "name_bases_dialog.h"
 
+#include "busy_bar.h"
 #include "gui_text.h"
 #include "layout_memory.h"
 #include "name_base_store.h"
+#include "name_base_updater.h"
 #include "qt_text.h"
 #include "session.h"
 #include "title_bar.h"
@@ -93,21 +95,41 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     localized(add, Text::NameBasesCopyWqnFilesToTheFolder, &QWidget::setToolTip);
     auto* open = localized(new QPushButton(this), Text::CommonOpenFolder);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
+    updater_ = new NameBaseUpdater(this);
+    update_button_ = new QPushButton(this);
+    localized(update_button_, Text::NameBasesUpdateHint, &QWidget::setToolTip);
+    bind_ui_text(update_button_, [this] {
+        update_button_->setText(tx(updater_->running() ? Text::CommonCancel : Text::NameBasesUpdate));
+    });
     auto* apply = localized(new QPushButton(this), Text::FieldsApply);
     localized(apply, Text::NameBasesApplyHint, &QWidget::setToolTip);
     auto* close = localized(new QPushButton(this), Text::CommonClose);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(add);
     buttons->addWidget(open);
+    buttons->addWidget(update_button_);
     buttons->addStretch();
     buttons->addWidget(apply);
     buttons->addWidget(close);
+
+    status_row_ = new QWidget(this);
+    auto* status_layout = new QHBoxLayout(status_row_);
+    status_layout->setContentsMargins(0, 0, 0, 0);
+    status_layout->setSpacing(8);
+    busy_bar_ = new BusyBar(status_row_);
+    busy_bar_->hide();
+    status_label_ = note_label({}, status_row_);
+    status_label_->setWordWrap(true);
+    status_layout->addWidget(busy_bar_);
+    status_layout->addWidget(status_label_, 1);
+    status_row_->hide();
 
     auto* content = new QVBoxLayout;
     content->setContentsMargins(12, 10, 12, 12);
     content->setSpacing(10);
     content->addWidget(note_label(tx(Text::NameBasesNamesForHashedIds), this));
     content->addWidget(list_, 1);
+    content->addWidget(status_row_);
     content->addLayout(buttons);
 
     auto* outer = new QVBoxLayout(this);
@@ -122,6 +144,11 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
         QDir().mkpath(user_bases_folder());
         QDesktopServices::openUrl(QUrl::fromLocalFile(user_bases_folder()));
     });
+    connect(update_button_, &QPushButton::clicked, this, &NameBasesDialog::toggle_update);
+    connect(updater_, &NameBaseUpdater::progress, this, [this](const QString& message) {
+        status_label_->setText(message);
+    });
+    connect(updater_, &NameBaseUpdater::finished, this, &NameBasesDialog::finish_update);
     connect(apply, &QPushButton::clicked, this, [this] {
         for (auto it = pending_.cbegin(); it != pending_.cend(); ++it) {
             set_base_enabled(it.key(), it.value());
@@ -180,8 +207,11 @@ void NameBasesDialog::fill() {
         labels->setSpacing(0);
         auto* title = new QLabel(row);
         title->setTextFormat(Qt::RichText);
-        title->setText(
-            QStringLiteral("<b>%1</b> (%2)").arg(name.toHtmlEscaped(), qs(entry.file.filename()).toHtmlEscaped()));
+        QString file_label = qs(entry.file.filename()).toHtmlEscaped();
+        if (entry.updated) {
+            file_label += QStringLiteral(" · %1").arg(tx(Text::NameBasesUpdatedTag).toHtmlEscaped());
+        }
+        title->setText(QStringLiteral("<b>%1</b> (%2)").arg(name.toHtmlEscaped(), file_label));
         labels->addWidget(title);
         if (!description.isEmpty()) {
             auto* note = note_label(description, row);
@@ -237,6 +267,76 @@ void NameBasesDialog::add_files() {
                      tx(Text::NameBasesNameBasesNotCopied).arg(failed.join(QStringLiteral(", "))));
     }
     fill();
+}
+
+void NameBasesDialog::toggle_update() {
+    if (updater_->running()) {
+        updater_->cancel();
+        return;
+    }
+    status_label_->setText(tx(Text::NameBasesCheckingUpdates));
+    busy_bar_->show();
+    status_row_->show();
+    update_button_->setText(tx(Text::CommonCancel));
+    updater_->start();
+}
+
+void NameBasesDialog::finish_update(const NameBaseUpdateResult& result) {
+    busy_bar_->hide();
+    update_button_->setText(tx(Text::NameBasesUpdate));
+
+    if (result.cancelled) {
+        status_label_->setText(tx(Text::NameBasesUpdateCancelled));
+        status_row_->show();
+        return;
+    }
+    if (!result.ok) {
+        const QString message = tx(Text::NameBasesUpdateError).arg(result.error);
+        status_label_->setText(message);
+        status_row_->show();
+        session_.log(wwiser::LogLevel::Error, message);
+        return;
+    }
+
+    QStringList parts;
+    if (!result.updated.isEmpty()) {
+        parts << tx(Text::NameBasesUpdatedSummary).arg(result.updated.join(QStringLiteral(", ")));
+    }
+    if (!result.added.isEmpty()) {
+        parts << tx(Text::NameBasesAddedSummary).arg(result.added.join(QStringLiteral(", ")));
+    }
+    if (!result.removed.isEmpty()) {
+        parts << tx(Text::NameBasesRemovedSummary).arg(result.removed.join(QStringLiteral(", ")));
+    }
+    if (!result.skipped_newer.isEmpty()) {
+        parts << tx(Text::NameBasesSkippedNewerVersion).arg(result.skipped_newer.join(QStringLiteral(", ")));
+    }
+    if (!result.failed_files.isEmpty()) {
+        parts << tx(Text::NameBasesFailedDownload).arg(result.failed_files.join(QStringLiteral(", ")));
+    }
+    const QString message = parts.isEmpty() ? tx(Text::NameBasesUpToDate) : parts.join(QStringLiteral(" · "));
+    status_label_->setText(message);
+    status_row_->show();
+
+    if (!result.skipped_newer.isEmpty() || !result.failed_files.isEmpty()) {
+        session_.log(wwiser::LogLevel::Warning, message);
+    } else if (!parts.isEmpty()) {
+        session_.log(wwiser::LogLevel::Info, message);
+    }
+
+    fill();
+
+    const auto is_enabled_official = [](const QStringList& names) {
+        for (const QString& name : names) {
+            if (base_enabled(QStringLiteral("app/") + name)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (is_enabled_official(result.updated) || is_enabled_official(result.removed)) {
+        session_.reload_names();
+    }
 }
 
 }  // namespace wq::gui

@@ -3,15 +3,22 @@
 #include <QDialog>
 #include <QMap>
 
+class QLabel;
 class QListWidget;
+class QPushButton;
+class QWidget;
 
 // Utilities: the name bases (.wqn) with a check box each. A base that is
 // turned on and applied names the IDs of the open banks and from then on at
 // every load; new bases are off. "Добавить…" copies a base into the folder
-// of the user's bases.
+// of the user's bases. "Обновить" checks and downloads updates for bundled
+// bases from GitHub into the separate updates cache folder.
 
 namespace wq::gui {
 
+class BusyBar;
+class NameBaseUpdater;
+struct NameBaseUpdateResult;
 class Session;
 
 class NameBasesDialog : public QDialog {
@@ -21,9 +28,16 @@ public:
 private:
     void fill();
     void add_files();
+    void toggle_update();
+    void finish_update(const NameBaseUpdateResult& result);
 
     Session& session_;
     QListWidget* list_ = nullptr;
+    NameBaseUpdater* updater_ = nullptr;
+    QPushButton* update_button_ = nullptr;
+    QWidget* status_row_ = nullptr;
+    BusyBar* busy_bar_ = nullptr;
+    QLabel* status_label_ = nullptr;
     QMap<QString, bool> pending_;
 };
 

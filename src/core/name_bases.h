@@ -21,6 +21,7 @@
 namespace wq {
 
 inline constexpr std::string_view kNameBaseExtension = ".wqn";
+inline constexpr int kSupportedNameBaseVersion = 1;
 
 // A tag in several languages: "@name Text" and "@name:en Text".
 struct LocalizedText {
@@ -53,6 +54,9 @@ struct NameBase {
 
 // Reads a base; throws std::runtime_error if the file can't be read.
 NameBase read_name_base(const std::filesystem::path& file);
+
+// Reads a base from in-memory UTF-8 text.
+NameBase read_name_base_text(std::string_view content, const std::filesystem::path& file = {});
 
 // The *.wqn of a folder, sorted by name; none if there's no folder.
 std::vector<std::filesystem::path> find_name_bases(const std::filesystem::path& folder);

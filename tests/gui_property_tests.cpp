@@ -7,6 +7,8 @@
 #include "fields_model.h"
 #include "gui_text.h"
 #include "main_window.h"
+#include "name_base_store.h"
+#include "name_base_updater.h"
 #include "object_kinds.h"
 #include "page_stack.h"
 #include "param_names.h"
@@ -15,6 +17,9 @@
 #include "session.h"
 #include "style.h"
 #include "value_table.h"
+#include "xorpad_bases_dialog.h"
+#include "xorpad_store.h"
+#include "xorpad_updater.h"
 
 #include "core/effects.h"
 #include "core/object_params.h"
@@ -33,6 +38,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QSettings>
+#include <QSslSocket>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -746,6 +752,233 @@ void check_plugins(MainWindow& window, Session& session, PropertyEditor& editor,
     std::cout << "GUI Matrix Reverb and BlockValue widget tests passed\n";
 }
 
+void write_bytes_file(const std::filesystem::path& path, const QByteArray& bytes) {
+    QDir().mkpath(qs(path.parent_path()));
+    QFile file(qs(path));
+    require(file.open(QIODevice::WriteOnly | QIODevice::Truncate), "could not write test fixture file");
+    require(file.write(bytes) == bytes.size(), "short write to test fixture file");
+}
+
+void check_name_bases(const QTemporaryDir& work) {
+    require(QSslSocket::supportsSsl(), "Qt TLS support is unavailable");
+
+    const QString hello_sha = QStringLiteral("ce013625030ba8dba906f756967f9e9ca394464a");
+    require(git_blob_sha1(QByteArrayLiteral("hello\n")) == hello_sha, "git_blob_sha1 mismatch");
+
+    const std::filesystem::path root = to_path(work.filePath(QStringLiteral("nb_test")));
+    const auto lf_file = root / "lf.wqn";
+    const auto crlf_file = root / "crlf.wqn";
+    write_bytes_file(lf_file, QByteArrayLiteral("hello\n"));
+    write_bytes_file(crlf_file, QByteArrayLiteral("hello\r\n"));
+    require(file_matches_git_sha(lf_file, hello_sha), "LF file did not match git SHA");
+    require(file_matches_git_sha(crlf_file, hello_sha), "CRLF file did not match LF git SHA");
+
+    const auto bundled_dir = root / "bundled";
+    const auto updated_dir = root / "updated";
+    const auto user_dir = root / "user";
+
+    const QByteArray bundled_v1 = QByteArrayLiteral("@version 1\nPlay_Old\n");
+    const QByteArray updated_v1 = QByteArrayLiteral("@version 1\nPlay_New\n");
+    const QByteArray bundled_v2 = QByteArrayLiteral("@version 1\nPlay_AppUpgrade\n");
+    const QByteArray extra_base = QByteArrayLiteral("@version 1\nPlay_Extra\n");
+
+    write_bytes_file(bundled_dir / "common.wqn", bundled_v1);
+    write_bytes_file(user_dir / "common.wqn", QByteArrayLiteral("@version 1\nPlay_User\n"));
+
+    auto listed = list_name_bases(bundled_dir, updated_dir, user_dir);
+    require(listed.size() == 2, "expected bundled and user common.wqn");
+    require(listed[0].key == QStringLiteral("app/common.wqn") && listed[0].bundled && !listed[0].updated,
+            "bundled common.wqn entry mismatch");
+    require(listed[1].key == QStringLiteral("user/common.wqn") && !listed[1].bundled && !listed[1].updated,
+            "user common.wqn entry mismatch");
+
+    // Valid overlay overrides bundled common.wqn without duplicates.
+    write_bytes_file(updated_dir / "common.wqn", updated_v1);
+    write_bytes_file(updated_dir / "extra.wqn", extra_base);
+    NameBaseUpdateState state;
+    state.files.insert(QStringLiteral("common.wqn"),
+                       {git_blob_sha1(updated_v1), git_blob_sha1(bundled_v1)});
+    state.files.insert(QStringLiteral("extra.wqn"), {git_blob_sha1(extra_base), {}});
+    require(write_update_state(updated_dir, state), "failed to write update state.json");
+
+    listed = list_name_bases(bundled_dir, updated_dir, user_dir);
+    require(listed.size() == 3, "expected overlaid common.wqn, extra.wqn, and user common.wqn");
+    require(listed[0].key == QStringLiteral("app/common.wqn") && listed[0].updated &&
+                listed[0].file == updated_dir / "common.wqn",
+            "updated overlay did not replace bundled common.wqn");
+    require(listed[1].key == QStringLiteral("app/extra.wqn") && listed[1].bundled && listed[1].updated,
+            "extra remote base missing from official section");
+    require(listed[2].key == QStringLiteral("user/common.wqn") && !listed[2].bundled,
+            "user common.wqn was lost");
+
+    // Simulating an app upgrade: bundled file changes so stale cache is superseded.
+    write_bytes_file(bundled_dir / "common.wqn", bundled_v2);
+    listed = list_name_bases(bundled_dir, updated_dir, user_dir);
+    require(listed[0].key == QStringLiteral("app/common.wqn") && !listed[0].updated &&
+                listed[0].file == bundled_dir / "common.wqn",
+            "upgraded bundled common.wqn did not supersede stale cache");
+
+    // GitHub contents JSON validation.
+    const QString valid_sha = git_blob_sha1(updated_v1);
+    const QByteArray json =
+        QByteArrayLiteral("[") +
+        QByteArrayLiteral("{\"type\":\"file\",\"name\":\"ok.wqn\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":20,\"download_url\":\"https://raw.githubusercontent.com/qirashi/wave-quench/main/data/names/ok.wqn\"},") +
+        QByteArrayLiteral("{\"type\":\"dir\",\"name\":\"sub.wqn\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":0,\"download_url\":\"https://raw.githubusercontent.com/qirashi/wave-quench/main/data/names/sub.wqn\"},") +
+        QByteArrayLiteral("{\"type\":\"file\",\"name\":\"notes.txt\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":20,\"download_url\":\"https://raw.githubusercontent.com/qirashi/wave-quench/main/data/names/notes.txt\"},") +
+        QByteArrayLiteral("{\"type\":\"file\",\"name\":\"../evil.wqn\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":20,\"download_url\":\"https://raw.githubusercontent.com/qirashi/wave-quench/main/data/names/evil.wqn\"},") +
+        QByteArrayLiteral("{\"type\":\"file\",\"name\":\"http.wqn\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":20,\"download_url\":\"http://raw.githubusercontent.com/qirashi/wave-quench/main/data/names/http.wqn\"},") +
+        QByteArrayLiteral("{\"type\":\"file\",\"name\":\"host.wqn\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":20,\"download_url\":\"https://evil.example/host.wqn\"}") +
+        QByteArrayLiteral("]");
+    QString parse_error;
+    const auto parsed = parse_github_contents_json(json, parse_error);
+    require(parsed.has_value() && parsed->size() == 1 && parsed->front().name == QStringLiteral("ok.wqn"),
+            "GitHub contents JSON filter failed");
+
+    // Downloaded content validation.
+    require(validate_downloaded_base(updated_v1, QStringLiteral("ok.wqn"), valid_sha) == DownloadedBaseStatus::Valid,
+            "valid base rejected");
+    require(validate_downloaded_base(updated_v1, QStringLiteral("ok.wqn"), hello_sha) ==
+                DownloadedBaseStatus::ShaMismatch,
+            "SHA mismatch not detected");
+    const QByteArray future_v2 = QByteArrayLiteral("@version 2\nPlay_Future\n");
+    int found_ver = 0;
+    require(validate_downloaded_base(future_v2, QStringLiteral("v2.wqn"), git_blob_sha1(future_v2), &found_ver) ==
+                    DownloadedBaseStatus::NewerVersion &&
+                found_ver == 2,
+            "@version 2 base not rejected as NewerVersion");
+    const QByteArray html = QByteArrayLiteral("<!doctype html><html><body>Error</body></html>\n");
+    require(validate_downloaded_base(html, QStringLiteral("err.wqn"), git_blob_sha1(html)) ==
+                DownloadedBaseStatus::InvalidContent,
+            "HTML payload not rejected as InvalidContent");
+
+    std::cout << "GUI name base overlay and GitHub updater tests passed\n";
+}
+
+void check_xorpads(Session& session, const QTemporaryDir& work) {
+    // Safe folder name validation.
+    require(is_safe_xorpad_name(QStringLiteral("Helldivers 2")), "valid xorpad name rejected");
+    require(is_safe_xorpad_name(QStringLiteral("World of Tanks (WG and Lesta)")), "valid xorpad name rejected");
+    for (const QString& bad : {
+             QString(),
+             QStringLiteral("."),
+             QStringLiteral(".."),
+             QStringLiteral("a/b"),
+             QStringLiteral("a\\b"),
+             QStringLiteral("a:b"),
+             QStringLiteral("CON"),
+             QStringLiteral("nul.txt"),
+             QStringLiteral("foo."),
+             QStringLiteral(" foo"),
+             QStringLiteral(".hidden"),
+         }) {
+        require(!is_safe_xorpad_name(bad), "unsafe xorpad name accepted");
+    }
+
+    const std::filesystem::path root = to_path(work.filePath(QStringLiteral("xp_test")));
+    const auto bundled_dir = root / "bundled";
+    const auto updated_dir = root / "updated";
+    const auto user_dir = root / "user";
+
+    const QByteArray key_v1(24, '\x11');
+    const QByteArray key_v2(24, '\x22');
+    const QByteArray key_app_upgrade(24, '\x33');
+    const QByteArray key_extra(24, '\x44');
+    const QByteArray key_user(24, '\x55');
+
+    write_bytes_file(bundled_dir / "Game A" / "xorpad.bin", key_v1);
+    write_bytes_file(user_dir / "Game A" / "xorpad.bin", key_user);
+
+    auto listed = list_xorpads(bundled_dir, updated_dir, user_dir);
+    require(listed.size() == 2, "expected bundled and user Game A");
+    require(listed[0].key == QStringLiteral("app/Game A") && listed[0].bundled && !listed[0].updated,
+            "bundled Game A mismatch");
+    require(listed[1].key == QStringLiteral("user/Game A") && !listed[1].bundled && !listed[1].updated,
+            "user Game A mismatch");
+
+    // Valid overlay overrides bundled Game A without duplicates, extra key appears in bundled section.
+    write_bytes_file(updated_dir / "Game A" / "xorpad.bin", key_v2);
+    write_bytes_file(updated_dir / "Game B" / "xorpad.bin", key_extra);
+    XorpadUpdateState state;
+    state.files.insert(QStringLiteral("Game A"), {git_blob_sha1(key_v2), git_blob_sha1(key_v1)});
+    state.files.insert(QStringLiteral("Game B"), {git_blob_sha1(key_extra), {}});
+    require(write_xorpad_update_state(updated_dir, state), "failed to write xorpad state.json");
+
+    listed = list_xorpads(bundled_dir, updated_dir, user_dir);
+    require(listed.size() == 3, "expected overlaid Game A, extra Game B, and user Game A");
+    require(listed[0].key == QStringLiteral("app/Game A") && listed[0].updated &&
+                listed[0].file == updated_dir / "Game A" / "xorpad.bin",
+            "updated overlay did not replace bundled Game A");
+    require(listed[1].key == QStringLiteral("app/Game B") && listed[1].bundled && listed[1].updated,
+            "extra remote xorpad missing from bundled section");
+    require(listed[2].key == QStringLiteral("user/Game A") && !listed[2].bundled, "user Game A was lost");
+
+    // Simulating an app upgrade: bundled file changes so stale cache is superseded.
+    write_bytes_file(bundled_dir / "Game A" / "xorpad.bin", key_app_upgrade);
+    listed = list_xorpads(bundled_dir, updated_dir, user_dir);
+    require(listed[0].key == QStringLiteral("app/Game A") && !listed[0].updated &&
+                listed[0].file == bundled_dir / "Game A" / "xorpad.bin",
+            "upgraded bundled Game A did not supersede stale cache");
+
+    // GitHub tree JSON parsing & filtering.
+    const QString valid_sha = git_blob_sha1(key_v2);
+    const QByteArray json =
+        QByteArrayLiteral("{\"truncated\":false,\"tree\":[") +
+        QByteArrayLiteral("{\"path\":\"World of Tanks (WG and Lesta)/xorpad.bin\",\"type\":\"blob\",\"sha\":\"") +
+        valid_sha.toLatin1() + QByteArrayLiteral("\",\"size\":24},") +
+        QByteArrayLiteral("{\"path\":\"World of Tanks (WG and Lesta)/notes.txt\",\"type\":\"blob\",\"sha\":\"") +
+        valid_sha.toLatin1() + QByteArrayLiteral("\",\"size\":24},") +
+        QByteArrayLiteral("{\"path\":\"a/b/xorpad.bin\",\"type\":\"blob\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":24},") +
+        QByteArrayLiteral("{\"path\":\"CON/xorpad.bin\",\"type\":\"blob\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":24},") +
+        QByteArrayLiteral("{\"path\":\"Zero/xorpad.bin\",\"type\":\"blob\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":0},") +
+        QByteArrayLiteral("{\"path\":\"Huge/xorpad.bin\",\"type\":\"blob\",\"sha\":\"") + valid_sha.toLatin1() +
+        QByteArrayLiteral("\",\"size\":65537}") +
+        QByteArrayLiteral("]}");
+    QString parse_error;
+    const auto parsed = parse_github_xorpads_tree_json(json, parse_error);
+    require(parsed.has_value() && parsed->size() == 1, "GitHub xorpads tree filter failed");
+    require(parsed->front().name == QStringLiteral("World of Tanks (WG and Lesta)"), "parsed xorpad name mismatch");
+    const QString expected_url = QStringLiteral(
+        "https://raw.githubusercontent.com/qirashi/wave-quench/main/data/xorpads/"
+        "World%20of%20Tanks%20%28WG%20and%20Lesta%29/xorpad.bin");
+    require(parsed->front().download_url.toString(QUrl::FullyEncoded) == expected_url,
+            "percent-encoded xorpad URL mismatch");
+
+    const QByteArray truncated_json = QByteArrayLiteral("{\"truncated\":true,\"tree\":[]}");
+    require(!parse_github_xorpads_tree_json(truncated_json, parse_error).has_value(),
+            "truncated tree response was not rejected");
+
+    // Binary content validation (exact SHA, no CRLF normalization).
+    require(validate_downloaded_xorpad(key_v2, valid_sha) == DownloadedXorpadStatus::Valid, "valid xorpad rejected");
+    require(validate_downloaded_xorpad(key_v2, git_blob_sha1(key_v1)) == DownloadedXorpadStatus::ShaMismatch,
+            "xorpad SHA mismatch not detected");
+    require(validate_downloaded_xorpad({}, valid_sha) == DownloadedXorpadStatus::InvalidContent,
+            "empty xorpad not rejected");
+    require(validate_downloaded_xorpad(QByteArray(65537, '\x01'), valid_sha) == DownloadedXorpadStatus::InvalidContent,
+            "oversized xorpad not rejected");
+    const QByteArray binary_crlf = QByteArrayLiteral("abc\r\ndef0123456789abcdef");
+    const QByteArray binary_lf = QByteArrayLiteral("abc\ndef0123456789abcdef");
+    require(validate_downloaded_xorpad(binary_crlf, git_blob_sha1(binary_lf)) == DownloadedXorpadStatus::ShaMismatch,
+            "binary xorpad should not normalize CRLF");
+
+    // Smoke-test dialog instantiation in offscreen mode.
+    auto* dialog = new XorpadBasesDialog(session, nullptr);
+    dialog->show();
+    QApplication::processEvents();
+    dialog->close();
+    QApplication::processEvents();
+
+    std::cout << "GUI xorpad base overlay and GitHub updater tests passed\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -755,7 +988,9 @@ int main(int argc, char** argv) {
     const bool reflect = args.size() == 3 && args.at(1) == QStringLiteral("--reflect");
     const bool language = args.size() == 3 && args.at(1) == QStringLiteral("--language");
     const bool plugins = args.size() == 2 && args.at(1) == QStringLiteral("--plugins");
-    if ((!reflect && !language && !plugins && args.size() != 2) || !work.isValid()) {
+    const bool name_bases = args.size() == 2 && args.at(1) == QStringLiteral("--name-bases");
+    const bool xorpads = args.size() == 2 && args.at(1) == QStringLiteral("--xorpads");
+    if ((!reflect && !language && !plugins && !name_bases && !xorpads && args.size() != 2) || !work.isValid()) {
         std::cerr << "Expected a bank path and a writable temporary directory.\n";
         return 1;
     }
@@ -786,6 +1021,16 @@ int main(int argc, char** argv) {
             }
             if (plugins) {
                 check_plugins(window, session, editor, work);
+                app.exit(0);
+                return;
+            }
+            if (name_bases) {
+                check_name_bases(work);
+                app.exit(0);
+                return;
+            }
+            if (xorpads) {
+                check_xorpads(session, work);
                 app.exit(0);
                 return;
             }

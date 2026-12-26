@@ -48,6 +48,7 @@ class BankReparse;
 class Session;
 class EventSearchDialog;
 class NameBasesDialog;
+class XorpadBasesDialog;
 class SoundConverter;
 class Transport;
 
@@ -148,6 +149,7 @@ private:
     void update_voice_language();
     void change_language(const QString& code);
     void show_name_bases();
+    void show_xorpad_bases();
     void show_event_search();
     bool space_plays(QObject* receiver, const QKeyEvent& key);
 
@@ -209,6 +211,8 @@ private:
     QPointer<SoundConverter> converter_;
     QAction* name_bases_action_ = nullptr;
     QPointer<NameBasesDialog> name_bases_;
+    QAction* xorpad_bases_action_ = nullptr;
+    QPointer<XorpadBasesDialog> xorpad_bases_;
     QPointer<EventSearchDialog> event_search_;  // kept: it keeps the index of its folder
 };
 

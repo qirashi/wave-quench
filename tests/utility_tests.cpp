@@ -412,3 +412,16 @@ TEST_CASE("read_name_base parses @version and groups [States]/[Switches] preserv
     REQUIRE(duck50 != nullptr);
     CHECK(duck50->values == std::vector<std::string>{"wpn_auto_duck_50ms", "wpn_auto_duck_0ms"});
 }
+
+TEST_CASE("read_name_base_text parses version tags and rejects HTML") {
+    const NameBase v1 = read_name_base_text("@version 1\n@name Test\nPlay_A\n", "test.wqn");
+    CHECK(v1.version == 1);
+    CHECK(v1.names == std::vector<std::string>{"Play_A"});
+
+    const NameBase v2 = read_name_base_text("@version 2\nPlay_Future\n", "future.wqn");
+    REQUIRE(v2.version.has_value());
+    CHECK(*v2.version > kSupportedNameBaseVersion);
+
+    const NameBase html = read_name_base_text("<!doctype html><html><body>Error</body></html>\n", "error.wqn");
+    CHECK(html.names.empty());
+}

@@ -37,7 +37,7 @@ set(CMAKE_INSTALL_BINDIR ".")
 
 if(WAVEQUENCH_BUILD_GUI)
     set(WAVEQUENCH_MIN_QT_VERSION 6.10)
-    set(qt_components Core Gui Widgets Concurrent)
+    set(qt_components Core Gui Widgets Concurrent Network)
     if(WIN32)
         # The Windows title bar uses GuiPrivate to set native window frame margins.
         list(APPEND qt_components GuiPrivate)
@@ -536,6 +536,8 @@ add_library(wavequench_gui STATIC
     apps/gui/media_list_model.h
     apps/gui/name_base_store.cpp
     apps/gui/name_base_store.h
+    apps/gui/name_base_updater.cpp
+    apps/gui/name_base_updater.h
     apps/gui/name_bases_dialog.cpp
     apps/gui/name_bases_dialog.h
     apps/gui/object_kinds.cpp
@@ -603,6 +605,12 @@ add_library(wavequench_gui STATIC
     apps/gui/value_table.h
     apps/gui/welcome_page.cpp
     apps/gui/welcome_page.h
+    apps/gui/xorpad_bases_dialog.cpp
+    apps/gui/xorpad_bases_dialog.h
+    apps/gui/xorpad_store.cpp
+    apps/gui/xorpad_store.h
+    apps/gui/xorpad_updater.cpp
+    apps/gui/xorpad_updater.h
 )
 qt_add_executable(wavequench WIN32 apps/gui/main.cpp)
 target_link_libraries(wavequench PRIVATE wavequench_gui)
@@ -615,7 +623,7 @@ endif()
 target_include_directories(wavequench_gui PUBLIC apps/gui PRIVATE "${WAVEQUENCH_GENERATED}")
 target_link_libraries(wavequench_gui PUBLIC
     wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_build_options
-    Qt6::Widgets Qt6::Concurrent)
+    Qt6::Widgets Qt6::Concurrent Qt6::Network)
 target_compile_definitions(wavequench_gui PUBLIC
     QT_NO_CAST_FROM_ASCII QT_NO_URL_CAST_FROM_STRING)
 wavequench_add_version_info(wavequench "Wave Quench")
@@ -660,11 +668,13 @@ if(WAVEQUENCH_BUILD_TESTS)
     add_test(NAME gui.language COMMAND wavequench_gui_tests --language
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wwise2019/game/TestBank.bnk")
     add_test(NAME gui.plugins COMMAND wavequench_gui_tests --plugins)
-    set_tests_properties(gui.properties gui.reflect gui.language gui.plugins PROPERTIES
+    add_test(NAME gui.name_bases COMMAND wavequench_gui_tests --name-bases)
+    add_test(NAME gui.xorpads COMMAND wavequench_gui_tests --xorpads)
+    set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
     if(WIN32)
-        set_tests_properties(gui.properties gui.reflect gui.language gui.plugins PROPERTIES
+        set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 endif()
@@ -673,7 +683,7 @@ install(TARGETS wavequench RUNTIME DESTINATION ".")
 if(WIN32)
     # The SVG plugins would bring Qt6Svg.dll along; the icons are PNG.
     set(qt_deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
-        --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon)
+        --no-system-d3d-compiler --no-translations --exclude-plugins qsvg,qsvgicon,qopensslbackend)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The GUI already embeds the Qt translation it loads.
     if(QT6_INSTALL_PLUGINS)
