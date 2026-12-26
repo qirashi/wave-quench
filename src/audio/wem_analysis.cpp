@@ -157,7 +157,7 @@ std::vector<WemEnvelopePoint> simplify_envelope(std::span<const WemEnvelopePoint
     std::vector<WemEnvelopePoint> out;
     std::vector<bool> keep(raw.size(), false);
     for (int iter = 0; iter < 32; ++iter) {
-        std::ranges::fill(keep, false);
+        std::fill(keep.begin(), keep.end(), false);
         keep.front() = true;
         keep.back() = true;
         keep[peak_idx] = true;
@@ -180,7 +180,7 @@ std::vector<WemEnvelopePoint> simplify_envelope(std::span<const WemEnvelopePoint
     }
 
     // Hard fallback cap: keep first, peak, last, and evenly spaced samples.
-    std::ranges::fill(keep, false);
+    std::fill(keep.begin(), keep.end(), false);
     keep.front() = true;
     keep.back() = true;
     keep[peak_idx] = true;
