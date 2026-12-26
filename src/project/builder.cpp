@@ -49,9 +49,9 @@ Guid work_unit_id(const Category& category, std::string_view name) {
     return Guid::from_key(std::format("workunit:{}:{}", category.folder, name));
 }
 
-ProjectBuilder::ProjectBuilder(const Workspace& workspace, const ProjectExportOptions& options,
+ProjectBuilder::ProjectBuilder(const Workspace& workspace, const MediaReader& media, const ProjectExportOptions& options,
                                ProjectExportReport& report)
-    : workspace_(workspace), options_(options), report_(report) {}
+    : workspace_(workspace), media_(media), options_(options), report_(report) {}
 
 ProjectModel ProjectBuilder::build() {
     collect();

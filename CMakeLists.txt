@@ -194,6 +194,8 @@ add_library(wavequench_core STATIC
     src/core/media_checks.h
     src/core/media_names.cpp
     src/core/media_names.h
+    src/core/media_reader.cpp
+    src/core/media_reader.h
     src/core/mod_project.cpp
     src/core/mod_project.h
     src/core/mod_project_apply.cpp

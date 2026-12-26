@@ -245,7 +245,7 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
         }
         std::vector<std::uint8_t> bytes;
         try {
-            bytes = workspace_.media_bytes(copy);
+            bytes = media_.read(copy, media_cache_);
         } catch (const std::runtime_error&) {
             continue;
         }

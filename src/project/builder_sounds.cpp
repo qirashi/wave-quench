@@ -47,12 +47,13 @@ std::string audio_path_key(std::filesystem::path path) {
     return lowercase(wwiser::path_to_utf8(path.make_preferred()));
 }
 
-std::string shared_wav_name(const Workspace& workspace, const std::optional<MediaLocation>& copy) {
+std::string shared_wav_name(const MediaReader& media, MediaReader::StreamCache& cache,
+                            const std::optional<MediaLocation>& copy) {
     if (!copy) {
         return "missing.wav";
     }
     try {
-        const auto wem = workspace.media_bytes(*copy);
+        const auto wem = media.read(*copy, cache);
         const auto* data = wem.empty() ? "" : reinterpret_cast<const char*>(wem.data());
         const std::string_view bytes(data, wem.size());
         const auto fingerprint = Guid::from_key(bytes).text();
@@ -192,8 +193,8 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
                 }
             }
         } else {
-            relative =
-                std::filesystem::path("Wave Quench") / std::to_string(media_id) / shared_wav_name(workspace_, best);
+            relative = std::filesystem::path("Wave Quench") / std::to_string(media_id) /
+                       shared_wav_name(media_, media_cache_, best);
         }
         model_.audio.push_back({media_id, language_folder / relative, best, {}});
     }
@@ -234,7 +235,7 @@ std::optional<std::int64_t> ProjectBuilder::prefetch_ms(const NodeView& source, 
     if (!in_memory || !copy || copy->prefetch) {
         return std::nullopt;
     }
-    const std::vector<std::uint8_t> bytes = workspace_.media_bytes(*copy);
+    const std::vector<std::uint8_t> bytes = media_.read(*copy, media_cache_);
     const auto info = wwiser::read_wem_info(bytes);
     if (!info || info->bytes_per_second == 0 || *in_memory <= static_cast<std::int64_t>(info->data_offset)) {
         return std::nullopt;
@@ -248,7 +249,7 @@ std::optional<double> ProjectBuilder::media_duration_ms(std::int64_t media_id) c
     if (!copy || copy->prefetch) {
         return std::nullopt;
     }
-    const auto info = wwiser::read_wem_info(workspace_.media_bytes(*copy));
+    const auto info = wwiser::read_wem_info(media_.read(*copy, media_cache_));
     if (!info || !info->exact_length()) {
         return std::nullopt;
     }

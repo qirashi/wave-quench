@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/media_reader.h"
 #include "core/workspace.h"
 #include "core/bank_view.h"
 #include "core/blend.h"
@@ -150,7 +151,8 @@ struct SourceSpec {
 
 class ProjectBuilder {
 public:
-    ProjectBuilder(const Workspace& workspace, const ProjectExportOptions& options, ProjectExportReport& report);
+    ProjectBuilder(const Workspace& workspace, const MediaReader& media, const ProjectExportOptions& options,
+                   ProjectExportReport& report);
 
     ProjectModel build();
 
@@ -334,6 +336,8 @@ private:
     WorkUnit& work_unit(const Category& category, const std::string& name);
 
     const Workspace& workspace_;
+    const MediaReader& media_;
+    mutable MediaReader::StreamCache media_cache_;
     const ProjectExportOptions& options_;
     ProjectExportReport& report_;
     ProjectModel model_;

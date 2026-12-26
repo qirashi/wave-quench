@@ -26,7 +26,10 @@
 #include <QXmlStreamReader>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <atomic>
 #include <exception>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <variant>
@@ -229,18 +232,43 @@ void run_export(QWidget* parent, Session& session, ProjectExportOptions options,
     QFutureWatcher<ExportResult> watcher;
     QEventLoop loop;
     QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
+    struct ProgressState {
+        std::mutex mutex;
+        std::string stage;
+        std::size_t done = 0;
+        std::size_t total = 0;
+        std::atomic<bool> queued{false};
+    };
+    auto progress_state = std::make_shared<ProgressState>();
     ProgressWindow* dialog = &progress;
-    watcher.setFuture(QtConcurrent::run([&workspace, options, audio_only, dialog]() -> ExportResult {
+    watcher.setFuture(QtConcurrent::run([&workspace, options, audio_only, dialog, progress_state]() -> ExportResult {
         try {
-            const auto update = [dialog](std::string_view stage, std::size_t done, std::size_t total) {
-                const QString text = qs(std::string(stage));
-                QMetaObject::invokeMethod(
-                    dialog,
-                    [dialog, text, done, total] {
-                        dialog->set_text(tx(Text::ProjectStageProgress).arg(text).arg(done).arg(total));
-                        dialog->set_progress(static_cast<qint64>(done), static_cast<qint64>(total));
-                    },
-                    Qt::QueuedConnection);
+            const auto update = [dialog, progress_state](std::string_view stage, std::size_t done, std::size_t total) {
+                {
+                    const std::lock_guard lock(progress_state->mutex);
+                    progress_state->stage.assign(stage.data(), stage.size());
+                    progress_state->done = done;
+                    progress_state->total = total;
+                }
+                if (!progress_state->queued.exchange(true, std::memory_order_acq_rel)) {
+                    QMetaObject::invokeMethod(
+                        dialog,
+                        [dialog, progress_state] {
+                            progress_state->queued.store(false, std::memory_order_release);
+                            QString text;
+                            std::size_t current = 0;
+                            std::size_t count = 0;
+                            {
+                                const std::lock_guard lock(progress_state->mutex);
+                                text = qs(progress_state->stage);
+                                current = progress_state->done;
+                                count = progress_state->total;
+                            }
+                            dialog->set_text(tx(Text::ProjectStageProgress).arg(text).arg(current).arg(count));
+                            dialog->set_progress(static_cast<qint64>(current), static_cast<qint64>(count));
+                        },
+                        Qt::QueuedConnection);
+                }
             };
             return audio_only ? wq::project::extract_originals(workspace, options.originals, options.language, update)
                               : wq::project::export_project(workspace, options, update);

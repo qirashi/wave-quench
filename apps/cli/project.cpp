@@ -59,8 +59,10 @@ int project(const wq::Workspace& workspace, const Options& options) {
         }
         export_options.version = *version;
     }
-    const auto progress = [](std::string_view stage, std::size_t done, std::size_t total) {
-        if (total > 1 && done % 500 == 0) {
+    std::size_t next_report = 0;
+    const auto progress = [&next_report](std::string_view stage, std::size_t done, std::size_t total) {
+        if (total > 1 && (done >= next_report || done == total)) {
+            next_report = done + 500;
             std::cout << std::format("{} {}/{}\n", stage, done, total);
         }
     };

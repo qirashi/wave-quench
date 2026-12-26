@@ -16,10 +16,24 @@
 namespace wq {
 
 std::vector<std::uint8_t> read_bytes(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
     if (!in) {
         throw std::runtime_error("can't open " + wwiser::path_to_utf8(file));
     }
+    const std::streampos end = in.tellg();
+    if (end >= 0) {
+        in.seekg(0);
+        std::vector<std::uint8_t> data(static_cast<std::size_t>(end));
+        if (!data.empty()) {
+            in.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+            if (!in) {
+                throw std::runtime_error("can't read " + wwiser::path_to_utf8(file));
+            }
+        }
+        return data;
+    }
+    in.clear();
+    in.seekg(0);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 

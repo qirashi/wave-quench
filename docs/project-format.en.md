@@ -17,7 +17,7 @@ Add `--no-audio` to write the project and source references without creating WAV
 1. Open the add-on's banks and packages. To populate the shared folder ahead of time, choose **File → Export → Extract WAV to Originals…** and select the existing Wwise project folder. Wave Quench finds `Originals` from its `.wproj` and extracts the WAVs referenced by audio sources in the open banks.
 2. Open **File → Export → Wwise project…**, check **Use an existing Originals folder**, and choose the base project folder or an empty add-on subfolder inside it. Wave Quench finds `Originals` from the base project. If you choose the project folder itself, the exporter offers to create a subfolder for the new `.wproj` and Work Units.
 
-Wave Quench can reuse the same WAV across add-ons that use identical WEM media. If a WAV already exists at the chosen path, Wave Quench keeps it and reports differences from the decoded WEM. Open the same source banks and packages for extraction and export.
+Wave Quench can reuse the same WAV across add-ons that use identical WEM media. If a WAV already exists at the content-addressed path, Wave Quench reuses it directly without re-decoding. Open the same source banks and packages for extraction and export.
 
 Each add-on gets its own project. If you relocate the folders, keep their relative layout or update the Originals path in Wwise. You can also enable **Export without audio** to reuse existing WAVs. The report lists any missing files.
 

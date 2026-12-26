@@ -132,13 +132,8 @@ double StreamFormat::seconds() const noexcept {
 }
 
 Decoder::Decoder(std::vector<std::uint8_t> data, std::string name) : library_(std::make_unique<Library>()) {
-    // Opening probes formats and sets up codecs, and FFmpeg's (MP3, WMA...)
-    // fill shared tables then: two at once broke an assertion in FFmpeg. So
-    // one file opens at a time; decoding runs in parallel.
-    static std::mutex opening;
-    const std::lock_guard lock(opening);
-    libvgmstream_set_log(LIBVGMSTREAM_LOG_LEVEL_INFO, keep_log);
-    last_log.clear();
+    static std::once_flag log_init;
+    std::call_once(log_init, [] { libvgmstream_set_log(LIBVGMSTREAM_LOG_LEVEL_INFO, keep_log); });
 
     libvgmstream_config_t config{};
     config.ignore_loop = true;
@@ -156,9 +151,18 @@ Decoder::Decoder(std::vector<std::uint8_t> data, std::string name) : library_(st
         padded = data;
         padded.resize(kSmallFile + 1);
     }
-    if (!open_stream(library_->handle, std::move(data), name) &&
-        !(small && open_stream(library_->handle, std::move(padded), name))) {
-        throw open_error(name);
+
+    // Opening probes formats and sets up codecs, and FFmpeg's (MP3, WMA...)
+    // fill shared tables then: two at once broke an assertion in FFmpeg. So
+    // one file opens at a time; decoding runs in parallel.
+    {
+        static std::mutex opening;
+        const std::lock_guard lock(opening);
+        last_log.clear();
+        if (!open_stream(library_->handle, std::move(data), name) &&
+            !(small && open_stream(library_->handle, std::move(padded), name))) {
+            throw open_error(name);
+        }
     }
 
     const auto& info = *library_->handle->format;

@@ -1,5 +1,8 @@
 #include "core/effects.h"
+#include "core/files.h"
 #include "core/loader.h"
+#include "core/media_reader.h"
+#include "core/parallel.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 #include "core/workspace.h"
@@ -723,20 +726,20 @@ TEST_CASE("project export configures post-generation xorpad encryption", "[proje
     };
 
     const auto make_bank_dir = [](const TempDir& temp) {
+        BankBuilder bkhd;
+        bkhd.u32(150);
+        bkhd.u32(12345);
+        bkhd.u32(0);
+        bkhd.u16(16);
+        bkhd.u16(0);
+        bkhd.u32(1);
+        BankBuilder hirc;
+        hirc.u32(0);
         BankBuilder bank;
-        bank.begin_section("BKHD");
-        bank.u32(150);
-        bank.u32(12345);
-        bank.u32(0);
-        bank.u16(16);
-        bank.u16(0);
-        bank.u32(1);
-        bank.end_section();
-        bank.begin_section("HIRC");
-        bank.u32(0);
-        bank.end_section();
+        bank.chunk("BKHD", bkhd);
+        bank.chunk("HIRC", hirc);
         const auto file = temp.path / "bank" / "Plain.bnk";
-        write_raw(file, bank.bytes);
+        write_raw(file, bank.data());
         return file;
     };
 
@@ -745,7 +748,8 @@ TEST_CASE("project export configures post-generation xorpad encryption", "[proje
         if (xorpad) {
             ws.set_xorpad(std::move(*xorpad), recovered);
         }
-        auto batch = load_files({{file, file.parent_path(), false}}, {}, ws.bank_options());
+        const InputFile inputs[] = {{file, file.parent_path(), FileKind::Bank, true}};
+        auto batch = load_inputs(inputs, {}, ws.bank_options());
         REQUIRE(batch.failures.empty());
         ws.add(std::move(batch));
         return ws;
@@ -827,5 +831,202 @@ TEST_CASE("project export configures post-generation xorpad encryption", "[proje
             return note.find("recovered xorpad.bin") != std::string::npos;
         });
         CHECK(has_warning);
+    }
+}
+
+TEST_CASE("MediaReader matches Workspace::media_bytes across disk, edited, loose, and concurrent reads",
+          "[project][media_reader]") {
+    const fs::path fixture_dir = fs::path(WQ_TEST_FIXTURES_DIR);
+    const auto bank_file = fixture_dir / "wwise2019" / "game" / "TestBank.bnk";
+    const auto pck_file = fixture_dir / "wwise2019" / "pck" / "TestBank.pck";
+    if (!fs::is_regular_file(bank_file) || !fs::is_regular_file(pck_file)) {
+        SKIP("wwise2019 fixture bank/pck missing");
+    }
+
+    TempDir temp("wq_media_reader_parity");
+    const auto loose_file = temp.path / "99990001.wem";
+    const std::vector<std::uint8_t> loose_bytes{1, 2, 3, 4, 5, 6, 7, 8};
+    write_raw(loose_file, loose_bytes);
+
+    Workspace ws;
+    const InputFile inputs[] = {
+        {bank_file, bank_file.parent_path(), FileKind::Bank, true},
+        {pck_file, pck_file.parent_path(), FileKind::Package, true},
+        {loose_file, temp.path, FileKind::Media, true},
+    };
+    ws.add(load_inputs(inputs, {}, {}));
+
+    std::vector<MediaLocation> all_locations;
+    for (std::size_t i = 0; i < ws.banks().size(); ++i) {
+        const auto media = ws.file_media({FileKind::Bank, i});
+        all_locations.insert(all_locations.end(), media.begin(), media.end());
+    }
+    for (std::size_t i = 0; i < ws.packages().size(); ++i) {
+        const auto media = ws.file_media({FileKind::Package, i});
+        all_locations.insert(all_locations.end(), media.begin(), media.end());
+    }
+    for (std::size_t i = 0; i < ws.media_files().size(); ++i) {
+        const auto media = ws.file_media({FileKind::Media, i});
+        all_locations.insert(all_locations.end(), media.begin(), media.end());
+    }
+    REQUIRE(all_locations.size() >= 2);
+
+    std::vector<std::vector<std::uint8_t>> expected;
+    expected.reserve(all_locations.size());
+    for (const auto& loc : all_locations) {
+        expected.push_back(ws.media_bytes(loc));
+    }
+
+    // Concurrent reads on unedited disk bank, unedited disk pck, and loose .wem.
+    {
+        MediaReader reader(ws);
+        std::vector<bool> ok(all_locations.size(), false);
+        parallel_for(all_locations.size() * 4, [&](std::size_t idx) {
+            thread_local MediaReader::StreamCache cache;
+            const std::size_t i = idx % all_locations.size();
+            const auto actual = reader.read(all_locations[i], cache);
+            if (actual == expected[i]) {
+                ok[i] = true;
+            }
+        });
+        for (std::size_t i = 0; i < ok.size(); ++i) {
+            CHECK(ok[i]);
+        }
+    }
+
+    // Edit one bank entry and one package entry (if available) and verify MediaReader sees new bytes.
+    const auto bank_media = ws.file_media({FileKind::Bank, 0});
+    if (!bank_media.empty()) {
+        std::vector<std::uint8_t> replacement(bank_media.front().size, 0xAB);
+        ws.replace_media(bank_media.front().id, replacement, temp.path / "rep_bank.wem");
+    }
+    const auto pck_media = ws.file_media({FileKind::Package, 0});
+    if (!pck_media.empty()) {
+        const auto& target = pck_media.front();
+        if (bank_media.empty() || target.id != bank_media.front().id) {
+            std::vector<std::uint8_t> replacement(target.size, 0xCD);
+            ws.replace_media(target.id, replacement, temp.path / "rep_pck.wem");
+        }
+    }
+
+    MediaReader edited_reader(ws);
+    MediaReader::StreamCache cache;
+    for (const auto& loc : all_locations) {
+        CHECK(edited_reader.read(loc, cache) == ws.media_bytes(loc));
+    }
+}
+
+TEST_CASE("Parallel standalone and shared Originals project export writes and reuses WAVs cleanly",
+          "[project][export][parallel]") {
+    const fs::path fixture_dir = fs::path(WQ_TEST_FIXTURES_DIR);
+    const auto bank_file = fixture_dir / "wwise2019" / "game" / "TestBank.bnk";
+    const auto pck_file = fixture_dir / "wwise2019" / "pck" / "TestBank.pck";
+    if (!fs::is_regular_file(bank_file) || !fs::is_regular_file(pck_file)) {
+        SKIP("wwise2019 fixture bank/pck missing");
+    }
+
+    Workspace ws;
+    const InputFile inputs[] = {
+        {bank_file, bank_file.parent_path(), FileKind::Bank, true},
+        {pck_file, pck_file.parent_path(), FileKind::Package, true},
+    };
+    ws.add(load_inputs(inputs, {}, {}));
+
+    TempDir temp("wq_parallel_project_export");
+
+    // 1. Standalone export with audio and monotonic progress check.
+    {
+        const fs::path out_dir = temp.path / "standalone";
+        ProjectExportOptions opts;
+        opts.folder = out_dir;
+        opts.write_audio = true;
+        opts.language = i18n::Language::English;
+
+        std::size_t last_done = 0;
+        std::size_t last_total = 0;
+        bool saw_audio_stage = false;
+        const auto report = export_project(ws, opts, [&](std::string_view stage, std::size_t done, std::size_t total) {
+            if (stage == "Audio") {
+                if (saw_audio_stage) {
+                    CHECK(done >= last_done);
+                    CHECK(total == last_total);
+                }
+                saw_audio_stage = true;
+                last_done = done;
+                last_total = total;
+            }
+        });
+        CHECK(fs::is_regular_file(report.project_file));
+        REQUIRE(report.audio_files > 0);
+        CHECK(saw_audio_stage);
+        CHECK(last_done == last_total);
+        CHECK(last_total == report.audio_files);
+
+        std::size_t wav_count = 0;
+        for (const auto& entry : fs::recursive_directory_iterator(out_dir / "Originals")) {
+            if (entry.is_regular_file()) {
+                const auto name = entry.path().filename().string();
+                CHECK_FALSE(name.starts_with(".wq-"));
+                CHECK_FALSE(name.ends_with(".part"));
+                if (entry.path().extension() == ".wav") {
+                    ++wav_count;
+                    CHECK(fs::file_size(entry.path()) >= 44);
+                }
+            }
+        }
+        CHECK(wav_count == report.audio_files);
+    }
+
+    // 2. Shared Originals extract + reuse without re-decoding or overwriting existing WAVs.
+    {
+        const fs::path originals_dir = temp.path / "shared_originals";
+        fs::create_directories(originals_dir);
+
+        const auto extracted = extract_originals(ws, originals_dir, i18n::Language::English);
+        REQUIRE(extracted.audio_files > 0);
+        CHECK(extracted.reused_audio_files == 0);
+
+        // Modify an existing WAV on disk and verify reuse preserves it and leaves no temp files.
+        std::vector<fs::path> wavs;
+        for (const auto& entry : fs::recursive_directory_iterator(originals_dir)) {
+            if (entry.is_regular_file()) {
+                const auto name = entry.path().filename().string();
+                CHECK_FALSE(name.starts_with(".wq-"));
+                CHECK_FALSE(name.ends_with(".tmp"));
+                CHECK_FALSE(name.ends_with(".part"));
+                if (entry.path().extension() == ".wav") {
+                    wavs.push_back(entry.path());
+                }
+            }
+        }
+        REQUIRE(wavs.size() == extracted.audio_files);
+        const std::vector<std::uint8_t> sentinel{'R', 'I', 'F', 'F', 1, 2, 3, 4};
+        write_raw(wavs.front(), sentinel);
+
+        const fs::path addon_dir = temp.path / "addon";
+        ProjectExportOptions opts;
+        opts.folder = addon_dir;
+        opts.originals = originals_dir;
+        opts.write_audio = true;
+        opts.language = i18n::Language::English;
+        const auto reused = export_project(ws, opts);
+        CHECK(fs::is_regular_file(reused.project_file));
+        CHECK(reused.audio_files == 0);
+        CHECK(reused.reused_audio_files == extracted.audio_files);
+        CHECK(read_bytes(wavs.front()) == sentinel);
+        const bool has_audio_note = std::ranges::any_of(reused.notes, [](const std::string& note) {
+            return note.find("differs from the decoded") != std::string::npos ||
+                   note.find("missing") != std::string::npos ||
+                   note.find("could not be decoded") != std::string::npos;
+        });
+        CHECK_FALSE(has_audio_note);
+
+        // write_audio = false also reuses all existing files.
+        const fs::path no_audio_dir = temp.path / "addon_no_audio";
+        opts.folder = no_audio_dir;
+        opts.write_audio = false;
+        const auto reused_no_audio = export_project(ws, opts);
+        CHECK(reused_no_audio.audio_files == 0);
+        CHECK(reused_no_audio.reused_audio_files == extracted.audio_files);
     }
 }
