@@ -74,3 +74,5 @@ The default is `encrypt` when a key is loaded, and `keep` otherwise.
 WaveQuenchCLI.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
 WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
+
+The `--bank-header` flag also applies to Wwise project export (`project`); see [Wwise project export](project-format.en.md#encrypting-generated-banks-xorpad).

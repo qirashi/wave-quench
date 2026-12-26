@@ -91,7 +91,7 @@ struct ExportOptions {
     bool shared_originals;
 };
 
-std::optional<ExportOptions> choose_export_options(QWidget* parent) {
+std::optional<ExportOptions> choose_export_options(QWidget* parent, bool has_xorpad) {
     QDialog dialog(parent);
     dialog.setWindowTitle(tx(Text::ProjectExport));
 
@@ -112,6 +112,12 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     form->addRow(object_paths);
     auto* source_paths = localized(new QCheckBox(&dialog), Text::ProjectExportSourcePaths);
     form->addRow(source_paths);
+    QCheckBox* encrypt_banks = nullptr;
+    if (has_xorpad) {
+        encrypt_banks = localized(new QCheckBox(&dialog), Text::ProjectExportEncryptBanks);
+        encrypt_banks->setChecked(true);
+        form->addRow(encrypt_banks);
+    }
     QObject::connect(shared_originals, &QCheckBox::toggled, source_paths,
                      [source_paths](bool shared) { source_paths->setEnabled(!shared); });
 
@@ -135,6 +141,7 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent) {
     options.write_audio = !without_audio->isChecked();
     options.use_object_paths = object_paths->isChecked();
     options.use_source_paths = source_paths->isEnabled() && source_paths->isChecked();
+    options.encrypt_banks = encrypt_banks ? encrypt_banks->isChecked() : true;
     return ExportOptions{options, shared_originals->isChecked()};
 }
 
@@ -273,7 +280,8 @@ void export_project(QWidget* parent, Session& session) {
     if (!can_export(parent, session, tx(Text::ProjectExport))) {
         return;
     }
-    auto options = choose_export_options(parent);
+    const bool has_xorpad = session.workspace().has_xorpad() || session.workspace().has_encrypted_bank();
+    auto options = choose_export_options(parent, has_xorpad);
     if (!options) {
         return;
     }

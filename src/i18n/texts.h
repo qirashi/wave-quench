@@ -1153,6 +1153,7 @@ enum class Text : std::uint16_t {
     ProjectExportSharedOriginals,
     ProjectExportSourcePaths,
     ProjectExportObjectPaths,
+    ProjectExportEncryptBanks,
     ProjectChooseOriginals,
     ProjectChooseBaseForExport,
     ProjectOriginalsNotInProject,
@@ -1240,6 +1241,7 @@ enum class Text : std::uint16_t {
     ExportOriginalsNotFound,
     ExportOriginalsDifferent,
     ExportOriginalsMissing,
+    ExportXorpadRecovered,
 
     SessionMissingXorpad,
     XorpadPickerTitle,

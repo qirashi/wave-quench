@@ -82,6 +82,7 @@ struct ProjectModel {
     Guid default_conversion;
     std::optional<bool> maximum_filter_accumulation;
     std::vector<ObsOccCurve> obs_occ_curves;  // of Init.bnk; the ones it lacks get defaults
+    std::vector<std::uint8_t> xorpad;         // non-empty to encrypt generated SoundBank headers
 };
 
 }  // namespace wq::project

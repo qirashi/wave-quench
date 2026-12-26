@@ -74,3 +74,5 @@ WaveQuenchCLI.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
 WaveQuenchCLI.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
 WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
+
+Флаг `--bank-header` работает и при экспорте проекта Wwise (`project`): подробнее см. в [справке по экспорту проекта Wwise](project-format.md#шифрование-генерируемых-банков-xorpad).

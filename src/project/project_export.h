@@ -43,6 +43,7 @@ struct ProjectExportOptions {
     bool write_audio = true;       // decode every .wem to Originals
     bool use_object_paths = false;  // object hierarchy from the Wwise reports
     bool use_source_paths = false;  // WAV ShortName from report JSON for a standalone project
+    bool encrypt_banks = true;  // copy xorpad.bin and add a post-generation encryption step when banks use a key
     double vorbis_quality = 4;     // QualityFactor of the Vorbis conversion
     i18n::Language language = i18n::Language::English;  // of the notes, stages and errors
 };

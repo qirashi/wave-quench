@@ -45,6 +45,31 @@ When **Use WAV paths from the JSON report** is enabled (CLI `--source-paths`), W
 
 Effect assignments and supported settings carry over to the project. Wave Quench recovers the [Convolution Reverb impulse response](convolution-reverb.en.md) when plugin media is available. SoundSeed Air Wind and Woosh sources are exported with defaults. Check the report for omitted parameters and plugins.
 
+## Encrypting generated banks (xorpad)
+
+When the source banks use an encrypted `BKHD` header (or a `xorpad.bin` key is loaded), project export enables **Encrypt generated bank headers (xorpad.bin)** by default (in CLI, controlled by `--bank-header encrypt|keep|plain`; omitted enables encryption whenever a key is available, and `--bank-header plain` disables it).
+
+When enabled, Wave Quench:
+
+1. Copies the key to `Tools/xorpad.bin` and writes `Tools/encrypt_banks.ps1`.
+2. Adds a Wwise Post-Generation Step (`SoundBankPostGenerateCustomCmdLines` for the `Windows` platform) in `.wproj` that runs `powershell.exe` with `Tools/encrypt_banks.ps1` after SoundBank generation.
+3. After generation, the script recursively XOR-encrypts `BKHD` headers of all `.bnk` files in the output folder. It is idempotent: it checks the format version in `BKHD` and skips banks that are already encrypted, so regenerating SoundBanks will not double-XOR them.
+
+If the key was recovered rather than loaded from a file, the export report includes a warning because guessed `dwLanguageID` or `uAltValues` bytes will be written into generated banks.
+
+### Native encryption via `LicenseKey` (World of Tanks)
+
+Wwise only encrypts `BKHD` headers natively when the project contains an Audiokinetic-signed `LicenseKey` with the matching `enc` attribute (for example, `enc="3"` for World of Tanks). Wave Quench does not bundle third-party commercial license keys, so it uses the Post-Generation Step by default — it works for any game and xorpad key and does not expire.
+
+For World of Tanks, an up-to-date modding license is maintained in the [OpenWG / WoT.WWISE](https://gitlab.com/openwg/wot.wwise) repository (`license_key.txt`). If you install that key in Wwise (**Project → License Manager…**), Wwise encrypts headers natively (and lifts free-tier authoring limits). Double-XOR will not happen: `Tools/encrypt_banks.ps1` detects already-encrypted `BKHD` headers and skips them. You can also disable the Post-Generation Step in Wwise Project Settings or export with the option off (`--bank-header plain`).
+
+### Linux and Wine
+
+Exporting a project with `Tools/xorpad.bin` and `Tools/encrypt_banks.ps1` works identically on Linux and Windows. However, the configured `SoundBankPostGenerateCustomCmdLines` invokes `powershell.exe`, which is built into Windows but is usually missing in a Wine prefix when running Wwise Authoring on Linux. In that setup you can either:
+
+- install the project's `LicenseKey` in Wwise (for games with a public modding license such as WoT);
+- disable the Post-Generation Step in Wwise and encrypt the generated `.bnk` files separately — `Tools/encrypt_banks.ps1` uses cross-platform .NET APIs and runs natively on Linux via `pwsh Tools/encrypt_banks.ps1 -SoundBankPath <soundbanks_dir>`, or you can open the generated banks in Wave Quench with `Tools/xorpad.bin` and export them with **Bank headers → Encrypt**.
+
 ## Reading warnings
 
 - **Action target missing.** Include the bank that contains the target in the export. If none of the open banks contains it, the target cannot be recovered from those files.

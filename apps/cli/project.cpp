@@ -31,6 +31,21 @@ int project(const wq::Workspace& workspace, const Options& options) {
     export_options.write_audio = !options.no_audio;
     export_options.use_object_paths = options.object_paths;
     export_options.use_source_paths = options.source_paths;
+    if (options.bank_header) {
+        switch (*options.bank_header) {
+            case wq::HeaderMode::Plain: export_options.encrypt_banks = false; break;
+            case wq::HeaderMode::Keep: export_options.encrypt_banks = workspace.has_encrypted_bank(); break;
+            case wq::HeaderMode::Encrypt:
+                if (!workspace.has_xorpad() && !workspace.has_encrypted_bank()) {
+                    std::cerr << "error: bank headers can't be encrypted without a xorpad key\n";
+                    return 1;
+                }
+                export_options.encrypt_banks = true;
+                break;
+        }
+    } else {
+        export_options.encrypt_banks = true;
+    }
     if (!options.wwise.empty()) {
         const auto version = wq::project::project_version(options.wwise);
         if (!version) {

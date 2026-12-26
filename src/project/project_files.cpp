@@ -19,6 +19,72 @@ namespace wq::project {
 namespace {
 
 constexpr Category kMetadata{"Metadata", "Metadatas"};
+constexpr std::string_view kCopyStreamedCmd =
+    "\"$(CopyStreamedFilesExePath)\" -info \"$(InfoFilePath)\" -outputpath \"$(SoundBankPath)\" -banks "
+    "\"$(SoundBankListAsTextFile)\" -languages \"$(LanguageList)\"";
+constexpr std::string_view kEncryptDesc = "Encrypt SoundBank Headers";
+constexpr std::string_view kEncryptCmd =
+    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$(WwiseProjectPath)\\Tools\\encrypt_banks.ps1\" "
+    "-SoundBankPath \"$(SoundBankPath)\\.\"";
+constexpr std::string_view kEncryptBanksScript =
+    "param(\n"
+    "    [Parameter(Mandatory = $true)][string]$SoundBankPath,\n"
+    "    [string]$XorpadPath = ''\n"
+    ")\n"
+    "$ErrorActionPreference = 'Stop'\n"
+    "\n"
+    "if ([string]::IsNullOrEmpty($XorpadPath)) {\n"
+    "    $XorpadPath = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'xorpad.bin'\n"
+    "}\n"
+    "\n"
+    "$key = [System.IO.File]::ReadAllBytes($XorpadPath)\n"
+    "if ($key.Length -lt 12) {\n"
+    "    throw \"xorpad file is too short ($($key.Length) bytes): $XorpadPath\"\n"
+    "}\n"
+    "$keyVer = [System.BitConverter]::ToUInt32($key, 8)\n"
+    "if ($keyVer -eq 0) {\n"
+    "    throw \"xorpad version mask is zero: $XorpadPath\"\n"
+    "}\n"
+    "\n"
+    "$root = [System.IO.Path]::GetFullPath($SoundBankPath)\n"
+    "if (-not (Test-Path -LiteralPath $root -PathType Container)) {\n"
+    "    return\n"
+    "}\n"
+    "\n"
+    "$encrypted = 0\n"
+    "$already = 0\n"
+    "foreach ($file in [System.IO.Directory]::EnumerateFiles($root, '*.bnk', [System.IO.SearchOption]::AllDirectories)) {\n"
+    "    $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)\n"
+    "    try {\n"
+    "        if ($fs.Length -lt 24) {\n"
+    "            continue\n"
+    "        }\n"
+    "        $n = [Math]::Min($key.Length, [int]$fs.Length)\n"
+    "        $buf = New-Object byte[] $n\n"
+    "        $read = $fs.Read($buf, 0, $n)\n"
+    "        if ($read -lt 24) {\n"
+    "            continue\n"
+    "        }\n"
+    "        if ($buf[0] -ne 0x42 -or $buf[1] -ne 0x4B -or $buf[2] -ne 0x48 -or $buf[3] -ne 0x44) {\n"
+    "            continue\n"
+    "        }\n"
+    "        $rawVer = [System.BitConverter]::ToUInt32($buf, 8)\n"
+    "        $encVer = $rawVer -bxor $keyVer\n"
+    "        if ($rawVer -ge 1 -and $rawVer -le 0xFFF -and $encVer -gt 0xFFF) {\n"
+    "            for ($i = 0; $i -lt $n; $i++) {\n"
+    "                $buf[$i] = $buf[$i] -bxor $key[$i]\n"
+    "            }\n"
+    "            $fs.Position = 0\n"
+    "            $fs.Write($buf, 0, $n)\n"
+    "            $encrypted++\n"
+    "        } elseif ($encVer -ge 1 -and $encVer -le 0xFFF) {\n"
+    "            $already++\n"
+    "        }\n"
+    "    } finally {\n"
+    "        $fs.Dispose()\n"
+    "    }\n"
+    "}\n"
+    "Write-Output \"Encrypted $encrypted SoundBank(s) ($already already encrypted)\"\n";
 
 const char* schema_version(ProjectVersion version) {
     return version == ProjectVersion::Wwise2023_1 ? "119" : "97";
@@ -130,12 +196,15 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
     properties.add(platform_string("ExternalSourcesOutputPath", "GeneratedSoundBanks\\Windows\\"));
     properties.add(string_property("SoundBankHeaderFilePath", "GeneratedSoundBanks\\"));
     properties.add(platform_string("SoundBankPaths", "GeneratedSoundBanks\\Windows\\"));
-    properties.add(platform_string("SoundBankPostGenerateCustomCmdDescription", modern ? "" : "Copy Streamed Files"));
-    properties.add(platform_string(
-        "SoundBankPostGenerateCustomCmdLines",
-        modern ? ""
-               : "\"$(CopyStreamedFilesExePath)\" -info \"$(InfoFilePath)\" -outputpath \"$(SoundBankPath)\" -banks "
-                 "\"$(SoundBankListAsTextFile)\" -languages \"$(LanguageList)\""));
+    const bool encrypt = !model.xorpad.empty();
+    const std::string post_desc = modern ? (encrypt ? std::string(kEncryptDesc) : std::string())
+                                         : (encrypt ? "Copy Streamed Files; " + std::string(kEncryptDesc)
+                                                    : "Copy Streamed Files");
+    const std::string post_cmd = modern ? (encrypt ? std::string(kEncryptCmd) : std::string())
+                                        : (encrypt ? std::string(kCopyStreamedCmd) + "\n" + std::string(kEncryptCmd)
+                                                   : std::string(kCopyStreamedCmd));
+    properties.add(platform_string("SoundBankPostGenerateCustomCmdDescription", post_desc));
+    properties.add(platform_string("SoundBankPostGenerateCustomCmdLines", post_cmd));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdDescription", ""));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdLines", ""));
     properties.add(string_property("WwiseVersionWhenCreated",
@@ -216,6 +285,10 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
         add_default(kMetadata);
     }
     write_text(folder / wwiser::utf8_to_path(model.name + ".wproj"), project_document(model, version), language);
+    if (!model.xorpad.empty()) {
+        write_project_file(folder / "Tools" / "xorpad.bin", model.xorpad, language);
+        write_text(folder / "Tools" / "encrypt_banks.ps1", std::string(kEncryptBanksScript), language);
+    }
     for (const WorkUnit& unit : model.work_units) {
         const auto file = folder / std::string(unit.category.folder) / wwiser::utf8_to_path(unit.name + ".wwu");
         write_text(file, work_unit_document(unit, version), language);

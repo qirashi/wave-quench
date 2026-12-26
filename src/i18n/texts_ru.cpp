@@ -1373,6 +1373,7 @@ constexpr Entry kRussian[] = {
     {Text::ProjectExportWithoutAudio, "Экспорт без звуков"},
     {Text::ProjectExportSharedOriginals, "Использовать существующую папку Originals"},
     {Text::ProjectExportObjectPaths, "Использовать папки объектов из отчётов Wwise"},
+    {Text::ProjectExportEncryptBanks, "Шифровать заголовки генерируемых банков (xorpad.bin)"},
     {Text::ProjectExportSourcePaths, "Использовать пути WAV из отчёта JSON"},
     {Text::ProjectChooseOriginals, "Выберите папку существующего проекта Wwise"},
     {Text::ProjectChooseBaseForExport, "Выберите папку существующего проекта Wwise или подпапку для аддона"},
@@ -1476,6 +1477,8 @@ constexpr Entry kRussian[] = {
     {Text::ExportOriginalsNotFound, "Папка Originals не найдена: %1"},
     {Text::ExportOriginalsDifferent, "Существующий WAV отличается от извлечённого звука и сохранён: %1"},
     {Text::ExportOriginalsMissing, "В общей папке Originals отсутствуют WAV: %1"},
+    {Text::ExportXorpadRecovered,
+     "В проект записан подобранный xorpad.bin: байты языка или флагов могут отличаться от оригинального ключа игры."},
 };
 
 constexpr Table kTable = make_table(kRussian);

@@ -715,3 +715,117 @@ namespace AK
         CHECK(switches_xml.find("Name=\"Shared_Off\"", first_off + 1) != std::string::npos);
     }
 }
+
+TEST_CASE("project export configures post-generation xorpad encryption", "[project][xorpad]") {
+    const std::vector<std::uint8_t> key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x97, 0xB2, 0xF5, 0xD2,
+        0x7E, 0xA8, 0x7D, 0xC5, 0x03, 0x05, 0x0C, 0xD1, 0xD4, 0x03, 0x04, 0x6B,
+    };
+
+    const auto make_bank_dir = [](const TempDir& temp) {
+        BankBuilder bank;
+        bank.begin_section("BKHD");
+        bank.u32(150);
+        bank.u32(12345);
+        bank.u32(0);
+        bank.u16(16);
+        bank.u16(0);
+        bank.u32(1);
+        bank.end_section();
+        bank.begin_section("HIRC");
+        bank.u32(0);
+        bank.end_section();
+        const auto file = temp.path / "bank" / "Plain.bnk";
+        write_raw(file, bank.bytes);
+        return file;
+    };
+
+    const auto load_ws = [](const fs::path& file, std::optional<std::vector<std::uint8_t>> xorpad, bool recovered) {
+        Workspace ws;
+        if (xorpad) {
+            ws.set_xorpad(std::move(*xorpad), recovered);
+        }
+        auto batch = load_files({{file, file.parent_path(), false}}, {}, ws.bank_options());
+        REQUIRE(batch.failures.empty());
+        ws.add(std::move(batch));
+        return ws;
+    };
+
+    // 1. Wwise 2019.2 and 2023.1 with loaded xorpad.
+    for (const ProjectVersion version : {ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1}) {
+        TempDir temp(version == ProjectVersion::Wwise2019_2 ? "wq_export_xorpad_2019" : "wq_export_xorpad_2023");
+        const auto bank_file = make_bank_dir(temp);
+        auto ws = load_ws(bank_file, key, false);
+
+        ProjectExportOptions opts;
+        opts.folder = temp.path / "out";
+        opts.version = version;
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+
+        const auto tools = opts.folder / "Tools";
+        REQUIRE(fs::is_regular_file(tools / "xorpad.bin"));
+        REQUIRE(fs::is_regular_file(tools / "encrypt_banks.ps1"));
+        CHECK(read_bytes(tools / "xorpad.bin") == key);
+        const std::string script = read_text(tools / "encrypt_banks.ps1");
+        CHECK(script.find("-bxor") != std::string::npos);
+        CHECK(script.find("0x42") != std::string::npos);
+
+        const std::string wproj = read_text(report.project_file);
+        CHECK(wproj.find("Encrypt SoundBank Headers") != std::string::npos);
+        CHECK(wproj.find("Tools\\encrypt_banks.ps1") != std::string::npos);
+        if (version == ProjectVersion::Wwise2019_2) {
+            CHECK(wproj.find("CopyStreamedFilesExePath") != std::string::npos);
+        }
+    }
+
+    // 2. Disabled with encrypt_banks = false.
+    {
+        TempDir temp("wq_export_xorpad_off");
+        const auto bank_file = make_bank_dir(temp);
+        auto ws = load_ws(bank_file, key, false);
+
+        ProjectExportOptions opts;
+        opts.folder = temp.path / "out";
+        opts.write_audio = false;
+        opts.encrypt_banks = false;
+        const auto report = export_project(ws, opts);
+
+        CHECK_FALSE(fs::exists(opts.folder / "Tools"));
+        CHECK(read_text(report.project_file).find("encrypt_banks.ps1") == std::string::npos);
+    }
+
+    // 3. Unencrypted workspace without xorpad.
+    {
+        TempDir temp("wq_export_xorpad_none");
+        const auto bank_file = make_bank_dir(temp);
+        auto ws = load_ws(bank_file, std::nullopt, false);
+
+        ProjectExportOptions opts;
+        opts.folder = temp.path / "out";
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+
+        CHECK_FALSE(fs::exists(opts.folder / "Tools"));
+        CHECK(read_text(report.project_file).find("encrypt_banks.ps1") == std::string::npos);
+    }
+
+    // 4. Recovered xorpad emits a warning note.
+    {
+        TempDir temp("wq_export_xorpad_recovered");
+        const auto bank_file = make_bank_dir(temp);
+        auto ws = load_ws(bank_file, key, true);
+
+        ProjectExportOptions opts;
+        opts.folder = temp.path / "out";
+        opts.write_audio = false;
+        opts.language = i18n::Language::English;
+        const auto report = export_project(ws, opts);
+
+        CHECK(fs::is_regular_file(opts.folder / "Tools" / "xorpad.bin"));
+        const bool has_warning = std::ranges::any_of(report.notes, [](const std::string& note) {
+            return note.find("recovered xorpad.bin") != std::string::npos;
+        });
+        CHECK(has_warning);
+    }
+}

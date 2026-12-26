@@ -1380,6 +1380,7 @@ constexpr Entry kEnglish[] = {
     {Text::ProjectExportWithoutAudio, "Export without audio"},
     {Text::ProjectExportSharedOriginals, "Use an existing Originals folder"},
     {Text::ProjectExportObjectPaths, "Use object folders from Wwise reports"},
+    {Text::ProjectExportEncryptBanks, "Encrypt generated bank headers (xorpad.bin)"},
     {Text::ProjectExportSourcePaths, "Use WAV paths from the JSON report"},
     {Text::ProjectChooseOriginals, "Choose the folder of an existing Wwise project"},
     {Text::ProjectChooseBaseForExport, "Choose the existing Wwise project folder or a subfolder for the add-on"},
@@ -1493,6 +1494,9 @@ constexpr Entry kEnglish[] = {
     {Text::ExportOriginalsNotFound, "Originals folder not found: %1"},
     {Text::ExportOriginalsDifferent, "Kept an existing WAV that differs from the decoded audio: %1"},
     {Text::ExportOriginalsMissing, "WAV files missing from the shared Originals folder: %1"},
+    {Text::ExportXorpadRecovered,
+     "A recovered xorpad.bin was written to the project: language or flag bytes may differ from the game's original "
+     "key."},
 };
 
 constexpr Table kTable = make_table(kEnglish);

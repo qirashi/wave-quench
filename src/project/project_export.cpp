@@ -173,6 +173,22 @@ void write_audio(const Workspace& workspace, const ProjectModel& model, const st
 
 constexpr std::array kVersions{ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1};
 
+std::vector<std::uint8_t> resolve_project_xorpad(const Workspace& workspace) {
+    if (workspace.has_xorpad()) {
+        return *workspace.bank_options().xorpad;
+    }
+    for (const auto& bank : workspace.banks()) {
+        if (!bank.root) {
+            continue;
+        }
+        const auto key = bank.root->reader().xorpad();
+        if (!key.empty()) {
+            return {key.begin(), key.end()};
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 std::span<const ProjectVersion> project_versions() {
@@ -221,6 +237,12 @@ ProjectExportReport export_project(const Workspace& workspace, const ProjectExpo
         write_audio(workspace, model, originals, options, report, progress);
     }
 
+    if (options.encrypt_banks) {
+        model.xorpad = resolve_project_xorpad(workspace);
+        if (!model.xorpad.empty() && workspace.has_xorpad() && workspace.xorpad_recovered()) {
+            report.notes.emplace_back(i18n::text(options.language, Text::ExportXorpadRecovered));
+        }
+    }
     write_project_files(model, options.folder, options.version, options.language);
     report.project_file = options.folder / wwiser::utf8_to_path(model.name + ".wproj");
     report.work_units = model.work_units.size();
