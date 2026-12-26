@@ -17,23 +17,34 @@ The file is UTF-8 text with one name per line.
 
 ```text
 # Comment
+@version  1
 @name     WoT Blitz
 @title    События
 @title:en Events
-
-[Events]
-Play_tank_shot
 
 [Switches]
 SWITCH_int_eng_accel
   accel_on
   accel_off
+
+[States]
+STATE_underwater
+  STATE_underwater_off
+  STATE_underwater_on
+
+[Ungrouped]
+# [Events]
+Play_tank_shot
+STATE_some_orphan_value
 ```
 
 - The program computes each ID when it loads the database, using the 32-bit FNV-1 hash of the lowercase name. Unused names have no effect.
 - A line beginning with `#` is a comment.
-- Section headers `[...]` organize the list. Lookup uses the hash directly and does not check the section or object type.
-- Leading spaces and tabs are ignored. Indentation can show values within a group.
+- Section headers `[...]`. `@version 1` defines only three sections: `[States]`, `[Switches]`, and `[Ungrouped]`.
+  - `[States]` and `[Switches]` accept only strict Wwise identifiers (`[a-zA-Z_][a-zA-Z0-9_]*`, not starting with a digit); leading spaces or tabs bind values to the group line above (during Wwise project export, they restore values absent from compiled banks, and duplicates across different groups are preserved). An indented value without a parent group above is rejected with a warning.
+  - `[Ungrouped]` accepts extended names (buses, languages) and ignores indentation. Write visual sub-headings inside it as comments (for example `# [Events]`, `# [Buses]`).
+  - Unknown `[...]` headers emit a warning and are read as `[Ungrouped]` for forward compatibility with future format versions.
+- `@version` specifies the database format version (currently `1`) for compatibility with future revisions.
 - `@name` gives the database name in **Name bases** and defaults to the filename. `@title` sets the **Description** column, for example `Events`.
 - Append an interface language code after a colon to localize a tag, as in `@name:en` and `@title:ru`. The interface prefers its own language, then the unqualified tag, then the first entry in the file. A single unqualified tag is sufficient. Repeating a tag with the same code replaces the earlier value.
 - The loader ignores other `@` tags and logs a warning with the line number of the first one. This keeps databases with new tags readable in older versions.

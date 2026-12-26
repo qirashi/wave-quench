@@ -1261,6 +1261,7 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesReadTheListAndContentsOf, "Reload the list and contents after editing the files"},
     {Text::NameBasesReload, "Reload"},
     {Text::NameBasesUnknownTagsSkipped, "Unknown tags skipped: %1 lines, the first is %2"},
+    {Text::NameBasesUnknownSections, "Unknown sections read as ungrouped: %1 lines, the first is %2"},
     {Text::NameBasesWithTheProgram, " (with the program)"},
     {Text::NameBasesBundled, "Bundled bases"},
     {Text::NameBasesUser, "User bases"},

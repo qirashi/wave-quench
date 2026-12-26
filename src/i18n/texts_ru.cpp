@@ -1256,6 +1256,7 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesReadTheListAndContentsOf, "Перечитать список и содержимое после правки файлов"},
     {Text::NameBasesReload, "Перечитать"},
     {Text::NameBasesUnknownTagsSkipped, "Пропущены неизвестные теги: %1 строк, первая — %2"},
+    {Text::NameBasesUnknownSections, "Неизвестные секции прочитаны без групп: %1 строк, первая — %2"},
     {Text::NameBasesWithTheProgram, " (с программой)"},
     {Text::NameBasesBundled, "Встроенные базы"},
     {Text::NameBasesUser, "Пользовательские базы"},

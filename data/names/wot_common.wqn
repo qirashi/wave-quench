@@ -6,6 +6,7 @@
 # только если его хеш стоит в банке в поле для этого вида имён.
 # Имена озвучек также сверены по папкам банков WoT EU 2.4.2.1.
 # Отступ — значения группы или вложенные шины.
+@version  1
 @name     World of Tanks + Мир танков
 @name:en  World of Tanks + Mir Tankov
 @title    Переключатели, состояния, параметры, шины, эффекты, банки
@@ -111,6 +112,8 @@ SWITCH_int_turret_start_slow
   SWITCH_int_turret_start_on_slow
   SWITCH_int_turret_start_off_slow
 SWITCH_int_turret_stop_slow
+  SWITCH_int_turret_stop_on_slow
+  SWITCH_int_turret_stop_off_slow
 SWITCH_int_turret_rotation_slow
   SWITCH_int_turret_rotation_off_slow
   SWITCH_int_turret_rotation_manual_slow
@@ -139,6 +142,8 @@ SWITCH_int_trds_gear_02
   SWITCH_int_trds_gear_on
   SWITCH_int_trds_gear_off
 SWITCH_int_trds_gear_03
+  SWITCH_int_trds_gear_on
+  SWITCH_int_trds_gear_off
 SWITCH_ext_surfaceType
   SWITCH_ext_surfaceType_ground
   SWITCH_ext_surfaceType_sand
@@ -154,11 +159,23 @@ SWITCH_int_trds_phys_gear_02
   SWITCH_int_trds_phys_gear_on
   SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_03
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_08
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_04
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_05
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_06
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_phys_gear_07
+  SWITCH_int_trds_phys_gear_on
+  SWITCH_int_trds_phys_gear_off
 SWITCH_int_trds_start
   SWITCH_int_trds_start_on
   SWITCH_int_trds_start_off
@@ -187,6 +204,8 @@ SWITCH_int_trds_slow
   SWITCH_int_trds_slow_on
   SWITCH_int_trds_slow_off
 SWITCH_int_trds_creak_stop
+  SWITCH_int_trds_stop_on
+  SWITCH_int_trds_stop_off
 SWITCH_int_friction
   SWITCH_int_friction_off
   SWITCH_int_friction_on
@@ -203,17 +222,35 @@ SWITCH_int_trds_npc_stop
   SWITCH_int_trds_npc_stop_on
   SWITCH_int_trds_npc_stop_off
 SWITCH_int_eng_accel_old_phys
+  SWITCH_int_eng_accel_on
+  SWITCH_int_eng_accel_off
 SWITCH_int_eng_decel_old_phys
+  SWITCH_int_eng_decel_on
+  SWITCH_int_eng_decel_off
 SWITCH_int_eng_decel_small_old_phys
+  SWITCH_int_eng_decel_small_on
+  SWITCH_int_eng_decel_small_off
 SWITCH_int_distance_engine_treads_trigger
   SWITCH_int_distance_engine_treads_trigger_on
   SWITCH_int_distance_engine_treads_trigger_off
 SWITCH_int_eng_gearShift_old_physic
+  SWITCH_int_eng_gearShift_on
+  SWITCH_int_eng_gearShift_off
 SWITCH_int_trds_fast_old_phys
+  SWITCH_int_trds_fast_on
+  SWITCH_int_trds_fast_off
 SWITCH_int_trds_rotation_old_phys
+  SWITCH_int_trds_rotation_on
+  SWITCH_int_trds_rotation_off
 SWITCH_int_trds_slow_old_phys
+  SWITCH_int_trds_slow_on
+  SWITCH_int_trds_slow_off
 SWITCH_int_trds_creak_stop_old_phys
+  SWITCH_int_trds_stop_on
+  SWITCH_int_trds_stop_off
 SWITCH_int_friction_old_phys
+  SWITCH_int_friction_off
+  SWITCH_int_friction_on
 SWITCH_int_decel_silence_or_sample
   SWITCH_int_decel_silence
   SWITCH_int_decel_sample
@@ -221,10 +258,14 @@ SWITCH_ext_postMortem
   SWITCH_ext_postMortem_pc
   SWITCH_ext_postMortem_npc
 SWITCH_int_accel_silence_or_sample
+  SWITCH_int_decel_silence
+  SWITCH_int_decel_sample
 SWITCH_int_eng_start_stop_pc
   SWITCH_int_eng_stop
   SWITCH_int_eng_start
 SWITCH_int_eng_start_stop_npc
+  SWITCH_int_eng_stop
+  SWITCH_int_eng_start
 SWITCH_int_trds_type
   SWITCH_int_trds_type_light_01
   SWITCH_int_trds_type_light_02
@@ -241,6 +282,8 @@ SWITCH_int_trds_type
   SWITCH_int_trds_type_trds_heavy
   SWITCH_int_trds_type_trds_modern
 SWITCH_int_eng_gearShift_neutral_old_physic
+  SWITCH_int_eng_gearShift_on
+  SWITCH_int_eng_gearShift_off
 SWITCH_int_key_left
   SWITCH_int_key_left_pressed
   SWITCH_int_key_left_released
@@ -248,7 +291,11 @@ SWITCH_int_key_right
   SWITCH_int_key_right_pressed
   SWITCH_int_key_right_released
 SWITCH_int_wheels_slide_friction
+  SWITCH_int_friction_off
+  SWITCH_int_friction_on
 SWITCH_int_wheels_friction
+  SWITCH_int_friction_off
+  SWITCH_int_friction_on
 SWITCH_int_wheels_turn
   SWITCH_int_wheels_turn_left
   SWITCH_int_wheels_right
@@ -260,8 +307,11 @@ SWITCH_ext_vo_gender
   SWITCH_ext_vo_gender_male
   SWITCH_ext_vo_gender_female
 wpn_auto_duck_30ms
+  wpn_auto_duck_30ms
   wpn_auto_duck_0ms
 wpn_auto_duck_50ms
+  wpn_auto_duck_50ms
+  wpn_auto_duck_0ms
 SWITCH_ext_wpn_reflection
   SWITCH_ext_wpn_reflection_delay_short
   SWITCH_ext_wpn_reflection_open
@@ -270,9 +320,6 @@ SWITCH_ext_wpn_reflection
   SWITCH_ext_wpn_reflection_indoor_big
 # Из файлов игры
 SWITCH_ext_shell_ejection_autoshoot
-  SWITCH_ext_AY_drone_02
-  SWITCH_ext_fort_rush_vo_language_EN
-  SWITCH_ext_pm3_reward_honor
 
 [States]
 STATE_viewPlayMode
@@ -377,10 +424,13 @@ STATE_acc_dashboard
 STATE_mode_selector
   STATE_mode_selector_on
   STATE_mode_selector_off
+STATE_hangar_place_tasks
   STATE_hangar_place_tasks_daily
   STATE_hangar_place_tasks_battle_pass
   STATE_hangar_place_tasks_missions
   STATE_hangar_place_tasks_events
+  STATE_hangar_place_tasks_battle_matters
+  STATE_hangar_place_tasks_preview
 STATE_hangar_filtered
   STATE_hangar_filtered_on
   STATE_hangar_filtered_off
@@ -422,18 +472,15 @@ STATE_cons_spall_liner
   STATE_cons_spall_liner_off
 # Из файлов игры
 STATE_ext_abl_accel
-STATE_ext_abl_concentration
-STATE_ext_abl_pillbox_engine_damage
-  STATE_ev_gp_deathzone_aoe_exit
   STATE_ext_abl_accel_both
   STATE_ext_abl_accel_none
   STATE_ext_abl_accel_one
+STATE_ext_abl_concentration
   STATE_ext_abl_concentration_off
   STATE_ext_abl_concentration_on
+STATE_ext_abl_pillbox_engine_damage
   STATE_ext_abl_pillbox_engine_damage_off
   STATE_ext_abl_pillbox_engine_damage_on
-  STATE_hangar_place_tasks_battle_matters
-  STATE_hangar_place_tasks_preview
 
 # Группы из звуковых констант игры, сверенные с Init.bnk.
 STATE_BR_gameplay
@@ -443,7 +490,8 @@ STATE_rank_ambient
 STATE_rank_level
   STATE_rank_level_05
 
-[Game Parameters]
+[Ungrouped]
+# [Game Parameters]
 RTPC_ext_wind_intensity
 RTPC_int_wind_intensity_sc_transfer
 RTPC_ext_camera_height
@@ -661,7 +709,7 @@ RTPC_ext_qfg_shell_remain
   RTPC_ext_gun_temperature_slew_global
   RTPC_ext_hw_gp_boss_hp
 
-[Triggers]
+# [Triggers]
 overlord_stinger
 himmelsdorf_stinger
 steppes_stinger
@@ -705,7 +753,7 @@ kharkiv
 berlin_stinger
 perl_river
 
-[Buses]
+# [Buses]
 Master Audio Bus
   HDR_dbc
     Additional_post_effects
@@ -962,7 +1010,7 @@ Master Secondary Bus
   open_bundle
   paragons
 
-[Effects]
+# [Effects]
 New_Wwise_Flanger
 ev_football_distortion_eng
 ev_halloween_music_result
@@ -1093,11 +1141,11 @@ ptototype_eq_01
 wpn_body_eq_brighter
 wpn_hishelf_6000hz_3db
 
-[Audio Devices]
+# [Audio Devices]
 System
 No_Output
 
-[Acoustic Textures]
+# [Acoustic Textures]
 # Из файлов игры
 Brick
 Carpet
@@ -1107,7 +1155,7 @@ Fabric
 Tile
 Wood
 
-[Languages]
+# [Languages]
 # Из файлов игры
 BB25_Jove
 BB25_LeBwa
@@ -1298,7 +1346,7 @@ Custom_ja_JP_gup_mika
 Custom_ja_JP_gup_nakajima
 YHA_zh_CN
 
-[Banks]
+# [Banks]
 # Имена файлов банков обеих игр
 abilities
 ability
@@ -1455,3 +1503,9 @@ voiceover
 wdr
 wheel_vehicle_GUI
 wpn
+
+# Переключатели и состояния без известной родительской группы
+SWITCH_ext_AY_drone_02
+SWITCH_ext_fort_rush_vo_language_EN
+SWITCH_ext_pm3_reward_honor
+STATE_ev_gp_deathzone_aoe_exit

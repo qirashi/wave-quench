@@ -1048,6 +1048,7 @@ enum class Text : std::uint16_t {
     NameBasesReadTheListAndContentsOf,
     NameBasesReload,
     NameBasesUnknownTagsSkipped,
+    NameBasesUnknownSections,
     NameBasesWithTheProgram,
     NameBasesBundled,
     NameBasesUser,

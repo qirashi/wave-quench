@@ -97,6 +97,24 @@ void ProjectBuilder::collect() {
         collect_env_settings(*bank);
     }
     for_each_canonical([this](const wwiser::Object& item) { collect_object(item); });
+    collect_named_group_values();
+}
+
+void ProjectBuilder::collect_named_group_values() {
+    const wwiser::Names* names = workspace_.names();
+    if (names == nullptr) {
+        return;
+    }
+    for (auto& [id, group] : state_groups_) {
+        for (const std::int64_t value : names->group_values(id, true)) {
+            group.add_value(value);
+        }
+    }
+    for (auto& [id, group] : switch_groups_) {
+        for (const std::int64_t value : names->group_values(id, false)) {
+            group.add_value(value);
+        }
+    }
 }
 
 void ProjectBuilder::for_each_canonical(const std::function<void(const wwiser::Object&)>& visit) const {

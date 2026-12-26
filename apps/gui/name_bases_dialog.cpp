@@ -70,6 +70,11 @@ QString skipped_lines(const NameBase& base) {
                      .arg(base.unknown_tag_lines.size())
                      .arg(base.unknown_tag_lines.front());
     }
+    if (!base.unknown_section_lines.empty()) {
+        lines << tx(Text::NameBasesUnknownSections)
+                     .arg(base.unknown_section_lines.size())
+                     .arg(base.unknown_section_lines.front());
+    }
     return lines.join(QLatin1Char('\n'));
 }
 

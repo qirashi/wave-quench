@@ -8,6 +8,7 @@
 #include "project/xml.h"
 
 #include <wwiser/finder.h>
+#include <wwiser/fnv.h>
 #include <wwiser/parser.h>
 
 #include "../external/wwiserlib/tests/bank_builder.h"
@@ -18,6 +19,7 @@
 #include <bit>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -479,4 +481,237 @@ TEST_CASE("Wwise 2023.1 export recovers Convolution Reverb IR and writes SoundEn
     const std::string xml = read_text(effects_wwu);
     CHECK(xml.find("Name=\"SoundEngineBlockSize\" Type=\"int32\" Value=\"256\"") != std::string::npos);
     CHECK(xml.find("Name=\"FullPrecisionMedia\" Type=\"bool\" Value=\"True\"") != std::string::npos);
+}
+
+namespace {
+
+// Minimal v150 bank with one sound referencing a StateGroup (only *_on state)
+// and one SwitchContainer referencing two SwitchGroups (only one switch each).
+std::vector<std::uint8_t> bank_with_sync_groups(std::uint32_t state_group, std::uint32_t state_on,
+                                                std::uint32_t switch_group_a, std::uint32_t switch_a1,
+                                                std::uint32_t switch_group_b, std::uint32_t switch_b1) {
+    auto write_node_base = [&](BankBuilder& out, std::uint32_t parent, bool with_state) {
+        out.u8(0).u8(0).u8(0).u8(0).u32(0).u32(parent).u8(0);  // fx(2), metadata(2), override, parent, priority
+        out.u8(0).u8(0);                                        // empty property bundles
+        out.u8(0);                                              // positioning
+        out.u8(0).u32(0);                                       // aux
+        out.u8(0).u8(0).u16(0).u8(0).u8(0);                     // advanced
+        if (with_state) {
+            append_states_v150(out, {0}, state_group, state_on);
+        } else {
+            append_var(out, 0);
+            append_var(out, 0);
+        }
+        out.u16(0);  // InitialRTPC
+    };
+
+    BankBuilder snd;
+    snd.u32(101).u32(0x00040001).u8(0).u32(201).u32(0).u8(0);  // SFX sound
+    write_node_base(snd, 0, true);
+
+    auto make_sw = [&](std::uint32_t id, std::uint32_t group_id, std::uint32_t value_id) {
+        BankBuilder sw;
+        sw.u32(id);
+        write_node_base(sw, 0, false);
+        sw.u8(0).u32(group_id).u32(value_id).u8(0);  // eGroupType=Switch
+        sw.u32(0);                                   // children
+        sw.u32(1).u32(value_id).u32(0);              // SwitchList: 1 item, 0 nodes
+        sw.u32(0);                                   // switch params
+        return sw;
+    };
+    const auto sw_a = make_sw(102, switch_group_a, switch_a1);
+    const auto sw_b = make_sw(103, switch_group_b, switch_b1);
+
+    BankBuilder hirc;
+    hirc.u32(3);
+    hirc.u8(0x02).u32(static_cast<std::uint32_t>(snd.data().size()));
+    append_bytes(hirc, snd.data());
+    hirc.u8(0x06).u32(static_cast<std::uint32_t>(sw_a.data().size()));
+    append_bytes(hirc, sw_a.data());
+    hirc.u8(0x06).u32(static_cast<std::uint32_t>(sw_b.data().size()));
+    append_bytes(hirc, sw_b.data());
+
+    BankBuilder bkhd;
+    bkhd.u32(150).u32(9999).u32(0).u32(0).u32(0);
+    bkhd.u32(0).u32(0).u32(0).u32(0).u32(0);  // dwSoundBankType + 16-byte abyBankHash (v143+)
+
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd);
+    bank.chunk("HIRC", hirc);
+    return bank.data();
+}
+
+}  // namespace
+
+TEST_CASE("project export recovers missing states and switches from companion files and .wqn") {
+    const auto sg = wwiser::fnv::hash("SG_Flag");
+    const auto st_off = wwiser::fnv::hash("SG_Flag_off");
+    const auto st_on = wwiser::fnv::hash("SG_Flag_on");
+    const auto sw_a = wwiser::fnv::hash("SW_One");
+    const auto sw_b = wwiser::fnv::hash("SW_Two");
+    const auto sw_on = wwiser::fnv::hash("Shared_On");
+    const auto bank_bytes = bank_with_sync_groups(sg, st_on, sw_a, sw_on, sw_b, sw_on);
+
+    auto run_case = [&](const char* case_name, auto&& setup_companion) {
+        TempDir dir(case_name);
+        const auto bank_file = dir.path / "Sync.bnk";
+        const auto out_dir = dir.path / "Project";
+        write_raw(bank_file, bank_bytes);
+        NameSources sources;
+        setup_companion(dir.path, sources);
+
+        Workspace ws;
+        const InputFile inputs[] = {{bank_file, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, {}));
+        REQUIRE(ws.roots().size() == 1);
+        REQUIRE(ws.roots()[0]->error_count() == 0);
+        auto names = load_names(ws.roots(), sources, {});
+        ws.set_names(names.names);
+
+        ProjectExportOptions options;
+        options.folder = out_dir;
+        options.version = ProjectVersion::Wwise2023_1;
+        options.write_audio = false;
+        (void)export_project(ws, options);
+
+        const std::string states_xml = read_text(out_dir / "States" / "Default Work Unit.wwu");
+        const std::string switches_xml = read_text(out_dir / "Switches" / "Default Work Unit.wwu");
+        return std::pair{states_xml, switches_xml};
+    };
+
+    // 1. SoundbanksInfo.xml (with an unrelated StateGroup that must NOT be added).
+    {
+        const auto [states_xml, switches_xml] = run_case("wq_export_sync_xml", [&](const fs::path& dir, NameSources&) {
+            const std::string xml = std::format(R"(
+<SoundBanksInfo>
+  <SoundBanks>
+    <SoundBank Id="1">
+      <StateGroups>
+        <StateGroup Id="{}" Name="SG_Flag">
+          <States>
+            <State Id="{}" Name="None"/>
+            <State Id="{}" Name="SG_Flag_off"/>
+            <State Id="{}" Name="SG_Flag_on"/>
+          </States>
+        </StateGroup>
+        <StateGroup Id="{}" Name="SG_Unrelated">
+          <States>
+            <State Id="{}" Name="SG_Unrelated_val"/>
+          </States>
+        </StateGroup>
+      </StateGroups>
+      <SwitchGroups>
+        <SwitchGroup Id="{}" Name="SW_One">
+          <Switches>
+            <Switch Id="{}" Name="Shared_On"/>
+            <Switch Id="{}" Name="Shared_Off"/>
+          </Switches>
+        </SwitchGroup>
+      </SwitchGroups>
+    </SoundBank>
+  </SoundBanks>
+</SoundBanksInfo>
+)",
+                sg, wwiser::fnv::hash("None"), st_off, st_on, wwiser::fnv::hash("SG_Unrelated"),
+                wwiser::fnv::hash("SG_Unrelated_val"), sw_a, sw_on, wwiser::fnv::hash("Shared_Off"));
+            write_raw(dir / "SoundbanksInfo.xml", {xml.begin(), xml.end()});
+        });
+        CHECK(states_xml.find("Name=\"SG_Flag\"") != std::string::npos);
+        CHECK(states_xml.find("Name=\"None\"") != std::string::npos);
+        CHECK(states_xml.find("Name=\"SG_Flag_on\"") != std::string::npos);
+        CHECK(states_xml.find("Name=\"SG_Flag_off\"") != std::string::npos);
+        CHECK(states_xml.find("SG_Unrelated") == std::string::npos);
+        CHECK(switches_xml.find("Name=\"Shared_On\"") != std::string::npos);
+        CHECK(switches_xml.find("Name=\"Shared_Off\"") != std::string::npos);
+    }
+
+    // 2. SoundbanksInfo.json
+    {
+        const auto [states_xml, switches_xml] = run_case("wq_export_sync_json", [&](const fs::path& dir, NameSources&) {
+            const std::string json = R"({
+  "SoundBanksInfo": {
+    "SoundBanks": [{
+      "StateGroups": [{
+        "Name": "SG_Flag",
+        "States": [
+          {"Name": "None"},
+          {"Name": "SG_Flag_off"},
+          {"Name": "SG_Flag_on"}
+        ]
+      }],
+      "SwitchGroups": [{
+        "Name": "SW_One",
+        "Switches": [
+          {"Name": "Shared_On"},
+          {"Name": "Shared_Off"}
+        ]
+      }]
+    }]
+  }
+})";
+            write_raw(dir / "SoundbanksInfo.json", {json.begin(), json.end()});
+        });
+        CHECK(states_xml.find("Name=\"SG_Flag_off\"") != std::string::npos);
+        CHECK(switches_xml.find("Name=\"Shared_Off\"") != std::string::npos);
+    }
+
+    // 3. Wwise_IDs.h
+    {
+        const auto [states_xml, switches_xml] = run_case("wq_export_sync_hdr", [&](const fs::path& dir, NameSources&) {
+            const std::string hdr = std::format(R"(
+namespace AK
+{{
+    namespace STATES
+    {{
+        namespace SG_Flag
+        {{
+            static const AkUniqueID GROUP = {}U;
+            namespace STATE
+            {{
+                static const AkUniqueID NONE = {}U;
+                static const AkUniqueID SG_FLAG_OFF = {}U;
+                static const AkUniqueID SG_FLAG_ON = {}U;
+            }}
+        }}
+    }}
+}}
+)",
+                sg, wwiser::fnv::hash("NONE"), st_off, st_on);
+            write_raw(dir / "Wwise_IDs.h", {hdr.begin(), hdr.end()});
+        });
+        CHECK(states_xml.find("Name=\"SG_FLAG_OFF\"") != std::string::npos);
+        CHECK(states_xml.find("Name=\"SG_FLAG_ON\"") != std::string::npos);
+        (void)switches_xml;
+    }
+
+    // 4. .wqn name base with shared values across SW_One and SW_Two, plus [Ungrouped].
+    {
+        const auto [states_xml, switches_xml] = run_case("wq_export_sync_wqn", [&](const fs::path& dir, NameSources& s) {
+            const std::string wqn =
+                "@version 1\n"
+                "[States]\n"
+                "SG_Flag\n"
+                "  SG_Flag_off\n"
+                "  SG_Flag_on\n"
+                "[Switches]\n"
+                "SW_One\n"
+                "  Shared_On\n"
+                "  Shared_Off\n"
+                "SW_Two\n"
+                "  Shared_On\n"
+                "  Shared_Off\n"
+                "[Ungrouped]\n"
+                "SG_Flag_orphan\n";
+            const auto wqn_file = dir / "test.wqn";
+            write_raw(wqn_file, {wqn.begin(), wqn.end()});
+            s.bases.push_back(wqn_file);
+        });
+        CHECK(states_xml.find("Name=\"SG_Flag_off\"") != std::string::npos);
+        CHECK(states_xml.find("Name=\"SG_Flag_on\"") != std::string::npos);
+        CHECK(states_xml.find("SG_Flag_orphan") == std::string::npos);
+        // Both SW_One and SW_Two must receive Shared_Off.
+        const auto first_off = switches_xml.find("Name=\"Shared_Off\"");
+        REQUIRE(first_off != std::string::npos);
+        CHECK(switches_xml.find("Name=\"Shared_Off\"", first_off + 1) != std::string::npos);
+    }
 }

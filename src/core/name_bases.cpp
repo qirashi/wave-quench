@@ -7,6 +7,7 @@
 #include <wwiser/value.h>
 
 #include <algorithm>
+#include <charconv>
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
@@ -44,6 +45,14 @@ void read_tag(std::string_view line, std::size_t number, NameBase& base) {
         base.name.set(language, value);
     } else if (tag == "title") {
         base.title.set(language, value);
+    } else if (tag == "version") {
+        int parsed = 0;
+        const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+        if (language.empty() && error == std::errc{} && end == value.data() + value.size() && parsed >= 1) {
+            base.version = parsed;
+        } else {
+            base.unknown_tag_lines.push_back(number);
+        }
     } else {
         base.unknown_tag_lines.push_back(number);
     }
@@ -77,6 +86,9 @@ NameBase read_name_base(const std::filesystem::path& file) {
     }
     NameBase base;
     base.file = file;
+    enum class Section { Ungrouped, States, Switches };
+    Section section = Section::Ungrouped;
+    std::optional<std::size_t> current_group;
     std::unordered_set<std::string> seen;
     std::string line;
     for (std::size_t number = 1; std::getline(in, line); ++number) {
@@ -84,20 +96,60 @@ NameBase read_name_base(const std::filesystem::path& file) {
         if (number == 1 && text.starts_with(kUtf8Bom)) {
             text.remove_prefix(kUtf8Bom.size());
         }
+        const bool indented = !text.empty() && (text.front() == ' ' || text.front() == '\t');
         text = trim(text);
-        // Comments and sections, which only keep the file in order.
-        if (text.empty() || text.starts_with('#') || (text.starts_with('[') && text.ends_with(']'))) {
+        // Comments and sections. [States] and [Switches] group indented values under the group above.
+        if (text.empty() || text.starts_with('#')) {
+            continue;
+        }
+        if (text.starts_with('[') && text.ends_with(']')) {
+            const std::string name = lowercase(trim(text.substr(1, text.size() - 2)));
+            if (name == "states") {
+                section = Section::States;
+            } else if (name == "switches") {
+                section = Section::Switches;
+            } else if (name == "ungrouped") {
+                section = Section::Ungrouped;
+            } else {
+                base.unknown_section_lines.push_back(number);
+                section = Section::Ungrouped;
+            }
+            current_group.reset();
             continue;
         }
         if (text.starts_with('@')) {
             read_tag(text, number, base);
             continue;
         }
-        if (!hashable(text)) {
+        const std::string low = lowercase(text);
+        if (section == Section::States || section == Section::Switches) {
+            if (!wwiser::fnv::is_hashable(low) || (indented && !current_group)) {
+                base.rejected_lines.push_back(number);
+                continue;
+            }
+            auto& groups = section == Section::States ? base.state_groups : base.switch_groups;
+            if (!indented) {
+                const auto found = std::ranges::find_if(
+                    groups, [&](const SyncGroupEntry& entry) { return lowercase(entry.group) == low; });
+                if (found != groups.end()) {
+                    current_group = static_cast<std::size_t>(found - groups.begin());
+                } else {
+                    current_group = groups.size();
+                    groups.push_back({std::string(text), {}});
+                }
+            } else {
+                auto& values = groups[*current_group].values;
+                const bool exists = std::ranges::any_of(
+                    values, [&](const std::string& existing) { return lowercase(existing) == low; });
+                if (!exists) {
+                    values.emplace_back(text);
+                }
+            }
+        } else if (!hashable(text)) {
             base.rejected_lines.push_back(number);
             continue;
         }
-        if (seen.insert(lowercase(text)).second) {
+        if (seen.insert(low).second) {
             base.names.emplace_back(text);
         }
     }
@@ -126,6 +178,16 @@ std::size_t add_name_base(wwiser::Names& names, const NameBase& base) {
         names.add(std::nullopt, name, {}, {}, wwiser::OnRepeat::Ignore, true);
         added += names.size() - before;
     }
+    const auto add_groups = [&names](const std::vector<SyncGroupEntry>& groups, bool state) {
+        for (const SyncGroupEntry& entry : groups) {
+            const auto group_id = wwiser::fnv::hash(entry.group);
+            for (const std::string& value : entry.values) {
+                names.add_group_value(group_id, wwiser::fnv::hash(value), state);
+            }
+        }
+    };
+    add_groups(base.state_groups, true);
+    add_groups(base.switch_groups, false);
     return added;
 }
 

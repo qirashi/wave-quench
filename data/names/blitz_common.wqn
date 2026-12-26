@@ -3,6 +3,7 @@
 # Из проекта Wwise с именами (Tanks Blitz), SoundbanksInfo.json обеих игр
 # и проектов модов (стандартные эффекты и устройства Wwise). Отступ —
 # значения группы или вложенные шины.
+@version  1
 @name     Tanks Blitz + WoT Blitz
 @title    Переключатели, состояния, параметры, шины, эффекты
 @title:en Switches, states, parameters, buses, effects
@@ -71,7 +72,8 @@ STATE_game_state
   STATE_game_state_battle
   STATE_game_state_hangar
 
-[Game Parameters]
+[Ungrouped]
+# [Game Parameters]
 RTPC_int_collision_distance_50m
 hardness
 load
@@ -138,7 +140,7 @@ RTPC_ext_transmission_speed
 FMOD_PITCH
 FMOD_VOLUME
 
-[Buses]
+# [Buses]
 # Дерево — как в банках Tanks Blitz 26.x. Имена вида name_xxxxxxx с
 # случайным хвостом — заглушки: строка подобрана под ID, настоящее имя не
 # найдено. Остальные — настоящие (из строк игры или подобраны перебором по
@@ -284,7 +286,7 @@ Motion Factory Bus
 # Имя для поиска в других версиях Blitz.
 02_eng_sniper_mode
 
-[Effects]
+# [Effects]
 Brick_Wall_Minus_1dB_Peak_Fast_Release
 Brick_Wall_Minus_6dB_Peak_Fast_Release
 Dialog_Maximizer_1
@@ -292,13 +294,13 @@ High_Pass_60Hz
 Medium
 Plate_Large
 
-[Audio Devices]
+# [Audio Devices]
 System
 System_01
 No_Output
 Default_Motion_Device
 
-[Banks]
+# [Banks]
 music_maps_skit
 tracks
 music_maps_japan

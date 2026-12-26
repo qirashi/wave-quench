@@ -170,6 +170,7 @@ private:
     void collect_music(std::string_view type, const NodeView& initial);
     void collect_action(const wwiser::Object& action);
     void collect_bus_use(std::int64_t id);
+    void collect_named_group_values();
     SyncGroup& state_group(std::int64_t id);
     SyncGroup& switch_group(std::int64_t id);
     GameParam& game_param(std::int64_t id);

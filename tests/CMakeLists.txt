@@ -29,4 +29,6 @@ target_compile_definitions(wavequench_project_tests PRIVATE
 add_test(NAME project.regression COMMAND wavequench_project_tests)
 add_executable(wavequench_utility_tests utility_tests.cpp)
 target_link_libraries(wavequench_utility_tests PRIVATE wavequench_core Catch2::Catch2WithMain)
+target_compile_definitions(wavequench_utility_tests PRIVATE
+    WQ_NAMES_DIR="${CMAKE_SOURCE_DIR}/data/names")
 add_test(NAME utility.regression COMMAND wavequench_utility_tests)

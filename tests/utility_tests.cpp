@@ -1,5 +1,6 @@
 #include "core/event_reports.h"
 #include "core/fnv_search.h"
+#include "core/name_bases.h"
 #include "core/version_compare.h"
 
 #include <wwiser/fnv.h>
@@ -266,4 +267,148 @@ TEST_CASE("EventReports and report_duration_differs handle JSON reports and edge
     reports_step.add_expected({});
     REQUIRE(reports_step.duration(1001).has_value());
     CHECK(reports_step.duration(1001)->max == 2.5);
+}
+
+TEST_CASE("read_name_base parses @version and groups [States]/[Switches] preserving duplicates") {
+    TempDir dir("wq_name_base_groups_test");
+
+    // Valid @version 1, grouped states/switches, shared values across groups, self-named switch, [Ungrouped].
+    const auto file = dir.path / "sample.wqn";
+    write_text_file(file,
+                    "@version 1\n"
+                    "@name Sample\n"
+                    "[States]\n"
+                    "SG_Flag\n"
+                    "  SG_Flag_off\n"
+                    "  SG_Flag_on\n"
+                    "[Switches]\n"
+                    "SW_One\n"
+                    "  Shared_Off\n"
+                    "  Shared_On\n"
+                    "SW_Two\n"
+                    "  Shared_Off\n"
+                    "  Shared_On\n"
+                    "wpn_auto_duck_30ms\n"
+                    "  wpn_auto_duck_30ms\n"
+                    "  wpn_auto_duck_0ms\n"
+                    "[Ungrouped]\n"
+                    "# [Events]\n"
+                    "Play_Sound\n"
+                    "  Indented_Event\n"
+                    "Orphan_State\n"
+                    "  Indented_Orphan\n"
+                    "01_fg\n"
+                    "Master Audio Bus\n");
+    const NameBase base = read_name_base(file);
+    CHECK(base.version == 1);
+    CHECK(base.rejected_lines.empty());
+    CHECK(base.unknown_tag_lines.empty());
+    CHECK(base.unknown_section_lines.empty());
+    REQUIRE(base.state_groups.size() == 1);
+    CHECK(base.state_groups[0].group == "SG_Flag");
+    CHECK(base.state_groups[0].values == std::vector<std::string>{"SG_Flag_off", "SG_Flag_on"});
+    REQUIRE(base.switch_groups.size() == 3);
+    CHECK(base.switch_groups[0].group == "SW_One");
+    CHECK(base.switch_groups[0].values == std::vector<std::string>{"Shared_Off", "Shared_On"});
+    CHECK(base.switch_groups[1].group == "SW_Two");
+    CHECK(base.switch_groups[1].values == std::vector<std::string>{"Shared_Off", "Shared_On"});
+    CHECK(base.switch_groups[2].group == "wpn_auto_duck_30ms");
+    CHECK(base.switch_groups[2].values == std::vector<std::string>{"wpn_auto_duck_30ms", "wpn_auto_duck_0ms"});
+    // Global names list stays deduplicated.
+    CHECK(std::ranges::count(base.names, "Shared_Off") == 1);
+    CHECK(std::ranges::count(base.names, "wpn_auto_duck_30ms") == 1);
+    CHECK(std::ranges::find(base.names, "01_fg") != base.names.end());
+    CHECK(std::ranges::find(base.names, "Master Audio Bus") != base.names.end());
+
+    // Unknown sections warn and are read as ungrouped without binding indented values.
+    const auto unknown_sec = dir.path / "unknown_sec.wqn";
+    write_text_file(unknown_sec,
+                    "@version 1\n"
+                    "[Events]\n"
+                    "Play_A\n"
+                    "  Play_Child\n"
+                    "[Custom]\n"
+                    "Bus Name\n");
+    const NameBase unk = read_name_base(unknown_sec);
+    CHECK(unk.unknown_section_lines == std::vector<std::size_t>{2, 5});
+    CHECK(unk.rejected_lines.empty());
+    CHECK(unk.state_groups.empty());
+    CHECK(unk.switch_groups.empty());
+    CHECK(unk.names == std::vector<std::string>{"Play_A", "Play_Child", "Bus Name"});
+
+    // [States] and [Switches] require strict Wwise identifiers and a parent group for indented lines.
+    const auto strict_file = dir.path / "strict.wqn";
+    write_text_file(strict_file,
+                    "@version 1\n"
+                    "[States]\n"
+                    "  Orphan_Before_Group\n"
+                    "01_bad\n"
+                    "Bad State\n"
+                    "SG_Valid\n"
+                    "  SG_Valid_on\n"
+                    "[Switches]\n"
+                    "  Orphan_Switch\n"
+                    "SW-Invalid\n"
+                    "SW_Valid\n"
+                    "  SW_Valid_on\n");
+    const NameBase strict = read_name_base(strict_file);
+    CHECK(strict.unknown_section_lines.empty());
+    CHECK(strict.rejected_lines == std::vector<std::size_t>{3, 4, 5, 9, 10});
+    REQUIRE(strict.state_groups.size() == 1);
+    CHECK(strict.state_groups[0].group == "SG_Valid");
+    CHECK(strict.state_groups[0].values == std::vector<std::string>{"SG_Valid_on"});
+    REQUIRE(strict.switch_groups.size() == 1);
+    CHECK(strict.switch_groups[0].group == "SW_Valid");
+    CHECK(strict.switch_groups[0].values == std::vector<std::string>{"SW_Valid_on"});
+    CHECK(strict.names == std::vector<std::string>{"SG_Valid", "SG_Valid_on", "SW_Valid", "SW_Valid_on"});
+
+    // Invalid and omitted @version.
+    const auto no_ver = dir.path / "nover.wqn";
+    write_text_file(no_ver, "Play_A\n");
+    CHECK_FALSE(read_name_base(no_ver).version.has_value());
+
+    const auto bad_ver = dir.path / "badver.wqn";
+    write_text_file(bad_ver,
+                    "@version 0\n"
+                    "@version abc\n"
+                    "@version:en 1\n"
+                    "Play_A\n");
+    const NameBase bad = read_name_base(bad_ver);
+    CHECK_FALSE(bad.version.has_value());
+    CHECK(bad.unknown_tag_lines.size() == 3);
+
+    // Bundled .wqn databases are clean, version 1, and use only valid sections.
+    const fs::path names_dir = WQ_NAMES_DIR;
+    const auto bundled = find_name_bases(names_dir);
+    REQUIRE(bundled.size() >= 6);
+    for (const auto& path : bundled) {
+        const NameBase b = read_name_base(path);
+        INFO(path.string());
+        CHECK(b.version == 1);
+        CHECK(b.rejected_lines.empty());
+        CHECK(b.unknown_tag_lines.empty());
+        CHECK(b.unknown_section_lines.empty());
+    }
+    const NameBase wot = read_name_base(names_dir / "wot_common.wqn");
+    const auto find_group = [](const std::vector<SyncGroupEntry>& groups, std::string_view name)
+        -> const SyncGroupEntry* {
+        const auto it = std::ranges::find(groups, name, &SyncGroupEntry::group);
+        return it == groups.end() ? nullptr : &*it;
+    };
+    const auto* mode_sel = find_group(wot.state_groups, "STATE_mode_selector");
+    REQUIRE(mode_sel != nullptr);
+    CHECK(mode_sel->values == std::vector<std::string>{"STATE_mode_selector_on", "STATE_mode_selector_off"});
+    const auto* tasks = find_group(wot.state_groups, "STATE_hangar_place_tasks");
+    REQUIRE(tasks != nullptr);
+    CHECK(std::ranges::find(tasks->values, "STATE_hangar_place_tasks_daily") != tasks->values.end());
+    CHECK(std::ranges::find(tasks->values, "STATE_hangar_place_tasks_battle_matters") != tasks->values.end());
+    const auto* gear03 = find_group(wot.switch_groups, "SWITCH_int_trds_gear_03");
+    REQUIRE(gear03 != nullptr);
+    CHECK(gear03->values == std::vector<std::string>{"SWITCH_int_trds_gear_on", "SWITCH_int_trds_gear_off"});
+    const auto* duck30 = find_group(wot.switch_groups, "wpn_auto_duck_30ms");
+    REQUIRE(duck30 != nullptr);
+    CHECK(duck30->values == std::vector<std::string>{"wpn_auto_duck_30ms", "wpn_auto_duck_0ms"});
+    const auto* duck50 = find_group(wot.switch_groups, "wpn_auto_duck_50ms");
+    REQUIRE(duck50 != nullptr);
+    CHECK(duck50->values == std::vector<std::string>{"wpn_auto_duck_50ms", "wpn_auto_duck_0ms"});
 }

@@ -7,12 +7,14 @@
 # или с действиями и содержимым событий в банках.
 # Секция — банк, где событие есть (сначала WoT); в конце — события
 # шаблонов, которых нет ни в одном банке.
+@version  1
 @name     World of Tanks + Мир танков
 @name:en  World of Tanks + Mir Tankov
 @title    События
 @title:en Events
 
-[abilities]
+[Ungrouped]
+# [abilities]
 abl_power_activation
 abl_power_activation_npc
 abl_power_disable
@@ -225,14 +227,14 @@ gui_abl_tda_stop_utility
 gui_abl_wd_ready
 gun_rld_115_152mm
 
-[ability]
+# [ability]
 ability_start_button
 ability_stop_button
 
-[account_dashboard]
+# [account_dashboard]
 ev_acc_dashboard_exit
 
-[achievements]
+# [achievements]
 ach_cup_hover
 ach_cup_score_long
 ach_cup_score_med
@@ -284,7 +286,7 @@ collection_pb_reward
 collection_progress_bar
 collection_slide
 
-[ambient]
+# [ambient]
 ambient_building_debris_01
 ambient_building_debris_02
 ambient_burn_static_big
@@ -391,7 +393,7 @@ ambient_wind_winter_01_night_battles
 ambient_wind_winter_02
 ambient_wood_crash_big
 
-[ambient_2D]
+# [ambient_2D]
 amb_map_01_karelia_bell
 amb_map_01_karelia_church_far
 amb_map_01_karelia_hill_ZoneEnter
@@ -884,7 +886,7 @@ amb_map_wind_blowing_city_ZoneEnter
 amb_map_wind_blowing_city_ZoneExit
 scenario_map_120_rocket_launch
 
-[armory_yard]
+# [armory_yard]
 armory_yard_ambient_main
 armory_yard_enter
 armory_yard_enter_first
@@ -1004,7 +1006,7 @@ ay_voiceover_taperecorder_stop
 closeXray
 openXray
 
-[bootcamp_gui]
+# [bootcamp_gui]
 bc_achievements_shine
 bc_arrow_appears
 bc_arrow_disappears
@@ -1029,7 +1031,7 @@ bc_new_ui_element_pennant
 bc_resources_fly
 bc_resources_glow
 
-[bootcamp_hangar_voiceover]
+# [bootcamp_hangar_voiceover]
 vo_bc_hangar_congratulations
 vo_bc_hangar_equipment
 vo_bc_hangar_equipment_and_kit
@@ -1050,7 +1052,7 @@ vo_bc_hangar_tank_in_garage
 vo_bc_hangar_tank_investigated
 vo_bc_hangar_team
 
-[bootcamp_voiceover]
+# [bootcamp_voiceover]
 vo_bc_capture_base
 vo_bc_defeat
 vo_bc_destroy_all_enemies
@@ -1060,7 +1062,7 @@ vo_bc_follow_hint
 vo_bc_main_task
 vo_bc_victory
 
-[clans]
+# [clans]
 ads_enter
 ads_exit
 clans_battles_global_map_enter
@@ -1096,7 +1098,7 @@ gui_cq_progression_stop
 main_unit_enter
 main_unit_exit
 
-[clans_gameplay]
+# [clans_gameplay]
 gui_clan_abl_art_aim
 gui_clan_abl_art_apply
 gui_clan_abl_art_cancel
@@ -1108,16 +1110,16 @@ gui_clan_abl_insp_exit
 gui_clan_abl_insp_start
 gui_clan_abl_ready_to_use
 
-[cn_wot_plus]
+# [cn_wot_plus]
 ev_cn_wotplus_infopage_enter
 ev_cn_wotplus_infopage_exit
 ev_cn_wotplus_tank_rental_enter
 ev_cn_wotplus_tank_rental_exit
 
-[collections]
+# [collections]
 collections_anniversary13_exit
 
-[combat_atmosphere]
+# [combat_atmosphere]
 antiaircraft_gun_25mm
 antiaircraft_gun_88mm
 artilleryStrike_tracer
@@ -1141,7 +1143,7 @@ nebelwerfer_shots
 tracer_comb
 ussr_m_30_combined_distance
 
-[comp_7]
+# [comp_7]
 comp7_hangar_drone_stop
 comp7_hangar_wind
 comp7_radio_noise
@@ -1216,7 +1218,7 @@ comp_7_water_02
 comp_7_whatsnew_appear
 comp_7_yearly_reward_slide
 
-[cons_hangar]
+# [cons_hangar]
 cons_ammo_roll_minus
 cons_ammo_roll_plus
 cons_ammo_single_minus
@@ -1252,7 +1254,7 @@ mod_equipment_slot_click
 mod_equipment_slot_click_minus
 mod_equipment_slot_click_plus
 
-[consumables]
+# [consumables]
 cons_co2
 cons_cyclone_filter
 cons_grousers_start
@@ -1275,7 +1277,7 @@ cons_ventilation_start
 cons_ventilation_stop
 cons_wet_ammo
 
-[crew]
+# [crew]
 crew_crewbook_freeexp_highlight
 crew_page_whoosh
 crew_pb_start
@@ -1292,7 +1294,7 @@ CREW_UNLOCK_MAJOR_PERK_STOP
 hangar_crew_enter
 hangar_crew_exit
 
-[custom_elements]
+# [custom_elements]
 Cus_113_Historical_M129_shots
 Cus_171_lunar_fireworks_expl
 Cus_171_lunar_fireworks_shoot
@@ -1327,7 +1329,7 @@ elements_cust_Cus_36_FGM_Machinegun
 elements_cust_Cus_45_FGM_Brokencontainer
 elements_cust_reward
 
-[custom_styles]
+# [custom_styles]
 G121_Grille_15_L63_NY25_3Dst
 G177_E65_Zwilling_W25_shoot
 style_cust__Ch48_BZ_75_BXI_NPC
@@ -1376,7 +1378,7 @@ style_cust_super_conqueror_engine_PC
 style_cust_super_conqueror_glow
 style_cust_super_conqueror_rotor
 
-[customization]
+# [customization]
 cust_add_money
 cust_camtype_desert
 cust_camtype_freak
@@ -1422,7 +1424,7 @@ radial_big
 radial_big_close
 radial_small
 
-[damage]
+# [damage]
 brakedown_treads
 breakdown_treads_outer
 burning_tank_domination_large
@@ -1442,7 +1444,7 @@ turret_drop_solid
 turret_sparks
 turret_whoosh
 
-[damaged_modules]
+# [damaged_modules]
 ammo_bay_damaged
 camo_net_start
 camo_net_stop
@@ -1454,7 +1456,7 @@ stereo_trumpet_start
 stereo_trumpet_stop
 surveying_devices_destroyed
 
-[death_camera]
+# [death_camera]
 dc_amb_start
 dc_amb_stop
 dc_fc_ui_speed_change
@@ -1472,7 +1474,7 @@ dc_ui_marker_add_info
 dc_ui_pause_enter
 dc_ui_pause_exit
 
-[destructible_objects]
+# [destructible_objects]
 dstrct_air_craft_down
 dstrct_anti_air_gun
 dstrct_antiaircraft_88mm
@@ -1544,7 +1546,7 @@ dstrct_zeppelin_gun
 dstrct_zeppelin_gun_tail
 dstrct_zeppelin_horn
 
-[dog_tags_hangar]
+# [dog_tags_hangar]
 dt_element_click
 dt_element_locked_click
 dt_flame_start
@@ -1552,14 +1554,14 @@ dt_flame_stop
 dt_locked_reset_button
 dt_tab
 
-[double_eleven_day]
+# [double_eleven_day]
 double_eleven_bookmarks_ui
 double_eleven_day_enter
 double_eleven_day_exit
 double_eleven_unlock_ui
 double_eleven_vote_ui
 
-[engines]
+# [engines]
 eng_brdm_2_comb
 eng_brdm_2_npc
 eng_brdm_2_pc
@@ -1615,7 +1617,7 @@ eng_v55_pc
 vehicleControl_pauseNPC_resumePC
 vehicleControl_pausePC_resumeNPC
 
-[epic_battle]
+# [epic_battle]
 capture_flag
 eb_2_min
 eb_5_min
@@ -1663,7 +1665,7 @@ gui_progress_bar
 plane_not_gun_yak_3_02
 tabb
 
-[epic_battle_voiceover]
+# [epic_battle_voiceover]
 vo_eb_activation_airship_object
 vo_eb_activation_dot_object
 vo_eb_activation_flamethrower_object
@@ -1767,7 +1769,7 @@ vo_eb_zone_lost_defender_own_F
 vo_flt_ready_for_action
 vo_flt_repair
 
-[ev_battle_royale_2019_gameplay]
+# [ev_battle_royale_2019_gameplay]
 br_airdrop
 br_defeat
 br_enemy_killed
@@ -1806,7 +1808,7 @@ ev_battle_royale_2022_seaside_ZoneExit
 ev_battle_royale_2022_snow_storm_ZoneEnter
 ev_battle_royale_2022_snow_storm_ZoneExit
 
-[ev_battle_royale_2019_hangar]
+# [ev_battle_royale_2019_hangar]
 ev_battle_royale_2019_hangar_cloth
 ev_battle_royale_2019_hangar_generator
 ev_battle_royale_2019_hangar_parachute
@@ -1814,7 +1816,7 @@ ev_battle_royale_2019_hangar_radio_loop
 ev_battle_royale_2019_hangar_wind_hole
 ev_battle_royale_2022_gust_winter
 
-[ev_battle_royale_2019_music]
+# [ev_battle_royale_2019_music]
 BR_result_effectiveness
 BR_result_numbers
 BR_result_progress_bar_start
@@ -1838,7 +1840,7 @@ ev_br_2022_music_win
 gui_br_rank_arrow_down_postmortem
 gui_br_rank_arrow_up_postmortem
 
-[ev_cosmic]
+# [ev_cosmic]
 cosmic_tank_engine_npc
 cosmic_tank_engine_pc
 ev_cosmic_ability_aim_cancel
@@ -1950,7 +1952,7 @@ ev_cosmic_x4_kill_hint
 ev_cosmic_zone_appear
 ev_cosmic_zone_hint
 
-[ev_cosmic_hangar]
+# [ev_cosmic_hangar]
 ev_cosmic_ability_click_stop
 ev_cosmic_entry_point_ambient
 ev_cosmic_entry_point_click
@@ -2001,7 +2003,7 @@ space_day_video_2026_resume
 space_day_video_2026_start
 space_day_video_2026_stop
 
-[ev_cosmic_vo_gameplay]
+# [ev_cosmic_vo_gameplay]
 ev_cosmic_vo_gameplay_booster_spawn
 ev_cosmic_vo_gameplay_enemy_destroyed
 ev_cosmic_vo_gameplay_finish_battle_first_place
@@ -2010,7 +2012,7 @@ ev_cosmic_vo_gameplay_scan_prepare
 ev_cosmic_vo_gameplay_scan_prepare_final
 ev_cosmic_vo_gameplay_start_battle
 
-[ev_fep_hangar]
+# [ev_fep_hangar]
 ev_fep_card_change
 ev_fep_card_start_move
 ev_fep_card_stop_move
@@ -2024,17 +2026,17 @@ ev_fep_task_progress_bar
 ev_fep_tasks_exit
 ev_fep_tear_off_card
 
-[ev_fort_rush_gameplay]
+# [ev_fort_rush_gameplay]
 ev_fort_rush_entry_model_click
 ev_fort_rush_gp_end_battle_score
 ev_fort_rush_gp_heal
 
-[ev_lootboxes]
+# [ev_lootboxes]
 ev_hangar_lootbox_enter
 ev_hangar_lootbox_exit
 ev_hangar_lootbox_highlight
 
-[expl]
+# [expl]
 expl_ammo_NPC
 expl_ammo_PC
 expl_burnup_ammo_NPC
@@ -2051,7 +2053,7 @@ expl_ram_death_NPC
 expl_ram_death_PC
 expl_submersion_death
 
-[explosive_objects]
+# [explosive_objects]
 inf_env801_TrackBoomTank01
 inf_env801_TrackBoomTank02
 inf_fuel_env418_OldGMercedes2
@@ -2066,7 +2068,7 @@ inf_fuel_rw004_carriage3
 inf_shells_detonation_medium
 inf_shells_detonation_small
 
-[fast_guns]
+# [fast_guns]
 gun_rld_auto_shoot_20_49
 gun_rld_intuition_auto_shoot_20_49
 wpn_auto_shoot_20_49_NPC_single_shot
@@ -2084,7 +2086,7 @@ wpn_auto_shoot_50_75_PC_stop
 wpn_auto_shoot_85_99_NPC_single_shot
 wpn_auto_shoot_85_99_PC_single_shot
 
-[field_modernization]
+# [field_modernization]
 ev_pp_level_click
 ev_pp_main_mod_levelup
 ev_pp_paired_modification_deselect
@@ -2097,7 +2099,7 @@ gui_perk_research_final
 gui_perk_research_single_large
 gui_perk_research_single_small
 
-[gui]
+# [gui]
 ach_dog_tag_pre_battle_in
 ach_dog_tag_pre_battle_out
 afk_warning_message
@@ -2278,7 +2280,7 @@ wb_point_sirena_on
 yes
 yes1
 
-[gui_blueprints]
+# [gui_blueprints]
 gui_blueprint_desk_fragment_create
 gui_blueprint_desk_fragment_create_multiple
 gui_blueprint_desk_need_research
@@ -2297,7 +2299,7 @@ gui_blueprint_view_switch_off
 gui_blueprint_view_switch_on
 gui_blueprint_view_switch_on_plus
 
-[gui_hangar]
+# [gui_hangar]
 arrows
 buttons_hover
 crewbooks_apply
@@ -2372,7 +2374,7 @@ ue_hangar_generic_camera_fly_forward
 wdr_award_2025_start
 wdr_award_2025_stop
 
-[gui_ranked_battles]
+# [gui_ranked_battles]
 gui_rb_division_award
 gui_rb_division_hangar
 gui_rb_league_award
@@ -2425,7 +2427,7 @@ gui_rb_season_show_ribbon
 gui_rb_top_award_end
 gui_rb_top_award_start
 
-[gun_reload]
+# [gun_reload]
 gun_rld_12_25mm
 gun_rld_155_170mm
 gun_rld_20_45mm
@@ -2473,7 +2475,7 @@ gun_rld_intuition_automat_reloading_long_oneshell
 gun_rld_intuition_automat_reloading_long_oneshell_last
 gun_rld_intuition_automat_reloading_long_start
 
-[hangar_event_mt_bday_2026]
+# [hangar_event_mt_bday_2026]
 mt_bday_2026_enter_click
 mt_bday_2026_enter_hover
 mt_bday_2026_golden_wagon_change
@@ -2505,24 +2507,24 @@ mt_bday_2026_ticket_pin
 mt_bday_2026_ticket_rotate
 mt_bday_2026_ticket_unpin
 
-[hangar_h08_mt_hangar_inside]
+# [hangar_h08_mt_hangar_inside]
 hangar_h08_conditioner
 hangar_h08_lamp
 hangar_h08_radio
 
-[hangar_h17_mt_bday_2026]
+# [hangar_h17_mt_bday_2026]
 hangar_h17_mt_bday_2026_amb_outside_day
 hangar_h17_mt_bday_2026_amb_outside_night
 hangar_h17_mt_bday_2026_speaker_music
 
-[hangar_personal_missions]
+# [hangar_personal_missions]
 hangar_personal_missions_ambient
 
-[hangar_v4]
+# [hangar_v4]
 hangar_v4_ambient
 hangar_v4_welding
 
-[impacts_full]
+# [impacts_full]
 artillery_stun_effect_end
 artillery_stun_effect_start
 imp_artillery_expl_huge_NPC_NPC
@@ -2808,7 +2810,7 @@ imp_surface_medium_PC
 imp_surface_small_NPC
 imp_surface_small_PC
 
-[inbattle_communication_npc]
+# [inbattle_communication_npc]
 ibc_npc_ping_action
 ibc_npc_ping_attention
 ibc_npc_ping_reply
@@ -2821,7 +2823,7 @@ ibc_vo_npc_request_retreat
 ibc_vo_npc_request_sos
 ibc_vo_npc_request_stop
 
-[inbattle_communication_pc]
+# [inbattle_communication_pc]
 ibc_pc_ping_action
 ibc_pc_ping_attention
 ibc_pc_ping_cancel
@@ -2836,7 +2838,7 @@ ibc_vo_pc_request_retreat
 ibc_vo_pc_request_sos
 ibc_vo_pc_request_stop
 
-[lesta_battle_pass]
+# [lesta_battle_pass]
 bp_style_201_0
 bp_style_202_0
 bp_style_203_0
@@ -2846,13 +2848,13 @@ lesta_bp_video_stop
 tasks_bp_s12_enter
 tasks_bp_s12_exit
 
-[loginscreen]
+# [loginscreen]
 loginscreen_ambient_start
 loginscreen_ambient_stop
 loginscreen_mute
 loginscreen_unmute
 
-[lootbox_system]
+# [lootbox_system]
 gui_lb_amb_off
 gui_lb_amb_off_lunar
 gui_lb_amb_on
@@ -2901,7 +2903,7 @@ gui_lb_video_stop
 gui_lb_video_stop_battlePass
 gui_lb_video_stop_lunar
 
-[lootboxes]
+# [lootboxes]
 lootboxes_background_in
 lootboxes_background_out
 lootboxes_christmas_background_in
@@ -2920,26 +2922,26 @@ lootboxes_video_resume
 lootboxes_video_start
 lootboxes_video_stop
 
-[map_box]
+# [map_box]
 ev_mapbox_enter
 ev_mapbox_exit
 ev_mapbox_progressbar_start
 ev_mapbox_progressbar_stop
 
-[maps_training_gameplay]
+# [maps_training_gameplay]
 mt_adding_time
 mt_combat_marker
 mt_navi_marker
 mt_notification
 
-[maps_training_hangar]
+# [maps_training_hangar]
 mt_anim_scenario_complete
 mt_map_choice_enter
 mt_map_choice_exit
 mt_mode_enter
 mt_mode_exit
 
-[maps_training_voiceover]
+# [maps_training_voiceover]
 vo_mt_adding_time
 vo_mt_entry_combat_marker
 vo_mt_first_combat_marker
@@ -2954,7 +2956,7 @@ vo_mt_no_marker
 vo_mt_remaining_time
 vo_mt_targets_not_damaged
 
-[mechanisms]
+# [mechanisms]
 ev_hullock_off
 ev_hullock_on
 gun_rld_dgp_switch_start
@@ -2985,13 +2987,13 @@ turbine_polish_start_PC
 turbine_polish_stop_NPC
 turbine_polish_stop_PC
 
-[mode_selector]
+# [mode_selector]
 ev_mode_selector_bp_points_icon_appear
 ev_mode_selector_exit
 ev_mode_selector_hover
 ev_mode_selector_hover_simple
 
-[music_interactive]
+# [music_interactive]
 music_abbey_battle
 music_abbey_dron_intensive
 music_abbey_dron_relaxed
@@ -3307,7 +3309,7 @@ music_westfield_result_defeat
 music_westfield_result_drawn
 music_westfield_result_win
 
-[objects]
+# [objects]
 obj_ammo_expl_01
 obj_ammo_expl_02
 obj_auto_crash
@@ -3376,15 +3378,15 @@ obj_wood_crash_light
 obj_wood_house
 obj_wood_structure
 
-[objects_generative]
+# [objects_generative]
 obj_generative
 
-[onboarding_gameplay]
+# [onboarding_gameplay]
 ob_main_last_enemy_killed
 ob_main_tips_activity
 ob_main_tips_activity_start
 
-[onboarding_music]
+# [onboarding_music]
 ob_music_int_01
 ob_music_int_02
 ob_music_int_03
@@ -3393,7 +3395,7 @@ ob_music_resume
 ob_music_start
 ob_music_stop
 
-[onboarding_voiceover]
+# [onboarding_voiceover]
 vo_ob_aim_at_enemy
 vo_ob_char01_m01_stg00_01
 vo_ob_char01_m01_stg00_02
@@ -3504,13 +3506,13 @@ vo_ob_tower_and_sight_control
 vo_ob_vehicle_control
 vo_ob_weakness_in_armor
 
-[paragons]
+# [paragons]
 paragons_S2_reward_video_pause
 paragons_S2_reward_video_resume
 paragons_S2_reward_video_start
 paragons_S2_reward_video_stop
 
-[pbh]
+# [pbh]
 pbh_stage_01
 pbh_stage_02
 pbh_stage_03
@@ -3527,7 +3529,7 @@ pet_system_dog_gulping
 pet_system_dog_moving_short
 pet_system_dog_wag_the_tail
 
-[Personal_missions]
+# [Personal_missions]
 pm3_lbz_vid_T11_MouseKonig
 pm_ambient
 pm_exit
@@ -3564,7 +3566,7 @@ vid_pm_pause
 vid_pm_resume
 vid_pm_stop
 
-[pet_system]
+# [pet_system]
 pet_system_dog_begging
 pet_system_dog_grooming
 pet_system_dog_growl
@@ -3584,7 +3586,7 @@ pet_system_window_item_01
 pet_system_window_item_02
 pet_system_window_item_03
 
-[phys_coll]
+# [phys_coll]
 collision_distr_object_npc
 collision_distr_object_pc
 collision_static_object_damage
@@ -3638,7 +3640,7 @@ phys_friction_pc
 water_coll_heavy
 water_coll_light
 
-[plane]
+# [plane]
 aircraft_loop_01
 antiAircraft_expl_frontline
 fr_scenario_IL2_attack_failed_center_01
@@ -3678,7 +3680,7 @@ plane_with_gun_bomber_02
 plane_with_gun_mustang_02
 plane_with_gun_yak_3_02
 
-[psb]
+# [psb]
 imp_artillery_close_body_huge_ally
 imp_artillery_close_body_huge_enemy
 imp_artillery_close_body_large_ally
@@ -3702,7 +3704,7 @@ psb_pc_stop
 psb_small_NPC
 psb_small_PC
 
-[researches]
+# [researches]
 researches_ambience
 researches_icon_rollover
 researches_music
@@ -3714,14 +3716,14 @@ researches_top_of_the_tree_start
 researches_top_of_the_tree_stop
 researches_top_of_the_tree_stop_animation
 
-[resources_well]
+# [resources_well]
 resources_well_progress_click_down
 resources_well_progress_click_oneshot
 resources_well_progress_click_up
 resources_well_progress_done_start
 resources_well_progress_done_stop
 
-[rocket_accelerator]
+# [rocket_accelerator]
 ev_rocket_accel_disable
 ev_rocket_accel_empty
 ev_rocket_accel_ready
@@ -3730,7 +3732,7 @@ ev_rocket_accel_start_PC
 ev_rocket_accel_stop_NPC
 ev_rocket_accel_stop_PC
 
-[shop]
+# [shop]
 auction_place_bid
 auction_whoosh
 black_market_bet_failed
@@ -3777,18 +3779,18 @@ warehouse_booster
 warehouse_enter
 warehouse_exit
 
-[silver_hunt]
+# [silver_hunt]
 silver_hunt_enter
 silver_hunt_exchange_best
 silver_hunt_exchange_low
 silver_hunt_exchange_mid
 silver_hunt_exit
 
-[story_mode_lobby]
+# [story_mode_lobby]
 sm_lobby_enter
 sm_lobby_exit
 
-[story_mode_special]
+# [story_mode_special]
 amb_map_sm_212_village_ZoneEnter
 amb_map_sm_212_village_ZoneExit
 sm_gp_dday_music_01_intro
@@ -3807,28 +3809,28 @@ sm_gp_vday_strike_zone_exit
 sm_gp_vday_zone_interest_appear_01
 sm_gp_vday_zone_interest_disappear
 
-[style_3D_F108_Panhard_EBR_105_3Dst_Reef_Rush]
+# [style_3D_F108_Panhard_EBR_105_3Dst_Reef_Rush]
 F108_Panhard_EBR_105_3Dst_Reef_Rush_hangar
 
-[style_3D_F18_Bat_Chatillon25t]
+# [style_3D_F18_Bat_Chatillon25t]
 F18_Bat_Chatillon25t_turbine_rotation_NPC
 
-[style_3D_R144_K_91]
+# [style_3D_R144_K_91]
 R144_K_91_turbine_rotating_NPC
 
-[style_3D_R169_ST_II_3Dst_Oberon]
+# [style_3D_R169_ST_II_3Dst_Oberon]
 R169_ST_II_3Dst_Oberon_exhaust
 
-[style_3D_R77_KV2_3dst_02]
+# [style_3D_R77_KV2_3dst_02]
 R77_KV2_3Dst_02
 
-[task_special]
+# [task_special]
 bp_special_reward_screen
 bp_voiceovers_stop
 tasks_special_enter
 tasks_special_exit
 
-[tasks]
+# [tasks]
 bm_enter
 bm_exit
 bm_page_destroy
@@ -3928,23 +3930,23 @@ umg_widget_quest_progress_secondary
 umg_widget_quest_reward
 umg_widget_quest_reward_secondary
 
-[tasks_holiday]
+# [tasks_holiday]
 bp_holiday_reward_screen
 bp_holiday_voiceovers_stop
 tasks_holiday_enter
 tasks_holiday_exit
 
-[tournaments]
+# [tournaments]
 tournaments_enter
 tournaments_exit
 
-[treads_npc]
+# [treads_npc]
 trds_chf_npc
 trds_med_npc
 trds_yoh_npc
 wheels_suspension_npc
 
-[treads_pc]
+# [treads_pc]
 ambient_wind_blown
 trds_chf_comb
 trds_med_comb
@@ -3955,7 +3957,7 @@ treads_type_pc
 wheels_suspension_comb
 wheels_suspension_pc
 
-[turret]
+# [turret]
 tur_man_trav_01
 tur_man_trav_02
 tur_man_trav_03
@@ -3965,7 +3967,7 @@ tur_man_trav_06
 tur_man_trav_07
 tur_mech_trav
 
-[utility]
+# [utility]
 ue_01_loginscreen_enter
 ue_01_loginscreen_exit
 ue_02_hangar_enter
@@ -4009,7 +4011,7 @@ ue_set_preset_low_dynamic_range
 ue_stop_all_voices_except_combat_music
 ue_stop_loadscreen_music
 
-[vo_context_hints]
+# [vo_context_hints]
 vo_contextHints_04_00
 vo_contextHints_04_01
 vo_contextHints_04_02
@@ -4019,7 +4021,7 @@ vo_contextHints_04_09
 vo_contextHints_04_14
 vo_contextHints_04_15
 
-[voiceover]
+# [voiceover]
 vo_ally_killed_by_player
 vo_ammo_bay_damaged
 vo_armor_not_pierced_by_player
@@ -4076,7 +4078,7 @@ vo_turret_rotator_destroyed
 vo_turret_rotator_functional
 vo_vehicle_destroyed
 
-[wdr]
+# [wdr]
 wdr_award_amb
 wdr_award_amb_stop
 wdr_award_tank
@@ -4084,7 +4086,7 @@ wdr_hangar_notification
 wdr_tank_screen
 wdr_tank_screen_stop
 
-[wheel_vehicle_GUI]
+# [wheel_vehicle_GUI]
 wheel_vehicle_burnout
 wheel_vehicle_silence
 wheel_vehicle_speed_high
@@ -4094,7 +4096,7 @@ wheel_vehicle_wheel_metal_damaged
 wheel_vehicle_wheel_metal_repaired
 wheel_vehicle_wheel_repaired
 
-[wpn]
+# [wpn]
 wpn_artillery_distant_threat
 wpn_automatic_NPC
 wpn_automatic_PC
@@ -4119,7 +4121,7 @@ wpn_meduim_PC
 wpn_small_NPC
 wpn_small_PC
 
-[Нет в банках]
+# [Нет в банках]
 hangar_v3_music
 ibc_npc_ping_cancel
 ibc_vo_npc_reply_firing_at

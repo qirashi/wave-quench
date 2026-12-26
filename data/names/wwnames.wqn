@@ -1,9 +1,11 @@
 # Источник / Source: https://github.com/bnnm/wwiser/releases/tag/v20241210 (wwnames.db3)
+@version  1
 @name     Общий словарь wwiser
 @name:en  wwiser shared dictionary
 @title    Общие имена Wwise
 @title:en Common Wwise names
 
+[Ungrouped]
 _
 _01
 _1

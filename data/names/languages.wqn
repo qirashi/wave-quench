@@ -1,12 +1,14 @@
 # Имена языков озвучки. В банках с v123 язык хранится как хеш имени.
 # База содержит стандартные имена Wwise, коды языков из пакетов игр и ISO,
 # а также варианты с локалью. Сверенные имена и варианты для поиска отмечены отдельно.
+@version  1
 @name     Языки
 @name:en  Languages
 @title    Языки озвучки: Wwise, коды ISO и игр
 @title:en Voice languages: Wwise, ISO and game codes
 
-[Wwise]
+[Ungrouped]
+# [Wwise]
 # Стандартный список Wwise
 SFX
 Arabic
@@ -48,7 +50,7 @@ Turkish
 Ukrainian
 Vietnamese
 
-[Wwise, other]
+# [Wwise, other]
 # Похожие имена, которых нет в стандартном списке
 Chinese(Malaysia)
 Chinese(Singapore)
@@ -93,7 +95,7 @@ Default
 None
 Original
 
-[Games]
+# [Games]
 # Коды из пакетов игр
 arb
 cn
@@ -120,7 +122,7 @@ tr
 uk
 vi
 
-[ISO 639-1]
+# [ISO 639-1]
 ar
 be
 bg
@@ -185,7 +187,7 @@ by
 kz
 sfx
 
-[ISO 639-2]
+# [ISO 639-2]
 ara
 arb
 bel
@@ -236,7 +238,7 @@ zho
 pbr
 oth
 
-[Regions]
+# [Regions]
 en_us
 en_gb
 en_uk
@@ -334,7 +336,7 @@ be-by
 kk-kz
 ms-my
 
-[Language_locale, verified]
+# [Language_locale, verified]
 # Общие имена с локалью, сверенные с dwLanguageID банков WoT 2.4.2.1 (v150).
 Chinese_zh_CN
 Czech_cs_CZ
@@ -349,7 +351,7 @@ Polish_pl_PL
 Russian_ru_RU
 Swedish_sv_SE
 
-[Language_locale, candidates]
+# [Language_locale, candidates]
 # Имя языка по-английски и распространённый код локали. Кандидаты, без сверки с банками.
 Arabic_ar_AE
 Arabic_ar_EG
