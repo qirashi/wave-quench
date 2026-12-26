@@ -1376,7 +1376,6 @@ constexpr Entry kEnglish[] = {
      "objects %12, triggers %13, banks %14, WAV %15."},
     {Text::ProjectStageProgress, "%1: %2 of %3"},
     {Text::ProjectVersion, "Wwise version"},
-    {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
     {Text::ProjectExportWithoutAudio, "Export without audio"},
     {Text::ProjectExportSharedOriginals, "Use an existing Originals folder"},
     {Text::ProjectExportObjectPaths, "Use object folders from Wwise reports"},

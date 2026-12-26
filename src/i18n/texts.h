@@ -1148,7 +1148,6 @@ enum class Text : std::uint16_t {
     ProjectStageProgress,
     ProjectTheProjectIsWrittenWhatWasnt,
     ProjectVersion,
-    ProjectVersionBeta,
     ProjectExportWithoutAudio,
     ProjectExportSharedOriginals,
     ProjectExportSourcePaths,

@@ -100,9 +100,8 @@ std::optional<ExportOptions> choose_export_options(QWidget* parent, bool has_xor
 
     auto* version = new QComboBox(&dialog);
     for (const auto target : wq::project::project_versions()) {
-        const auto label =
-            target == ProjectVersion::Wwise2023_1 ? tx(Text::ProjectVersionBeta) : QStringLiteral("Wwise %1");
-        version->addItem(label.arg(qs(wq::project::version_name(target))), static_cast<int>(target));
+        version->addItem(QStringLiteral("Wwise %1").arg(qs(wq::project::version_name(target))),
+                         static_cast<int>(target));
     }
 
     auto* form = new QFormLayout();

@@ -9,7 +9,7 @@ An editor for creating game audio mods from Wwise sound banks (`.bnk`), packages
 - Inspect bank fields and edit properties, RTPC curves, and the contents of Random/Sequence, Switch, and Blend containers.
 - Export modified files for the game or save changes as a reusable `.wqmod` project.
 - Extract or batch-convert audio to WAV, FLAC, Ogg Vorbis, MP3, or WEM.
-- Reconstruct an editable Wwise project with `.wproj`, `.wwu`, and WAV files. In **File → Export → Wwise project…**, choose 2019.2 or 2023.1 (Beta). Wave Quench writes either format directly.
+- Reconstruct an editable Wwise project with `.wproj`, `.wwu`, and WAV files. In **File → Export → Wwise project…**, choose 2019.2 or 2023.1. Wave Quench writes either format directly.
 - Compare two versions of game audio in **Tools → Compare versions**, including banks, packages, objects, events and audio.
 - Preview interactive music with Switch, State and RTPC controls. See [interactive music preview](docs/music-playback.en.md).
 

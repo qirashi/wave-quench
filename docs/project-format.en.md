@@ -2,7 +2,7 @@
 
 **English** | [Русский](project-format.md)
 
-Open the banks and packages that make up the project, including `Init.bnk` where available. To preserve event actions that point to another bank, open the bank containing their targets too. Choose **File → Export → Wwise project…**, select Wwise 2019.2 or Wwise 2023.1 (Beta), and pick a new or empty destination folder.
+Open the banks and packages that make up the project, including `Init.bnk` where available. To preserve event actions that point to another bank, open the bank containing their targets too. Choose **File → Export → Wwise project…**, select Wwise 2019.2 or Wwise 2023.1, and pick a new or empty destination folder.
 
 Wave Quench creates the project without a Wwise installation. Open it in Wwise to edit it or generate sound banks. The export report lists settings that could not be transferred. Generating banks may require licenses for the plugins used in the project.
 

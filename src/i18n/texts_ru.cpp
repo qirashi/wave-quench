@@ -1369,7 +1369,6 @@ constexpr Entry kRussian[] = {
      "%11, музыкальных объектов %12, триггеров %13, банков %14, WAV %15."},
     {Text::ProjectStageProgress, "%1: %2 из %3"},
     {Text::ProjectVersion, "Версия Wwise"},
-    {Text::ProjectVersionBeta, "Wwise %1 (Beta)"},
     {Text::ProjectExportWithoutAudio, "Экспорт без звуков"},
     {Text::ProjectExportSharedOriginals, "Использовать существующую папку Originals"},
     {Text::ProjectExportObjectPaths, "Использовать папки объектов из отчётов Wwise"},
