@@ -1,11 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mode=${1:-release}
-target=${2:-cli}
-if (( $# > 2 )); then
+choose_build() {
+    local key=''
+    printf '[0/Enter] - [Linux GUI Release]\n\n'
+    printf 'Linux GUI: [0] Release  [1] Debug\n'
+    printf 'Linux CLI: [2] Release  [3] Debug\n\n'
+    printf '> '
+    if [[ -t 0 ]]; then
+        IFS= read -r -s -n 1 key || true
+        if [[ -z $key || $key == $'\n' || $key == $'\r' ]]; then
+            printf '0\n'
+            key=0
+        else
+            printf '%s\n' "$key"
+        fi
+    else
+        IFS= read -r key || true
+        key=${key//$'\r'/}
+        key=${key//[[:space:]]/}
+        [[ -z $key ]] && key=0
+    fi
+    case "$key" in
+        0) mode=release; target=gui ;;
+        1) mode=debug; target=gui ;;
+        2) mode=release; target=cli ;;
+        3) mode=debug; target=cli ;;
+        *)
+            echo '[ERROR] Choose a number from 0 to 3.' >&2
+            exit 1
+            ;;
+    esac
+}
+
+if (( $# == 0 )); then
+    choose_build
+elif (( $# > 2 )); then
     echo "Usage: bash build-linux.sh [release|debug] [cli|gui|tests]" >&2
     exit 1
+else
+    mode=${1:-release}
+    target=${2:-cli}
 fi
 install_args=()
 case "$mode" in

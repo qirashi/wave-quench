@@ -30,9 +30,9 @@ From the repository root, run `build.cmd` and choose a mode. You can also run th
 | --- | --- | --- |
 | 0 / Enter | `build.cmd release` | `WaveQuench-Windows-Release/` |
 | 1 | `build.cmd debug` | `WaveQuench-Windows-Debug/` |
-| 2 | `build.cmd release cli` or `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
-| 3 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
-| 4 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
+| 2 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
+| 3 | `build.cmd release cli` or `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
+| 4 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
 | 5 | `build.cmd portable cli` | `WaveQuench-Windows-Release-Portable-CLI/` |
 
 Local builds update the output folder in place and use the installed MSVC runtime. The `portable` mode recreates the package folder and includes the runtime DLLs. Build caches are in `build/release/` and `build/debug/`. Removing the output folder only causes the package to be created again.
@@ -79,10 +79,12 @@ The script looks for Qt in `~/Qt/*/gcc_64` by default. Set `QT6_HOME_LINUX` if y
 
 | `build.cmd` menu | From Windows via WSL | From Linux | Output folder under the repository root |
 | --- | --- | --- | --- |
-| 6 | `build.cmd linux` | `bash build-linux.sh` | `WaveQuench-Linux-Release-CLI/` |
-| 7 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
-| 8 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
-| 9 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
+| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
+| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
+| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `WaveQuench-Linux-Release-CLI/` |
+| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
+
+Running `bash build-linux.sh` without arguments opens the Linux build menu (Enter selects Release GUI).
 
 From the repository root on Linux:
 

@@ -11,7 +11,7 @@
 #include <vector>
 
 // Every text the program shows, as a key. The texts of each language are in
-// its table: texts_ru.cpp, texts_en.cpp (docs/localization.md). A table
+// its table: texts_ru.cpp, texts_en.cpp. A table
 // without one of the keys doesn't build.
 
 namespace wq::i18n {

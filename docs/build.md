@@ -30,9 +30,9 @@ set "QT6_HOME_64=C:\Qt\6.12.1\msvc2022_64"
 | --- | --- | --- |
 | 0 / Enter | `build.cmd release` | `WaveQuench-Windows-Release/` |
 | 1 | `build.cmd debug` | `WaveQuench-Windows-Debug/` |
-| 2 | `build.cmd release cli` или `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
-| 3 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
-| 4 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
+| 2 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
+| 3 | `build.cmd release cli` или `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
+| 4 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
 | 5 | `build.cmd portable cli` | `WaveQuench-Windows-Release-Portable-CLI/` |
 
 Локальные режимы обновляют выходную папку на месте и используют установленную в системе среду MSVC. Режим `portable` пересоздаёт папку пакета и кладёт в неё библиотеки MSVC Runtime. Кэш компиляции находится в `build/release/` или `build/debug/`, поэтому удаление выходной папки само по себе приводит только к повторной упаковке.
@@ -79,10 +79,12 @@ sudo apt install git build-essential cmake ninja-build pkg-config \
 
 | Меню `build.cmd` | Из Windows через WSL | Из Linux | Папка в корне репозитория |
 | --- | --- | --- | --- |
-| 6 | `build.cmd linux` | `bash build-linux.sh` | `WaveQuench-Linux-Release-CLI/` |
-| 7 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
-| 8 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
-| 9 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
+| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
+| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
+| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `WaveQuench-Linux-Release-CLI/` |
+| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
+
+Запуск `bash build-linux.sh` без аргументов открывает меню сборки Linux (Enter выбирает Release GUI).
 
 Из корня репозитория в Linux:
 

@@ -31,7 +31,7 @@ Bundled `.wqn` name bases live in `WaveQuench/names/` next to the executable. En
 
 ### Known limitations
 
-- If Wave Quench asks for `xorpad.bin`, it needs a key to read the bank header. [What the bank key prompt means](docs/xorpad.en.md).
+- Games with encrypted `BKHD` headers will not load banks without the matching `xorpad.bin` (or the corresponding project license in Wwise). Wave Quench includes a key library, batch encryption/decryption, and key recovery. [More about `xorpad.bin`](docs/xorpad.en.md).
 - Event and container previews apply gain along the main bus route, with volume changes from game parameters and States. Auxiliary sends and bus effects can still make the in-game mix sound different.
 - The Wwise export report lists settings that could not be transferred. See [Wwise project export](docs/project-format.en.md) for export options.
 - Wwise exports can use one [shared Originals folder](docs/project-format.en.md#shared-originals-folder-for-add-ons) across add-ons.
@@ -63,9 +63,9 @@ Use a WEM ID from your bank in place of `123456`.
 - [ID calculator and name search](docs/fnv-names.en.md)
 - [Wwise project export](docs/project-format.en.md)
 - [Wwise files](docs/wwise-files.en.md)
+- [XOR keys (xorpad.bin)](docs/xorpad.en.md)
 - [WEM encoding](docs/wem-encoding.en.md)
 - [Interactive music preview](docs/music-playback.en.md)
-- [Interface language](docs/localization.en.md)
 - [LAME source details](external/lame/SOURCE.md)
 
 ## Origin and license

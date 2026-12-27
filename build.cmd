@@ -118,12 +118,20 @@ exit /b 0
 
 :choose_build
 powershell.exe -NoLogo -NoProfile -Command ^
-    "Write-Host 'Windows local: [0/Enter] Release  [1] Debug  [2] Release CLI  [3] Debug CLI';" ^
-    "Write-Host 'Windows packages: [4] Portable  [5] Portable CLI';" ^
-    "Write-Host 'Linux CLI: [6] Release  [7] Debug';" ^
-    "Write-Host 'Linux GUI: [8] Release  [9] Debug' -NoNewline;" ^
-    "if ([Console]::IsInputRedirected) { $key = ([string][Console]::ReadLine()).Trim() } else { $key = [Console]::ReadKey($true).KeyChar; Write-Host };" ^
-    "if ([string]::IsNullOrEmpty($key) -or $key -eq [char]13) { exit 0 }; if ([string]$key -match '^[0-9]$') { exit ([int][string]$key) }; exit 10"
+    "$r = [Console]::IsInputRedirected;" ^
+    "Write-Host '[0/Enter] - [Windows GUI Release]';" ^
+    "Write-Host;" ^
+    "Write-Host 'Windows GUI: [0] Release  [1] Debug  [2] Release Portable';" ^
+    "Write-Host 'Windows CLI: [3] Release  [4] Debug  [5] Release Portable';" ^
+    "Write-Host;" ^
+    "Write-Host 'Linux GUI:   [6] Release  [7] Debug';" ^
+    "Write-Host 'Linux CLI:   [8] Release  [9] Debug';" ^
+    "Write-Host;" ^
+    "Write-Host '> ' -NoNewline;" ^
+    "if ($r) { $key = ([string][Console]::ReadLine()).Trim() } else { $key = [Console]::ReadKey($true).KeyChar };" ^
+    "if ([string]::IsNullOrEmpty($key) -or $key -eq [char]13) { if (-not $r) { Write-Host '0' }; exit 0 };" ^
+    "if ([string]$key -match '^[0-9]$') { if (-not $r) { Write-Host $key }; exit ([int][string]$key) };" ^
+    "if (-not $r) { Write-Host }; exit 10"
 set "WQ_CHOICE=%errorlevel%"
 if "%WQ_CHOICE%"=="0" exit /b 0
 if "%WQ_CHOICE%"=="1" (
@@ -131,16 +139,16 @@ if "%WQ_CHOICE%"=="1" (
     exit /b 0
 )
 if "%WQ_CHOICE%"=="2" (
-    set "GUI=OFF"
+    set "PORTABLE=ON"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="3" (
-    set "CONFIG=debug"
     set "GUI=OFF"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="4" (
-    set "PORTABLE=ON"
+    set "CONFIG=debug"
+    set "GUI=OFF"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="5" (
@@ -150,20 +158,22 @@ if "%WQ_CHOICE%"=="5" (
 )
 if "%WQ_CHOICE%"=="6" (
     set "WQ_LINUX_MODE=release"
+    set "WQ_LINUX_TARGET=gui"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="7" (
     set "WQ_LINUX_MODE=debug"
+    set "WQ_LINUX_TARGET=gui"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="8" (
     set "WQ_LINUX_MODE=release"
-    set "WQ_LINUX_TARGET=gui"
+    set "WQ_LINUX_TARGET=cli"
     exit /b 0
 )
 if "%WQ_CHOICE%"=="9" (
     set "WQ_LINUX_MODE=debug"
-    set "WQ_LINUX_TARGET=gui"
+    set "WQ_LINUX_TARGET=cli"
     exit /b 0
 )
 echo [ERROR] Choose a number from 0 to 9.

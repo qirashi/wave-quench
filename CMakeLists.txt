@@ -260,7 +260,7 @@ target_link_libraries(wavequench_core
 
 # ---------------------------------------------------------------------------
 # wavequench_i18n: every text the program shows, as keys, and their tables for
-# each language (docs/localization.md). No Qt: the export uses it too.
+# each language. No Qt: the export uses it too.
 # ---------------------------------------------------------------------------
 add_library(wavequench_i18n STATIC
     src/i18n/language.cpp

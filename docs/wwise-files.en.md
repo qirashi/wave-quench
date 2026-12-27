@@ -106,7 +106,7 @@ For prefetch, update both copies. The bytes in the bank must match the beginning
 
 ## Bank key prompt
 
-If Wave Quench asks for `xorpad.bin` when you open a bank, it needs a key to read the bank header. Request the key file from the bank provider. If the bank still fails to open, check with the provider that the key matches your version of the files.
+If Wave Quench asks for `xorpad.bin` when you open a bank, the `BKHD` header is encrypted with a built-in Wwise XOR mask (enabled by the project's license). Pick a key from the bundled library, load a `xorpad.bin` file, or run recovery — see the [XOR keys reference](xorpad.en.md).
 
 ## Unreal event-based packaging
 

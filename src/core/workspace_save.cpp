@@ -322,8 +322,9 @@ SaveReport Workspace::save(const SaveOptions& options) {
         return report;
     }
     if (mode == HeaderMode::Encrypt && xorpad_recovered_) {
-        log(LogLevel::Warning, "bank headers are encrypted with a recovered key: its bank or language bytes may "
-                               "differ from the game's xorpad.bin");
+        log(LogLevel::Warning,
+            "bank headers are encrypted with a recovered key: if any bytes were guessed "
+            "incorrectly, the audio may not work in-game");
     }
     std::vector<Staged> targets;
     for (const FileRef file : files_to_save(options)) {
