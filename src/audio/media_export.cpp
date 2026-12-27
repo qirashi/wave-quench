@@ -2,11 +2,14 @@
 
 #include "audio/decoder.h"
 #include "core/files.h"
+#include "core/loader.h"
 #include "core/media.h"
 #include "core/media_names.h"
 #include "core/parallel.h"
+#include "core/strings.h"
 
 #include <wwiser/bank_edit.h>
+#include <wwiser/parser.h>
 
 #include <algorithm>
 #include <format>
@@ -40,10 +43,30 @@ fs::path package_folder(const Workspace& workspace, const MediaLocation& locatio
 fs::path target_path(const MediaExportOptions& options, const MediaJob& job,
                      const std::unordered_map<std::int64_t, std::string>& names) {
     const auto name = names.find(job.id);
-    const auto stem = media_file_stem(job.id, name != names.end() ? std::string_view(name->second) : "");
+    const auto stem = options.naming == MediaNaming::Readable
+                          ? media_file_stem(job.id, name != names.end() ? std::string_view(name->second) : "")
+                          : std::to_string(job.id);
     const auto ext = options.encode ? std::string(extension(options.encode->format)) : std::string("wem");
-    return options.folder / job.folder / fs::path(std::u8string(stem.begin(), stem.end()) + u8"." +
-                                                  std::u8string(ext.begin(), ext.end()));
+    return options.folder / job.folder / wwiser::utf8_to_path(stem + "." + ext);
+}
+
+fs::path source_target_path(const Workspace& workspace, const MediaExportOptions& options, const MediaJob& job,
+                            const MediaLocation& copy,
+                            const std::unordered_map<std::int64_t, std::string>& fallback_names) {
+    const std::uint32_t lang_id = workspace.copy_language(copy);
+    const std::string lang = lang_id == 0 ? std::string("SFX") : workspace.voice_language_name(lang_id);
+    const fs::path source = source_file_path(workspace.names(), job.id, lang);
+    if (source.empty()) {
+        return target_path(options, job, fallback_names);
+    }
+    const bool is_sfx = lang.empty() || lowercase(lang) == "sfx";
+    const fs::path base = is_sfx ? fs::path{} : wwiser::utf8_to_path(safe_file_name(lang));
+    const fs::path folder = base / source.parent_path();
+    const std::string stem = options.naming == MediaNaming::Readable
+                                 ? media_file_stem(job.id, wwiser::path_to_utf8(source.filename()))
+                                 : std::to_string(job.id);
+    const auto ext = options.encode ? std::string(extension(options.encode->format)) : std::string("wem");
+    return options.folder / folder / wwiser::utf8_to_path(stem + "." + ext);
 }
 
 }  // namespace
@@ -120,10 +143,37 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
     }
     const auto names = options.naming == MediaNaming::Readable ? media_names(workspace)
                                                                : std::unordered_map<std::int64_t, std::string>{};
+    struct ResolvedJob {
+        std::int64_t id = 0;
+        std::optional<MediaLocation> copy;
+        fs::path target;
+    };
+    std::vector<ResolvedJob> resolved;
+    resolved.reserve(jobs.size());
+    std::unordered_set<std::string> seen_targets;
+    if (options.source_subfolders) {
+        seen_targets.reserve(jobs.size());
+    }
+    std::size_t skipped_duplicates = 0;
+    for (const MediaJob& job : jobs) {
+        const auto copy = job.location ? job.location : workspace.preferred_copy(job.id);
+        if (!copy) {
+            resolved.push_back({job.id, std::nullopt, {}});
+            continue;
+        }
+        fs::path target = options.source_subfolders ? source_target_path(workspace, options, job, *copy, names)
+                                                    : target_path(options, job, names);
+        if (options.source_subfolders && !seen_targets.insert(file_key(target)).second) {
+            ++skipped_duplicates;
+            continue;
+        }
+        resolved.push_back({job.id, copy, std::move(target)});
+    }
+
     MediaExportReport report;
     std::mutex workspace_mutex;  // the workspace isn't thread-safe
     std::mutex report_mutex;
-    std::size_t done = 0;
+    std::size_t done = skipped_duplicates;
     const auto finish = [&](auto&& record) {
         const std::lock_guard lock(report_mutex);
         record();
@@ -134,29 +184,25 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
     };
 
     parallel_for(
-        jobs.size(),
+        resolved.size(),
         [&](std::size_t i) {
-            const MediaJob& job = jobs[i];
+            const ResolvedJob& job = resolved[i];
             try {
-                std::optional<MediaLocation> copy;
-                std::vector<std::uint8_t> bytes;
-                {
-                    const std::lock_guard lock(workspace_mutex);
-                    copy = job.location ? job.location : workspace.preferred_copy(job.id);
-                    if (copy) {
-                        bytes = workspace.media_bytes(*copy);
-                    }
-                }
-                if (!copy) {
+                if (!job.copy) {
                     finish([&] { ++report.missing; });
                     return;
                 }
+                std::vector<std::uint8_t> bytes;
+                {
+                    const std::lock_guard lock(workspace_mutex);
+                    bytes = workspace.media_bytes(*job.copy);
+                }
                 const auto data =
                     options.encode ? transcode_media(std::move(bytes), job.id, *options.encode) : std::move(bytes);
-                write_bytes(target_path(options, job, names), data);
+                write_bytes(job.target, data);
                 finish([&] {
                     ++report.written;
-                    report.partial += copy->prefetch ? 1 : 0;
+                    report.partial += job.copy->prefetch ? 1 : 0;
                 });
             } catch (const std::exception& e) {
                 finish([&] { report.failures.push_back({job.id, e.what()}); });

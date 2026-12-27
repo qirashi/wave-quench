@@ -5,6 +5,8 @@
 #include "core/node_text.h"
 #include "core/strings.h"
 
+#include <wwiser/parser.h>
+
 #include <algorithm>
 #include <format>
 #include <string_view>
@@ -92,6 +94,47 @@ std::string shortened(std::string text) {
     return text;
 }
 
+std::string_view fallback_source_wav(const wwiser::Names* names, std::int64_t id) {
+    constexpr std::string_view kWav = ".wav";
+    const wwiser::NameRow* row = names ? names->row(id) : nullptr;
+    if (!row) {
+        return {};
+    }
+    // Another name of the same id (an event of the report) may come first.
+    if (row->guidname) {
+        const std::string_view candidate(*row->guidname);
+        if (candidate.size() > kWav.size() && lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
+            return candidate;
+        }
+    }
+    for (const std::string_view candidate : row->guidnames) {
+        if (candidate.size() > kWav.size() && lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+bool reserved_windows_name(std::string_view name) {
+    auto stem = lowercase(name.substr(0, name.find('.')));
+    const auto last = stem.find_last_not_of(' ');
+    stem.resize(last == std::string::npos ? 0 : last + 1);
+    return stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" || stem == "conin$" || stem == "conout$" ||
+           (stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.back() >= '0' &&
+            stem.back() <= '9');
+}
+
+std::string safe_path_component(std::string_view part) {
+    std::string clean = safe_file_name(part);
+    if (clean.empty()) {
+        return {};
+    }
+    if (reserved_windows_name(clean)) {
+        clean.insert(clean.begin(), '_');
+    }
+    return clean;
+}
+
 }  // namespace
 
 std::unordered_map<std::int64_t, std::string> media_names(const Workspace& workspace) {
@@ -124,6 +167,61 @@ std::string source_file_name(const wwiser::Names* names, std::int64_t id) {
     return {};
 }
 
+std::filesystem::path source_file_path(const wwiser::Names* names, std::int64_t id, std::string_view language) {
+    constexpr std::string_view kWav = ".wav";
+    std::string_view raw = names ? names->source_wav(id, language) : std::string_view{};
+    if (raw.empty()) {
+        raw = fallback_source_wav(names, id);
+    }
+    if (raw.size() <= kWav.size() || lowercase(raw.substr(raw.size() - kWav.size())) != kWav) {
+        return {};
+    }
+    std::string normalized(raw.substr(0, raw.size() - kWav.size()));
+    std::ranges::replace(normalized, '\\', '/');
+
+    std::vector<std::string_view> parts;
+    std::size_t pos = 0;
+    while (pos <= normalized.size()) {
+        const std::size_t slash = normalized.find('/', pos);
+        const std::size_t end = slash == std::string::npos ? normalized.size() : slash;
+        if (end > pos) {
+            parts.push_back(std::string_view(normalized).substr(pos, end - pos));
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+        pos = slash + 1;
+    }
+    if (parts.empty()) {
+        return {};
+    }
+    const auto is_skip = [](std::string_view seg) {
+        return seg.empty() || seg == "." || seg == ".." ||
+               (seg.size() == 2 && seg[1] == ':' &&
+                ((seg[0] >= 'a' && seg[0] <= 'z') || (seg[0] >= 'A' && seg[0] <= 'Z')));
+    };
+    const std::string_view raw_stem = parts.back();
+    if (is_skip(raw_stem)) {
+        return {};
+    }
+    const std::string stem = safe_path_component(raw_stem);
+    if (stem.empty()) {
+        return {};
+    }
+    std::filesystem::path result;
+    for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
+        const std::string_view seg = parts[i];
+        if (is_skip(seg)) {
+            continue;
+        }
+        if (const std::string clean = safe_path_component(seg); !clean.empty()) {
+            result /= wwiser::utf8_to_path(clean);
+        }
+    }
+    result /= wwiser::utf8_to_path(stem);
+    return result;
+}
+
 std::string safe_file_name(std::string_view name) {
     std::string clean;
     for (const char c : name) {
@@ -138,12 +236,7 @@ std::string safe_file_name(std::string_view name) {
 }
 
 bool valid_file_component(std::string_view name) {
-    auto stem = lowercase(name.substr(0, name.find('.')));
-    stem.resize(stem.find_last_not_of(' ') + 1);
-    return !name.empty() && name == safe_file_name(name) && stem != "con" && stem != "prn" && stem != "aux" &&
-           stem != "nul" && stem != "conin$" && stem != "conout$" &&
-           !(stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.back() >= '0' &&
-             stem.back() <= '9');
+    return !name.empty() && name == safe_file_name(name) && !reserved_windows_name(name);
 }
 
 std::string media_file_stem(std::int64_t id, std::string_view name) {

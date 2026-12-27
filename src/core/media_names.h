@@ -3,6 +3,7 @@
 #include "core/workspace.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -21,6 +22,11 @@ std::unordered_map<std::int64_t, std::string> media_names(const Workspace& works
 // The source .wav of a .wem from the names, without its folder and
 // extension; empty if the names have none.
 std::string source_file_name(const wwiser::Names* names, std::int64_t id);
+
+// Relative path of the source .wav without its extension
+// ("dog_tags/hangar/dt_tab_01"), sanitized for the filesystem; empty if the
+// loaded reports have none.
+std::filesystem::path source_file_path(const wwiser::Names* names, std::int64_t id, std::string_view language = {});
 
 // "<name> [<id>]" with the characters a Windows file name can't have
 // replaced, or "<id>" without a name. The id in brackets lets the file be

@@ -46,6 +46,7 @@ struct MediaExportOptions {
     std::filesystem::path folder;
     std::optional<EncodeSettings> encode;  // none: the .wem as it is
     MediaNaming naming = MediaNaming::Id;
+    bool source_subfolders = false;  // place files under original .wav subfolders from reports
 };
 
 struct MediaFailure {

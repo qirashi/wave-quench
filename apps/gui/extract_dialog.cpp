@@ -6,6 +6,7 @@
 #include "qt_text.h"
 #include "title_bar.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -23,6 +24,7 @@ namespace {
 
 const QString kFolderKind = QStringLiteral("extract");
 const QString kNamingKey = QStringLiteral("extract/names");
+const QString kSourceSubfoldersKey = QStringLiteral("extract/sourceSubfolders");
 
 QWidget* folder_row(QDialog* dialog, QLineEdit* edit) {
     auto* row = new QWidget(dialog);
@@ -61,6 +63,9 @@ std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent
     auto* folder = new QLineEdit(QDir::toNativeSeparators(last_folder(kFolderKind)), &dialog);
     auto* encoding = new EncodeSettingsWidget(true, QStringLiteral("extract"), &dialog);
     auto* naming = naming_combo(&dialog);
+    auto* source_subfolders = localized(new QCheckBox(&dialog), Text::ExtractSourceSubfolders);
+    localized(source_subfolders, Text::ExtractSourceSubfoldersTip, &QWidget::setToolTip);
+    source_subfolders->setChecked(settings().value(kSourceSubfoldersKey, false).toBool());
 
     auto* where = new QLabel(tx(Text::ExtractWhereToSounds).arg(count), &dialog);
     where->setObjectName(QStringLiteral("sectionTitle"));
@@ -72,6 +77,7 @@ std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent
     auto* names_form = new QFormLayout;
     names_form->setContentsMargins(0, 0, 0, 0);
     add_localized_row(*names_form, Text::ExtractFileNames, naming);
+    names_form->addRow(QString(), source_subfolders);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tx(Text::ExtractExtract));
@@ -109,12 +115,14 @@ std::optional<wq::audio::MediaExportOptions> ask_extract_options(QWidget* parent
     const QString chosen = folder->text().trimmed();
     remember_folder(kFolderKind, chosen);
     settings().setValue(kNamingKey, naming->currentData());
+    settings().setValue(kSourceSubfoldersKey, source_subfolders->isChecked());
     encoding->save();
 
     wq::audio::MediaExportOptions options;
     options.folder = to_path(chosen);
     options.encode = encoding->settings();
     options.naming = static_cast<wq::audio::MediaNaming>(naming->currentData().toInt());
+    options.source_subfolders = source_subfolders->isChecked();
     return options;
 }
 

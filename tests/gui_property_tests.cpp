@@ -398,6 +398,45 @@ void check_language(MainWindow& window, Session& session, const QTemporaryDir& w
     require(explorer_tree && explorer_tree->model(), "ExplorerView tree missing");
     explorer->refresh_language();
     QApplication::processEvents();
+
+    // Verify Session Overview status rows for Init.bnk, SoundbanksInfo, and PluginInfo.
+    const QString status_dir = work.filePath(QStringLiteral("status_overview"));
+    {
+        auto init_bank = make_voice_bank(0, 999, 0);
+        // Patch bank_id to fnv::hash("init") so it is recognized as Init.bnk.
+        const std::uint32_t init_id = wwiser::fnv::hash("init");
+        for (int i = 0; i < 4; ++i) {
+            init_bank[12 + i] = static_cast<std::uint8_t>(init_id >> (8 * i));
+        }
+        write_file(status_dir + QStringLiteral("/Init.bnk"), init_bank);
+        const std::string sbi = R"({"SoundBanksInfo":{}})";
+        write_file(status_dir + QStringLiteral("/SoundbanksInfo.json"),
+                   std::vector<std::uint8_t>(sbi.begin(), sbi.end()));
+        const std::string pi = "<PluginInfo/>";
+        write_file(status_dir + QStringLiteral("/PluginInfo.xml"),
+                   std::vector<std::uint8_t>(pi.begin(), pi.end()));
+    }
+    session.close_all();
+    session.open_project(status_dir);
+    wait_for([&] { return !session.busy(); }, "status overview load timed out");
+    auto* editor = window.findChild<PropertyEditor*>();
+    require(editor != nullptr, "PropertyEditor missing");
+    emit editor->navigate(Target{});
+    QApplication::processEvents();
+    bool saw_init = false, saw_sbi = false, saw_plugin = false;
+    bool saw_loaded = false, saw_loaded_json = false, saw_loaded_xml = false;
+    for (auto* label : editor->findChildren<QLabel*>()) {
+        const QString t = label->text();
+        saw_init |= t == tx(Text::WelcomeInitBank);
+        saw_sbi |= t == tx(Text::WelcomeSoundbanksInfo);
+        saw_plugin |= t == tx(Text::WelcomePluginInfo);
+        saw_loaded |= t == tx(Text::WelcomeXorpadLoaded);
+        saw_loaded_json |= t == QStringLiteral("%1 \u00B7 JSON").arg(tx(Text::WelcomeXorpadLoaded));
+        saw_loaded_xml |= t == QStringLiteral("%1 \u00B7 XML").arg(tx(Text::WelcomeXorpadLoaded));
+    }
+    require(saw_init && saw_sbi && saw_plugin, "session overview status labels missing");
+    require(saw_loaded && saw_loaded_json && saw_loaded_xml, "session overview status values mismatch");
+
     std::cout << "GUI language switching regression passed\n";
 }
 

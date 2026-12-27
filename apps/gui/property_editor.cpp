@@ -21,10 +21,14 @@
 
 #include "core/bank_view.h"
 #include "core/mod_project.h"
+#include "core/strings.h"
 #include "icons/icons.h"
 
 #include <wwiser/bank_edit.h>
+#include <wwiser/fnv.h>
 #include <wwiser/hierarchy.h>
+#include <wwiser/names.h>
+#include <wwiser/parser.h>
 
 #include <QAbstractScrollArea>
 #include <QDir>
@@ -407,6 +411,99 @@ void PropertyEditor::show_session_overview() {
     }
     page->add_row(tx(Text::WelcomeBankVersions),
                   version_names.empty() ? QStringLiteral("\u2014") : version_names.join(QStringLiteral(", ")));
+    {
+        QStringList init_paths;
+        const std::uint32_t init_hash = wwiser::fnv::hash("init");
+        for (const auto& bank : workspace.banks()) {
+            const bool is_init = wq::lowercase(bank.root->bank_name()) == "init" ||
+                                 (bank.root->id() && static_cast<std::uint32_t>(*bank.root->id()) == init_hash);
+            if (is_init) {
+                init_paths << QDir::toNativeSeparators(qs(bank.input.file));
+            }
+        }
+        const QString init_text =
+            init_paths.isEmpty()
+                ? tx(Text::WelcomeXorpadMissing)
+                : (init_paths.size() == 1
+                       ? tx(Text::WelcomeXorpadLoaded)
+                       : QStringLiteral("%1 \u00B7 %2").arg(tx(Text::WelcomeXorpadLoaded)).arg(init_paths.size()));
+        auto* init_row = page->add_row(tx(Text::WelcomeInitBank), init_text);
+        if (!init_paths.isEmpty()) {
+            init_row->setToolTip(init_paths.join(QLatin1Char('\n')));
+        }
+    }
+    {
+        QStringList sbi_paths;
+        QStringList sbi_formats;
+        QStringList bank_report_paths;
+        QStringList plugin_paths;
+        QStringList plugin_formats;
+        const auto add_format = [](QStringList& formats, const std::filesystem::path& file) {
+            const auto ext = wq::lowercase(wwiser::path_to_utf8(file.extension()));
+            if (ext.size() <= 1) {
+                return;
+            }
+            const QString label = qs(ext.substr(1)).toUpper();
+            if (!formats.contains(label)) {
+                formats << label;
+            }
+        };
+        if (const auto* loaded = workspace.names()) {
+            for (const auto& report : loaded->loaded_reports()) {
+                const QString path = QDir::toNativeSeparators(qs(report.file));
+                switch (report.kind) {
+                    case wwiser::ReportKind::SoundbanksInfo:
+                        sbi_paths << path;
+                        add_format(sbi_formats, report.file);
+                        break;
+                    case wwiser::ReportKind::BankReport: bank_report_paths << path; break;
+                    case wwiser::ReportKind::PluginInfo:
+                        plugin_paths << path;
+                        add_format(plugin_formats, report.file);
+                        break;
+                }
+            }
+        }
+        const auto capped_tooltip = [](const QStringList& paths) {
+            constexpr int kMaxLines = 15;
+            if (paths.size() <= kMaxLines) {
+                return paths.join(QLatin1Char('\n'));
+            }
+            QStringList shown = paths.first(kMaxLines);
+            shown << QStringLiteral("\u2026 (%1)").arg(paths.size());
+            return shown.join(QLatin1Char('\n'));
+        };
+        QString sbi_text = tx(Text::WelcomeXorpadMissing);
+        QStringList sbi_tip;
+        if (!sbi_paths.isEmpty()) {
+            sbi_text = sbi_formats.isEmpty()
+                           ? tx(Text::WelcomeXorpadLoaded)
+                           : QStringLiteral("%1 \u00B7 %2")
+                                 .arg(tx(Text::WelcomeXorpadLoaded), sbi_formats.join(QStringLiteral(", ")));
+            sbi_tip = sbi_paths;
+            if (!bank_report_paths.isEmpty()) {
+                sbi_tip << tx(Text::WelcomeReportPerBank).arg(bank_report_paths.size());
+            }
+        } else if (!bank_report_paths.isEmpty()) {
+            sbi_text = tx(Text::WelcomeReportPerBank).arg(bank_report_paths.size());
+            sbi_tip = bank_report_paths;
+        }
+        auto* sbi_row = page->add_row(tx(Text::WelcomeSoundbanksInfo), sbi_text);
+        if (!sbi_tip.isEmpty()) {
+            sbi_row->setToolTip(capped_tooltip(sbi_tip));
+        }
+        const QString plugin_text =
+            plugin_paths.isEmpty()
+                ? tx(Text::WelcomeXorpadMissing)
+                : (plugin_formats.isEmpty()
+                       ? tx(Text::WelcomeXorpadLoaded)
+                       : QStringLiteral("%1 \u00B7 %2")
+                             .arg(tx(Text::WelcomeXorpadLoaded), plugin_formats.join(QStringLiteral(", "))));
+        auto* plugin_row = page->add_row(tx(Text::WelcomePluginInfo), plugin_text);
+        if (!plugin_paths.isEmpty()) {
+            plugin_row->setToolTip(capped_tooltip(plugin_paths));
+        }
+    }
     const auto languages = workspace.voice_languages();
     if (languages.empty()) {
         page->add_row(tx(Text::WelcomeVoiceLanguage), QStringLiteral("\u2014"));

@@ -51,6 +51,7 @@ int export_sounds(const wq::Workspace& workspace, const Options& options) {
     export_options.folder = options.output;
     export_options.encode = encode_settings(options);
     export_options.naming = options.names ? wq::audio::MediaNaming::Readable : wq::audio::MediaNaming::Id;
+    export_options.source_subfolders = options.source_paths;
     const auto jobs = wq::audio::all_media_jobs(workspace);
     const auto report = wq::audio::export_media(workspace, jobs, export_options, console_progress());
     return print_export_report(report, 0, options.output);
@@ -76,7 +77,7 @@ int extract(const wq::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
     }
-    if (!options.format.empty() || options.names) {
+    if (!options.format.empty() || options.names || options.source_paths) {
         return export_sounds(workspace, options);
     }
     wq::audio::MediaExportOptions export_options;

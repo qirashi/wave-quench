@@ -85,6 +85,10 @@ constexpr Entry kEnglish[] = {
     {Text::WelcomePackageCount, "Packages"},
     {Text::WelcomeBankMediaCount, "WEM in banks"},
     {Text::WelcomeBankVersions, "Wwise bank versions"},
+    {Text::WelcomeInitBank, "Init.bnk"},
+    {Text::WelcomeSoundbanksInfo, "SoundbanksInfo"},
+    {Text::WelcomePluginInfo, "PluginInfo"},
+    {Text::WelcomeReportPerBank, "Per-bank · %1"},
     {Text::WelcomeNameCoverage, "Name coverage"},
     {Text::WelcomeXorpad, "XOR key"},
     {Text::WelcomeXorpadLoaded, "Loaded"},
@@ -1194,6 +1198,10 @@ constexpr Entry kEnglish[] = {
     {Text::ExtractTheSoundsOfABankGo,
      "The sounds of a bank go to a folder named after it; files with the same name are replaced."},
     {Text::ExtractWhereToSounds, "Where to (sounds: %1)"},
+    {Text::ExtractSourceSubfolders, "Keep source subfolders"},
+    {Text::ExtractSourceSubfoldersTip,
+     "Place files in the original .wav subfolders from SoundbanksInfo (voices under their language folder); sounds "
+     "without a known path keep the bank or package folder."},
 
     // Sound format
     {Text::Encode16Bit, "16 bit"},
@@ -1548,8 +1556,7 @@ constexpr Entry kEnglish[] = {
     {Text::XorpadToolChooseOutputFolder, "Select output folder"},
     {Text::XorpadToolIdempotentHint, "Banks already in the target state are skipped automatically."},
     {Text::XorpadToolApply, "Apply"},
-    {Text::XorpadToolLogPlaceholder,
-     "The report goes here: how many banks were processed, skipped, and which failed."},
+    {Text::XorpadToolLogPlaceholder, "The report goes here: how many banks were processed, skipped, and which failed."},
     {Text::XorpadToolSelectBanks, "Add at least one .bnk file."},
     {Text::XorpadToolSelectFolder, "Select an existing folder with banks."},
     {Text::XorpadToolSelectOutputFolder, "Select an output folder."},

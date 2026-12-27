@@ -41,7 +41,7 @@ int usage() {
                  "  " WAVEQUENCH_CLI_NAME
                  " find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
                  "  " WAVEQUENCH_CLI_NAME
-                 " extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names]\n"
+                 " extract <files...> -o <folder> [--format wem|wav|flac|ogg|mp3] [--names] [--source-paths]\n"
                  "                 [encoding]   (--format wem: the .wem as it is)\n"
                  "  " WAVEQUENCH_CLI_NAME
                  " replace <files...> --id <wem id> --wem <file> -o <folder>\n"
@@ -83,6 +83,7 @@ int usage() {
                  "          (--backup writes a .bak copy once before in-place edits; banks already in the target state "
                  "are skipped)\n"
                  "extract --names: files \"<source, sound or event name> [<id>]\" instead of \"<id>\"\n"
+                 "extract --source-paths: place files in the original .wav subfolders from SoundbanksInfo\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\", \"<sound>\" or \"<source .wav>\"\n"
                  "          find their .wem;\n"
                  "          --every-wem: a name of several .wem (variations) replaces all of them\n"
@@ -317,7 +318,7 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             }
             options.object_paths = true;
         } else if (arg == "--source-paths") {
-            if (options.command != "project") {
+            if (options.command != "project" && options.command != "extract") {
                 return std::nullopt;
             }
             options.source_paths = true;

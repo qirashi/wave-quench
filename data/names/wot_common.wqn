@@ -6,6 +6,7 @@
 # только если его хеш стоит в банке в поле для этого вида имён.
 # Имена озвучек также сверены по папкам банков WoT EU 2.4.2.1.
 # Отступ — значения группы или вложенные шины.
+# Дополнено из SoundbanksInfo.xml (WoT UE 2.0, Wwise v150).
 @version  1
 @name     World of Tanks + Мир танков
 @name:en  World of Tanks + Mir Tankov
@@ -320,6 +321,249 @@ SWITCH_ext_wpn_reflection
   SWITCH_ext_wpn_reflection_indoor_big
 # Из файлов игры
 SWITCH_ext_shell_ejection_autoshoot
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+SWITCH_ext_BR_vo_char
+  SWITCH_ext_BR_vo_char_CN
+  SWITCH_ext_BR_vo_char_FR
+  SWITCH_ext_BR_vo_char_GE
+  SWITCH_ext_BR_vo_char_PL
+  SWITCH_ext_BR_vo_char_RU
+  SWITCH_ext_BR_vo_char_SE
+  SWITCH_ext_BR_vo_char_UK
+  SWITCH_ext_BR_vo_char_US
+SWITCH_ext_BR_vo_language
+  SWITCH_ext_BR_vo_language_CN
+  SWITCH_ext_BR_vo_language_nonRU
+  SWITCH_ext_BR_vo_language_RU
+SWITCH_ext_ev_2022_secret_event_voice_over
+  SWITCH_ext_ev_2022_secret_event_voice_over_cn
+  SWITCH_ext_ev_2022_secret_event_voice_over_en
+  SWITCH_ext_ev_2022_secret_event_voice_over_ru
+SWITCH_ext_ev_2022_secret_event_voice_over_commander
+  SWITCH_ext_ev_2022_secret_event_voice_over_commander_1
+  SWITCH_ext_ev_2022_secret_event_voice_over_commander_2
+  SWITCH_ext_ev_2022_secret_event_voice_over_commander_3
+  SWITCH_ext_ev_2022_secret_event_voice_over_commander_4
+SWITCH_ext_ev_football_voice_over
+  SWITCH_ext_ev_football_voice_over_en
+  SWITCH_ext_ev_football_voice_over_it
+  SWITCH_ext_ev_football_voice_over_ru
+SWITCH_ext_ev_halloween_2019_voiceover
+  SWITCH_ext_ev_halloween_2019_voiceover_cn
+  SWITCH_ext_ev_halloween_2019_voiceover_en
+  SWITCH_ext_ev_halloween_2019_voiceover_ru
+  SWITCH_ext_ev_halloween_2019_voiceover_silence
+SWITCH_ext_ev_halloween_witches_vo_character
+  SWITCH_ext_ev_halloween_witches_vo_character_1
+  SWITCH_ext_ev_halloween_witches_vo_character_2
+  SWITCH_ext_ev_halloween_witches_vo_character_3
+  SWITCH_ext_ev_halloween_witches_vo_character_4
+  SWITCH_ext_ev_halloween_witches_vo_character_5
+SWITCH_ext_ev_halloween_witches_vo_language
+  SWITCH_ext_ev_halloween_witches_vo_language_cn
+  SWITCH_ext_ev_halloween_witches_vo_language_en
+  SWITCH_ext_ev_halloween_witches_vo_language_ru
+SWITCH_ext_ev_hw_vo
+  SWITCH_ext_ev_hw_vo_CN
+  SWITCH_ext_ev_hw_vo_EN
+  SWITCH_ext_ev_hw_vo_RU
+  SWITCH_ext_ev_hw_vo_UA
+SWITCH_ext_ev_race_speaker
+  SWITCH_ext_ev_race_speaker_eng
+  SWITCH_ext_ev_race_speaker_ru
+SWITCH_ext_ev_secret_event_voice_over
+  SWITCH_ext_ev_secret_event_voice_over_en
+  SWITCH_ext_ev_secret_event_voice_over_ru
+SWITCH_ext_gun_rld_short_long
+  SWITCH_ext_gun_rld_long
+  SWITCH_ext_gun_rld_short
+SWITCH_ext_newyear2018_level_toys
+  SWITCH_ext_newyear2018_level_1
+  SWITCH_ext_newyear2018_level_2
+  SWITCH_ext_newyear2018_level_3
+  SWITCH_ext_newyear2018_level_4
+  SWITCH_ext_newyear2018_level_5
+SWITCH_ext_newyear2018_style_box
+  SWITCH_ext_newyear2018_style_box_chinese
+  SWITCH_ext_newyear2018_style_box_modern
+  SWITCH_ext_newyear2018_style_box_random
+  SWITCH_ext_newyear2018_style_box_soviet
+  SWITCH_ext_newyear2018_style_box_traditional
+SWITCH_ext_newyear2019_style_box
+  SWITCH_ext_newyear2019_style_box_chinese
+  SWITCH_ext_newyear2019_style_box_modern
+  SWITCH_ext_newyear2019_style_box_random
+  SWITCH_ext_newyear2019_style_box_soviet
+  SWITCH_ext_newyear2019_style_box_tale
+SWITCH_ext_newyear_2019_level_toys
+  hangar_h21_newyear_2019_level_1
+  hangar_h21_newyear_2019_level_2
+  hangar_h21_newyear_2019_level_3
+  hangar_h21_newyear_2019_level_4
+  hangar_h21_newyear_2019_level_5
+SWITCH_ext_newyear_puzzle_region
+  SWITCH_ext_newyear_puzzle_region_ru
+  SWITCH_ext_newyear_puzzle_region_ww
+SWITCH_ext_newyear_style_box
+  SWITCH_ext_newyear_style_box_asian
+  SWITCH_ext_newyear_style_box_europe
+  SWITCH_ext_newyear_style_box_magic
+  SWITCH_ext_newyear_style_box_random
+  SWITCH_ext_newyear_style_box_soviet
+SWITCH_ext_newyear_style_talisman
+  SWITCH_ext_newyear_style_talisman_asian
+  SWITCH_ext_newyear_style_talisman_europe
+  SWITCH_ext_newyear_style_talisman_magic
+  SWITCH_ext_newyear_style_talisman_soviet
+SWITCH_ext_physics_state
+  SWITCH_ext_physics_state_off
+  SWITCH_ext_physics_state_on
+SWITCH_ext_r4_tank_type
+  SWITCH_ext_r4_tank_type_lt
+  SWITCH_ext_r4_tank_type_pt
+  SWITCH_ext_r4_tank_type_sau
+  SWITCH_ext_r4_tank_type_st
+  SWITCH_ext_r4_tank_type_tt
+SWITCH_ext_r4_vo_language
+  SWITCH_ext_r4_vo_language_CN
+  SWITCH_ext_r4_vo_language_nonRU
+  SWITCH_ext_r4_vo_language_RU
+SWITCH_ext_WT_lootbox
+  SWITCH_ext_WT_lootbox_hunter
+  SWITCH_ext_WT_lootbox_special
+  SWITCH_ext_WT_lootbox_wt
+SWITCH_ext_WT_vo_char
+  SWITCH_ext_WT_vo_char_B25t
+  SWITCH_ext_WT_vo_char_M48P
+  SWITCH_ext_WT_vo_char_Ob140
+  SWITCH_ext_WT_vo_char_TVP
+  SWITCH_ext_WT_vo_char_WT
+SWITCH_ext_WT_vo_language
+  SWITCH_ext_WT_vo_language_CN
+  SWITCH_ext_WT_vo_language_nonRU
+  SWITCH_ext_WT_vo_language_RU
+SWITCH_ext_WT_vo_player_experience
+  SWITCH_ext_WT_vo_player_experience_beginner
+  SWITCH_ext_WT_vo_player_experience_expert
+SWITCH_halloween_int_passBy_med
+  SWITCH_int_passBy_med_off
+  SWITCH_int_passBy_med_on
+SWITCH_halloween_int_spirit_distance_big
+  SWITCH_halloween_int_spirit_distance_big_off
+  SWITCH_halloween_int_spirit_distance_big_on
+SWITCH_halloween_int_spirit_distance_small
+  SWITCH_halloween_int_spirit_distance_small_off
+  SWITCH_halloween_int_spirit_distance_small_on
+SWITCH_halloween_int_storage_unloading
+  SWITCH_halloween_int_storage_unloading_start
+  SWITCH_halloween_int_storage_unloading_stop
+SWITCH_int_camera_state_main
+  SWITCH_int_camera_state_main
+  SWITCH_int_camera_state_viewing
+SWITCH_int_camera_state_viewing
+  SWITCH_int_camera_state_main
+  SWITCH_int_camera_state_viewing
+SWITCH_int_collision_impulse
+  SWITCH_int_coll_imp_00_silence
+  SWITCH_int_coll_imp_01_light
+  SWITCH_int_coll_imp_02_med
+  SWITCH_int_coll_imp_03_heavy
+SWITCH_int_collision_water
+  SWITCH_int_collision_water_01_slow
+  SWITCH_int_collision_water_02_med
+  SWITCH_int_collision_water_03_fast
+SWITCH_int_cristmas_atmosphere_level
+  SWITCH_int_cristmas_tree_level_01
+  SWITCH_int_cristmas_tree_level_02
+  SWITCH_int_cristmas_tree_level_03
+  SWITCH_int_cristmas_tree_level_04
+  SWITCH_int_cristmas_tree_level_05
+  SWITCH_int_cristmas_tree_level_06
+  SWITCH_int_cristmas_tree_level_07
+  SWITCH_int_cristmas_tree_level_08
+  SWITCH_int_cristmas_tree_level_09
+  SWITCH_int_cristmas_tree_level_10
+SWITCH_int_cristmas_tree_level
+  SWITCH_int_cristmas_tree_level_01
+  SWITCH_int_cristmas_tree_level_02
+  SWITCH_int_cristmas_tree_level_03
+  SWITCH_int_cristmas_tree_level_04
+  SWITCH_int_cristmas_tree_level_05
+  SWITCH_int_cristmas_tree_level_06
+  SWITCH_int_cristmas_tree_level_07
+  SWITCH_int_cristmas_tree_level_08
+  SWITCH_int_cristmas_tree_level_09
+  SWITCH_int_cristmas_tree_level_10
+SWITCH_int_dc_trajectory_progress
+  SWITCH_int_dc_trajectory_progress_80_100
+  SWITCH_int_dc_trajectory_progress_default
+SWITCH_int_ev_football_goal_close_distance
+  SWITCH_int_ev_football_goal_close_distance_off
+  SWITCH_int_ev_football_goal_close_distance_on
+SWITCH_int_ev_football_imp_ball
+  RTPC_int_ev_football_imp_ball_off
+  RTPC_int_ev_football_imp_ball_on
+SWITCH_int_ev_football_nitro_pc
+  SWITCH_int_ev_football_nitro_pc_off
+  SWITCH_int_ev_football_nitro_pc_on
+SWITCH_int_ev_football_table_goal
+  SWITCH_int_ev_football_table_goal_off
+  SWITCH_int_ev_football_table_goal_on
+SWITCH_int_ev_halloween_2019_device_status
+  SWITCH_int_ev_halloween_2019_device_status_off
+  SWITCH_int_ev_halloween_2019_device_status_on
+SWITCH_int_ev_mg_2_shell_fly
+  New_Switch
+  New_Switch_01
+  New_Switch_02
+  New_Switch_03
+  New_Switch_04
+  New_Switch_05
+  New_Switch_06
+  New_Switch_07
+  New_Switch_08
+  New_Switch_09
+  New_Switch_10
+SWITCH_int_lvl_crowd
+  SWITCH_int_lvl_crowd_off
+  SWITCH_int_lvl_crowd_on
+SWITCH_int_lvl_dance
+  SWITCH_int_lvl_dance_off
+  SWITCH_int_lvl_dance_on
+SWITCH_int_lvl_people
+  SWITCH_int_lvl_people_1
+  SWITCH_int_lvl_people_2to4
+  SWITCH_int_lvl_people_5to8
+  SWITCH_int_lvl_people_9to10
+SWITCH_int_lvl_salute
+  SWITCH_int_lvl_salute_1to2
+  SWITCH_int_lvl_salute_3to6
+  SWITCH_int_lvl_salute_7to10
+SWITCH_int_newyear_anim_attract_spin
+  SWITCH_int_newyear_anim_attract_spin_loop
+  SWITCH_int_newyear_anim_attract_spin_off
+  SWITCH_int_newyear_anim_attract_spin_start
+  SWITCH_int_newyear_anim_attract_spin_stop
+SWITCH_int_newyear_level_toys
+  hangar_newyear_toys_level_1
+  hangar_newyear_toys_level_2
+  hangar_newyear_toys_level_3
+  hangar_newyear_toys_level_4
+  hangar_newyear_toys_level_5
+SWITCH_int_style_cust_A140_collision
+  SWITCH_int_style_cust_A140_collision_off
+  SWITCH_int_style_cust_A140_collision_on
+SWITCH_int_style_cust_F108_revup
+  SWITCH_int_style_cust_F108_revup_off
+  SWITCH_int_style_cust_F108_revup_on
+SWITCH_mod_impact_surface_football
+  SWITCH_mod_impact_surface_football_ground
+  SWITCH_mod_impact_surface_football_metal
+  SWITCH_mod_impact_surface_football_sand
+  SWITCH_mod_impact_surface_football_snow
+  SWITCH_mod_impact_surface_football_stone
+  SWITCH_mod_impact_surface_football_water
+  SWITCH_mod_impact_surface_football_wood
 
 [States]
 STATE_viewPlayMode
@@ -365,6 +609,11 @@ STATE_hangar_place
   STATE_hangar_place_acc_dashboard
   STATE_hangar_place_menu_guide
   STATE_hangar_place_post_progression
+  STATE_hangar_place_about_vehicle
+  STATE_hangar_place_fep
+  STATE_hangar_place_paragons
+  STATE_hangar_place_paragons_preview
+  STATE_hangar_place_tournaments
 STATE_hangar_camera_rotating
   STATE_hangar_camera_rotating_on
   STATE_hangar_camera_rotating_off
@@ -381,6 +630,8 @@ STATE_gamemode
   STATE_gamemode_weekend_brawl
   STATE_gamemode_r4
   STATE_gamemode_maps_training
+  STATE_gamemode_comp_7
+  STATE_gamemode_white_tiger
 STATE_gamemode_progress_page
   STATE_gamemode_progress_page_on
   STATE_gamemode_progress_page_off
@@ -484,11 +735,500 @@ STATE_ext_abl_pillbox_engine_damage
 
 # Группы из звуковых констант игры, сверенные с Init.bnk.
 STATE_BR_gameplay
+  STATE_BR_gameplay_off
+  STATE_BR_gameplay_on
 STATE_hangar_personalMissions
   STATE_hangar_personalMissions_03
+  STATE_hangar_personalMissions_00
+  STATE_hangar_personalMissions_01
 STATE_rank_ambient
+  STATE_rank_ambient_01
+  STATE_rank_ambient_02
 STATE_rank_level
   STATE_rank_level_05
+  STATE_rank_level_00
+  STATE_rank_level_01
+  STATE_rank_level_02
+  STATE_rank_level_03
+  STATE_rank_level_04
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+eb_game_progress
+  main_objectives
+  transition
+  zone
+eb_music_state
+  intensity_high
+  intensity_low
+  intensity_mid
+  overtime
+  stop
+  transition
+eb_music_states
+  awaiting_players
+  intense
+  loading
+  overtime
+  relaxed
+hangar_h21_newyear_2019
+  STATE_newyear_2019_album_select
+  STATE_newyear_2019_album_select_2018
+  STATE_newyear_2019_album_select_2019
+  STATE_newyear_2019_debris
+  STATE_newyear_2019_easter
+  STATE_newyear_2019_hangar
+  STATE_newyear_2019_kitchen
+  STATE_newyear_2019_lighte
+  STATE_newyear_2019_rewards_atmosphere
+  STATE_newyear_2019_rewards_herotank
+  STATE_newyear_2019_snowtank
+  STATE_newyear_2019_toys
+  STATE_newyear_2019_tree
+STATE__wotFest_token
+  STATE_wotFest_token_garage
+  STATE_wotFest_token_main_page
+  STATE_wotFest_token_purchase_interface
+STATE_artillery_stuns
+  STATE_artillery_stuns_off
+  STATE_artillery_stuns_on
+STATE_black_market
+  STATE_black_market_default
+  STATE_black_market_item
+  STATE_black_market_public
+STATE_black_market_general
+  STATE_black_market_general_off
+  STATE_black_market_general_on
+STATE_bootcamp_arena_filtered
+  STATE_bootcamp_arena_filtered_off
+  STATE_bootcamp_arena_filtered_on
+STATE_BR_close_zone
+  STATE_BR_close_zone_enter
+  STATE_BR_close_zone_exit
+STATE_BR_death_zone_red
+  STATE_BR_death_zone_red_in
+  STATE_BR_death_zone_red_out
+STATE_BR_death_zone_yellow
+  STATE_BR_death_zone_yellow_in
+  STATE_BR_death_zone_yellow_out
+STATE_BR_gameplay_music_phase
+  STATE_BR_gameplay_music_phase_final
+  STATE_BR_gameplay_music_phase_middle
+  STATE_BR_gameplay_music_phase_start
+STATE_BR_gameplay_music_status
+  STATE_BR_gameplay_music_status_combat
+  STATE_BR_gameplay_music_status_exploring
+STATE_BR_music
+  STATE_BR_music_battle
+  STATE_BR_music_intuition
+  STATE_BR_music_none
+  STATE_BR_music_search
+STATE_BR_tab
+  STATE_BR_tab_off
+  STATE_BR_tab_on
+STATE_BR_upgrade_view
+  STATE_BR_upgrade_view_in
+  STATE_BR_upgrade_view_out
+STATE_clans_craft
+  STATE_clans_craft_progress_off
+  STATE_clans_craft_progress_on
+STATE_deathcam
+  STATE_deathcam_off
+  STATE_deathcam_on
+STATE_eb_ability_inspiration
+  STATE_eb_ability_inspiration_off
+  STATE_eb_ability_inspiration_on
+STATE_eb_dangerous_area
+  STATE_eb_dangerous_area_off
+  STATE_eb_dangerous_area_on
+STATE_eb_waiting
+  STATE_eb_waiting_camera
+  STATE_eb_waiting_off
+  STATE_eb_waiting_overlay
+STATE_ev_10y_countdown_episode
+  STATE_ev_10y_countdown_episode_in_1
+  STATE_ev_10y_countdown_episode_in_2
+  STATE_ev_10y_countdown_episode_in_3
+  STATE_ev_10y_countdown_episode_in_4
+  STATE_ev_10y_countdown_episode_in_5
+  STATE_ev_10y_countdown_episode_out
+STATE_ev_2019_secret_event_gameplay
+  STATE_ev_2019_secret_event_gameplay_off
+  STATE_ev_2019_secret_event_gameplay_on
+STATE_ev_2020_secret_event_gameplay
+  STATE_ev_2020_secret_event_gameplay_off
+  STATE_ev_2020_secret_event_gameplay_on
+STATE_ev_2020_secret_event_gameplay_death_sector
+  STATE_ev_2020_secret_event_gameplay_death_sector_off
+  STATE_ev_2020_secret_event_gameplay_death_sector_on
+STATE_ev_2020_secret_event_hangar
+  STATE_ev_2020_secret_event_hangar_after
+  STATE_ev_2020_secret_event_hangar_before
+STATE_ev_2020_secret_event_hangar_berlin
+  STATE_ev_2020_secret_event_hangar_berlin_off
+  STATE_ev_2020_secret_event_hangar_berlin_on
+STATE_ev_bday_2023_easter
+  bday_2023_easter_off
+  bday_2023_easter_on
+STATE_ev_cosmic_2024_gp_music
+  STATE_ev_cosmic_2024_gp_01_music_loading
+  STATE_ev_cosmic_2024_gp_02_music_exploration
+  STATE_ev_cosmic_2024_gp_03_music_delivery
+  STATE_ev_cosmic_2024_gp_04_music_coda
+  STATE_ev_cosmic_2024_gp_05_music_end
+  STATE_ev_cosmic_2024_gp_06_music_respawn
+STATE_ev_cosmic_gp_music
+  STATE_ev_cosmic_gp_music_coda
+  STATE_ev_cosmic_gp_music_object_active
+  STATE_ev_cosmic_gp_music_object_inactive
+  STATE_ev_cosmic_gp_music_pickup
+  STATE_ev_cosmic_gp_music_respawn
+  STATE_ev_cosmic_gp_music_start
+STATE_ev_cosmic_object
+  STATE_ev_cosmic_object_active_off
+  STATE_ev_cosmic_object_active_on
+STATE_ev_football_music_drone
+  STATE_ev_football_music_drone_end
+  STATE_ev_football_music_drone_goal
+  STATE_ev_football_music_drone_match
+  STATE_ev_football_music_drone_pause
+STATE_ev_gp_battle
+  STATE_ev_gp_battle_start
+  STATE_ev_gp_battle_stop
+STATE_ev_gp_deathzone_aoe
+  STATE_ev_gp_deathzone_aoe_enter
+  STATE_ev_gp_deathzone_aoe_exit
+STATE_ev_gp_postmortem_mode
+  STATE_ev_gp_postmortem_mode_off
+  STATE_ev_gp_postmortem_mode_on
+STATE_ev_gp_red_death_zone
+  STATE_ev_gp_red_death_zone_in
+  STATE_ev_gp_red_death_zone_out
+STATE_ev_halloween_2019_metagame
+  STATE_ev_halloween_2019_metagame_music_0ff
+  STATE_ev_halloween_2019_metagame_music_on
+STATE_ev_halloween_2019_world
+  STATE_ev_halloween_2019_world_m0
+  STATE_ev_halloween_2019_world_m1
+  STATE_ev_halloween_2019_world_m2
+  STATE_ev_halloween_2019_world_m3
+  STATE_ev_halloween_2019_world_m4
+STATE_ev_halloween_2021_artefcats
+  STATE_ev_halloween_2021_artefcats_begin
+  STATE_ev_halloween_2021_artefcats_closed
+  STATE_ev_halloween_2021_artefcats_encrypted
+  STATE_ev_halloween_2021_artefcats_king_tiger
+  STATE_ev_halloween_2021_artefcats_open
+STATE_ev_halloween_2021_bossfight_music
+  STATE_ev_halloween_2021_bf1_1
+  STATE_ev_halloween_2021_bf1_2
+  STATE_ev_halloween_2021_bf2_1
+  STATE_ev_halloween_2021_bf2_2
+  STATE_ev_halloween_2021_bf3_1
+  STATE_ev_halloween_2021_bf3_2
+  STATE_ev_halloween_2021_bf_lose_1_1
+  STATE_ev_halloween_2021_bf_lose_1_2
+  STATE_ev_halloween_2021_bf_lose_2_1
+  STATE_ev_halloween_2021_bf_lose_2_2
+  STATE_ev_halloween_2021_bf_win
+STATE_ev_halloween_witches_gp_music
+  STATE_ev_halloween_witches_gp_music_battle
+  STATE_ev_halloween_witches_gp_music_coda_2min
+  STATE_ev_halloween_witches_gp_music_end_battle
+  STATE_ev_halloween_witches_gp_music_exploration
+  STATE_ev_halloween_witches_gp_music_start_battle
+STATE_ev_halloween_witches_meta
+  STATE_ev_halloween_witches_meta_main_off
+  STATE_ev_halloween_witches_meta_main_on
+STATE_ev_hw_bossfight_music
+  STATE_ev_hw_bf_battle_01
+  STATE_ev_hw_bf_battle_02
+  STATE_ev_hw_bf_battle_lose
+  STATE_ev_hw_bf_battle_win
+  STATE_ev_hw_bf_intro_01
+  STATE_ev_hw_bf_intro_01_lose
+  STATE_ev_hw_bf_intro_02
+  STATE_ev_hw_bf_intro_02_lose
+  STATE_ev_hw_bf_intro_02_win
+STATE_ev_hw_difficulty
+  STATE_ev_hw_difficulty_defense
+  STATE_ev_hw_difficulty_hard
+  STATE_ev_hw_difficulty_nightmare
+  STATE_ev_hw_difficulty_normal
+STATE_ev_hw_meta_music
+  STATE_ev_hw_meta_music_main
+  STATE_ev_hw_meta_music_matchmaker
+  STATE_ev_hw_meta_music_preview
+  STATE_ev_hw_meta_music_quantum
+  STATE_ev_hw_meta_music_reward_path
+STATE_ev_hw_mirny13_3d_styles
+  STATE_ev_hw_mirny13_3d_styles_off
+  STATE_ev_hw_mirny13_3d_styles_on
+STATE_ev_hw_mirny13_meta
+  STATE_ev_hw_mirny13_meta_closed
+  STATE_ev_hw_mirny13_meta_decrypted
+  STATE_ev_hw_mirny13_meta_decrypted_vo
+  STATE_ev_hw_mirny13_meta_encrypted
+STATE_ev_hw_mirny13_view
+  STATE_ev_hw_mirny13_view_ui_off
+  STATE_ev_hw_mirny13_view_ui_on
+STATE_ev_last_stand_chapter
+  STATE_ev_last_stand_chapter_01
+  STATE_ev_last_stand_chapter_02
+  STATE_ev_last_stand_chapter_03
+STATE_ev_last_stand_matchamker
+  STATE_ev_last_stand_matchmaker_off
+  STATE_ev_last_stand_matchmaker_on
+STATE_ev_last_stand_music
+  STATE_ev_last_stand_battle
+  STATE_ev_last_stand_end
+  STATE_ev_last_stand_exploration
+  STATE_ev_last_stand_loading
+STATE_ev_mg_game_filter
+  STATE_ev_mg_game_filter_off
+  STATE_ev_mg_game_filter_on
+STATE_ev_mg_mode
+  STATE_ev_mg_mode_off
+  STATE_ev_mg_mode_on
+STATE_ev_mg_mode_filter
+  STATE_ev_mg_mode_filter_off
+  STATE_ev_mg_mode_filter_on
+STATE_ev_race_collection
+  STATE_ev_race_collection_off
+  STATE_ev_race_collection_on
+STATE_ev_race_meta
+  STATE_ev_race_meta_active
+  STATE_ev_race_meta_inactive
+STATE_ev_race_meta_music
+  STATE_ev_race_meta_music_off
+  STATE_ev_race_meta_music_on
+STATE_ev_se_moscow_fullscreen
+  STATE_ev_se_moscow_fullscreen_close
+  STATE_ev_se_moscow_fullscreen_open
+STATE_ev_se_moscow_orders
+  STATE_ev_se_moscow_orders_hangar
+  STATE_ev_se_moscow_orders_shop
+STATE_ev_se_moscow_parallax
+  STATE_ev_se_moscow_parallax1_defensive
+  STATE_ev_se_moscow_parallax2_last_stand
+  STATE_ev_se_moscow_parallax3_attack
+  STATE_ev_se_moscow_parallax_block
+STATE_ev_shadowPlay_hangar
+  STATE_ev_shadowPlay_hangar_off
+  STATE_ev_shadowPlay_hangar_on
+STATE_ext_abl_tda
+  STATE_ext_abl_tda_off
+  STATE_ext_abl_tda_on
+STATE_ext_ev_cn_dragonboat
+  STATE_ext_ev_cn_dragonboat_tab_01
+  STATE_ext_ev_cn_dragonboat_tab_02
+  STATE_ext_ev_cn_dragonboat_tab_03
+  STATE_ext_ev_cn_dragonboat_tab_04
+  STATE_ext_ev_cn_dragonboat_tab_05
+STATE_ext_ev_winter_offer
+  STATE_ext_ev_winter_offer_off
+  STATE_ext_ev_winter_offer_on
+STATE_ext_football_music
+  STATE_ext_football_music_hangar
+  STATE_ext_football_music_loadingscreen
+  STATE_ext_football_music_lobby
+  STATE_ext_football_music_metagame
+STATE_ext_hangar_newyear_anim
+  STATE_ext_hangar_newyear_anim_off
+  STATE_ext_hangar_newyear_anim_on
+STATE_ext_hangar_newyear_celeb
+  STATE_ext_hangar_newyear_celeb_01
+  STATE_ext_hangar_newyear_celeb_02
+  STATE_ext_hangar_newyear_celeb_cat
+  STATE_ext_hangar_newyear_celeb_dog
+  STATE_ext_hangar_newyear_celeb_hq
+  STATE_ext_hangar_newyear_celeb_main
+STATE_ext_hangar_newyear_friends_visit
+  STATE_ext_hangar_newyear_friends_visit_off
+  STATE_ext_hangar_newyear_friends_visit_on
+STATE_ext_hangar_newyear_place
+  STATE_ext_hangar_newyear_place_celeb
+  STATE_ext_hangar_newyear_place_collections
+  STATE_ext_hangar_newyear_place_debris
+  STATE_ext_hangar_newyear_place_friends
+  STATE_ext_hangar_newyear_place_gift_system
+  STATE_ext_hangar_newyear_place_glade_kitchen
+  STATE_ext_hangar_newyear_place_glade_light
+  STATE_ext_hangar_newyear_place_glade_resources
+  STATE_ext_hangar_newyear_place_glade_snowtank
+  STATE_ext_hangar_newyear_place_glade_talisman
+  STATE_ext_hangar_newyear_place_glade_tree
+  STATE_ext_hangar_newyear_place_hangar
+  STATE_ext_hangar_newyear_place_info
+  STATE_ext_hangar_newyear_place_puzzle
+  STATE_ext_hangar_newyear_place_rewards_collections
+  STATE_ext_hangar_newyear_place_rewards_levels
+  STATE_ext_hangar_newyear_place_tanks
+  STATE_ext_hangar_newyear_place_toys
+STATE_ext_hangar_newyear_rink
+  STATE_ext_hangar_newyear_rink_off
+  STATE_ext_hangar_newyear_rink_on
+STATE_ext_hangar_newyear_train
+  STATE_ext_hangar_newyear_train_off
+  STATE_ext_hangar_newyear_train_on
+STATE_ext_hangar_newyear_vendor
+  STATE_ext_hangar_newyear_vendor_main
+  STATE_ext_hangar_newyear_vendor_shop
+STATE_ext_lny_hangar_2022_place
+  STATE_ext_lny_hangar_2022_place_charms_album
+  STATE_ext_lny_hangar_2022_place_env_send
+  STATE_ext_lny_hangar_2022_place_env_vault
+  STATE_ext_lny_hangar_2022_place_hangar
+  STATE_ext_lny_hangar_2022_place_infopage
+STATE_ext_newyear2018_style
+  STATE_ext_newyear2018_style_chinese
+  STATE_ext_newyear2018_style_modern
+  STATE_ext_newyear2018_style_soviet
+  STATE_ext_newyear2018_style_traditional
+STATE_ext_newyear2019_style
+  STATE_ext_newyear2019_style_chinese
+  STATE_ext_newyear2019_style_modern
+  STATE_ext_newyear2019_style_soviet
+  STATE_ext_newyear2019_style_tale
+STATE_ext_newyear2020_style
+  STATE_ext_newyear2020_style_asia
+  STATE_ext_newyear2020_style_europe
+  STATE_ext_newyear2020_style_magic
+  STATE_ext_newyear2020_style_soviet
+STATE_ext_r4_tanks_position
+  STATE_ext_r4_arcade
+  STATE_ext_r4_strategic_position_offScreen
+  STATE_ext_r4_strategic_position_onScreen
+STATE_eye_of_sauron
+  STATE_eye_of_sauron_off
+  STATE_eye_of_sauron_on
+STATE_halloween_2018_gameplay
+  STATE_halloween_2018_gameplay_off
+  STATE_halloween_2018_gameplay_on
+STATE_halloween_battle_music
+  STATE_halloween_battle_music_01
+  STATE_halloween_battle_music_02
+  STATE_halloween_battle_music_03
+STATE_halloween_country
+  STATE_halloween_country_off
+  STATE_halloween_country_on
+STATE_halloween_gameplay
+  STATE_halloween_gameplay_off
+  STATE_halloween_gameplay_on
+STATE_halloween_stun
+  STATE_halloween_stun_off
+  STATE_halloween_stun_on
+STATE_hangar_personal_missions_progression
+  STATE_hangar_personal_missions_progression_off
+  STATE_hangar_personal_missions_progression_on
+STATE_hangar_personalMissions_music
+  STATE_hangar_personalMissions_music_main
+  STATE_hangar_personalMissions_music_sub
+STATE_hangar_space
+  STATE_hangar_space_off
+  STATE_hangar_space_on
+STATE_hangar_tank_view
+  STATE_hangar_tank_view_main
+  STATE_hangar_tank_view_proposal
+STATE_hp_clans_inside
+  STATE_hp_clans_inside_ads
+  STATE_hp_clans_inside_fortarea
+  STATE_hp_clans_inside_global_map
+  STATE_hp_clans_inside_main
+  STATE_hp_clans_inside_main_unit
+  STATE_hp_clans_inside_quests
+  STATE_hp_clans_inside_supply
+STATE_int_newyear_toy_megaModule
+  STATE_int_newyear_toy_megaModule_off
+  STATE_int_newyear_toy_megaModule_on
+STATE_newyear2018
+  STATE_newyear2018_album
+  STATE_newyear2018_atmosphere
+  STATE_newyear2018_hangar
+  STATE_newyear2018_home
+  STATE_newyear2018_light
+  STATE_newyear2018_pieces
+  STATE_newyear2018_snowman
+  STATE_newyear2018_toy
+  STATE_newyear2018_tree
+STATE_off_concert
+  STATE_off_concert_in
+  STATE_off_concert_out
+STATE_onboarding_music_int
+  STATE_onboarding_music_int_00
+  STATE_onboarding_music_int_01
+  STATE_onboarding_music_int_02
+  STATE_onboarding_music_int_03
+  STATE_onboarding_music_video
+STATE_overlay_hangar_tasks
+  STATE_overlay_hangar_tasks_off
+  STATE_overlay_hangar_tasks_on
+STATE_paragons_tabs
+  STATE_paragons_tab_01
+  STATE_paragons_tab_02
+  STATE_paragons_tab_03
+  STATE_paragons_tab_04
+STATE_personal_reserves
+  STATE_personal_reserves_off
+  STATE_personal_reserves_on
+STATE_RACE_gameplay
+  STATE_RACE_gameplay_off
+  STATE_RACE_gameplay_on
+STATE_RACE_gameplay_music_phase
+  STATE_BR_gameplay_music_phase_00
+  STATE_BR_gameplay_music_phase_01
+  STATE_BR_gameplay_music_phase_02
+  STATE_BR_gameplay_music_phase_03
+STATE_RACE_loadingscreen_music
+  STATE_RACE_loadingscreen_music_off
+  STATE_RACE_loadingscreen_music_on
+STATE_sm_dday_music
+  STATE_sm_dday_music_00_lobby_easy
+  STATE_sm_dday_music_00_lobby_hard
+  STATE_sm_dday_music_00_lobby_video
+  STATE_sm_dday_music_01_intro
+  STATE_sm_dday_music_02_exploration
+  STATE_sm_dday_music_03_battle_low
+  STATE_sm_dday_music_04_battle_high
+  STATE_sm_dday_music_05_death
+STATE_sm_gameplay_waiting
+  STATE_sm_gameplay_waiting_off
+  STATE_sm_gameplay_waiting_on
+STATE_sm_lobby_dday_difficulty
+  STATE_sm_lobby_dday_difficulty_01
+  STATE_sm_lobby_dday_difficulty_02
+STATE_sm_lobby_vday_difficulty
+  STATE_sm_lobby_vday_difficulty_01
+  STATE_sm_lobby_vday_difficulty_02
+  STATE_sm_lobby_vday_difficulty_03
+STATE_sm_vday_music
+  STATE_sm_vday_music_00_lobby
+  STATE_sm_vday_music_00_lobby_video
+  STATE_sm_vday_music_00_lobby_video_outro
+  STATE_sm_vday_music_01_stealth
+  STATE_sm_vday_music_02_battle
+  STATE_sm_vday_music_03_battle_high
+  STATE_sm_vday_music_04_death
+STATE_subview_hangar_filtered
+  STATE_subview_hangar_filtered_off
+  STATE_subview_hangar_filtered_on
+STATE_subview_hangar_general
+  STATE_subview_hangar_general_off
+  STATE_subview_hangar_general_on
+STATE_white_tiger_gameplay_waiting
+  STATE_white_tiger_gameplay_waiting_off
+  STATE_white_tiger_gameplay_waiting_on
+STATE_white_tiger_gameplay_wt_shield
+  STATE_white_tiger_gameplay_wt_shield_off
+  STATE_white_tiger_gameplay_wt_shield_on
+STATE_white_tiger_lootbox
+  STATE_white_tiger_lootbox_portal_01
+  STATE_white_tiger_lootbox_portal_02
+  STATE_white_tiger_lootbox_portal_03
+  STATE_white_tiger_lootbox_portal_general
+STATE_white_tiger_lootbox_space
+  STATE_white_tiger_lootbox_space_collections
+  STATE_white_tiger_lootbox_space_garage
+  STATE_white_tiger_lootbox_space_rewards
+  STATE_white_tiger_lootbox_space_storage
 
 [Ungrouped]
 # [Game Parameters]
@@ -708,6 +1448,193 @@ RTPC_ext_qfg_shell_remain
   RTPC_ext_gun_temperature_slew
   RTPC_ext_gun_temperature_slew_global
   RTPC_ext_hw_gp_boss_hp
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+RTPC_dstrct_steam
+RTPC_dstrct_train_speed
+RTPC_dstrct_upcoming
+RTPC_eb_ability_inspiration
+RTPC_eb_dangerous_area
+RTPC_ev_mg_1_music_speed
+RTPC_ev_mg_2_shell_fly
+RTPC_ev_race_electric
+RTPC_ev_race_music_result_cup
+RTPC_ev_race_turbine
+RTPC_ext_ammo_progress_bar
+RTPC_ext_bc_element_position
+RTPC_ext_buildings_number
+RTPC_ext_CelEv_speed_rel
+RTPC_ext_CelEv_speed_scroll
+RTPC_ext_comb_atm_delay
+RTPC_ext_comb_atm_reverb
+RTPC_ext_dc_trajectory_progress
+RTPC_ext_defence_period
+RTPC_ext_engine_steams_power
+RTPC_ext_ev_10y_beep_control
+RTPC_ext_ev_christmas_tree_acc_sc
+RTPC_ext_ev_christmas_tree_decorating
+RTPC_ext_ev_football_distance_from_the_ball_gate_NPC
+RTPC_ext_ev_football_distance_from_the_ball_gate_PC
+RTPC_ext_ev_football_drop_energy
+RTPC_ext_ev_football_side_ball
+RTPC_ext_ev_football_side_player
+RTPC_ext_ev_halloween_boost
+RTPC_ext_ev_newyear2018_level_atmosphere
+RTPC_ext_ev_newyear2018_level_atmosphere_
+RTPC_ext_ev_newyear2018_level_toys
+RTPC_ext_ev_newyear2018_volume
+RTPC_ext_ev_newyear2018_volume_make_toys
+RTPC_ext_ev_newyear_2019_level_atmosphere
+RTPC_ext_ev_newyear_2019_level_toys
+RTPC_ext_ev_race_zone_progress
+RTPC_ext_flying_global
+RTPC_ext_football_score_ally
+RTPC_ext_football_score_enemy
+RTPC_ext_greeting_overlay
+RTPC_ext_gun_rld_time
+RTPC_ext_halloween_spirit_amount
+RTPC_ext_halloween_storage_activity
+RTPC_ext_hw19_collector_capacity
+RTPC_ext_hw19_device_capacity
+RTPC_ext_hw19_world
+RTPC_ext_ls_boss_bomber
+RTPC_ext_minefield_timer
+RTPC_ext_mission_debris_control
+RTPC_ext_mission_number
+RTPC_ext_mission_zoom
+RTPC_ext_mission_zoom_blue
+RTPC_ext_mission_zoom_green
+RTPC_ext_newyear_gift_availability
+RTPC_ext_newyear_level_atmosphere
+RTPC_ext_newyear_level_toys
+RTPC_ext_newyear_lootbox_availability
+RTPC_ext_newyear_lootbox_camera
+RTPC_ext_newyear_music_distance
+RTPC_ext_newyear_music_position_control
+RTPC_ext_r4_tanks_position
+RTPC_ext_r4_vo_distance
+RTPC_ext_shotpassion_affect
+RTPC_ext_transport_mode
+RTPC_ext_treads_outer
+RTPC_ext_vday_capture_progress
+RTPC_ext_vday_lightbulb_progress
+RTPC_ext_white_tiger_object
+RTPC_ext_white_tiger_plasma_boost
+RTPC_ext_white_tiger_power_up
+RTPC_ext_white_tiger_progress
+RTPC_ext_white_tiger_stun
+RTPC_int_armory_yard_meter_whistler
+RTPC_int_artillery_stuns_effect_velocity
+RTPC_int_aux_forest_env_on_off
+RTPC_int_battle_music_ducking
+RTPC_int_bp_voiceovers_ducking
+RTPC_int_collision_bus_meter_PC
+RTPC_int_cosmic_music_ducking
+RTPC_int_device_collecting
+RTPC_int_device_hunter_impact
+RTPC_int_device_imp_pitch
+RTPC_int_device_sc
+RTPC_int_device_wt_impact
+RTPC_int_device_wt_impact_large
+RTPC_int_electric_drop
+RTPC_int_elevation
+RTPC_int_ev_christmas_tree_timeLine
+RTPC_int_ev_christmas_tree_timeLine_levelUp
+RTPC_int_ev_football_goal_in_enemy_gate
+RTPC_int_ev_football_imp_ball
+RTPC_int_ev_football_nitro_expenditure
+RTPC_int_ev_football_nitro_npc
+RTPC_int_ev_football_nitro_pc
+RTPC_int_ev_football_table_goal
+RTPC_int_ev_halloween_cantBuy_monument
+RTPC_int_ev_halloween_imp_futz
+RTPC_int_ev_halloween_imp_rev
+RTPC_int_ev_halloween_locked_monument
+RTPC_int_ev_halloween_monument_filter
+RTPC_int_ev_halloween_monument_music
+RTPC_int_ev_halloween_purchased_monument
+RTPC_int_ev_halloween_supplyDrop
+RTPC_int_ev_halloween_wpn_huge
+RTPC_int_ev_halloween_wpn_pc_futz
+RTPC_int_ev_halloween_wpn_pc_small_futz
+RTPC_int_ev_race_afterburner
+RTPC_int_ev_race_afterburner_control
+RTPC_int_ev_race_mud
+RTPC_int_ev_race_reverb_zone
+RTPC_int_h02_soldier_eat
+RTPC_int_hangar_h07_newyear_timeline120
+RTPC_int_hangar_h07_newyear_timeline480
+RTPC_int_hangar_h07_newyear_timeline60
+RTPC_int_hangar_h11_distance_50m
+RTPC_int_hangar_h15_train
+RTPC_int_hangar_h15_tram_01
+RTPC_int_hangar_h15_tram_02
+RTPC_int_hangar_h16_jeep
+RTPC_int_hangar_h16_lorry
+RTPC_int_hangar_h16_plane
+RTPC_int_hangar_h22_distance
+RTPC_int_hangar_h22_music_fx
+RTPC_int_hangar_h22_sub_sc
+RTPC_int_hangar_NatDay_CN_plane
+RTPC_int_hangar_prem_v2_distance_60m
+RTPC_int_hangar_prem_v2_distance_radio_50m
+RTPC_int_hangar_v2_distance_80m
+RTPC_int_hangar_v2_distance_radio_50m
+RTPC_int_hangar_victory_day_doppler
+RTPC_int_hangar_victory_day_music
+RTPC_int_hangar_victory_day_music_duck
+RTPC_int_hangar_voice_sc
+RTPC_int_hw19_collector_get_ducker
+RTPC_int_hw19_device_collecting
+RTPC_int_hw19_device_imp_pitch
+RTPC_int_hw19_eating_status
+RTPC_int_hw21_postmortem_state
+RTPC_int_kamikaze_distance
+RTPC_int_music_hangar_effect_on
+RTPC_int_music_pause_resume
+RTPC_int_newyear_anim_attract_bcars_pitch
+RTPC_int_newyear_anim_attract_spin
+RTPC_int_newyear_by_music_duck
+RTPC_int_newyear_kids_train
+RTPC_int_newyear_lootbox_drone_duck
+RTPC_int_newyear_lootbox_reward_duck
+RTPC_int_newyear_music_duck
+RTPC_int_newyear_toys_distortion
+RTPC_int_newyear_toys_duck
+RTPC_int_newyear_train_lpf
+RTPC_int_personalMissions_03_music_duck
+RTPC_int_pillbox_hydr_duck
+RTPC_int_r4_mode_type
+RTPC_int_r4_vo_ducking
+RTPC_int_ranked_battles_delay
+RTPC_int_ranked_battles_delay_music
+RTPC_int_sc_accel_Leyland_L60_PC
+RTPC_int_sc_decel_idle_GTE_NPC
+RTPC_int_sc_decel_idle_GTE_PC
+RTPC_int_sc_decel_Leyland_L60_NPC
+RTPC_int_sc_decel_Leyland_L60_PC
+RTPC_int_sc_decel_MTU_MB_838_NPC
+RTPC_int_sc_decel_MTU_MB_838_PC
+RTPC_int_storage_sc
+RTPC_int_thander_clap_distance
+RTPC_int_unloadiong
+RTPC_int_voice_sc
+RTPC_int_wpn_bus_meter_PC
+RTPC_off_concert_camera
+RTPC_off_concert_camera_position
+RTPC_off_concert_duck
+RTPC_off_concert_position
+RTPC_off_heroTank_duck
+RTPC_timeline_60s
+SS_Air_Fear
+SS_Air_Freefall
+SS_Air_Fury
+SS_Air_Month
+SS_Air_Presence
+SS_Air_RPM
+SS_Air_Size
+SS_Air_Storm
+SS_Air_TimeOfDay
+SS_Air_Turbulence
 
 # [Triggers]
 overlord_stinger
@@ -752,6 +1679,14 @@ lost_city_stinger
 kharkiv
 berlin_stinger
 perl_river
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+ev_halloween_bots_spawn_add
+ev_halloween_final_bots_spawn
+japort_stinger
+last_frontier_stinger
+lost_paradise_stinger
+nordskar_stinger
+stalingrad_stinger
 
 # [Buses]
 Master Audio Bus
@@ -1009,6 +1944,9 @@ Master Secondary Bus
   armory_yard
   open_bundle
   paragons
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+AUX_reverb_ablities_gui
+Lobby_music_paragons
 
 # [Effects]
 New_Wwise_Flanger
@@ -1345,6 +2283,65 @@ Custom_ja_JP_gup_miho
 Custom_ja_JP_gup_mika
 Custom_ja_JP_gup_nakajima
 YHA_zh_CN
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+Blogger_cs_CZ_Marty_Vole
+Chinese_zh_CN
+Chinese_zh_TW
+Custom_en_US_Arnold
+Custom_en_US_Chuck
+Custom_en_US_Jason
+Custom_en_US_Mila
+Custom_en_US_Offspring
+Custom_en_US_Race
+Custom_en_US_Vj
+Custom_ja_JP_GuP_Crew_CN
+Custom_ja_JP_valkirya1
+Custom_ja_JP_valkirya2
+Custom_ru_RU_Arnold
+Custom_ru_RU_Chuck
+Custom_ru_RU_Gagarin
+Custom_ru_RU_GuP
+Custom_ru_RU_Kamaz
+Custom_ru_RU_Race
+Czech_cs_CZ
+English_en_GB
+English_en_US
+French_fr_FR
+German_de_DE
+Hungarian_hu_HU
+Italian_it_IT
+Japanese_ja_JP
+Korean_ko_KR
+Latvian_lv_LV
+Lithuanian_lt_LT
+Mod_ko_KR_Office
+Mod_pl_PL_Ala
+Mod_pt_BR_Female
+Mod_ru_RU_Asya
+Mod_ru_RU_Asya_Olya
+Mod_ru_RU_Deadpool
+Mod_ru_RU_OlgaSerg
+Mod_ru_RU_Oreshkin
+Mod_ru_RU_SerB_clean
+Mod_ru_RU_SerB_fx
+Mod_ru_RU_Solidon
+Mod_ru_RU_WGTV
+Polish_pl_PL
+Portuguese_pt_BR
+Russian_ru_RU
+Spanish_es_AR
+Spanish_es_ES
+Swedish_sv_SE
+Thai_th_TH
+Turkish_tr_TR
+Ukrainian_uk_UA
+Vietnamese_vi_VN
+WT24_zh_CN_bMeng
+WT24_zh_CN_ermelinda
+WT24_zh_CN_SaoNian
+WT24_zh_CN_vonKrieger
+WT24_zh_CN_yiTuanTuan
+WT24_zh_CN_zhongPengFei
 
 # [Banks]
 # Имена файлов банков обеих игр
@@ -1503,9 +2500,24 @@ voiceover
 wdr
 wheel_vehicle_GUI
 wpn
+# Из SoundbanksInfo.xml (WoT UE 2.0)
+advent_calendar
+ev_halloween_gameplay
+ev_halloween_hangar
+ev_last_stand_gameplay
+ev_last_stand_hangar
+ev_white_tiger_2021_gameplay
+ev_white_tiger_2021_hangar
+ev_white_tiger_2021_voiceover
+newbie_hints_voiceover
+override
+personal_missions_voiceover
+story_mode_voiceover
+wot_extension_example_01
+wot_extension_example_02
+wot_extension_example_03
 
 # Переключатели и состояния без известной родительской группы
 SWITCH_ext_AY_drone_02
 SWITCH_ext_fort_rush_vo_language_EN
 SWITCH_ext_pm3_reward_honor
-STATE_ev_gp_deathzone_aoe_exit

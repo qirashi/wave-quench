@@ -5,6 +5,7 @@
 #include "audio/flac_encoder.h"
 #include "audio/live_mix.h"
 #include "audio/md5.h"
+#include "audio/media_export.h"
 #include "audio/mp3_encoder.h"
 #include "audio/ogg_vorbis.h"
 #include "audio/pcm.h"
@@ -21,7 +22,13 @@
 #include "audio/wem_pcm.h"
 #include "audio/wem_setup.h"
 #include "audio/wem_vorbis.h"
+#include "core/media_names.h"
 #include "core/parallel.h"
+
+#include <wwiser/names.h>
+#include <wwiser/parser.h>
+
+#include "../external/wwiserlib/tests/bank_builder.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -34,7 +41,9 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <limits>
 #include <numbers>
 #include <numeric>
@@ -1633,5 +1642,111 @@ TEST_CASE("encode_like recalculates akd chunks across Vorbis, Opus, PTADPCM, and
         const auto with_downmix = insert_chunk_before_data(vorbis_tpl, "akd ", akd_downmix_only);
         const auto replaced = encode_like(with_downmix, repl_pcm);
         CHECK_FALSE(read_wem_analysis_header(replaced).has_value());
+    }
+}
+
+TEST_CASE("source_file_path and export_media preserve sanitized source subfolders") {
+    namespace fs = std::filesystem;
+    const auto tmp = fs::temp_directory_path() /
+                     ("wq_source_subfolders-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+        }
+    } cleanup{tmp};
+
+    const auto xml = tmp / "SoundbanksInfo.xml";
+    {
+        std::ofstream out(xml, std::ios::binary);
+        out << R"xml(<?xml version="1.0" encoding="utf-8"?>
+<SoundBanksInfo>
+  <SoundBanks>
+    <SoundBank Id="10" Language="SFX">
+      <ShortName>alpha</ShortName>
+      <Media>
+        <File Id="5001" Language="SFX">
+          <ShortName>dog_tags\hangar\dt_tab_01.wav</ShortName>
+        </File>
+        <File Id="5002" Language="SFX">
+          <ShortName>C:\..\con\bad:name?.wav</ShortName>
+        </File>
+      </Media>
+    </SoundBank>
+  </SoundBanks>
+</SoundBanksInfo>
+)xml";
+    }
+
+    auto names = std::make_shared<wwiser::Names>();
+    REQUIRE(names->load_soundbanks_xml(xml));
+    CHECK(wq::source_file_path(names.get(), 5001, "SFX") == fs::path("dog_tags") / "hangar" / "dt_tab_01");
+    CHECK(wq::source_file_path(names.get(), 5002, "SFX") == fs::path("_con") / "bad_name_");
+    CHECK(wq::source_file_path(names.get(), 9999, "SFX").empty());
+
+    const auto make_bank = [](std::uint32_t bank_id) {
+        BankBuilder didx;
+        BankBuilder data;
+        const std::vector<std::uint8_t> wem(16, 0x22);
+        for (const std::uint32_t id : {5001u, 5002u, 5003u}) {
+            didx.u32(id).u32(static_cast<std::uint32_t>(data.data().size())).u32(static_cast<std::uint32_t>(wem.size()));
+            for (const auto b : wem) data.u8(b);
+        }
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+        BankBuilder hirc;
+        hirc.u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("DIDX", didx).chunk("DATA", data).chunk("HIRC", hirc);
+        return bank.data();
+    };
+    const auto write_file = [](const fs::path& file, const std::vector<std::uint8_t>& bytes) {
+        fs::create_directories(file.parent_path());
+        std::ofstream out(file, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto bank_a = tmp / "alpha.bnk";
+    const auto bank_b = tmp / "beta.bnk";
+    write_file(bank_a, make_bank(10));
+    write_file(bank_b, make_bank(11));
+
+    wq::LoadBatch batch;
+    batch.banks.push_back({{bank_a, tmp, wq::FileKind::Bank}, wwiser::parse_bank_file(bank_a)});
+    batch.banks.push_back({{bank_b, tmp, wq::FileKind::Bank}, wwiser::parse_bank_file(bank_b)});
+    wq::Workspace workspace;
+    workspace.add(std::move(batch));
+    workspace.set_names(names);
+
+    const auto jobs = wq::audio::bank_media_jobs(workspace, workspace.roots());
+    // Readable + source subfolders (5001 & 5002 deduplicated across both banks; 5003 falls back per bank).
+    {
+        MediaExportOptions opts;
+        opts.folder = tmp / "out_readable";
+        opts.naming = MediaNaming::Readable;
+        opts.source_subfolders = true;
+        const auto report = export_media(workspace, jobs, opts);
+        CHECK(report.failures.empty());
+        CHECK(report.written == 4);
+        CHECK(fs::is_regular_file(opts.folder / "dog_tags" / "hangar" / "dt_tab_01 [5001].wem"));
+        CHECK(fs::is_regular_file(opts.folder / "_con" / "bad_name_ [5002].wem"));
+        CHECK(fs::is_regular_file(opts.folder / "alpha" / "5003.wem"));
+        CHECK(fs::is_regular_file(opts.folder / "beta" / "5003.wem"));
+    }
+    // Id + source subfolders.
+    {
+        MediaExportOptions opts;
+        opts.folder = tmp / "out_id";
+        opts.naming = MediaNaming::Id;
+        opts.source_subfolders = true;
+        const auto report = export_media(workspace, jobs, opts);
+        CHECK(report.failures.empty());
+        CHECK(report.written == 4);
+        CHECK(fs::is_regular_file(opts.folder / "dog_tags" / "hangar" / "5001.wem"));
+        CHECK(fs::is_regular_file(opts.folder / "_con" / "5002.wem"));
+        CHECK(fs::is_regular_file(opts.folder / "alpha" / "5003.wem"));
+        CHECK(fs::is_regular_file(opts.folder / "beta" / "5003.wem"));
     }
 }

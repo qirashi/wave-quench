@@ -85,6 +85,10 @@ constexpr Entry kRussian[] = {
     {Text::WelcomePackageCount, "Пакеты"},
     {Text::WelcomeBankMediaCount, "WEM в банках"},
     {Text::WelcomeBankVersions, "Версии банков Wwise"},
+    {Text::WelcomeInitBank, "Init.bnk"},
+    {Text::WelcomeSoundbanksInfo, "SoundbanksInfo"},
+    {Text::WelcomePluginInfo, "PluginInfo"},
+    {Text::WelcomeReportPerBank, "По банкам · %1"},
     {Text::WelcomeNameCoverage, "Покрытие имён"},
     {Text::WelcomeXorpad, "XOR-ключ"},
     {Text::WelcomeXorpadLoaded, "Загружен"},
@@ -1186,6 +1190,10 @@ constexpr Entry kRussian[] = {
      "импорта."},
     {Text::ExtractTheSoundsOfABankGo, "Звуки банка — в папке с его именем; файлы с тем же именем заменяются."},
     {Text::ExtractWhereToSounds, "Куда (звуков: %1)"},
+    {Text::ExtractSourceSubfolders, "Сохранять подпапки исходников"},
+    {Text::ExtractSourceSubfoldersTip,
+     "Раскладывать файлы по папкам исходных .wav из SoundbanksInfo (озвучки — в подпапках языков); для неизвестных "
+     "ID сохраняется папка банка или пакета."},
 
     // Sound format
     {Text::Encode16Bit, "16 бит"},

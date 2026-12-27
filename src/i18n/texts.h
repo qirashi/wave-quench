@@ -86,6 +86,10 @@ enum class Text : std::uint16_t {
     WelcomePackageCount,
     WelcomeBankMediaCount,
     WelcomeBankVersions,
+    WelcomeInitBank,
+    WelcomeSoundbanksInfo,
+    WelcomePluginInfo,
+    WelcomeReportPerBank,
     WelcomeNameCoverage,
     WelcomeXorpad,
     WelcomeXorpadLoaded,
@@ -987,6 +991,8 @@ enum class Text : std::uint16_t {
     ExtractTheNameOfTheSoundOr,
     ExtractTheSoundsOfABankGo,
     ExtractWhereToSounds,
+    ExtractSourceSubfolders,
+    ExtractSourceSubfoldersTip,
 
     // Sound format
     Encode16Bit,
