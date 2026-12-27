@@ -1,4 +1,4 @@
-// WaveQuenchCLI project: a Wwise project made from the banks.
+// wave-quench-cli project: a Wwise project made from the banks.
 
 #include "commands.h"
 

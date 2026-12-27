@@ -1,4 +1,4 @@
-// WaveQuenchCLI events: the events of the files as a tree of what they play.
+// wave-quench-cli events: the events of the files as a tree of what they play.
 
 #include "commands.h"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// What the commands of WaveQuenchCLI share: opening the files, texts
+// What the commands of wave-quench-cli share: opening the files, texts
 // of the log and of a .wem, encoding settings, progress and saving.
 
 #include "options.h"

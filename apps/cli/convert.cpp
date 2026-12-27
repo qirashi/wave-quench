@@ -1,4 +1,4 @@
-// WaveQuenchCLI convert: sound files into another format; no banks needed.
+// wave-quench-cli convert: sound files into another format; no banks needed.
 
 #include "commands.h"
 #include "common.h"

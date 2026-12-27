@@ -41,7 +41,7 @@ Local builds update the output folder in place and use the installed MSVC runtim
 
 `test.cmd release gui` adds a GUI property-editing test. It requires `QT6_HOME_64`. Qt runs the test in offscreen mode.
 
-The output executables are `WaveQuench.exe` and `WaveQuenchCLI.exe`.
+The output executables are `wave-quench.exe` and `wave-quench-cli.exe`.
 
 ### Building manually with CMake
 

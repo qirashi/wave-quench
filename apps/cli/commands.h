@@ -1,6 +1,6 @@
 #pragma once
 
-// The commands of WaveQuenchCLI, a file each; main.cpp runs them.
+// The commands of wave-quench-cli, a file each; main.cpp runs them.
 
 #include "options.h"
 

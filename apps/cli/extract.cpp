@@ -1,4 +1,4 @@
-// WaveQuenchCLI extract: every .wem of the files, as it is or decoded.
+// wave-quench-cli extract: every .wem of the files, as it is or decoded.
 
 #include "commands.h"
 #include "common.h"

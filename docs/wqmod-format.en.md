@@ -83,7 +83,7 @@ The program recalculates associated fields such as music length and source codec
      - The moved object is now in a different container from `from_container`. Wave Quench moves it from its current container.
    - **Skipped** if the file, object, `.wem` copy, or field is missing, or the edit fails.
 
-The log records the outcomes. `WaveQuenchCLI apply` prints them and exports the mod.
+The log records the outcomes. `wave-quench-cli apply` prints them and exports the mod.
 
 Removing a variant keeps its `.wem`. A copy in a bank or a package can be removed separately. Applying a project skips that deletion if an open bank still references the ID after the preceding edits. The checks identify confirmed deletions and references whose targets have yet to be found in the open banks.
 
@@ -99,5 +99,5 @@ Wave Quench first reads the source audio from `source_path`. If it is unavailabl
 ### CLI example
 
 ```bat
-WaveQuenchCLI.exe apply my-mod.wqmod -o mod
+wave-quench-cli.exe apply my-mod.wqmod -o mod
 ```

@@ -13,22 +13,21 @@
 - Сравнивает две версии игровых звуковых данных через **Утилиты → Сравнение версий**: банки, пакеты, объекты, события и звуки.
 - Воспроизводит интерактивную музыку с управлением Switch, State и RTPC. [Подробнее о прослушивании](docs/music-playback.md).
 
-## Запуск в Windows
+## Запуск
 
-Распакуйте комплект `WaveQuench-Windows-Release-Portable` и запустите `WaveQuench.exe` или `WaveQuenchCLI.exe`. В отдельном комплекте `WaveQuench-Windows-Release-Portable-CLI` есть только консольная утилита и её зависимости. Оба переносимых комплекта включают среду выполнения MSVC.
+Распакуйте комплект, сохранив структуру папок и символические ссылки.
 
-## Запуск в Linux
-
-Распакуйте комплект, сохранив структуру папок и символические ссылки. Запустите `./wave-quench` для графического интерфейса или `./wave-quench-cli` для командной строки. [Зависимости и запуск на Linux](docs/build.md#запуск-готовой-сборки-linux).
+- **Windows** — `wave-quench.exe` или `wave-quench-cli.exe`.
+- **Linux** — `./wave-quench` или `./wave-quench-cli`. [Зависимости](docs/build.md#запуск-готовой-сборки-linux).
 
 ## Как сделать звуковой мод
 
 1. В меню **Файл → Открыть папку со звуком…** выберите папку со звуками игры. Если программа найдёт связанные `.pck` или `.wem`, откройте их, чтобы загрузить потоковые звуки.
-2. На вкладке **События** найдите нужное событие и выберите его `.wem`. Прослушайте звук, затем нажмите **Заменить .wem…** или перетащите файл замены на строку звука.
+2. На вкладке **События** выберите событие. В панели **Содержимое** прослушайте нужный звук, затем выберите **Заменить звук…** в его контекстном меню или перетащите файл замены на строку звука.
 3. В панели **Экспорт** на вкладке **Изменения** проверьте список правок и сообщения проверки. Выберите **В папку мода**, укажите папку и запустите экспорт. Структура папок игры сохранится.
 4. Нажмите **Файл → Сохранить проект** (`Ctrl+S`), чтобы сохранить правки и звуки замены в файле `.wqmod`. Продолжить работу можно через **Файл → Открыть проект мода…**.
 
-Готовые базы имён `.wqn` лежат в `WaveQuench/names/` рядом с программой. Включите нужные базы в меню **Утилиты → Базы имён…**. Все пути поиска описаны в [справке по базам имён и словарю wwiser](docs/wqn-format.md).
+Готовые базы имён `.wqn` лежат в `WaveQuench/names/` рядом с программой. Включите нужные базы в меню **Настройки → Базы имён**. Все пути поиска описаны в [справке по базам имён и словарю wwiser](docs/wqn-format.md).
 
 ### Известные ограничения
 
@@ -40,18 +39,18 @@
 
 ## Примеры для командной строки
 
-Запустите `WaveQuenchCLI.exe` без аргументов, чтобы увидеть полный список команд и параметров.
+Запустите CLI без аргументов, чтобы увидеть список команд и параметров. На Linux используйте `./wave-quench-cli` вместо `wave-quench-cli.exe`.
 
 ```bat
-WaveQuenchCLI.exe info ambient.bnk
-WaveQuenchCLI.exe find "game-audio" --event Gun_Shot
-WaveQuenchCLI.exe fnv Play_Gun_Shot
-WaveQuenchCLI.exe fnv --id 142204735 --prefix Play_ --max-length 6
-WaveQuenchCLI.exe extract "game-audio" --event Gun_Shot --linked --format wav -o extracted
-WaveQuenchCLI.exe replace ambient.bnk --id 123456 --wem replacement.wav --linked -o mod --save-project my-mod.wqmod
-WaveQuenchCLI.exe apply my-mod.wqmod -o mod
-WaveQuenchCLI.exe dump ambient.bnk -o ambient.xml
-WaveQuenchCLI.exe project ambient.bnk --wwise 2019.2 -o wwise-project
+wave-quench-cli.exe info ambient.bnk
+wave-quench-cli.exe find "game-audio" --event Gun_Shot
+wave-quench-cli.exe fnv Play_Gun_Shot
+wave-quench-cli.exe fnv --id 4270212347 --prefix Play_Gun_ --max-length 4
+wave-quench-cli.exe extract "game-audio" --event Gun_Shot --linked --format wav -o extracted
+wave-quench-cli.exe replace ambient.bnk --id 123456 --wem replacement.wav --linked -o mod --save-project my-mod.wqmod
+wave-quench-cli.exe apply my-mod.wqmod -o mod
+wave-quench-cli.exe dump ambient.bnk -o ambient.xml
+wave-quench-cli.exe project ambient.bnk --wwise 2019.2 -o wwise-project
 ```
 
 Подставьте ID звука из своего банка вместо `123456`.
@@ -71,6 +70,6 @@ WaveQuenchCLI.exe project ambient.bnk --wwise 2019.2 -o wwise-project
 
 ## Происхождение и лицензия
 
-Wave Quench распространяется по [лицензии MIT](LICENSE). Для разбора и редактирования банков используется [wwiserlib](https://github.com/qirashi/wwiserlib). Исследование формата банков и исходный парсер принадлежат автору [wwiser](https://github.com/bnnm/wwiser) (bnnm).
+Wave Quench распространяется по [лицензии MIT](LICENSE). Для разбора и редактирования банков используется [wwiserlib](https://github.com/qirashi/wwiserlib). Ранние исследования формата банков провёл bnnm, автор [wwiser](https://github.com/bnnm/wwiser).
 
 Также используются Qt, vgmstream и FFmpeg, miniaudio, aoTuV, libogg, libopus, LAME и miniz. Часть иконок взята из [Microsoft Codicons 0.0.45](https://github.com/microsoft/vscode-codicons) и адаптирована для темы Wave Quench. Уведомления о сторонних лицензиях включены в папку `licenses/` готовой сборки. [Лицензия Codicons CC BY 4.0](resources/icons/codicons-LICENSE).

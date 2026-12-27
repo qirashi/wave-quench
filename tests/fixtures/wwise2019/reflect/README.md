@@ -5,7 +5,7 @@ X position was changed from 20 to 25. Distinct non-default scalar properties
 are SpeedOfSound 400, MaxReflections 6, Wet -3, ParamFilterCutoff 0.25, and
 OutputChannelConfig 12546 (stereo). This bank has no audio media.
 
-Regenerate a 2019.2 project with `WaveQuenchCLI project ReflectTest.bnk -o
+Regenerate a 2019.2 project with `wave-quench-cli project ReflectTest.bnk -o
 <directory> --wwise 2019.2 --no-audio`. Its `Effects/Default Work Unit.wwu`
 must include the 14-property Reflect layout and all eight plugin curves.
 Rebuilding in the installed Wwise 2019 authoring tool reproduced all 514

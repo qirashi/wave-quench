@@ -12,7 +12,7 @@
 #include <vector>
 
 // Converting sound files into another format, many at once: the converter
-// of the utilities and of `WaveQuenchCLI convert`.
+// of the utilities and of `wave-quench-cli convert`.
 
 namespace wq::audio {
 

@@ -7,7 +7,7 @@ Open the banks and packages that make up the project, including `Init.bnk` where
 Wave Quench creates the project without a Wwise installation. Open it in Wwise to edit it or generate sound banks. The export report lists settings that could not be transferred. Generating banks may require licenses for the plugins used in the project.
 
 ```bat
-WaveQuenchCLI.exe project Init.bnk ambient.bnk --wwise 2023.1 -o wwise-project
+wave-quench-cli.exe project Init.bnk ambient.bnk --wwise 2023.1 -o wwise-project
 ```
 
 Add `--no-audio` to write the project and source references without creating WAV files.
@@ -22,8 +22,8 @@ Wave Quench can reuse the same WAV across add-ons that use identical WEM media. 
 Each add-on gets its own project. If you relocate the folders, keep their relative layout or update the Originals path in Wwise. You can also enable **Export without audio** to reuse existing WAVs. The report lists any missing files.
 
 ```bat
-WaveQuenchCLI.exe project Init.bnk addon.bnk --extract-originals --originals "C:\Wwise\Base\Originals"
-WaveQuenchCLI.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Originals" --wwise 2023.1 -o addon-project
+wave-quench-cli.exe project Init.bnk addon.bnk --extract-originals --originals "C:\Wwise\Base\Originals"
+wave-quench-cli.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Originals" --wwise 2023.1 -o addon-project
 ```
 
 

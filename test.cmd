@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 rem Do not build or test while a Wave Quench executable is running.
-powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $running = @(Get-Process | Where-Object { $_.ProcessName -in @('WaveQuench', 'WaveQuenchCLI') }); if ($running.Count) { foreach ($p in $running) { Write-Host ('[ERROR] Running: {0}.exe (PID {1}) {2}' -f $p.ProcessName, $p.Id, $p.Path) }; Write-Host '[ERROR] Close Wave Quench before continuing.'; exit 1 }; exit 0"
+powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $running = @(Get-Process -Name 'wave-quench', 'wave-quench-cli' -ErrorAction SilentlyContinue); if ($running.Count) { foreach ($p in $running) { Write-Host ('[ERROR] Running: {0}.exe (PID {1}) {2}' -f $p.ProcessName, $p.Id, $p.Path) }; Write-Host '[ERROR] Close Wave Quench before continuing.'; exit 1 }; exit 0"
 if errorlevel 1 exit /b 1
 
 set "CONFIG=Release"

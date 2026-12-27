@@ -120,7 +120,7 @@ Some games, such as The Callisto Protocol, store each event's bank in an Unreal 
 - **A package-only bank.** Edit the bank inside the package when there is no loose file.
 - **External Sources.** Game code supplies these files by name at runtime, for instance for radio or dialogue. Replace the files in their existing locations.
 
-  In the Steam version of Atomic Heart, the radio WEMs are in `AtomicHeart/Content/WwiseAudio/Windows/Radio/` inside `pakchunk0-WindowsNoEditor.pak`. Create a replacement with `WaveQuenchCLI convert <wav> --format wem --like <original.wem> -o <folder>` and retain the original game filename. The replacements were verified by decoding. In-game playback remains unverified.
+  In the Steam version of Atomic Heart, the radio WEMs are in `AtomicHeart/Content/WwiseAudio/Windows/Radio/` inside `pakchunk0-WindowsNoEditor.pak`. Create a replacement with `wave-quench-cli convert <wav> --format wem --like <original.wem> -o <folder>` and retain the original game filename. The replacements were verified by decoding. In-game playback remains unverified.
 
 - **Music length.** A Music Track stores source duration, clip trims, segment length, and cue markers in the bank. A replacement of different length requires updating these values to avoid premature cuts or silence.
 - **Loops.** Object `LoopCount` and the WEM's `smpl` points control looping. A new sound with no loop points loops over its entire duration.

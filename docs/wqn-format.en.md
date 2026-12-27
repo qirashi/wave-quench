@@ -62,7 +62,7 @@ On the first launch, if Wave Quench has no settings yet, it imports Wwiser Tools
 
 ## Using databases
 
-Enable the databases you need in **Tools → Name bases…**. Wave Quench refreshes names for open banks when you change the selection. Names found alongside the banks, including `wwnames.txt`, take priority over enabled `.wqn` databases.
+Enable the databases you need in **Settings → Name bases**. Wave Quench refreshes names for open banks when you change the selection. Names found alongside the banks, including `wwnames.txt`, take priority over enabled `.wqn` databases.
 
 The **Found** column counts database names that match IDs in the open banks. Enabling another database keeps names already found in a higher-priority source.
 

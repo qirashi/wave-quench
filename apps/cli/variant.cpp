@@ -1,4 +1,4 @@
-// WaveQuenchCLI variant: sounds added to a container, removed from it, and their weights.
+// wave-quench-cli variant: sounds added to a container, removed from it, and their weights.
 
 #include "commands.h"
 #include "common.h"

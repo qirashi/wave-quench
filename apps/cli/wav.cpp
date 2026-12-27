@@ -1,4 +1,4 @@
-// WaveQuenchCLI wav: a .wem decoded to WAV.
+// wave-quench-cli wav: a .wem decoded to WAV.
 
 #include "commands.h"
 

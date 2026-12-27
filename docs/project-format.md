@@ -7,7 +7,7 @@
 Wave Quench создаёт проект без установленного Wwise. Откройте проект в Wwise для редактирования или генерации банков. В отчёте перечислены настройки, которые не удалось перенести. Для сборки банков могут потребоваться лицензии на плагины проекта.
 
 ```bat
-WaveQuenchCLI.exe project Init.bnk ambient.bnk --wwise 2023.1 -o wwise-project
+wave-quench-cli.exe project Init.bnk ambient.bnk --wwise 2023.1 -o wwise-project
 ```
 
 Добавьте `--no-audio`, чтобы записать проект и ссылки на исходники без создания WAV.
@@ -22,8 +22,8 @@ WaveQuenchCLI.exe project Init.bnk ambient.bnk --wwise 2023.1 -o wwise-project
 Каждый аддон получает свой проект. При переносе папок сохраните их взаимное расположение или обновите путь к Originals в Wwise. Можно включить **Экспорт без звуков**, чтобы использовать готовые WAV. Отчёт отметит отсутствующие файлы.
 
 ```bat
-WaveQuenchCLI.exe project Init.bnk addon.bnk --extract-originals --originals "C:\Wwise\Base\Originals"
-WaveQuenchCLI.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Originals" --wwise 2023.1 -o addon-project
+wave-quench-cli.exe project Init.bnk addon.bnk --extract-originals --originals "C:\Wwise\Base\Originals"
+wave-quench-cli.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Originals" --wwise 2023.1 -o addon-project
 ```
 
 

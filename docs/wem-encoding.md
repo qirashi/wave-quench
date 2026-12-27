@@ -5,7 +5,7 @@
 Wave Quench извлекает и конвертирует звук в WAV, FLAC, Ogg Vorbis, MP3 или WEM. При замене WEM программа по возможности сохраняет кодек, частоту и раскладку каналов оригинала.
 
 ```bat
-WaveQuenchCLI.exe convert replacement.wav --format wem --like original.wem -o converted
+wave-quench-cli.exe convert replacement.wav --format wem --like original.wem -o converted
 ```
 
 - При замене WEM Opus (`0x3041`) используется PCM с исходной раскладкой каналов и частотой. Выходной файл может быть больше исходного.

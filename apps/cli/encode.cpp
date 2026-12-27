@@ -1,4 +1,4 @@
-// WaveQuenchCLI encode: the .wem a sound would become.
+// wave-quench-cli encode: the .wem a sound would become.
 
 #include "commands.h"
 #include "common.h"

@@ -1,4 +1,4 @@
-// WaveQuenchCLI replace: a .wem replaced by a sound, or every sound of a folder in place of the .wem it names.
+// wave-quench-cli replace: a .wem replaced by a sound, or every sound of a folder in place of the .wem it names.
 
 #include "commands.h"
 #include "common.h"

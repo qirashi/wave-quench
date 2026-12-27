@@ -1,4 +1,4 @@
-// WaveQuenchCLI apply: a mod project opened, its changes applied to the
+// wave-quench-cli apply: a mod project opened, its changes applied to the
 // files of the game and the mod written.
 
 #include "commands.h"

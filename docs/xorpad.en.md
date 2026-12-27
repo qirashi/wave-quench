@@ -11,8 +11,8 @@ Some Wwise banks require `xorpad.bin` to read their encrypted `BKHD` headers. Wa
 - In the CLI, supply a known key with `--xorpad <file>` or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, specify `--bank-version <number>`. The GUI offers a version selection dialog.
 
 ```bat
-WaveQuenchCLI.exe dump "game-audio" --recover-xorpad -o banks.xml
-WaveQuenchCLI.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
+wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
+wave-quench-cli.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
 ```
 
 See the [`.wqmod` format reference](wqmod-format.en.md) for how projects store the key.
@@ -71,8 +71,8 @@ The default is `encrypt` when a key is loaded, and `keep` otherwise.
 - In the CLI, pass `--bank-header keep|encrypt|plain`; this overrides the value stored in `.wqmod`:
 
 ```bat
-WaveQuenchCLI.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
-WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
+wave-quench-cli.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
+wave-quench-cli.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
 
 The `--bank-header` flag also applies to Wwise project export (`project`); see [Wwise project export](project-format.en.md#encrypting-generated-banks-xorpad).
@@ -85,9 +85,9 @@ To encrypt or decrypt `BKHD` headers of selected `.bnk` files or an entire folde
 - In the CLI, use the `xorpad` command (without `-o`, files are modified in place; `--backup` writes a `.bak` copy once before in-place edits):
 
 ```bat
-WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
-WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
-WaveQuenchCLI.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
+wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
+wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
+wave-quench-cli.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
 ```
 
 Banks already in the target state are skipped automatically.

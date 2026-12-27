@@ -1,4 +1,4 @@
-// WaveQuenchCLI info: the files, their objects and .wem.
+// wave-quench-cli info: the files, their objects and .wem.
 
 #include "commands.h"
 

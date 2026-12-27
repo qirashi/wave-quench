@@ -11,8 +11,8 @@
 - В CLI передайте известный ключ через `--xorpad <файл>` или запросите подбор через `--recover-xorpad`. При нескольких подходящих версиях банка укажите `--bank-version <номер>`. В GUI версию можно выбрать в диалоге.
 
 ```bat
-WaveQuenchCLI.exe dump "game-audio" --recover-xorpad -o banks.xml
-WaveQuenchCLI.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
+wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
+wave-quench-cli.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
 ```
 
 Формат хранения ключа в проекте описан в [справке по `.wqmod`](wqmod-format.md).
@@ -71,8 +71,8 @@ WaveQuenchCLI.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
 - В CLI режим задаётся флагом `--bank-header keep|encrypt|plain` и имеет приоритет над значением из `.wqmod`:
 
 ```bat
-WaveQuenchCLI.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
-WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
+wave-quench-cli.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
+wave-quench-cli.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
 
 Флаг `--bank-header` работает и при экспорте проекта Wwise (`project`): подробнее см. в [справке по экспорту проекта Wwise](project-format.md#шифрование-генерируемых-банков-xorpad).
@@ -85,9 +85,9 @@ WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
 - В CLI используйте команду `xorpad` (без `-o` файлы изменяются на месте; `--backup` один раз сохраняет `.bak` перед правкой на месте):
 
 ```bat
-WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
-WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
-WaveQuenchCLI.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
+wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
+wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
+wave-quench-cli.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
 ```
 
 Банки, уже находящиеся в нужном состоянии, пропускаются автоматически.

@@ -414,11 +414,7 @@ add_executable(wavequench_cli
     apps/cli/wav.cpp
     apps/cli/xorpad.cpp
 )
-if(WIN32)
-    set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
-else()
-    set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME wave-quench-cli)
-endif()
+set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME wave-quench-cli)
 set_source_files_properties(apps/cli/options.cpp PROPERTIES
     COMPILE_DEFINITIONS "WAVEQUENCH_CLI_NAME=\"$<TARGET_FILE_BASE_NAME:wavequench_cli>\"")
 target_link_libraries(wavequench_cli PRIVATE wavequench_core wavequench_audio wavequench_project wavequench_build_options)
@@ -452,7 +448,7 @@ if(NOT WAVEQUENCH_BUILD_GUI)
 endif()
 
 # ---------------------------------------------------------------------------
-# wavequench: the Qt application, WaveQuench.exe.
+# wavequench: the Qt application, wave-quench.
 # ---------------------------------------------------------------------------
 qt_standard_project_setup(REQUIRES ${WAVEQUENCH_MIN_QT_VERSION})
 
@@ -621,12 +617,7 @@ add_library(wavequench_gui STATIC
 )
 qt_add_executable(wavequench WIN32 apps/gui/main.cpp)
 target_link_libraries(wavequench PRIVATE wavequench_gui)
-if(WIN32)
-    set_target_properties(wavequench PROPERTIES OUTPUT_NAME WaveQuench)
-else()
-    # The WaveQuench directory beside the executable contains shared data.
-    set_target_properties(wavequench PROPERTIES OUTPUT_NAME wave-quench)
-endif()
+set_target_properties(wavequench PROPERTIES OUTPUT_NAME wave-quench)
 target_include_directories(wavequench_gui PUBLIC apps/gui PRIVATE "${WAVEQUENCH_GENERATED}")
 target_link_libraries(wavequench_gui PUBLIC
     wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_build_options
@@ -713,7 +704,7 @@ qt_generate_deploy_app_script(
     ${qt_deploy_options})
 install(SCRIPT ${deploy_script})
 
-set(QT_PLATFORM_LIBRARIES "Qt libraries beside WaveQuench.exe")
+set(QT_PLATFORM_LIBRARIES "Qt libraries beside wave-quench.exe")
 set(QT_PLATFORM_NOTICE "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(QT_PLATFORM_LIBRARIES "Qt shared libraries under lib/")

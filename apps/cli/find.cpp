@@ -1,4 +1,4 @@
-// WaveQuenchCLI find: the banks of folders with an event, by their SoundbanksInfo reports.
+// wave-quench-cli find: the banks of folders with an event, by their SoundbanksInfo reports.
 
 #include "commands.h"
 #include "common.h"

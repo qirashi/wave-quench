@@ -1,4 +1,4 @@
-// WaveQuenchCLI xorpad: batch encrypt or decrypt BKHD headers of .bnk files.
+// wave-quench-cli xorpad: batch encrypt or decrypt BKHD headers of .bnk files.
 
 #include "commands.h"
 #include "common.h"
