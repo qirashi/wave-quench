@@ -19,9 +19,12 @@ namespace wq {
 // it. Ids with none are left out.
 std::unordered_map<std::int64_t, std::string> media_names(const Workspace& workspace);
 
+// Prefer the report for the requested language, then a WAV alias (including [Media]).
+std::string_view raw_media_source_wav(const wwiser::Names* names, std::int64_t id, std::string_view language);
+
 // The source .wav of a .wem from the names, without its folder and
 // extension; empty if the names have none.
-std::string source_file_name(const wwiser::Names* names, std::int64_t id);
+std::string source_file_name(const wwiser::Names* names, std::int64_t id, std::string_view language = {});
 
 // Relative path of the source .wav without its extension
 // ("dog_tags/hangar/dt_tab_01"), sanitized for the filesystem; empty if the

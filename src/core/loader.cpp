@@ -185,7 +185,7 @@ void add_base_names(wwiser::Names& names, const std::filesystem::path& file, con
         const auto base = read_name_base(file);
         const std::size_t added = add_name_base(names, base);
         log(logger, wwiser::LogLevel::Info,
-            std::format("names: {} of {} names from {}", added, base.names.size(), wwiser::path_to_utf8(file)));
+            std::format("names: {} of {} names from {}", added, base.size(), wwiser::path_to_utf8(file)));
         if (!base.rejected_lines.empty()) {
             log(logger, wwiser::LogLevel::Warning,
                 std::format("names: {}: {} lines aren't valid names (the first is line {})",

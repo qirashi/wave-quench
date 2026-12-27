@@ -9,6 +9,7 @@
 #include "main_window.h"
 #include "name_base_store.h"
 #include "name_base_updater.h"
+#include "name_bases_dialog.h"
 #include "object_kinds.h"
 #include "page_stack.h"
 #include "param_names.h"
@@ -22,6 +23,7 @@
 #include "xorpad_updater.h"
 
 #include "core/effects.h"
+#include "core/media_names.h"
 #include "core/object_params.h"
 
 #include <QApplication>
@@ -825,7 +827,7 @@ void write_bytes_file(const std::filesystem::path& path, const QByteArray& bytes
     require(file.write(bytes) == bytes.size(), "short write to test fixture file");
 }
 
-void check_name_bases(const QTemporaryDir& work) {
+void check_name_bases(Session& session, const QTemporaryDir& work) {
     require(QSslSocket::supportsSsl(), "Qt TLS support is unavailable");
 
     const QString hello_sha = QStringLiteral("ce013625030ba8dba906f756967f9e9ca394464a");
@@ -912,16 +914,42 @@ void check_name_bases(const QTemporaryDir& work) {
     require(validate_downloaded_base(updated_v1, QStringLiteral("ok.wqn"), hello_sha) ==
                 DownloadedBaseStatus::ShaMismatch,
             "SHA mismatch not detected");
-    const QByteArray future_v2 = QByteArrayLiteral("@version 2\nPlay_Future\n");
+    const QByteArray media = QByteArrayLiteral("@version 2\n[Media]\n42 folder/hello.wav\n");
+    require(validate_downloaded_base(media, QStringLiteral("media.wqn"), git_blob_sha1(media)) ==
+                DownloadedBaseStatus::Valid,
+            "media-only v2 base rejected");
+    const QByteArray future_v3 = QByteArrayLiteral("@version 3\nPlay_Future\n");
     int found_ver = 0;
-    require(validate_downloaded_base(future_v2, QStringLiteral("v2.wqn"), git_blob_sha1(future_v2), &found_ver) ==
+    require(validate_downloaded_base(future_v3, QStringLiteral("v3.wqn"), git_blob_sha1(future_v3), &found_ver) ==
                     DownloadedBaseStatus::NewerVersion &&
-                found_ver == 2,
-            "@version 2 base not rejected as NewerVersion");
+                found_ver == 3,
+            "@version 3 base not rejected as NewerVersion");
     const QByteArray html = QByteArrayLiteral("<!doctype html><html><body>Error</body></html>\n");
     require(validate_downloaded_base(html, QStringLiteral("err.wqn"), git_blob_sha1(html)) ==
                 DownloadedBaseStatus::InvalidContent,
             "HTML payload not rejected as InvalidContent");
+
+    const auto user_base = to_path(user_bases_folder()) / "test_media.wqn";
+    write_bytes_file(user_base, media);
+    const auto wem = root / "42.wem";
+    write_bytes_file(wem, QByteArrayLiteral("RIFF"));
+    session.open({qs(wem)});
+    wait_for([&] { return !session.busy(); }, "loose media load timed out");
+    NameBasesDialog dialog(session, nullptr);
+    const auto has_count = [&](const QString& count) {
+        for (const auto* label : dialog.findChildren<QLabel*>()) {
+            if (label->text() == count) {
+                return true;
+            }
+        }
+        return false;
+    };
+    wait_for([&] { return has_count(QStringLiteral("1 / 1")); }, "missing media match in name bases");
+    set_base_enabled(QStringLiteral("user/test_media.wqn"), true);
+    write_bytes_file(user_base, media + QByteArrayLiteral("43 other.wav\n"));
+    session.reload_names();
+    wait_for([&] { return !session.busy() && has_count(QStringLiteral("1 / 2")); }, "stale name base counts");
+    require(wq::source_file_name(session.workspace().names(), 42) == "hello", "media-only reload failed");
 
     std::cout << "GUI name base overlay and GitHub updater tests passed\n";
 }
@@ -1091,7 +1119,7 @@ int main(int argc, char** argv) {
                 return;
             }
             if (name_bases) {
-                check_name_bases(work);
+                check_name_bases(session, work);
                 app.exit(0);
                 return;
             }

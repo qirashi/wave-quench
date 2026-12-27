@@ -145,34 +145,24 @@ std::unordered_map<std::int64_t, std::string> media_names(const Workspace& works
     return names;
 }
 
-std::string source_file_name(const wwiser::Names* names, std::int64_t id) {
-    constexpr std::string_view kWav = ".wav";
-    const wwiser::NameRow* row = names ? names->row(id) : nullptr;
-    if (!row) {
+std::string_view raw_media_source_wav(const wwiser::Names* names, std::int64_t id, std::string_view language) {
+    if (!names) {
         return {};
     }
-    // Another name of the same id (an event of the report) may come first.
-    std::vector<std::string_view> candidates;
-    if (row->guidname) {
-        candidates.emplace_back(*row->guidname);
+    if (names->has_source_wav(id)) {
+        return names->source_wav(id, language);
     }
-    candidates.insert(candidates.end(), row->guidnames.begin(), row->guidnames.end());
-    for (const std::string_view candidate : candidates) {
-        std::string name = last_part(std::string(candidate));
-        if (name.size() > kWav.size() && lowercase(std::string_view(name).substr(name.size() - kWav.size())) == kWav) {
-            name.resize(name.size() - kWav.size());
-            return name;
-        }
-    }
-    return {};
+    return fallback_source_wav(names, id);
+}
+
+std::string source_file_name(const wwiser::Names* names, std::int64_t id, std::string_view language) {
+    auto name = last_part(std::string(raw_media_source_wav(names, id, language)));
+    return name.size() > 4 ? name.substr(0, name.size() - 4) : std::string{};
 }
 
 std::filesystem::path source_file_path(const wwiser::Names* names, std::int64_t id, std::string_view language) {
     constexpr std::string_view kWav = ".wav";
-    std::string_view raw = names ? names->source_wav(id, language) : std::string_view{};
-    if (raw.empty()) {
-        raw = fallback_source_wav(names, id);
-    }
+    const auto raw = raw_media_source_wav(names, id, language);
     if (raw.size() <= kWav.size() || lowercase(raw.substr(raw.size() - kWav.size())) != kWav) {
         return {};
     }

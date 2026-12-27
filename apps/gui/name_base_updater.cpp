@@ -200,7 +200,7 @@ DownloadedBaseStatus validate_downloaded_base(const QByteArray& data, const QStr
             }
             return DownloadedBaseStatus::NewerVersion;
         }
-        if (parsed.names.empty()) {
+        if (parsed.size() == 0) {
             return DownloadedBaseStatus::InvalidContent;
         }
         return DownloadedBaseStatus::Valid;

@@ -1255,6 +1255,18 @@ constexpr Entry kRussian[] = {
     {Text::ConverterTo, "Куда:"},
 
     // Name bases
+    {Text::NameBasesImportMedia, "Из SoundbanksInfo…"},
+    {Text::NameBasesImportMediaHint, "Создать базу имён .wem из отчётов SoundbanksInfo (.xml, .json)"},
+    {Text::NameBasesImportMediaTitle, "Импорт имён .wem из SoundbanksInfo"},
+    {Text::NameBasesReportFilter, "Отчёты SoundbanksInfo (*.xml *.json)"},
+    {Text::NameBasesFileName, "Имя новой базы в папке пользователя"},
+    {Text::NameBasesNewFileRequired, "Укажите новое имя файла .wqn без пути."},
+    {Text::NameBasesImportFailed, "Не удалось импортировать имена .wem. %1"},
+    {Text::NameBasesImported, "Импортировано имён .wem: %1. Чтобы включить %2, нажмите «Применить»."},
+    {Text::NameBasesImportedWithConflicts,
+     "Импортировано имён .wem: %1 (пропущено конфликтов: %2). Чтобы включить %3, нажмите «Применить»."},
+    {Text::NameBasesImporting, "Чтение отчётов SoundbanksInfo…"},
+    {Text::NameBasesLoading, "Чтение баз имён…"},
     {Text::NameBasesAdd, "Добавить…"},
     {Text::NameBasesAddNameBases, "Добавить базы имён"},
     {Text::NameBasesBase, "База"},
@@ -1269,8 +1281,7 @@ constexpr Entry kRussian[] = {
     {Text::NameBasesNameBasesWqn, "Базы имён (*.wqn)"},
     {Text::NameBasesNames, "Имён"},
     {Text::NameBasesNamesForHashedIds,
-     "Имена для хешированных ID событий, переключателей, состояний, параметров, триггеров и шин. База дополняет "
-     "только отсутствующие имена. «Найдено» — совпадения в открытых банках."},
+     "Базы дополняют имена объектов и пути к исходным WAV. «Найдено» учитывает ID объектов и медиа в открытых файлах."},
     {Text::NameBasesNoBasesAddWqnFiles, "Баз нет: добавьте файлы .wqn"},
     {Text::NameBasesNotNamesLinesTheFirst, "Недопустимые имена: %1 строк, первая — %2"},
     {Text::NameBasesReadTheListAndContentsOf, "Перечитать список и содержимое после правки файлов"},

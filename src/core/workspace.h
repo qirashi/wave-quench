@@ -148,6 +148,8 @@ public:
 
     const wwiser::Hierarchy& hierarchy() const noexcept { return *hierarchy_; }
 
+    std::unordered_set<std::uint32_t> media_ids() const;
+
     // ------------------------------------------------------------ media
 
     // Every loaded copy of a .wem: in banks (whole or prefetched start), in

@@ -3,6 +3,8 @@
 #include <QDialog>
 #include <QMap>
 
+#include <memory>
+
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -27,6 +29,11 @@ public:
 
 private:
     void fill();
+    struct Listing;
+    std::shared_ptr<const Listing> listing_;
+    unsigned generation_ = 0;
+    void show_listing();
+    void import_media();
     void add_files();
     void toggle_update();
     void finish_update(const NameBaseUpdateResult& result);
@@ -34,6 +41,7 @@ private:
     Session& session_;
     QListWidget* list_ = nullptr;
     NameBaseUpdater* updater_ = nullptr;
+    QPushButton* import_button_ = nullptr;
     QPushButton* update_button_ = nullptr;
     QWidget* status_row_ = nullptr;
     BusyBar* busy_bar_ = nullptr;

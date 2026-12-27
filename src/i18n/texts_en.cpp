@@ -1262,6 +1262,18 @@ constexpr Entry kEnglish[] = {
     {Text::ConverterTo, "To:"},
 
     // Name bases
+    {Text::NameBasesImportMedia, "From SoundbanksInfo…"},
+    {Text::NameBasesImportMediaHint, "Create a .wem media name database from SoundbanksInfo reports (.xml, .json)"},
+    {Text::NameBasesImportMediaTitle, "Import .wem names from SoundbanksInfo"},
+    {Text::NameBasesReportFilter, "SoundbanksInfo reports (*.xml *.json)"},
+    {Text::NameBasesFileName, "New file in the user name bases folder"},
+    {Text::NameBasesNewFileRequired, "Enter an unused .wqn file name without a path."},
+    {Text::NameBasesImportFailed, "Failed to import .wem names. %1"},
+    {Text::NameBasesImported, "Imported %1 .wem names. Click Apply to enable %2."},
+    {Text::NameBasesImportedWithConflicts,
+     "Imported %1 .wem names (%2 conflicting IDs skipped). Click Apply to enable %3."},
+    {Text::NameBasesImporting, "Reading SoundbanksInfo reports…"},
+    {Text::NameBasesLoading, "Loading name bases…"},
     {Text::NameBasesAdd, "Add…"},
     {Text::NameBasesAddNameBases, "Add name bases"},
     {Text::NameBasesBase, "Base"},
@@ -1276,8 +1288,8 @@ constexpr Entry kEnglish[] = {
     {Text::NameBasesNameBasesWqn, "Name bases (*.wqn)"},
     {Text::NameBasesNames, "Names"},
     {Text::NameBasesNamesForHashedIds,
-     "Names for hashed IDs of events, switches, states, parameters, triggers and buses. The base fills in "
-     "missing names only. “Found” counts matches in open banks."},
+     "Bases supply missing object names and source WAV paths. “Found” counts matching object and media IDs in open "
+     "files."},
     {Text::NameBasesNoBasesAddWqnFiles, "No bases: add .wqn files"},
     {Text::NameBasesNotNamesLinesTheFirst, "Not valid names: %1 lines, the first is %2"},
     {Text::NameBasesReadTheListAndContentsOf, "Reload the list and contents after editing the files"},

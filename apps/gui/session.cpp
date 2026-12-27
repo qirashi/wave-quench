@@ -251,7 +251,7 @@ void Session::reload_names() {
         names_queued_ = true;
         return;
     }
-    if (workspace_.roots().empty()) {
+    if (workspace_.banks().empty() && workspace_.packages().empty() && workspace_.media_files().empty()) {
         return;
     }
     start_job({});

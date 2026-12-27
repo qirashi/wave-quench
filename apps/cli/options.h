@@ -65,6 +65,7 @@ struct Options {
     // extract and convert
     std::string format;  // "wem" or a sound format
     bool names = false;
+    bool media = false;
     bool top_only = false;
     bool skip_existing = false;
     std::optional<int> bits;

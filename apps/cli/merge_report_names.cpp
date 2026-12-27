@@ -24,6 +24,16 @@ int merge_report_names(const Options& options) {
         throw std::runtime_error("output already exists: " + wwiser::path_to_utf8(options.output));
     }
 
+    if (options.media) {
+        const auto result = import_media_base(options.inputs, options.output);
+        std::cout << result.written << " media names written";
+        if (result.skipped_conflicts > 0) {
+            std::cout << " (" << result.skipped_conflicts << " conflicting IDs skipped)";
+        }
+        std::cout << '\n';
+        return 0;
+    }
+
     std::map<std::uint32_t, std::string> names;
     for (const auto& file : options.inputs) {
         const auto extension = lowercase(wwiser::path_to_utf8(file.extension()));

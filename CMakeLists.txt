@@ -209,6 +209,7 @@ add_library(wavequench_core STATIC
     src/core/music_edit.h
     src/core/music_sync.cpp
     src/core/music_sync.h
+    src/core/media_import.cpp
     src/core/name_bases.cpp
     src/core/name_bases.h
     src/core/node_text.cpp

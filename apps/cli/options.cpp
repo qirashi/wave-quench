@@ -37,7 +37,7 @@ int usage() {
                  "                 Compare loaded HIRC and external WEM with ReferencedStreamedFiles.\n"
                  "                 Exit 2 if the comparison finds discrepancies.\n"
                  "  " WAVEQUENCH_CLI_NAME
-                 " merge-report-names <reports.json/xml...> -o <new.wqn>\n"
+                 " merge-report-names [--media] <reports.json/xml...> -o <new.wqn>\n"
                  "  " WAVEQUENCH_CLI_NAME
                  " find    <folders...> --event <text>   (banks by SoundbanksInfo, not loaded)\n"
                  "  " WAVEQUENCH_CLI_NAME
@@ -82,6 +82,7 @@ int usage() {
                  "xorpad: encrypt (default) or decrypt BKHD headers of .bnk files; without -o edits files in place\n"
                  "          (--backup writes a .bak copy once before in-place edits; banks already in the target state "
                  "are skipped)\n"
+                 "merge-report-names --media: write WAV paths by media ID in a v2 .wqn database\n"
                  "extract --names: files \"<source, sound or event name> [<id>]\" instead of \"<id>\"\n"
                  "extract --source-paths: place files in the original .wav subfolders from SoundbanksInfo\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\", \"<sound>\" or \"<source .wav>\"\n"
@@ -344,6 +345,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.event = path_to_utf8(args[++i]);
         } else if (arg == "--language" && has_value) {
             options.language = path_to_utf8(args[++i]);
+        } else if (arg == "--media" && options.command == "merge-report-names") {
+            options.media = true;
         } else if (arg == "--names") {
             options.names = true;
         } else if (arg == "--top-only") {

@@ -10,18 +10,18 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
-// Name bases (.wqn): lists of names kept by hand for the IDs that are
-// hashes of names (events, switches, states, game parameters, triggers,
-// buses). The format is in docs/wqn-format.md.
+// Name bases (.wqn): hashed object names and explicit media ID to WAV mappings.
+// The format is in docs/wqn-format.md.
 
 namespace wq {
 
 inline constexpr std::string_view kNameBaseExtension = ".wqn";
-inline constexpr int kSupportedNameBaseVersion = 1;
+inline constexpr int kSupportedNameBaseVersion = 2;
 
 // A tag in several languages: "@name Text" and "@name:en Text".
 struct LocalizedText {
@@ -47,10 +47,24 @@ struct NameBase {
     std::vector<std::string> names;              // in file order, without repeats
     std::vector<SyncGroupEntry> state_groups;    // from [States]
     std::vector<SyncGroupEntry> switch_groups;   // from [Switches]
-    std::vector<std::size_t> rejected_lines;         // lines that can't be hashed (1-based)
+    std::unordered_map<std::uint32_t, std::string> media;  // explicit media IDs and relative WAV paths
+    std::size_t size() const noexcept { return names.size() + media.size(); }
+    std::vector<std::size_t> rejected_lines;         // invalid entries (1-based)
     std::vector<std::size_t> unknown_tag_lines;      // "@" lines of other tags, skipped
     std::vector<std::size_t> unknown_section_lines;  // "[...]" lines of other sections, read as ungrouped
 };
+
+// Normalize a relative WAV path for [Media]. Empty for invalid paths.
+std::string media_base_path(std::string_view path);
+
+struct MediaImportResult {
+    std::size_t written = 0;
+    std::size_t skipped_conflicts = 0;
+};
+
+// Merge unambiguous media IDs into a new v2 base. Never replace an existing file.
+MediaImportResult import_media_base(std::span<const std::filesystem::path> reports,
+                                    const std::filesystem::path& output);
 
 // Reads a base; throws std::runtime_error if the file can't be read.
 NameBase read_name_base(const std::filesystem::path& file);
@@ -70,6 +84,7 @@ std::size_t add_name_base(wwiser::Names& names, const NameBase& base);
 std::unordered_set<std::uint32_t> hashed_ids(std::span<const wwiser::Root* const> banks);
 
 // How many names of the base are among `ids`.
-std::size_t count_found(const NameBase& base, const std::unordered_set<std::uint32_t>& ids);
+std::size_t count_found(const NameBase& base, const std::unordered_set<std::uint32_t>& ids,
+                        const std::unordered_set<std::uint32_t>& media_ids = {});
 
 }  // namespace wq

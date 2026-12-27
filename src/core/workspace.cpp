@@ -330,6 +330,17 @@ void Workspace::reindex() {
     }
 }
 
+std::unordered_set<std::uint32_t> Workspace::media_ids() const {
+    std::unordered_set<std::uint32_t> ids;
+    for (const auto& entry : media_index_) {
+        ids.insert(static_cast<std::uint32_t>(entry.first));
+    }
+    for (const auto& entry : media_owners_) {
+        ids.insert(static_cast<std::uint32_t>(entry.first));
+    }
+    return ids;
+}
+
 // What depends on the order of the banks (hierarchy_roots()): the copy of an
 // object linked and the order of the owners of a .wem.
 void Workspace::index_hierarchy() {

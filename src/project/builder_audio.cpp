@@ -1,3 +1,4 @@
+#include "core/node_text.h"
 #include "core/paths.h"
 #include "project/project_builder.h"
 #include "project/property_rules.h"
@@ -167,7 +168,15 @@ void ProjectBuilder::assign_audio_identities() {
         }
         const std::string key = std::format("audio:{}", id);
         const auto rank = blend_ranks_.find(id);
-        audio_[id] = {scope.take(object_name(id), id),
+        auto name = object_name(id);
+        if (name == std::to_string(id)) {
+            if (const auto* object = workspace_.hierarchy().object(id)) {
+                if (auto stem = sound_source_name(*object); !stem.empty()) {
+                    name = std::move(stem);
+                }
+            }
+        }
+        audio_[id] = {scope.take(name, id),
                       rank == blend_ranks_.end() ? Guid::from_key(key) : Guid::ranked(key, rank->second), unit};
         NameScope children_scope;
         for (const std::int64_t child : children_[id]) {

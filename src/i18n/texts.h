@@ -1047,6 +1047,17 @@ enum class Text : std::uint16_t {
 
     // Name bases
     NameBasesAdd,
+    NameBasesImportMedia,
+    NameBasesImportMediaHint,
+    NameBasesImportMediaTitle,
+    NameBasesReportFilter,
+    NameBasesFileName,
+    NameBasesNewFileRequired,
+    NameBasesImportFailed,
+    NameBasesImported,
+    NameBasesImportedWithConflicts,
+    NameBasesImporting,
+    NameBasesLoading,
     NameBasesAddNameBases,
     NameBasesBase,
     NameBasesBaseAlreadyExistsReplaceIt,

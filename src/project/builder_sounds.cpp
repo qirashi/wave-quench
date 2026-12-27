@@ -182,7 +182,7 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
             relative = wwiser::utf8_to_path(folder) / std::format("{}.wav", media_id);
             if (options_.use_source_paths) {
                 if (const auto* names = workspace_.names()) {
-                    if (auto wav = original_wav(names->source_wav(media_id, language));
+                    if (auto wav = original_wav(raw_media_source_wav(names, media_id, language));
                         !wav.empty() && !audio_paths_.contains(audio_path_key(language_folder / wav))) {
                         relative = std::move(wav);
                     }
@@ -202,8 +202,17 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
     // A music track has several sources: the key also names the .wem.
     const std::string key = spec.music ? std::format("source:{}:{}:{}:{}", spec.sound_id, language, media_id, spec.copy)
                                        : std::format("source:{}:{}", spec.sound_id, language);
-    const std::string name =
-        spec.copy == 0 ? std::to_string(media_id) : std::format("{}_{}", media_id, spec.copy + 1);
+    auto stem = source_file_name(workspace_.names(), media_id, language);
+    if (stem.empty()) {
+        stem = std::to_string(media_id);
+    }
+    const auto base = clean_name(stem);
+    auto name = spec.copy == 0 ? base : std::format("{}_{}", base, spec.copy + 1);
+    for (std::size_t suffix = spec.copy + 2; std::ranges::any_of(
+             sound.children(), [&](const ProjectObject& child) { return lowercase(child.name()) == lowercase(name); });
+         ++suffix) {
+        name = std::format("{}_{}", base, suffix);
+    }
     ProjectObject source("AudioFileSource", name, Guid::from_key(key));
     if (spec.volume_offset != 0) {
         source.set("VolumeOffset", PropType::Real64, spec.volume_offset, true);

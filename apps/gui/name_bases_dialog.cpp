@@ -9,6 +9,7 @@
 #include "session.h"
 #include "title_bar.h"
 
+#include "core/media_names.h"
 #include "core/name_bases.h"
 #include "i18n/language.h"
 
@@ -18,7 +19,9 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
@@ -27,7 +30,9 @@
 #include <QStringList>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <exception>
 #include <optional>
 #include <string_view>
@@ -93,6 +98,9 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
 
     auto* add = localized(new QPushButton(this), Text::NameBasesAdd);
     localized(add, Text::NameBasesCopyWqnFilesToTheFolder, &QWidget::setToolTip);
+    import_button_ = localized(new QPushButton(this), Text::NameBasesImportMedia);
+    localized(import_button_, Text::NameBasesImportMediaHint, &QWidget::setToolTip);
+    connect(import_button_, &QPushButton::clicked, this, &NameBasesDialog::import_media);
     auto* open = localized(new QPushButton(this), Text::CommonOpenFolder);
     open->setToolTip(QDir::toNativeSeparators(user_bases_folder()));
     updater_ = new NameBaseUpdater(this);
@@ -106,6 +114,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     auto* close = localized(new QPushButton(this), Text::CommonClose);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(add);
+    buttons->addWidget(import_button_);
     buttons->addWidget(open);
     buttons->addWidget(update_button_);
     buttons->addStretch();
@@ -162,12 +171,73 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
     fill();
 }
 
+struct NameBasesDialog::Listing {
+    struct Row {
+        NameBaseEntry entry;
+        std::filesystem::file_time_type modified{};
+        std::uintmax_t bytes{};
+        std::shared_ptr<const NameBase> base;
+        QString error;
+        QString count;
+    };
+    std::vector<Row> rows;
+};
+
 void NameBasesDialog::fill() {
+    if (!listing_ && list_->count() == 0) {
+        auto* loading = new QListWidgetItem(tx(Text::NameBasesLoading), list_);
+        loading->setFlags(Qt::NoItemFlags);
+    }
+    using Result = std::shared_ptr<Listing>;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation = ++generation_] {
+        watcher->deleteLater();
+        if (generation == generation_) {
+            listing_ = watcher->result();
+            show_listing();
+        }
+    });
+    watcher->setFuture(
+        QtConcurrent::run([previous = listing_, ids = session_.hashed_ids(), media = session_.workspace().media_ids(),
+                           bundled = to_path(bundled_bases_folder()), updated = to_path(updated_bases_folder()),
+                           user = to_path(user_bases_folder())] {
+            auto result = std::make_shared<Listing>();
+            for (const auto& entry : list_name_bases(bundled, updated, user)) {
+                auto& row = result->rows.emplace_back();
+                row.entry = entry;
+                try {
+                    row.modified = std::filesystem::last_write_time(entry.file);
+                    row.bytes = std::filesystem::file_size(entry.file);
+                    if (previous) {
+                        const auto old = std::ranges::find_if(previous->rows, [&](const Listing::Row& item) {
+                            return item.entry.file == entry.file && item.modified == row.modified &&
+                                   item.bytes == row.bytes;
+                        });
+                        if (old != previous->rows.end()) {
+                            row.base = old->base;
+                        }
+                    }
+                    if (!row.base) {
+                        row.base = std::make_shared<NameBase>(read_name_base(entry.file));
+                    }
+                    const auto found = ids.empty() && media.empty()
+                                           ? QStringLiteral("—")
+                                           : QString::number(count_found(*row.base, ids, media));
+                    row.count = QStringLiteral("%1 / %2").arg(found).arg(row.base->size());
+                } catch (const std::exception& e) {
+                    row.error = qs(e.what());
+                }
+            }
+            return result;
+        }));
+}
+
+void NameBasesDialog::show_listing() {
     list_->clear();
-    const auto& ids = session_.hashed_ids();
     std::optional<bool> bundled;
     bool alternate = false;
-    for (const auto& entry : list_name_bases()) {
+    for (const auto& item_data : listing_->rows) {
+        const auto& entry = item_data.entry;
         if (bundled != entry.bundled) {
             bundled = entry.bundled;
             auto* section = new QListWidgetItem(tx(entry.bundled ? Text::NameBasesBundled : Text::NameBasesUser), list_);
@@ -178,18 +248,16 @@ void NameBasesDialog::fill() {
         QString description;
         QString count;
         QString details;
-        try {
-            const auto base = wq::read_name_base(entry.file);
+        if (item_data.base) {
+            const auto& base = *item_data.base;
             const std::string_view language = i18n::code(ui_language());
             name = qs(base.name.in(language));
             description = qs(base.title.in(language));
-            count = QStringLiteral("%1 / %2")
-                        .arg(ids.empty() ? QStringLiteral("—") : QString::number(wq::count_found(base, ids)))
-                        .arg(base.names.size());
+            count = item_data.count;
             details = skipped_lines(base);
-        } catch (const std::exception& e) {
+        } else {
             count = tx(Text::NameBasesError);
-            details = qs(e.what());
+            details = item_data.error;
         }
         auto* row = new QWidget(list_);
         row->setObjectName(QStringLiteral("nameBaseRow"));
@@ -243,6 +311,70 @@ void NameBasesDialog::fill() {
     }
 }
 
+void NameBasesDialog::import_media() {
+    const auto files =
+        QFileDialog::getOpenFileNames(this, tx(Text::NameBasesImportMediaTitle), last_folder(QStringLiteral("names")),
+                                      tx(Text::NameBasesReportFilter));
+    if (files.isEmpty()) {
+        return;
+    }
+    remember_folder(QStringLiteral("names"), files.front());
+    auto name =
+        QInputDialog::getText(this, tx(Text::NameBasesImportMediaTitle), tx(Text::NameBasesFileName), QLineEdit::Normal,
+                              QFileInfo(files.front()).completeBaseName() + QStringLiteral("_media.wqn"))
+            .trimmed();
+    if (name.isEmpty()) {
+        return;
+    }
+    if (!name.endsWith(QStringLiteral(".wqn"), Qt::CaseInsensitive)) {
+        name += QStringLiteral(".wqn");
+    }
+    const auto output = to_path(QDir(user_bases_folder()).filePath(name));
+    if (name != QFileInfo(name).fileName() || name.size() <= 4 ||
+        !wq::valid_file_component(name.chopped(4).toStdString()) || !wq::valid_file_component(name.toStdString()) ||
+        QFileInfo::exists(qs(output))) {
+        QMessageBox::warning(this, tx(Text::NameBasesImportMediaTitle), tx(Text::NameBasesNewFileRequired));
+        return;
+    }
+    std::vector<std::filesystem::path> reports;
+    for (const auto& file : files) {
+        reports.push_back(to_path(file));
+    }
+    using Result = std::pair<MediaImportResult, QString>;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, name] {
+        watcher->deleteLater();
+        const auto [imported, error] = watcher->result();
+        busy_bar_->hide();
+        import_button_->setEnabled(true);
+        update_button_->setEnabled(true);
+        if (!error.isEmpty()) {
+            status_label_->setText(tx(Text::NameBasesImportFailed).arg(error));
+            return;
+        }
+        pending_.insert(QStringLiteral("user/") + name, true);
+        status_label_->setText(imported.skipped_conflicts > 0
+                                   ? tx(Text::NameBasesImportedWithConflicts)
+                                         .arg(imported.written)
+                                         .arg(imported.skipped_conflicts)
+                                         .arg(name)
+                                   : tx(Text::NameBasesImported).arg(imported.written).arg(name));
+        fill();
+    });
+    import_button_->setEnabled(false);
+    update_button_->setEnabled(false);
+    status_label_->setText(tx(Text::NameBasesImporting));
+    status_row_->show();
+    busy_bar_->show();
+    watcher->setFuture(QtConcurrent::run([reports = std::move(reports), output]() -> Result {
+        try {
+            return {import_media_base(reports, output), {}};
+        } catch (const std::exception& e) {
+            return {{}, qs(e.what())};
+        }
+    }));
+}
+
 void NameBasesDialog::add_files() {
     const QStringList files = QFileDialog::getOpenFileNames(
         this, tx(Text::NameBasesAddNameBases), last_folder(QStringLiteral("names")), tx(Text::NameBasesNameBasesWqn));
@@ -266,6 +398,7 @@ void NameBasesDialog::add_files() {
         session_.log(wwiser::LogLevel::Error,
                      tx(Text::NameBasesNameBasesNotCopied).arg(failed.join(QStringLiteral(", "))));
     }
+    listing_.reset();  // A copied file can preserve the previous size and timestamp.
     fill();
 }
 
@@ -278,11 +411,13 @@ void NameBasesDialog::toggle_update() {
     busy_bar_->show();
     status_row_->show();
     update_button_->setText(tx(Text::CommonCancel));
+    import_button_->setEnabled(false);
     updater_->start();
 }
 
 void NameBasesDialog::finish_update(const NameBaseUpdateResult& result) {
     busy_bar_->hide();
+    import_button_->setEnabled(true);
     update_button_->setText(tx(Text::NameBasesUpdate));
 
     if (result.cancelled) {

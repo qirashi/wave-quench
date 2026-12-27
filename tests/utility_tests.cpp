@@ -1,5 +1,6 @@
 #include "core/event_reports.h"
 #include "core/fnv_search.h"
+#include "core/media_names.h"
 #include "core/name_bases.h"
 #include "core/version_compare.h"
 #include "core/xorpad_apply.h"
@@ -380,18 +381,23 @@ TEST_CASE("read_name_base parses @version and groups [States]/[Switches] preserv
     CHECK_FALSE(bad.version.has_value());
     CHECK(bad.unknown_tag_lines.size() == 3);
 
-    // Bundled .wqn databases are clean, version 1, and use only valid sections.
+    // Check the bundled v1 dictionaries and the v2 media database.
     const fs::path names_dir = WQ_NAMES_DIR;
     const auto bundled = find_name_bases(names_dir);
-    REQUIRE(bundled.size() >= 6);
+    REQUIRE(bundled.size() >= 7);
     for (const auto& path : bundled) {
         const NameBase b = read_name_base(path);
         INFO(path.string());
-        CHECK(b.version == 1);
+        CHECK(b.version == (b.media.empty() ? 1 : 2));
         CHECK(b.rejected_lines.empty());
         CHECK(b.unknown_tag_lines.empty());
         CHECK(b.unknown_section_lines.empty());
     }
+    const NameBase sfx = read_name_base(names_dir / "wot_media_sfx.wqn");
+    CHECK(sfx.names.empty());
+    CHECK(sfx.media.size() == 23509);
+    CHECK(sfx.media.at(59050794) == "dog_tags/hangar/dt_locked_reset_button_03.wav");
+    CHECK_FALSE(sfx.media.contains(14890));  // localized voice
     const NameBase wot = read_name_base(names_dir / "wot_common.wqn");
     const auto find_group = [](const std::vector<SyncGroupEntry>& groups, std::string_view name)
         -> const SyncGroupEntry* {
@@ -421,12 +427,96 @@ TEST_CASE("read_name_base_text parses version tags and rejects HTML") {
     CHECK(v1.version == 1);
     CHECK(v1.names == std::vector<std::string>{"Play_A"});
 
-    const NameBase v2 = read_name_base_text("@version 2\nPlay_Future\n", "future.wqn");
-    REQUIRE(v2.version.has_value());
-    CHECK(*v2.version > kSupportedNameBaseVersion);
+    const NameBase future = read_name_base_text("@version 3\nPlay_Future\n", "future.wqn");
+    REQUIRE(future.version.has_value());
+    CHECK(*future.version > kSupportedNameBaseVersion);
 
     const NameBase html = read_name_base_text("<!doctype html><html><body>Error</body></html>\n", "error.wqn");
     CHECK(html.names.empty());
+}
+
+TEST_CASE("v2 media IDs are independent of hashes and reject unsafe paths") {
+    const auto base = read_name_base_text(
+        "@version 2\nPlay_Test\n[Media]\n42 dir\\Test file.WAV\n"
+        "42 dir/Test file.WAV\n42 other.wav\n0 bad.wav\n-1 bad.wav\n1 ../bad.wav\n"
+        "2 C:\\bad.wav\n3 /bad.wav\n4 bad.wem\n[Ungrouped]\nPlay_Another\n");
+    CHECK(base.size() == 3);
+    CHECK(base.media.at(42) == "dir/Test file.WAV");
+    CHECK(base.rejected_lines == std::vector<std::size_t>{6, 7, 8, 9, 10, 11, 12});
+    CHECK(count_found(base, {42}, {}) == 0);
+    CHECK(count_found(base, {wwiser::fnv::hash("Play_Test")}, {42}) == 2);
+    wwiser::Names names;
+    names.add(42, "ExistingObject");
+    CHECK(add_name_base(names, base) == 3);
+    CHECK(names.row(42)->guidname == "ExistingObject");
+    CHECK(source_file_name(&names, 42) == "Test file");
+    CHECK(add_name_base(names, read_name_base_text("@version 2\n[Media]\n42 other.wav")) == 0);
+    CHECK(source_file_name(&names, 42) == "Test file");
+    // Media-only entries must not create NameRow entries that block hash lookups.
+    wwiser::Names media_only;
+    CHECK(add_name_base(media_only, read_name_base_text("@version 2\n[Media]\n777 dir/only_media.wav")) == 1);
+    CHECK_FALSE(media_only.row(777));
+    CHECK(source_file_name(&media_only, 777) == "only_media");
+}
+
+TEST_CASE("a WAV mapping and a hashed name sharing an ID work in either order") {
+    const auto id = wwiser::fnv::hash("Play_Test");
+    const auto events = read_name_base_text("Play_Test\n");
+    const auto media = read_name_base_text("@version 2\n[Media]\n" + std::to_string(id) + " folder/file.wav");
+    for (const bool media_first : {true, false}) {
+        wwiser::Names names;
+        CHECK(add_name_base(names, media_first ? media : events) == 1);
+        CHECK(add_name_base(names, media_first ? events : media) == 1);
+        CHECK(add_name_base(names, events) == 0);
+        CHECK(add_name_base(names, media) == 0);
+        REQUIRE(names.row(id));
+        CHECK(names.row(id)->hashname == "Play_Test");
+        CHECK_FALSE(names.row(id)->guidname.has_value());
+        CHECK(source_file_name(&names, id) == "file");
+    }
+}
+
+TEST_CASE("report WAV conflicts are not overridden by media bases or guidname fallback") {
+    TempDir dir("wq_media_conflict");
+    const auto report = dir.path / "SoundbanksInfo.json";
+    write_text_file(report, R"({"Files":[
+        {"Id":88,"ShortName":"first.wav","Language":"SFX"},
+        {"Id":88,"ShortName":"second.wav","Language":"SFX"}
+    ]})");
+    wwiser::Names names;
+    REQUIRE(names.load_soundbanks_json(report));
+    CHECK(raw_media_source_wav(&names, 88, "SFX").empty());
+    CHECK(add_name_base(names, read_name_base_text("@version 2\n[Media]\n88 fallback.wav")) == 0);
+    CHECK(raw_media_source_wav(&names, 88, "SFX").empty());
+    CHECK(source_file_name(&names, 88, "SFX").empty());
+}
+
+TEST_CASE("media import merges reports, tracks conflicts, and handles edge cases") {
+    TempDir dir("wq_media_base");
+    const auto output = dir.path / "result.wqn";
+    const std::array reports{dir.path / "one.xml", dir.path / "two.json"};
+    write_text_file(
+        reports[0],
+        R"(<Media><File OtherId="Id='67'" Note="a > b" Id = "42"><ShortName>A &amp; &#38; &#x26; B.wav</ShortName></File><File Id="43"><ShortName><![CDATA[cd/raw & file.wav]]></ShortName></File><File Id="55"><ShortName>first.wav</ShortName></File></Media>)");
+    write_text_file(
+        reports[1],
+        R"({"Media":[{"Id":11,"Name":"ignored.wav"},{"Id":55,"ShortName":"second.wav"},{"Id":"66","ShortName":"folder\\test \u0436.wav"}]})");
+    const auto result = import_media_base(reports, output);
+    CHECK(result.written == 3);
+    CHECK(result.skipped_conflicts == 1);
+    const auto base = read_name_base(output);
+    CHECK(base.version == 2);
+    CHECK(base.media.at(42) == "A & & & B.wav");
+    CHECK(base.media.at(43) == "cd/raw & file.wav");
+    CHECK(base.media.at(66) == "folder/test \xD0\xB6.wav");
+    CHECK_FALSE(base.media.contains(55));
+    CHECK_THROWS(import_media_base(reports, output));
+
+    const auto bad_json = dir.path / "bad.json";
+    const auto bad_out = dir.path / "bad.wqn";
+    write_text_file(bad_json, R"({"Media":[{"Id":10,"ShortName":"ok.wav"})");
+    CHECK_THROWS(import_media_base(std::span(&bad_json, 1), bad_out));
+    CHECK_FALSE(fs::exists(bad_out));
 }
 
 TEST_CASE("validate_xorpad checks length, zero prefix, and version mask") {

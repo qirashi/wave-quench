@@ -916,6 +916,37 @@ TEST_CASE("MediaReader matches Workspace::media_bytes across disk, edited, loose
     }
 }
 
+TEST_CASE("Wwise export uses media stems and preserves named sounds", "[project][export]") {
+    TempDir temp("wq_media_names");
+    const auto bank = temp.path / "TestBank.bnk";
+    fs::copy_file(fs::path(WQ_TEST_FIXTURES_DIR) / "wwise2019/game/TestBank.bnk", bank);
+    const auto base = temp.path / "media.wqn";
+    std::ofstream(base) << "@version 2\n[Media]\n30001 folder/Test shot.wav\n";
+    Workspace ws;
+    const InputFile inputs[] = {{bank, temp.path, FileKind::Bank, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+    CHECK(ws.media_ids().contains(30001));
+    NameSources sources;
+    sources.bases.push_back(base);
+    auto names = load_names(ws.roots(), sources, {});
+    ws.set_names(names.names);
+    ProjectExportOptions options;
+    options.use_source_paths = true;
+    options.folder = temp.path / "Project";
+    options.write_audio = true;
+    (void)export_project(ws, options);
+    const auto unit = "Actor-Mixer Hierarchy/TestBank.wwu";
+    const auto xml = read_text(options.folder / unit);
+    CHECK(xml.find(R"(<Sound Name="Test shot")") != std::string::npos);
+    CHECK(xml.find(R"(<AudioFileSource Name="Test shot")") != std::string::npos);
+    CHECK(xml.find(R"(<ActiveSource Name="Test shot")") != std::string::npos);
+    CHECK(fs::is_regular_file(options.folder / "Originals/SFX/folder/Test shot.wav"));
+    names.names->add(10002, "KnownSound");
+    options.folder = temp.path / "Named";
+    (void)export_project(ws, options);
+    CHECK(read_text(options.folder / unit).find(R"(<Sound Name="KnownSound")") != std::string::npos);
+}
+
 TEST_CASE("Parallel standalone and shared Originals project export writes and reuses WAVs cleanly",
           "[project][export][parallel]") {
     const fs::path fixture_dir = fs::path(WQ_TEST_FIXTURES_DIR);

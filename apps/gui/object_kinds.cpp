@@ -38,32 +38,6 @@ bool is_sequence(const wwiser::Object& container) {
     return false;
 }
 
-std::string_view raw_media_source_wav(const wwiser::Names* names, std::int64_t id, std::string_view language) {
-    if (!names) {
-        return {};
-    }
-    if (const auto wav = names->source_wav(id, language); !wav.empty()) {
-        return wav;
-    }
-    constexpr std::string_view kWav = ".wav";
-    const wwiser::NameRow* row = names->row(id);
-    if (!row) {
-        return {};
-    }
-    if (row->guidname) {
-        const std::string_view candidate(*row->guidname);
-        if (candidate.size() > kWav.size() && wq::lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
-            return candidate;
-        }
-    }
-    for (const std::string_view candidate : row->guidnames) {
-        if (candidate.size() > kWav.size() && wq::lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
-            return candidate;
-        }
-    }
-    return {};
-}
-
 }  // namespace
 
 Category object_category(const wwiser::Object& object) {
@@ -310,17 +284,8 @@ QString media_source_path(const wwiser::Names* names, std::int64_t id, std::stri
 }
 
 QString media_title(const wwiser::Names* names, std::int64_t id, std::string_view language) {
-    constexpr std::string_view kWav = ".wav";
-    const auto wav = raw_media_source_wav(names, id, language);
-    if (!wav.empty()) {
-        std::string stem = wq::last_part(std::string(wav));
-        if (stem.size() > kWav.size() &&
-            wq::lowercase(std::string_view(stem).substr(stem.size() - kWav.size())) == kWav) {
-            stem.resize(stem.size() - kWav.size());
-        }
-        if (!stem.empty()) {
-            return QStringLiteral("%1 [%2.wem]").arg(qs(stem)).arg(id);
-        }
+    if (const auto stem = source_file_name(names, id, language); !stem.empty()) {
+        return QStringLiteral("%1 [%2.wem]").arg(qs(stem)).arg(id);
     }
     return QStringLiteral("%1.wem").arg(id);
 }
@@ -349,32 +314,6 @@ std::vector<std::int64_t> media_ids(const wwiser::Hierarchy& hierarchy, const ww
         }
     }
     return ids;
-}
-
-std::string_view raw_media_source_wav(const wwiser::Names* names, std::int64_t id, std::string_view language) {
-    if (!names) {
-        return {};
-    }
-    if (const auto wav = names->source_wav(id, language); !wav.empty()) {
-        return wav;
-    }
-    constexpr std::string_view kWav = ".wav";
-    const wwiser::NameRow* row = names->row(id);
-    if (!row) {
-        return {};
-    }
-    if (row->guidname) {
-        const std::string_view candidate(*row->guidname);
-        if (candidate.size() > kWav.size() && wq::lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
-            return candidate;
-        }
-    }
-    for (const std::string_view candidate : row->guidnames) {
-        if (candidate.size() > kWav.size() && wq::lowercase(candidate.substr(candidate.size() - kWav.size())) == kWav) {
-            return candidate;
-        }
-    }
-    return {};
 }
 
 }  // namespace wq::gui
