@@ -55,11 +55,11 @@ wave-quench-cli.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Origin
 2. Прописывает в `.wproj` команду Post-Generation Step (`SoundBankPostGenerateCustomCmdLines` для платформы `Windows`), которая запускает `powershell.exe` с `Tools/encrypt_banks.ps1` после генерации банков в Wwise.
 3. После сборки скрипт рекурсивно XOR-шифрует заголовки `BKHD` у всех `.bnk` в папке генерации. Скрипт идемпотентен: он проверяет версию формата в `BKHD` и пропускает уже зашифрованные банки, поэтому повторная генерация не портит заголовки.
 
-Если ключ был восстановлен подбором, в отчёте экспорта появится предупреждение: неверные байты `dwLanguageID` или `uAltValues` попадут в сгенерированные банки.
+Если ключ был восстановлен подбором, в отчёте экспорта появится предупреждение: если часть байтов подобрана неверно, собранная озвучка может не работать в игре.
 
 ### Нативное шифрование через `LicenseKey` (World of Tanks)
 
-Сам Wwise шифрует заголовки `BKHD` без скриптов только при наличии в проекте подписанного Audiokinetic ключа `LicenseKey` с нужным атрибутом `enc` (для World of Tanks — `enc="3"`). Wave Quench не включает чужие коммерческие лицензии, поэтому по умолчанию использует Post-Generation Step — он работает для любых игр, ключей и не зависит от срока действия лицензии.
+Wwise содержит ограниченный набор встроенных XOR-масок и применяет нужную при наличии подписанного Audiokinetic ключа `LicenseKey` с соответствующим атрибутом `enc` (для World of Tanks — `enc="3"`). Игры с таким шифрованием не читают банки без нужного ключа. Wave Quench не включает чужие коммерческие лицензии, поэтому по умолчанию использует Post-Generation Step — он работает для любых игр, ключей и не зависит от срока действия лицензии.
 
 Для World of Tanks актуальная лицензия для моддинга публикуется в репозитории шаблона [OpenWG / WoT.WWISE](https://gitlab.com/openwg/wot.wwise) (`license_key.txt`). Если добавить этот ключ в Wwise (**Project → License Manager…**), Wwise начнёт шифровать заголовки нативно (и снимет ограничения бесплатной версии). Двойного шифрования при этом не произойдёт: `Tools/encrypt_banks.ps1` определит уже зашифрованный `BKHD` и пропустит банк. При желании Post-Generation Step можно отключить в настройках проекта или при экспорте (`--bank-header plain`).
 
@@ -68,7 +68,7 @@ wave-quench-cli.exe project Init.bnk addon.bnk --originals "C:\Wwise\Base\Origin
 Экспорт проекта с `Tools/xorpad.bin` и `Tools/encrypt_banks.ps1` работает на Linux так же, как на Windows. Однако встроенная команда `SoundBankPostGenerateCustomCmdLines` вызывает `powershell.exe`, который есть в Windows, но обычно отсутствует в окружении Wine при запуске Wwise Authoring на Linux. В этом случае можно:
 
 - добавить `LicenseKey` в Wwise (для игр с публичной лицензией вроде WoT);
-- отключить Post-Generation Step в Wwise и шифровать собранные `.bnk` отдельно — скрипт `Tools/encrypt_banks.ps1` использует кроссплатформенные API .NET и запускается на Linux через `pwsh Tools/encrypt_banks.ps1 -SoundBankPath <папка_с_банками>`, либо банки можно открыть в Wave Quench с `Tools/xorpad.bin` и экспортировать в режиме **Заголовки банков → Шифровать**.
+- отключить Post-Generation Step в Wwise и шифровать собранные `.bnk` отдельно — скрипт `Tools/encrypt_banks.ps1` использует кроссплатформенные API .NET и запускается на Linux через `pwsh Tools/encrypt_banks.ps1 -SoundBankPath <папка_с_банками>`, либо через пакетную утилиту **Утилиты → Применить XOR-ключ…** (`wave-quench-cli xorpad`).
 
 ## Как читать предупреждения
 

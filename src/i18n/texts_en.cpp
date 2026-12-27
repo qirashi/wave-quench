@@ -824,7 +824,8 @@ constexpr Entry kEnglish[] = {
     {Text::ChangesBankHeaderEncryptBadge, " · enc."},
     {Text::ChangesBankHeaderPlainBadge, " · plain"},
     {Text::ChangesBankHeaderRecoveredWarning,
-     "The key was recovered rather than loaded from a file: wrong dwLanguageID bytes may end up in game files."},
+     "The key was recovered rather than loaded from a file: if any bytes were guessed incorrectly, the audio may not "
+     "work in-game."},
     {Text::ChangesBankHeaderEncryptNeedsKey, "Bank headers can't be encrypted: no xorpad key is loaded."},
     {Text::ChangesWriteOverTheOriginalsACopy, "Overwrite the originals? A .bak copy stays next to each file."},
 
@@ -930,8 +931,9 @@ constexpr Entry kEnglish[] = {
     {Text::SessionXorpadNotRead, "Could not read a key from %1."},
     {Text::SessionRecoverXorpad, "Recover xorpad.bin"},
     {Text::SessionXorpadRecoveryHint,
-     "Recovered keys may give incorrect bank IDs, languages or flags. For better accuracy, "
-     "load Init.bnk and banks from different language folders using the same key. Prefer the original xorpad.bin."},
+     "If any bytes are recovered incorrectly, audio encrypted with this key may not work in-game. For best accuracy, "
+     "open the full sound folder (including Init.bnk and multiple languages), though the original xorpad.bin is "
+     "preferred."},
     {Text::SessionXorpadLoaded, "[xorpad.bin loaded]"},
     {Text::SessionXorpadLoadedFrom, "xorpad.bin loaded from %1"},
     {Text::SessionXorpadHelp, "More about xorpad.bin…"},
@@ -1019,7 +1021,8 @@ constexpr Entry kEnglish[] = {
     {Text::FnvFileError, "Could not read or write file."},
     {Text::FnvLimit, "Search is limited to 1000 matches."},
     {Text::SessionXorpadRecoveredVersion,
-     "Select the bank version. The bank ID, language and header flags are estimated."},
+     "Select the bank version. The remaining header fields are estimated — if any are wrong, the audio may not work "
+     "in-game."},
     {Text::SessionModProjectXorpadCanceled, "The mod project needs a suitable xorpad.bin. Opening was canceled."},
     {Text::ChangesUnusedMediaRemoved, "Removed unused %1.wem"},
     {Text::ChangesRemovedObjectReferenced, "%1 · %2 refers to deleted object %3"},
@@ -1502,8 +1505,8 @@ constexpr Entry kEnglish[] = {
     {Text::ExportOriginalsDifferent, "Kept an existing WAV that differs from the decoded audio: %1"},
     {Text::ExportOriginalsMissing, "WAV files missing from the shared Originals folder: %1"},
     {Text::ExportXorpadRecovered,
-     "A recovered xorpad.bin was written to the project: language or flag bytes may differ from the game's original "
-     "key."},
+     "A recovered xorpad.bin was written to the project: if any bytes were guessed incorrectly, the generated audio "
+     "may not work in-game."},
 
     // Apply XOR key tool
     {Text::MainXorpadTool, "Apply XOR key…"},

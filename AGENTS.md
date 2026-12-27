@@ -17,7 +17,7 @@ Initialize dependencies with `git submodule update --init --recursive`. Use Visu
 - Use small, single-purpose functions, clear names, and local state. Use `.h` and `.cpp`, RAII for ownership, `const` where possible, and `std::span` or `std::string_view` for views. Handle errors explicitly with contextual exceptions or an `expected` result.
 - Format changed lines with `git clang-format` using `.clang-format` (four spaces, 120 columns).
 - Define each reflected structure once with named, typed fields. Derive reading, writing, and dumping from that definition. Preserve wwiser's bank-version branches.
-- Add UI and export-report text as keys in `src/i18n/texts.h` and entries in both language tables. Use `tx(Text::…)` in GUI code. See `docs/localization.md`.
+- Add UI and export-report text as keys in `src/i18n/texts.h` and entries in both language tables. Use `tx(Text::…)` in GUI code.
 
 ## Bank Library
 

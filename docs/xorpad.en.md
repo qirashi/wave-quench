@@ -1,88 +1,51 @@
-# Recovering xorpad.bin
+# XOR keys (xorpad.bin)
 
 **English** | [Русский](xorpad.md)
 
-Some Wwise banks require `xorpad.bin` to read their encrypted `BKHD` headers. Wave Quench recovers 24 bytes for a scheme that encrypts four 32-bit header fields. [Scheme described by wwiser](https://github.com/bnnm/wwiser/blob/master/doc/WWISER.md#encrypted-bnk-headers)
+Some Wwise games encrypt the first 24 bytes of the `BKHD` bank header with a 24-byte XOR mask (`xorpad.bin`). XOR is applied field by field in Wwise's `BKHD` read/init code; full-file encryption (such as AES) is unrelated to Wwise and is not handled by `xorpad.bin`.
 
-## When a key is needed
+These XOR masks are built into distributed Wwise Authoring and Wwise SDK builds, and there is a limited set of them. Which mask Wwise applies when generating banks is controlled by the project's license (`LicenseKey`, `enc` attribute — for example, `enc="3"` for World of Tanks).
 
-- When you open a sound folder, Wave Quench looks for `xorpad.bin` in the selected folder and then in its immediate parent.
-- A mod project can store the key in its `.wqmod` file. If a bank requires a key when you open or add files, the GUI offers to select a bundled key, load a file, or recover the key. Wave Quench retries loading with that key and keeps it for the session.
-- In the CLI, supply a known key with `--xorpad <file>` or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, specify `--bank-version <number>`. The GUI offers a version selection dialog.
+**Games using header encryption will not load banks without that key.** Building banks in Wwise without the matching project license writes plain headers that the game ignores. For a sound mod to work in-game, you either need that project's license in Wwise (so Wwise encrypts headers natively) or you must XOR-encrypt the generated banks with the matching `xorpad.bin` — Wave Quench supports both automatic and batch application.
+
+## Where keys come from and how they are loaded
+
+- **XOR key bases.** Bundled keys live in `WaveQuench/xorpads/<game>/xorpad.bin` next to the executable. Under **Settings → XOR key bases** you can check for updates from GitHub and add your own `xorpad.bin` files.
+- **Auto-lookup.** When you open a sound folder, Wave Quench looks for `xorpad.bin` in the selected folder and one level up.
+- **Key picker, `.wqmod`, and export.** When encrypted banks need a key, the GUI lets you choose from the library, open a file, or run recovery. The key is stored in the session and in `.wqmod` (see [`.wqmod` format](wqmod-format.en.md)), and can be saved to disk via **File → Export xorpad.bin…**.
+- **CLI.** Pass a known key with `--xorpad <file>` or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, restrict the search with `--bank-version <number>` (the GUI shows a version picker).
 
 ```bat
-wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
 wave-quench-cli.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
+wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
 ```
 
-See the [`.wqmod` format reference](wqmod-format.en.md) for how projects store the key.
+## Applying a key to banks
 
-## How the key is derived
+### On mod export
 
-For each encrypted byte, `key byte = file byte XOR original byte`. A known original value determines the corresponding key bytes exactly. The library uses the byte order of the bank as inferred from the `BKHD` size. This scheme applies XOR only to header fields.
+Wave Quench applies the selected mode to both loose `.bnk` files and copies inside `.pck` packages:
 
-| Byte offsets | Field | Original value used for recovery |
-|---|---|---|
-| `0–3` | `BKHD` signature | Plaintext, so these four key bytes are zero. |
-| `4–7` | `BKHD` size | Plaintext, so these four key bytes are zero. |
-| `8–11` | Bank format version | The library tries supported versions above v26. An explicit version limits the search. A candidate must yield a bank with multiple sections and zero parse errors. |
-| `12–15` | `dwSoundBankID` | The ID comes from a Wwise report or the package table. Otherwise, recovery uses a numeric filename or the 32-bit FNV-1 hash of the lowercase filename stem. Renamed files can give a wrong guess. |
-| `16–19` | `dwLanguageID` | Through v122, recovery uses the numeric package language ID or assumes `0` for a loose bank. From v123, it hashes the language name from a report or package with FNV-1. Without metadata, it tries folder names and falls back to the hash of `SFX`. |
-| `20–23` | Feedback flag or `uAltValues` | Recovery assumes a full word of `0` before v135 and `16` from v135. From v135, the lower 16 bits hold `uAlignment` and the upper 16 bits hold `bDeviceAllocated`. A nonstandard value changes these key bytes even when the version, bank ID, and language are correct. |
+- **`encrypt`** — encrypts headers with the session key (default when a key is loaded). Plain banks are encrypted, banks using another key are re-encrypted, and unedited banks with the same key are left untouched.
+- **`keep`** — each bank keeps its original header key (default when no key is loaded).
+- **`plain`** — writes headers without XOR (useful for debugging and external tools).
 
-## Recovery order
+Banks whose header state differs from the selected mode are included in the output even without other edits. Choosing `encrypt` without a loaded key fails with an error. If the key was recovered, Wave Quench displays a warning.
 
-1. Wave Quench first tries `Init.bnk` among the banks that requested a key. The conventional values for recent formats are the `Init` bank ID and the `SFX` language.
-2. It then tries loose banks with an ID and a language from metadata, followed by packaged banks with a known language. It matches entries in a shared `SoundbanksInfo` report by path to distinguish banks with the same name in different languages.
-3. For the remaining eligible loose banks, Wave Quench reads the first 24 bytes. For v123 and later, it hashes folder names from the bank's parent up through the opened folder, as well as compound names joined with `_`. Banks in the same folder reuse the hashes.
-4. Recovery groups guesses by byte order, the encrypted version and flags words, and the implied key bytes for the bank and language IDs. It tries groups with more distinct expected languages first. The same key must parse banks from different folders and yield their expected IDs. It skips damaged banks and tries the next group if the current candidates fail validation.
-5. If there is too little evidence or multiple equally supported guesses pass, recovery tries the fallback values. For loose banks without language metadata, this means the hash of `SFX` for recent versions or `0` for older versions. Packaged banks without a known language name are tried last.
-
-`.wqn` dictionaries label languages after reading the banks. Folder-based key recovery also works with the dictionaries disabled. [Recovery code in Wave Quench](../src/core/loader.cpp)
-
-## Accuracy
-
-The first eight bytes are known under this scheme. Bank structure provides a strong check on the version, and independent metadata can confirm the exact bank ID and language ID. The last four bytes require the full original flags word, including alignment where present. A bank can open successfully with an incorrect ID or flags.
-
-| WoT 2.4.2.1 test, v150 | Match against the original key |
-|---|---|
-| 494 banks without `Init.bnk` | 24/24 bytes (100%) |
-| Two `BP21` voice folders | 24/24 bytes (100%) |
-| One tested `BP21` folder or its `voiceover.bnk` alone | 20/24 bytes (83.3%). All four `dwLanguageID` bytes differed. |
-
-In a separate WoT 2023 test, both keys opened 493 banks, but the recovered key gave `Init.bnk` a `dwLanguageID` of `1751805340` instead of `393239870` (`SFX`). Recomputing those bytes from the known language ID restored the exact key.
-
-The percentages measure matching bytes in those tests. To guarantee a byte-for-byte result, use the original `xorpad.bin`, a known plaintext header for a bank encrypted with the same key, or independent confirmation of all four original fields. More banks improve confidence when independent evidence implies the same key bytes.
-
-## Encrypting bank headers on export
-
-When exporting, you can choose how bank headers are written — both for loose `.bnk` files and for copies inside `.pck` packages:
-
-- **`keep`** — each bank keeps its original header key (plain stays plain, encrypted stays encrypted).
-- **`encrypt`** — headers are encrypted with the session key (precedence: `--xorpad`/`--recover-xorpad`, then the key stored in `.wqmod`, then `xorpad.bin`). Plain banks are encrypted, banks using another key are re-encrypted, and unedited banks that already match the key are left untouched.
-- **`plain`** — headers are written without XOR (useful for debugging and external tools). Decryption uses each bank's own key, so no session key is needed.
-
-The default is `encrypt` when a key is loaded, and `keep` otherwise.
-
-- Banks whose header state differs from the selected mode are included in the list of files to write even without other edits.
-- Choosing `encrypt` without a loaded key stops export with an error instead of writing plain banks.
-- If the key was recovered rather than loaded from a file, Wave Quench shows a warning because guessed `dwLanguageID` or `uAltValues` bytes will be written into game files.
-- In the GUI, choose the mode under **Export settings → Bank headers**. The dropdown appears when a key is loaded, an encrypted bank is open, or a mode is explicitly stored in the project.
-- In the CLI, pass `--bank-header keep|encrypt|plain`; this overrides the value stored in `.wqmod`:
+- In the GUI, choose the mode under **Export settings → Bank headers**.
+- In the CLI, pass `--bank-header keep|encrypt|plain` (overrides the value stored in `.wqmod`):
 
 ```bat
 wave-quench-cli.exe property my.bnk --id 10002 --set Volume=0 --xorpad xorpad.bin --bank-header encrypt -o mod
 wave-quench-cli.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
 
-The `--bank-header` flag also applies to Wwise project export (`project`); see [Wwise project export](project-format.en.md#encrypting-generated-banks-xorpad).
+### Batch XOR utility
 
-## Batch-applying xorpad.bin to banks
+To encrypt or decrypt `.bnk` files or an entire folder (for example, banks built in Wwise without the game's license) without opening a project:
 
-To encrypt or decrypt `BKHD` headers of selected `.bnk` files or an entire folder without opening a project:
-
-- In the GUI, open **Tools → Apply XOR key…**.
-- In the CLI, use the `xorpad` command (without `-o`, files are modified in place; `--backup` writes a `.bak` copy once before in-place edits):
+- In the GUI, open **Tools → Apply XOR key…**. Pick the session key, a library key, or a custom file, and either overwrite originals (with `.bak`) or save to another folder.
+- In the CLI, use `xorpad` (without `-o`, files are modified in place; `--backup` writes a `.bak` copy once before in-place edits):
 
 ```bat
 wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
@@ -90,4 +53,36 @@ wave-quench-cli.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
 wave-quench-cli.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
 ```
 
-Banks already in the target state are skipped automatically.
+Processing is idempotent: banks already in the target state are skipped automatically, so double-XOR will not happen.
+
+### Script in exported Wwise projects
+
+When exporting a Wwise project (**File → Export → Wwise project…** or CLI `project`), **Encrypt generated bank headers (xorpad.bin)** (`--bank-header` in CLI) is enabled by default whenever a key is available. Wave Quench copies the key to `Tools/xorpad.bin`, writes an idempotent `Tools/encrypt_banks.ps1` script, and wires it into `.wproj` as a Post-Generation Step. Generated banks are encrypted automatically after each build, and already-encrypted banks (for example, when a project license is installed) are skipped. See [Wwise project export](project-format.en.md#encrypting-generated-banks-xorpad) for details.
+
+## Key layout and recovery
+
+For each byte, `key byte = file byte XOR original byte`. XOR applies only to the first 24 bytes of `BKHD`:
+
+- `0–7` — `BKHD` signature and header size (plaintext, always zeros in the key).
+- `8–11` — bank format version (reliably checked by parsing the bank structure).
+- `12–15` — `dwSoundBankID` (from `SoundbanksInfo`/package or FNV-1 of the filename).
+- `16–19` — `dwLanguageID` (from metadata, package, language folder names, or `SFX` for `Init.bnk`).
+- `20–23` — flags and alignment (typically `0` before v135 and `16` from v135 for `uAlignment`/`bDeviceAllocated`).
+
+Example from Limbo Demo (v144):
+
+```text
+424B4844 34000000 2144985C DCF3835F 02CBF4DE B724A036  encrypted header
+00000000 00000000 B144985C 7065B909 3C9684C9 A724A036  xorpad.bin key
+424B4844 34000000 90000000 AC963A56 3E5D7017 10000000  after XOR (BKHD, size, v144, ID, SFX, 16)
+```
+
+For reading banks alone, only the version mask (bytes `8–11`, with zeros in `12–23`) is required, whereas encrypting banks for the game requires all 24 exact bytes (or more if a game encrypts additional `BKHD` fields beyond byte 24). An exact key can also be extracted from the `BKHD` read/init code in the game binary.
+
+During recovery, Wave Quench uses `Init.bnk`, metadata (`SoundbanksInfo`, `.pck` tables), and banks from different language folders, tries supported versions, and checks that one key consistently parses independent banks with their expected IDs. [Recovery code](../src/core/loader.cpp)
+
+### Recovery odds and limits
+
+- **Full game sound folder** (with `Init.bnk`, multiple language folders, and `SoundbanksInfo` or `.pck`): very high chance — in practice nearly 100% (24/24 bytes) when banks use standard flags (`0` before v135 or `16` from v135).
+- **Single bank or single folder without metadata**: `dwLanguageID` bytes are often wrong (~20/24 bytes), and non-standard flags/alignment change bytes `20–23`.
+- **Risk**: Wave Quench can still open a bank with a partially wrong key, but **if any bytes were recovered incorrectly, audio encrypted with that key may not work in-game**. Always prefer the original `xorpad.bin` or a key from the library.

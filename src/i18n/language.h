@@ -4,7 +4,7 @@
 #include <string_view>
 
 // The languages of the program's texts (texts.h). The texts are written in
-// Russian first; a language is added with its table (docs/localization.md).
+// Russian first; a language is added with its table.
 
 namespace wq::i18n {
 

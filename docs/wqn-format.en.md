@@ -46,7 +46,7 @@ STATE_some_orphan_value
   - Unknown `[...]` headers emit a warning and are read as `[Ungrouped]` for forward compatibility with future format versions.
 - `@version` specifies the database format version (currently `1`) for compatibility with future revisions.
 - `@name` gives the database name in **Name bases** and defaults to the filename. `@title` sets the **Description** column, for example `Events`.
-- Append an interface language code after a colon to localize a tag, as in `@name:en` and `@title:ru`. The interface prefers its own language, then the unqualified tag, then the first entry in the file. A single unqualified tag is sufficient. Repeating a tag with the same code replaces the earlier value.
+- Append an interface language code (`ru`, `en`) after a colon to localize a tag, as in `@name:en` and `@title:ru`. The interface prefers its own language, then the unqualified tag, then the first entry in the file. A single unqualified tag is sufficient. Repeating a tag with the same code replaces the earlier value. Bank, event, and object names themselves are not translated — they keep the spelling from source files, Wwise reports, or the name database.
 - The loader ignores other `@` tags and logs a warning with the line number of the first one. This keeps databases with new tags readable in older versions.
 - Names can contain ASCII letters, digits, `_`, spaces, `-`, `(`, `)`, and `,`. The loader skips lines with unsupported characters and warns with the first affected line number.
 - Duplicate names are skipped regardless of case.

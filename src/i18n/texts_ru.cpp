@@ -820,7 +820,7 @@ constexpr Entry kRussian[] = {
     {Text::ChangesBankHeaderEncryptBadge, " · шифр."},
     {Text::ChangesBankHeaderPlainBadge, " · без шифр."},
     {Text::ChangesBankHeaderRecoveredWarning,
-     "Ключ подобран, а не загружен из файла: неверные байты dwLanguageID могут попасть в файлы игры."},
+     "Ключ подобран, а не загружен из файла: если часть байтов подобрана неверно, озвучка в игре может не работать."},
     {Text::ChangesBankHeaderEncryptNeedsKey, "Заголовки банков нельзя зашифровать: ключ xorpad не загружен."},
     {Text::ChangesWriteOverTheOriginalsACopy, "Заменить оригиналы? Рядом с каждым файлом останется копия .bak."},
 
@@ -929,8 +929,8 @@ constexpr Entry kRussian[] = {
     {Text::SessionXorpadNotRead, "Не удалось прочитать ключ из %1."},
     {Text::SessionRecoverXorpad, "Подобрать xorpad.bin"},
     {Text::SessionXorpadRecoveryHint,
-     "Подобранный ключ может давать неверные ID, языки и флаги банков. Для точности загрузите Init.bnk и банки из "
-     "разных языковых папок с тем же ключом. Предпочтителен оригинальный xorpad.bin."},
+     "Если часть байтов подберётся неверно, озвучка с этим ключом в игре может не работать. Для точности откройте "
+     "полную папку со звуками (с Init.bnk и разными языками), но предпочтителен оригинальный xorpad.bin."},
     {Text::SessionXorpadLoaded, "[xorpad.bin загружен]"},
     {Text::SessionXorpadLoadedFrom, "xorpad.bin загружен из %1"},
     {Text::SessionXorpadHelp, "Подробнее про xorpad.bin…"},
@@ -1018,7 +1018,8 @@ constexpr Entry kRussian[] = {
     {Text::FnvFileError, "Не удалось прочитать или записать файл."},
     {Text::FnvLimit, "Поиск ограничен 1000 совпадениями."},
     {Text::SessionXorpadRecoveredVersion,
-     "Выберите версию банка. ID, язык и флаги заголовка подбираются приблизительно."},
+     "Выберите версию банка. Остальные поля заголовка подбираются приблизительно — при ошибке озвучка в игре может "
+     "не работать."},
     {Text::SessionModProjectXorpadCanceled, "Для проекта мода нужен подходящий xorpad.bin. Открытие отменено."},
     {Text::ChangesUnusedMediaRemoved, "Удалён неиспользуемый %1.wem"},
     {Text::ChangesRemovedObjectReferenced, "%1 · %2 ссылается на удалённый объект %3"},
@@ -1485,7 +1486,8 @@ constexpr Entry kRussian[] = {
     {Text::ExportOriginalsDifferent, "Существующий WAV отличается от извлечённого звука и сохранён: %1"},
     {Text::ExportOriginalsMissing, "В общей папке Originals отсутствуют WAV: %1"},
     {Text::ExportXorpadRecovered,
-     "В проект записан подобранный xorpad.bin: байты языка или флагов могут отличаться от оригинального ключа игры."},
+     "В проект записан подобранный xorpad.bin: если часть байтов подобрана неверно, собранная озвучка может не "
+     "работать в игре."},
 
     // Apply XOR key tool
     {Text::MainXorpadTool, "Применить XOR-ключ…"},

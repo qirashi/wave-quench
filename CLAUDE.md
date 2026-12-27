@@ -12,7 +12,7 @@ Wave Quench (`wave-quench.exe`, `wave-quench-cli.exe`) creates Wwise audio mods.
 - The Qt-free bank library is the separate `wwiserlib` repository, tracked as `external/wwiserlib`. Follow its own CLAUDE.md. World of Tanks-specific logic lives in Wave Quench.
 - Change the library in its own repository. Once committed, run `git -C external/wwiserlib pull` and commit the updated pointer in Wave Quench. The URL in `.gitmodules` is relative (`../wwiserlib.git`).
 - Preserve wwiser's bank version branches even if the current work targets one version.
-- Put UI and export report strings in `src/i18n`. Add the key to `texts.h` and the string to every language table. Call `tx(Text::…)` from the GUI. [Localization guide](docs/localization.en.md)
+- Put UI and export report strings in `src/i18n`. Add the key to `texts.h` and the string to every language table. Call `tx(Text::…)` from the GUI.
 
 ## Documentation
 
