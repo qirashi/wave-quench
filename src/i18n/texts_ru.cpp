@@ -494,6 +494,7 @@ constexpr Entry kRussian[] = {
     {Text::PropsSeveralFilesInPlaceOfThe, "Несколько файлов — вместо .wem звуков контейнера, первый вместо первого"},
     {Text::PropsSilence, "— тишина"},
     {Text::PropsSound, "Звук"},
+    {Text::PropsSourceFile, "Исходный файл"},
     {Text::PropsSoundCount, "Звуков"},
     {Text::PropsSounds, "Звуки"},
     {Text::PropsSource, "Источник"},

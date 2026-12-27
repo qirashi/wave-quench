@@ -496,6 +496,7 @@ constexpr Entry kEnglish[] = {
      "Several files in place of the .wem of the container’s sounds, the first in place of the first"},
     {Text::PropsSilence, "— silence"},
     {Text::PropsSound, "Sound"},
+    {Text::PropsSourceFile, "Source file"},
     {Text::PropsSoundCount, "Sounds"},
     {Text::PropsSounds, "Sounds"},
     {Text::PropsSource, "Source"},

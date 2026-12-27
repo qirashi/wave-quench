@@ -67,7 +67,12 @@ void PropertyEditor::show_media(const Target& target) {
     const auto& workspace = session_.workspace();
     const auto owners = workspace.media_owners(id);
     const auto scope = media_actions::shown_in(session_, target.bank);
-    set_header(icons::get(QStringLiteral("wem")), QStringLiteral("%1.wem").arg(id),
+    const auto copy = workspace.preferred_copy(id);
+    const std::uint32_t lang_id =
+        target.bank ? workspace.bank_language(*target.bank) : (copy ? workspace.copy_language(*copy) : 0u);
+    const std::string lang = lang_id == 0 ? std::string("SFX") : workspace.voice_language_name(lang_id);
+    const QString source = media_source_path(workspace.names(), id, lang);
+    set_header(icons::get(QStringLiteral("wem")), media_title(workspace.names(), id, lang),
                (owners.empty()
                     ? tx(Text::PropsSound)
                     : QStringLiteral("%1 %2").arg(object_kind_text(*owners.front()), object_title(*owners.front()))) +
@@ -93,7 +98,10 @@ void PropertyEditor::show_media(const Target& target) {
     }
 
     auto* page = add_general_page();
-    if (const auto copy = workspace.preferred_copy(id)) {
+    if (!source.isEmpty()) {
+        page->add_row(tx(Text::PropsSourceFile), source);
+    }
+    if (copy) {
         try {
             const auto bytes = changed ? change->replacement.get() : workspace.media_bytes(*copy);
             page->add_section(changed ? tx(Text::CommonReplacement) : tx(Text::CommonFile));

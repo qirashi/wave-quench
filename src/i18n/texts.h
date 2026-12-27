@@ -465,6 +465,7 @@ enum class Text : std::uint16_t {
     PropsSeveralFilesInPlaceOfThe,
     PropsSilence,
     PropsSound,
+    PropsSourceFile,
     PropsSoundCount,
     PropsSounds,
     PropsSource,

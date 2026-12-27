@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 // How the views show a HIRC object: icon, color and kind in words, and the
@@ -47,6 +48,11 @@ QString named_id(const wwiser::Names* names, std::int64_t id);
 
 // The .wem the object plays, directly or through its children; each once.
 std::vector<std::int64_t> media_ids(const wwiser::Hierarchy& hierarchy, const wwiser::Object& object);
+
+// "<source stem> [<id>.wem]" from loaded reports, else "<id>.wem".
+QString media_title(const wwiser::Names* names, std::int64_t id, std::string_view language = {});
+// Original relative .wav path from loaded reports, empty if unknown.
+QString media_source_path(const wwiser::Names* names, std::int64_t id, std::string_view language = {});
 
 QIcon media_icon();
 QIcon bank_icon();

@@ -69,27 +69,39 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const {
     if (!item) {
         return {};
     }
-    const bool changed = session_.workspace().media_changed(item->id);
+    const auto& workspace = session_.workspace();
+    const auto lang_id = workspace.copy_language(*item);
+    const std::string lang = lang_id == 0 ? std::string("SFX") : workspace.voice_language_name(lang_id);
+    const bool changed = workspace.media_changed(item->id);
     switch (role) {
         case Qt::DisplayRole:
             switch (index.column()) {
-                case Id: return QStringLiteral("%1.wem").arg(item->id);
+                case Id: return media_title(workspace.names(), item->id, lang);
                 case Size: {
                     const auto size = qs(wq::size_text(item->size));
                     return item->prefetch ? tx(Text::CommonSizeStart).arg(size) : size;
                 }
-                case Location: return qs(session_.workspace().location_name(*item));
+                case Location: return qs(workspace.location_name(*item));
                 case UsedBy: return used_by(item->id);
                 case Status: return changed ? tx(Text::CommonReplaced) : QString();
                 default: return {};
             }
+        case Qt::ToolTipRole: {
+            const QString source = media_source_path(workspace.names(), item->id, lang);
+            return source.isEmpty() ? QVariant() : QVariant(source);
+        }
         case Qt::DecorationRole: return index.column() == Id ? media_icon() : QVariant();
         case Qt::ForegroundRole:
             if (index.column() == Status || (index.column() == Id && changed)) {
                 return colors::modified();
             }
             return index.column() == Size || index.column() == Location ? QVariant(colors::muted()) : QVariant();
-        case Qt::FontRole: return index.column() == Id || index.column() == Size ? QVariant(mono_font()) : QVariant();
+        case Qt::FontRole:
+            if (index.column() == Size ||
+                (index.column() == Id && media_source_path(workspace.names(), item->id, lang).isEmpty())) {
+                return QVariant(mono_font());
+            }
+            return QVariant();
         case Qt::TextAlignmentRole:
             return index.column() == Size ? QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter) : QVariant();
         default: return {};

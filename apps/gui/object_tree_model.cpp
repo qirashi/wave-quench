@@ -53,6 +53,11 @@ QString storage_text(wwiser::MediaStorage storage) {
     return {};
 }
 
+std::string bank_language_key(const wq::Workspace& workspace, const wwiser::Root& bank) {
+    const auto lang = workspace.bank_language(bank);
+    return lang == 0 ? std::string("SFX") : workspace.voice_language_name(lang);
+}
+
 }  // namespace
 
 ObjectTreeModel::ObjectTreeModel(Session& session, QObject* parent) : QAbstractItemModel(parent), session_(session) {
@@ -262,7 +267,9 @@ bool ObjectTreeModel::hasChildren(const QModelIndex& parent) const {
 QString ObjectTreeModel::name_text(const Item& item) const {
     const auto& node = item.node;
     if (node.media) {
-        return QStringLiteral("%1.wem").arg(node.media->source_id);
+        const auto& workspace = session_.workspace();
+        const auto lang = node.object ? bank_language_key(workspace, node.object->root()) : std::string("SFX");
+        return media_title(workspace.names(), node.media->source_id, lang);
     }
     return object_title(*node.object);
 }
@@ -341,6 +348,11 @@ QString ObjectTreeModel::tooltip(const Item& item) const {
     }
     const auto& workspace = session_.workspace();
     QStringList lines;
+    const auto lang = item.node.object ? bank_language_key(workspace, item.node.object->root()) : std::string("SFX");
+    if (const QString source = media_source_path(workspace.names(), item.node.media->source_id, lang);
+        !source.isEmpty()) {
+        lines << source;
+    }
     for (const auto& location : workspace.locate_media(item.node.media->source_id)) {
         lines << QStringLiteral("%1: %2%3")
                      .arg(qs(workspace.location_name(location)), qs(wq::size_text(location.size)),

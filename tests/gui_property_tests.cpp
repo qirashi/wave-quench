@@ -437,6 +437,33 @@ void check_language(MainWindow& window, Session& session, const QTemporaryDir& w
     require(saw_init && saw_sbi && saw_plugin, "session overview status labels missing");
     require(saw_loaded && saw_loaded_json && saw_loaded_xml, "session overview status values mismatch");
 
+    // Verify media_title and media_source_path with XML ShortName.
+    {
+        const QString xml_path = work.filePath(QStringLiteral("media_names_test.xml"));
+        const std::string xml = R"xml(<?xml version="1.0" encoding="utf-8"?>
+<SoundBanksInfo>
+  <SoundBanks>
+    <SoundBank Id="10" Language="SFX">
+      <ShortName>alpha</ShortName>
+      <Media>
+        <File Id="5001" Language="SFX">
+          <ShortName>dog_tags\hangar\dt_tab_01.wav</ShortName>
+        </File>
+      </Media>
+    </SoundBank>
+  </SoundBanks>
+</SoundBanksInfo>
+)xml";
+        write_file(xml_path, std::vector<std::uint8_t>(xml.begin(), xml.end()));
+        wwiser::Names names;
+        require(names.load_soundbanks_xml(to_path(xml_path)), "failed to load media_names_test.xml");
+        require(media_source_path(&names, 5001, "SFX") == QStringLiteral("dog_tags\\hangar\\dt_tab_01.wav"),
+                "media_source_path mismatch");
+        require(media_title(&names, 5001, "SFX") == QStringLiteral("dt_tab_01 [5001.wem]"), "media_title mismatch");
+        require(media_source_path(&names, 9999, "SFX").isEmpty(), "unknown media_source_path should be empty");
+        require(media_title(&names, 9999, "SFX") == QStringLiteral("9999.wem"), "unknown media_title mismatch");
+    }
+
     std::cout << "GUI language switching regression passed\n";
 }
 
