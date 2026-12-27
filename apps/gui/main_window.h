@@ -64,7 +64,6 @@ public:
     QMenu* createPopupMenu() override;
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
     void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -91,8 +90,8 @@ private:
     void create_toolbar();
     void create_status_bar();
     void create_docks();
-    QDockWidget* add_dock(const QString& name, i18n::Text title, const QString& icon, QWidget* content,
-                          QList<QWidget*> title_widgets = {});
+    QDockWidget* add_dock(QMainWindow* host, const QString& name, i18n::Text title, const QString& icon,
+                          QWidget* content, QList<QWidget*> title_widgets = {});
     QDockWidget* add_export_dock();
     void show_export_dock(int page);
     void default_layout();
@@ -169,6 +168,7 @@ private:
     ProblemsView* load_problems_ = nullptr;
     Transport* player_ = nullptr;
 
+    QMainWindow* center_ = nullptr;
     QDockWidget* explorer_dock_ = nullptr;
     QDockWidget* events_dock_ = nullptr;
     QDockWidget* search_dock_ = nullptr;
@@ -188,7 +188,7 @@ private:
     QToolBar* toolbar_ = nullptr;
     QToolBar* voice_toolbar_ = nullptr;
     QComboBox* voice_picker_ = nullptr;
-    QTimer* layout_timer_ = nullptr;       // the layout is kept a moment after it changes
+    QTimer* layout_timer_ = nullptr;  // the layout is kept a moment after it changes
 
     QAction* open_folder_action_ = nullptr;
     QAction* add_banks_action_ = nullptr;

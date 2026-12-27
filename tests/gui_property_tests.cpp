@@ -32,6 +32,7 @@
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDir>
+#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -1102,6 +1103,142 @@ void check_xorpads(Session& session, const QTemporaryDir& work) {
     std::cout << "GUI xorpad base overlay and GitHub updater tests passed\n";
 }
 
+void drag_separator(QMainWindow& window, const QRect& left_rect, const QRect& right_rect, int dx) {
+    const int x = (left_rect.right() + right_rect.left()) / 2;
+    const int y = left_rect.center().y();
+    const QPointF start(x, y);
+    const QPointF end(x + dx, y);
+    QMouseEvent press(QEvent::MouseButtonPress, start, window.mapToGlobal(start), Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, end, window.mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, end, window.mapToGlobal(end), Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+    QApplication::sendEvent(&window, &press);
+    QApplication::sendEvent(&window, &move);
+    // QMainWindow applies separator moves on a 0 ms timer before release clears movingSeparator.
+    QApplication::processEvents();
+    QApplication::sendEvent(&window, &release);
+    QApplication::processEvents();
+}
+
+void check_layout() {
+    MainWindow layout_window;
+    layout_window.resize(1440, 900);
+    layout_window.show();
+    QApplication::processEvents();
+    QApplication::processEvents();
+
+    auto* center = qobject_cast<QMainWindow*>(layout_window.centralWidget());
+    auto* explorer = layout_window.findChild<QDockWidget*>(QStringLiteral("explorer"));
+    auto* events = layout_window.findChild<QDockWidget*>(QStringLiteral("events"));
+    auto* notes = layout_window.findChild<QDockWidget*>(QStringLiteral("notes"));
+    auto* player = layout_window.findChild<QDockWidget*>(QStringLiteral("transport"));
+    auto* search = layout_window.findChild<QDockWidget*>(QStringLiteral("search"));
+    require(center && explorer && events && search && notes && player, "outer layout docks missing");
+    auto* properties = center->findChild<QDockWidget*>(QStringLiteral("properties"));
+    auto* contents = center->findChild<QDockWidget*>(QStringLiteral("contents"));
+    require(properties && contents, "center layout docks missing");
+
+    require(layout_window.dockWidgetArea(explorer) == Qt::LeftDockWidgetArea, "explorer not in LeftDockWidgetArea");
+    require(layout_window.dockWidgetArea(notes) == Qt::RightDockWidgetArea, "notes not in RightDockWidgetArea");
+    require(center->dockWidgetArea(properties) == Qt::LeftDockWidgetArea, "properties not in center workspace");
+    require(center->dockWidgetArea(contents) == Qt::LeftDockWidgetArea, "contents not in center workspace");
+    const int left_floor =
+        std::max({explorer->minimumSizeHint().width(), events->minimumSizeHint().width(),
+                  search->minimumSizeHint().width()});
+    require(std::abs(explorer->width() - std::max(1440 * 19 / 100, left_floor)) <= 20,
+            "default explorer width mismatch");
+    require(center->width() > explorer->width(), "center column not wider than explorer");
+    require(explorer->geometry().right() < center->geometry().left() &&
+                center->geometry().right() < notes->geometry().left(),
+            "columns out of order");
+
+    // 1. Center|Right separator must not resize Left column.
+    {
+        const int left_before = explorer->width();
+        const int center_before = center->width();
+        const int right_before = notes->width();
+        drag_separator(layout_window, center->geometry(), notes->geometry(), -60);
+        require(explorer->width() == left_before, "dragging Center|Right separator resized Left column");
+        require(notes->width() > right_before + 40, "dragging Center|Right separator did not widen Right column");
+        require(center->width() < center_before - 40, "dragging Center|Right separator did not shrink Center column");
+    }
+
+    // 2. Left|Center separator must not resize Right column.
+    {
+        const int left_before = explorer->width();
+        const int center_before = center->width();
+        const int right_before = notes->width();
+        drag_separator(layout_window, explorer->geometry(), center->geometry(), 50);
+        require(notes->width() == right_before, "dragging Left|Center separator resized Right column");
+        require(explorer->width() > left_before + 30, "dragging Left|Center separator did not widen Left column");
+        require(center->width() < center_before - 30, "dragging Left|Center separator did not shrink Center column");
+    }
+
+    // 3. Window grow (1440 -> 1920): Left and Right stay anchored; Center absorbs +480.
+    const int w_left = explorer->width();
+    const int w_center = center->width();
+    const int w_right = notes->width();
+    layout_window.resize(1920, 900);
+    QApplication::processEvents();
+    require(explorer->width() == w_left, "Left column drifted on window grow");
+    require(notes->width() == w_right, "Right column drifted on window grow");
+    require(std::abs(center->width() - (w_center + 480)) <= 2, "Center column did not absorb window grow");
+    require(properties->width() == center->width(), "properties width did not track center");
+
+    // 4. Window shrink (1920 -> 1440): restores exact column widths.
+    layout_window.resize(1440, 900);
+    QApplication::processEvents();
+    require(explorer->width() == w_left, "Left column drifted on window shrink");
+    require(notes->width() == w_right, "Right column drifted on window shrink");
+    require(std::abs(center->width() - w_center) <= 2, "Center column did not absorb window shrink");
+
+    // 5. Hidden dock in side column (hide explorer, leaving events).
+    explorer->hide();
+    QApplication::processEvents();
+    layout_window.resize(1740, 900);
+    QApplication::processEvents();
+    require(events->width() == w_left, "Left column drifted with explorer hidden");
+    require(notes->width() == w_right, "Right column drifted with explorer hidden");
+    require(std::abs(center->width() - (w_center + 300)) <= 2,
+            "Center column did not absorb grow with explorer hidden");
+    explorer->show();
+    layout_window.resize(1440, 900);
+    QApplication::processEvents();
+
+    // 6. Center docks remain full QDockWidgets (hiding properties expands contents).
+    const int contents_height_before = contents->height();
+    properties->hide();
+    QApplication::processEvents();
+    require(contents->height() > contents_height_before + 100, "contents did not expand when properties hidden");
+    properties->show();
+    QApplication::processEvents();
+
+    // 7. Save & restore layout preserves anchored widths and center expansion.
+    layout_window.close();
+    QApplication::processEvents();
+    MainWindow restored;
+    // The offscreen virtual screen is 800x800, so explicitly size to 1440x900 after restoreGeometry.
+    restored.resize(1440, 900);
+    restored.show();
+    QApplication::processEvents();
+    QApplication::processEvents();
+    auto* r_center = qobject_cast<QMainWindow*>(restored.centralWidget());
+    auto* r_explorer = restored.findChild<QDockWidget*>(QStringLiteral("explorer"));
+    auto* r_notes = restored.findChild<QDockWidget*>(QStringLiteral("notes"));
+    require(r_center && r_explorer && r_notes, "restored layout widgets missing");
+    require(r_explorer->width() == w_left, "restored Left column width mismatch");
+    require(r_notes->width() == w_right, "restored Right column width mismatch");
+    const int rw_center = r_center->width();
+    restored.resize(1840, 900);
+    QApplication::processEvents();
+    require(r_explorer->width() == w_left, "restored Left column drifted on grow");
+    require(r_notes->width() == w_right, "restored Right column drifted on grow");
+    require(std::abs(r_center->width() - (rw_center + 400)) <= 2, "restored Center column did not absorb grow");
+
+    std::cout << "GUI 3-zone CenterWorkspace dock layout tests passed\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1113,7 +1250,9 @@ int main(int argc, char** argv) {
     const bool plugins = args.size() == 2 && args.at(1) == QStringLiteral("--plugins");
     const bool name_bases = args.size() == 2 && args.at(1) == QStringLiteral("--name-bases");
     const bool xorpads = args.size() == 2 && args.at(1) == QStringLiteral("--xorpads");
-    if ((!reflect && !language && !plugins && !name_bases && !xorpads && args.size() != 2) || !work.isValid()) {
+    const bool layout = args.size() == 2 && args.at(1) == QStringLiteral("--layout");
+    if ((!reflect && !language && !plugins && !name_bases && !xorpads && !layout && args.size() != 2) ||
+        !work.isValid()) {
         std::cerr << "Expected a bank path and a writable temporary directory.\n";
         return 1;
     }
@@ -1124,6 +1263,11 @@ int main(int argc, char** argv) {
     apply_color_scheme(true, false);
     QTimer::singleShot(0, &app, [&] {
         try {
+            if (layout) {
+                check_layout();
+                app.exit(0);
+                return;
+            }
             MainWindow window;
             window.resize(1600, 1000);
             window.show();

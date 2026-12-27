@@ -97,10 +97,11 @@ const QString kSoundFolder = QStringLiteral("sound");
 const QString kModProjectFolder = QStringLiteral("mod-project");
 const QString kGeometryKey = QStringLiteral("ui/geometry");
 const QString kStateKey = QStringLiteral("ui/state");
+const QString kCenterStateKey = QStringLiteral("ui/centerState");
 const QString kBreadcrumbsKey = QStringLiteral("ui/navigationBreadcrumbs");
 constexpr int kMixingDelayMs = 300;  // the wave of a .wem is ready sooner
 // The layout of the widgets; a state saved by another version is dropped.
-constexpr int kLayoutVersion = 4;
+constexpr int kLayoutVersion = 5;
 enum ExportDockPage { ChangesPage, ProblemsPage };
 
 class CardDock final : public QDockWidget {
@@ -114,6 +115,34 @@ protected:
             QDockWidget::paintEvent(event);
         }
     }
+};
+
+class CenterWorkspace final : public QMainWindow {
+public:
+    CenterWorkspace(MainWindow* owner, QList<QAction*> welcome_actions)
+        : QMainWindow(owner, Qt::Widget), owner_(owner), welcome_actions_(std::move(welcome_actions)) {
+        setWindowFlags(Qt::Widget);
+        setObjectName(QStringLiteral("centerWorkspace"));
+        setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
+        setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+    }
+
+    QMenu* createPopupMenu() override { return owner_->createPopupMenu(); }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        QMainWindow::paintEvent(event);
+        for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
+            if (dock->isVisible() && !dock->isFloating()) {
+                return;
+            }
+        }
+        paint_welcome(*this, contentsRect(), welcome_actions_, WelcomeSurface::Workspace);
+    }
+
+private:
+    MainWindow* owner_;
+    QList<QAction*> welcome_actions_;
 };
 
 bool breadcrumbs_visible() {
@@ -359,7 +388,7 @@ private:
 bool in_window(const QWidget& widget, const QWidget& window) {
     const QWidget* top = widget.window();
     return top == &window || ((qobject_cast<const QDockWidget*>(top) || qobject_cast<const QToolBar*>(top)) &&
-                              top->parentWidget() == &window);
+                              top->parentWidget() && top->parentWidget()->window() == &window);
 }
 
 // A field that takes typed text, where space is a space.
@@ -467,7 +496,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         resize(1440, 900);
     }
     default_layout();
-    if (!restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion)) {
+    const bool restored = restoreState(settings().value(kStateKey).toByteArray(), kLayoutVersion) &&
+                          center_->restoreState(settings().value(kCenterStateKey).toByteArray(), kLayoutVersion);
+    if (!restored) {
+        default_layout();
         // A maximized window only gets its final size when shown.
         QTimer::singleShot(0, this, &MainWindow::resize_default_docks);
     }
@@ -962,9 +994,9 @@ void MainWindow::update_problems() {
 
 // ---------------------------------------------------------------- widgets
 
-QDockWidget* MainWindow::add_dock(const QString& name, Text title, const QString& icon, QWidget* content,
-                                  QList<QWidget*> title_widgets) {
-    auto* dock = localized(new CardDock(this), title, &QWidget::setWindowTitle);
+QDockWidget* MainWindow::add_dock(QMainWindow* host, const QString& name, Text title, const QString& icon,
+                                  QWidget* content, QList<QWidget*> title_widgets) {
+    auto* dock = localized(new CardDock(host), title, &QWidget::setWindowTitle);
     dock->setObjectName(name);
     dock->setWindowIcon(icons::get(icon));
     dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
@@ -1002,7 +1034,7 @@ QDockWidget* MainWindow::add_export_dock() {
     layout->addWidget(export_tabs_);
     layout->addWidget(pages, 1);
     connect(export_tabs_, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
-    return add_dock(QStringLiteral("notes"), Text::MainExportDock, QStringLiteral("changes"), content);
+    return add_dock(this, QStringLiteral("notes"), Text::MainExportDock, QStringLiteral("changes"), content);
 }
 
 void MainWindow::show_export_dock(int page) {
@@ -1031,16 +1063,21 @@ void MainWindow::create_docks() {
     qApp->installEventFilter(
         new KeyFilter([this](QObject* receiver, const QKeyEvent& key) { return space_plays(receiver, key); }, this));
 
-    explorer_dock_ = add_dock(QStringLiteral("explorer"), Text::MainExplorer, QStringLiteral("tree"), explorer_);
-    events_dock_ = add_dock(QStringLiteral("events"), Text::CommonEvents, QStringLiteral("events"), events_);
-    search_dock_ = add_dock(QStringLiteral("search"), Text::SearchTitle, QStringLiteral("search"), search_);
-    properties_dock_ = add_dock(QStringLiteral("properties"), Text::MainPropertyEditor, QStringLiteral("object"),
-                                properties_, properties_->title_widgets(back_action_, forward_action_));
-    contents_dock_ = add_dock(QStringLiteral("contents"), Text::ContentsContents, QStringLiteral("folder"), contents_,
-                              contents_->title_widgets());
+    center_ = new CenterWorkspace(this, {open_folder_action_, add_banks_action_, add_folders_action_});
+    setCentralWidget(center_);
+    center_->show();
+
+    explorer_dock_ = add_dock(this, QStringLiteral("explorer"), Text::MainExplorer, QStringLiteral("tree"), explorer_);
+    events_dock_ = add_dock(this, QStringLiteral("events"), Text::CommonEvents, QStringLiteral("events"), events_);
+    search_dock_ = add_dock(this, QStringLiteral("search"), Text::SearchTitle, QStringLiteral("search"), search_);
+    properties_dock_ =
+        add_dock(center_, QStringLiteral("properties"), Text::MainPropertyEditor, QStringLiteral("object"), properties_,
+                 properties_->title_widgets(back_action_, forward_action_));
+    contents_dock_ = add_dock(center_, QStringLiteral("contents"), Text::ContentsContents, QStringLiteral("folder"),
+                              contents_, contents_->title_widgets());
     export_dock_ = add_export_dock();
     // "transport": the key of the saved layout
-    player_dock_ = add_dock(QStringLiteral("transport"), Text::MainPlayer, QStringLiteral("play"), player_);
+    player_dock_ = add_dock(this, QStringLiteral("transport"), Text::MainPlayer, QStringLiteral("play"), player_);
 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
@@ -1060,12 +1097,17 @@ void MainWindow::watch_layout() {
     const auto changed = [this] {
         layout_timer_->start();
         update();
+        if (center_) {
+            center_->update();
+        }
     };
-    for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
-        // Floating dock geometry is watched by the application event filter.
-        connect(dock, &QDockWidget::dockLocationChanged, this, changed);
-        connect(dock, &QDockWidget::topLevelChanged, this, changed);
-        connect(dock, &QDockWidget::visibilityChanged, this, changed);
+    for (auto* host : {static_cast<QMainWindow*>(this), center_}) {
+        for (auto* dock : host->findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
+            // Floating dock geometry is watched by the application event filter.
+            connect(dock, &QDockWidget::dockLocationChanged, this, changed);
+            connect(dock, &QDockWidget::topLevelChanged, this, changed);
+            connect(dock, &QDockWidget::visibilityChanged, this, changed);
+        }
     }
     for (auto* toolbar : {toolbar_, voice_toolbar_}) {
         connect(toolbar, &QToolBar::topLevelChanged, this, changed);
@@ -1080,13 +1122,19 @@ void MainWindow::save_layout() {
     }
     settings().setValue(kGeometryKey, saveGeometry());
     settings().setValue(kStateKey, saveState(kLayoutVersion));
+    settings().setValue(kCenterStateKey, center_->saveState(kLayoutVersion));
 }
 
 void MainWindow::default_layout() {
-    const auto docks = findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly);
-    for (auto* dock : docks) {
+    const auto outer_docks = findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly);
+    const auto center_docks = center_->findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly);
+    for (auto* dock : outer_docks) {
         dock->setFloating(false);
         removeDockWidget(dock);
+    }
+    for (auto* dock : center_docks) {
+        dock->setFloating(false);
+        center_->removeDockWidget(dock);
     }
     for (auto* toolbar : {toolbar_, voice_toolbar_}) {
         removeToolBar(toolbar);  // docked again if it floats
@@ -1094,13 +1142,16 @@ void MainWindow::default_layout() {
         toolbar->show();
     }
     addDockWidget(Qt::LeftDockWidgetArea, explorer_dock_);
-    splitDockWidget(explorer_dock_, properties_dock_, Qt::Horizontal);
     splitDockWidget(explorer_dock_, events_dock_, Qt::Vertical);
     tabifyDockWidget(events_dock_, search_dock_);
-    splitDockWidget(properties_dock_, contents_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, export_dock_);
     splitDockWidget(export_dock_, player_dock_, Qt::Vertical);
-    for (auto* dock : docks) {
+    center_->addDockWidget(Qt::LeftDockWidgetArea, properties_dock_);
+    center_->splitDockWidget(properties_dock_, contents_dock_, Qt::Vertical);
+    for (auto* dock : outer_docks) {
+        dock->show();
+    }
+    for (auto* dock : center_docks) {
         dock->show();
     }
     events_dock_->raise();
@@ -1112,10 +1163,10 @@ void MainWindow::resize_default_docks() {
     // The requested proportions are limited by the minimum size of each dock.
     const int width = contentsRect().width();
     const int height = contentsRect().height();
-    resizeDocks({explorer_dock_, properties_dock_, export_dock_},
-                {width * 19 / 100, width * 52 / 100, width * 29 / 100}, Qt::Horizontal);
+    resizeDocks({explorer_dock_}, {width * 19 / 100}, Qt::Horizontal);
+    resizeDocks({export_dock_}, {width * 29 / 100}, Qt::Horizontal);
     resizeDocks({explorer_dock_, events_dock_}, {height * 56 / 100, height * 44 / 100}, Qt::Vertical);
-    resizeDocks({properties_dock_, contents_dock_}, {height * 52 / 100, height * 48 / 100}, Qt::Vertical);
+    center_->resizeDocks({properties_dock_, contents_dock_}, {height * 52 / 100, height * 48 / 100}, Qt::Vertical);
     resizeDocks({export_dock_, player_dock_}, {height * 52 / 100, height * 48 / 100}, Qt::Vertical);
 }
 
@@ -1611,45 +1662,14 @@ void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
 }
 
-void MainWindow::paintEvent(QPaintEvent* event) {
-    QMainWindow::paintEvent(event);
-    for (auto* dock : findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
-        if (dock->isVisible() && !dock->isFloating()) {
-            return;
-        }
-    }
-
-    // Paint the empty workspace without adding a central widget: the docks
-    // must continue to occupy the entire available area when opened.
-    QRect area = contentsRect();
-    if (auto* menu = menuWidget(); menu && menu->isVisible()) {
-        area.setTop(menu->geometry().bottom() + 1);
-    }
-    if (auto* status = statusBar(); status && status->isVisible()) {
-        area.setBottom(status->geometry().top() - 1);
-    }
-    for (auto* toolbar : {toolbar_, voice_toolbar_}) {
-        if (!toolbar || !toolbar->isVisible() || toolbar->isFloating()) {
-            continue;
-        }
-        const QRect bounds = toolbar->geometry();
-        switch (toolBarArea(toolbar)) {
-            case Qt::TopToolBarArea: area.setTop(std::max(area.top(), bounds.bottom() + 1)); break;
-            case Qt::BottomToolBarArea: area.setBottom(std::min(area.bottom(), bounds.top() - 1)); break;
-            case Qt::LeftToolBarArea: area.setLeft(std::max(area.left(), bounds.right() + 1)); break;
-            case Qt::RightToolBarArea: area.setRight(std::min(area.right(), bounds.left() - 1)); break;
-            default: break;
-        }
-    }
-    paint_welcome(*this, area, {open_folder_action_, add_banks_action_, add_folders_action_},
-                  WelcomeSurface::Workspace);
-}
-
 // A resize, a move, the end of dragging a separator between the widgets.
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::PaletteChange && problems_) {
         update();
+        if (center_) {
+            center_->update();
+        }
         // Qt sends this as it installs the palette, before the style sheet is ready.
         QTimer::singleShot(0, this, [this] {
             refresh_content();
@@ -1696,7 +1716,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
             return true;
         }
     }
-    if (layout_timer_ && watched->parent() == this &&
+    if (layout_timer_ && (watched->parent() == this || watched->parent() == center_) &&
         (qobject_cast<QDockWidget*>(watched) || qobject_cast<QToolBar*>(watched)) &&
         (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
         layout_timer_->start();

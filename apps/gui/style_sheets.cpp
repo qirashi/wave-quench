@@ -220,7 +220,7 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
     const QString tint =
         QStringLiteral("rgba(%1, %2, %3, 70)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
     return QStringLiteral(
-               "QMainWindow#mainWindow { background: %1; }\n"
+               "QMainWindow#mainWindow, QMainWindow#centerWorkspace { background: %1; }\n"
                "#cardHead { background: %2; border: 1px solid %3; border-bottom: 1px solid %4;"
                " border-top-left-radius: 8px; border-top-right-radius: 8px; }\n"
                "#cardBody { background: palette(window); border: 1px solid %3; border-top: none;"

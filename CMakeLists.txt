@@ -669,11 +669,12 @@ if(WAVEQUENCH_BUILD_TESTS)
     add_test(NAME gui.plugins COMMAND wavequench_gui_tests --plugins)
     add_test(NAME gui.name_bases COMMAND wavequench_gui_tests --name-bases)
     add_test(NAME gui.xorpads COMMAND wavequench_gui_tests --xorpads)
-    set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads PROPERTIES
+    add_test(NAME gui.layout COMMAND wavequench_gui_tests --layout)
+    set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads gui.layout PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
     if(WIN32)
-        set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads PROPERTIES
+        set_tests_properties(gui.properties gui.reflect gui.language gui.plugins gui.name_bases gui.xorpads gui.layout PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 endif()
