@@ -34,9 +34,8 @@ bool hashable(std::string_view name) {
     return wwiser::fnv::is_hashable(lowname) || wwiser::fnv::is_hashable_extended(lowname);
 }
 
-// "@tag value" or "@tag:language value". Other tags are skipped, so a base
-// written for a newer version still loads.
-void read_tag(std::string_view line, std::size_t number, NameBase& base) {
+// "@tag value" or "@tag:language value". Returns false for unknown or invalid tags.
+bool parse_tag(std::string_view line, LocalizedText& name, LocalizedText& title, std::optional<int>& version) {
     const auto space = line.find_first_of(kSpaces);
     const std::string_view key = line.substr(1, space == std::string_view::npos ? line.size() - 1 : space - 1);
     const std::string_view value = space == std::string_view::npos ? std::string_view{} : trim(line.substr(space));
@@ -44,18 +43,27 @@ void read_tag(std::string_view line, std::size_t number, NameBase& base) {
     const std::string_view tag = key.substr(0, colon);
     const std::string_view language = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
     if (tag == "name") {
-        base.name.set(language, value);
-    } else if (tag == "title") {
-        base.title.set(language, value);
-    } else if (tag == "version") {
+        name.set(language, value);
+        return true;
+    }
+    if (tag == "title") {
+        title.set(language, value);
+        return true;
+    }
+    if (tag == "version") {
         int parsed = 0;
         const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
         if (language.empty() && error == std::errc{} && end == value.data() + value.size() && parsed >= 1) {
-            base.version = parsed;
-        } else {
-            base.unknown_tag_lines.push_back(number);
+            version = parsed;
+            return true;
         }
-    } else {
+    }
+    return false;
+}
+
+// Other tags are skipped, so a base written for a newer version still loads.
+void read_tag(std::string_view line, std::size_t number, NameBase& base) {
+    if (!parse_tag(line, base.name, base.title, base.version)) {
         base.unknown_tag_lines.push_back(number);
     }
 }
@@ -196,6 +204,35 @@ NameBase read_name_base_stream(std::istream& in, const std::filesystem::path& fi
         base.name.set({}, wwiser::path_to_utf8(file.stem()));
     }
     return base;
+}
+
+NameBaseHeader read_name_base_header(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("can't open the file");
+    }
+    NameBaseHeader header;
+    header.file = file;
+    std::string line;
+    for (std::size_t number = 1; std::getline(in, line); ++number) {
+        std::string_view text = line;
+        if (number == 1 && text.starts_with(kUtf8Bom)) {
+            text.remove_prefix(kUtf8Bom.size());
+        }
+        text = trim(text);
+        if (text.empty() || text.starts_with('#')) {
+            continue;
+        }
+        if (text.starts_with('@')) {
+            parse_tag(text, header.name, header.title, header.version);
+            continue;
+        }
+        break;
+    }
+    if (header.name.values.empty()) {
+        header.name.set({}, wwiser::path_to_utf8(file.stem()));
+    }
+    return header;
 }
 
 NameBase read_name_base(const std::filesystem::path& file) {

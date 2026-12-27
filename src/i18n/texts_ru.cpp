@@ -1267,6 +1267,7 @@ constexpr Entry kRussian[] = {
      "Импортировано имён .wem: %1 (пропущено конфликтов: %2). Чтобы включить %3, нажмите «Применить»."},
     {Text::NameBasesImporting, "Чтение отчётов SoundbanksInfo…"},
     {Text::NameBasesLoading, "Чтение баз имён…"},
+    {Text::NameBasesManageHint, "Управление базами имён…"},
     {Text::NameBasesAdd, "Добавить…"},
     {Text::NameBasesAddNameBases, "Добавить базы имён"},
     {Text::NameBasesBase, "База"},

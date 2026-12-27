@@ -18,6 +18,7 @@
 #include "session.h"
 #include "style.h"
 #include "value_table.h"
+#include "welcome_page.h"
 #include "xorpad_bases_dialog.h"
 #include "xorpad_store.h"
 #include "xorpad_updater.h"
@@ -27,6 +28,7 @@
 #include "core/object_params.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDir>
@@ -950,6 +952,33 @@ void check_name_bases(Session& session, const QTemporaryDir& work) {
     session.reload_names();
     wait_for([&] { return !session.busy() && has_count(QStringLiteral("1 / 2")); }, "stale name base counts");
     require(wq::source_file_name(session.workspace().names(), 42) == "hello", "media-only reload failed");
+
+    // Verify RecentPage name-bases column and two-way enabled state sync.
+    const auto header_base = to_path(user_bases_folder()) / "quick_toggle.wqn";
+    write_bytes_file(header_base, QByteArrayLiteral("@version 1\n@name Quick Toggle\nPlay_Quick\n"));
+    set_base_enabled(QStringLiteral("user/quick_toggle.wqn"), false);
+    RecentPage recent(nullptr);
+    int changed_signals = 0;
+    QObject::connect(&recent, &RecentPage::bases_changed, [&changed_signals] { ++changed_signals; });
+    const auto find_base_check = [&](const QString& label) -> QCheckBox* {
+        for (auto* box : recent.findChildren<QCheckBox*>()) {
+            if (box->accessibleName() == label) {
+                return box;
+            }
+        }
+        return nullptr;
+    };
+    QCheckBox* quick_box = find_base_check(QStringLiteral("Quick Toggle"));
+    require(quick_box != nullptr, "RecentPage did not show quick_toggle.wqn checkbox");
+    require(!quick_box->isChecked(), "quick_toggle.wqn should start unchecked");
+    quick_box->setChecked(true);
+    require(base_enabled(QStringLiteral("user/quick_toggle.wqn")), "toggling RecentPage checkbox did not save state");
+    require(changed_signals == 1, "RecentPage did not emit bases_changed");
+    set_base_enabled(QStringLiteral("user/quick_toggle.wqn"), false);
+    recent.refresh();
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    quick_box = find_base_check(QStringLiteral("Quick Toggle"));
+    require(quick_box != nullptr && !quick_box->isChecked(), "RecentPage refresh did not pick up external change");
 
     std::cout << "GUI name base overlay and GitHub updater tests passed\n";
 }

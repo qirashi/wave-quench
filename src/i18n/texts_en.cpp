@@ -1274,6 +1274,7 @@ constexpr Entry kEnglish[] = {
      "Imported %1 .wem names (%2 conflicting IDs skipped). Click Apply to enable %3."},
     {Text::NameBasesImporting, "Reading SoundbanksInfo reports…"},
     {Text::NameBasesLoading, "Loading name bases…"},
+    {Text::NameBasesManageHint, "Manage name bases…"},
     {Text::NameBasesAdd, "Add…"},
     {Text::NameBasesAddNameBases, "Add name bases"},
     {Text::NameBasesBase, "Base"},

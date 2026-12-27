@@ -1058,6 +1058,7 @@ enum class Text : std::uint16_t {
     NameBasesImportedWithConflicts,
     NameBasesImporting,
     NameBasesLoading,
+    NameBasesManageHint,
     NameBasesAddNameBases,
     NameBasesBase,
     NameBasesBaseAlreadyExistsReplaceIt,

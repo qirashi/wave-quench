@@ -164,6 +164,7 @@ NameBasesDialog::NameBasesDialog(Session& session, QWidget* parent) : QDialog(pa
         }
         pending_.clear();
         fill();
+        emit bases_changed();
         session_.reload_names();
     });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
@@ -182,6 +183,10 @@ struct NameBasesDialog::Listing {
     };
     std::vector<Row> rows;
 };
+
+void NameBasesDialog::refresh() {
+    fill();
+}
 
 void NameBasesDialog::fill() {
     if (!listing_ && list_->count() == 0) {
@@ -360,6 +365,7 @@ void NameBasesDialog::import_media() {
                                          .arg(name)
                                    : tx(Text::NameBasesImported).arg(imported.written).arg(name));
         fill();
+        emit bases_changed();
     });
     import_button_->setEnabled(false);
     update_button_->setEnabled(false);
@@ -400,6 +406,7 @@ void NameBasesDialog::add_files() {
     }
     listing_.reset();  // A copied file can preserve the previous size and timestamp.
     fill();
+    emit bases_changed();
 }
 
 void NameBasesDialog::toggle_update() {
@@ -460,6 +467,9 @@ void NameBasesDialog::finish_update(const NameBaseUpdateResult& result) {
     }
 
     fill();
+    if (!result.updated.isEmpty() || !result.added.isEmpty() || !result.removed.isEmpty()) {
+        emit bases_changed();
+    }
 
     const auto is_enabled_official = [](const QStringList& names) {
         for (const QString& name : names) {

@@ -858,6 +858,7 @@ void MainWindow::show_event_search() {
 void MainWindow::show_name_bases() {
     if (!name_bases_) {
         name_bases_ = new NameBasesDialog(*session_, this);
+        connect(name_bases_, &NameBasesDialog::bases_changed, contents_, &ContentsView::update_recent);
     }
     name_bases_->show();
     name_bases_->raise();
@@ -1017,6 +1018,12 @@ void MainWindow::create_docks() {
     properties_ = new PropertyEditor(*session_, {open_folder_action_, add_banks_action_, add_folders_action_}, this);
     contents_ = new ContentsView(*session_, this);
     connect(contents_, &ContentsView::recent_requested, this, &MainWindow::open_recent);
+    connect(contents_, &ContentsView::name_bases_requested, this, &MainWindow::show_name_bases);
+    connect(contents_, &ContentsView::name_bases_changed, this, [this] {
+        if (name_bases_) {
+            name_bases_->refresh();
+        }
+    });
     changes_ = new ChangesView(*session_, this);
     log_ = new LogView(this);
     load_problems_ = new ProblemsView(*session_, this);

@@ -422,6 +422,31 @@ TEST_CASE("read_name_base parses @version and groups [States]/[Switches] preserv
     CHECK(duck50->values == std::vector<std::string>{"wpn_auto_duck_50ms", "wpn_auto_duck_0ms"});
 }
 
+TEST_CASE("read_name_base_header reads leading tags without parsing the body") {
+    TempDir dir("wq_name_header");
+    const auto file = dir.path / "custom_base.wqn";
+    write_text_file(file,
+                    "\xEF\xBB\xBF# comment\n\n@version 2\n@name Локализация\n@name:en Localization\n"
+                    "@title Описание\n@title:en Description\n[Media]\n@name IgnoredAfterBody\n42 bad.wav\n");
+    const NameBaseHeader header = read_name_base_header(file);
+    CHECK(header.version == 2);
+    CHECK(header.name.in("ru") == "Локализация");
+    CHECK(header.name.in("en") == "Localization");
+    CHECK(header.title.in("ru") == "Описание");
+    CHECK(header.title.in("en") == "Description");
+
+    const auto untagged = dir.path / "plain_list.wqn";
+    write_text_file(untagged, "Play_A\n");
+    const NameBaseHeader fallback = read_name_base_header(untagged);
+    CHECK_FALSE(fallback.version.has_value());
+    CHECK(fallback.name.in("en") == "plain_list");
+
+    const NameBaseHeader sfx = read_name_base_header(fs::path(WQ_NAMES_DIR) / "wot_media_sfx.wqn");
+    CHECK(sfx.version == 2);
+    CHECK(sfx.name.in("en") == "World of Tanks");
+    CHECK(sfx.title.in("en") == "Source WAV paths for SFX media");
+}
+
 TEST_CASE("read_name_base_text parses version tags and rejects HTML") {
     const NameBase v1 = read_name_base_text("@version 1\n@name Test\nPlay_A\n", "test.wqn");
     CHECK(v1.version == 1);

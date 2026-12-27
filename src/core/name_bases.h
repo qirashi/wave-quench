@@ -66,6 +66,16 @@ struct MediaImportResult {
 MediaImportResult import_media_base(std::span<const std::filesystem::path> reports,
                                     const std::filesystem::path& output);
 
+struct NameBaseHeader {
+    std::filesystem::path file;
+    std::optional<int> version;
+    LocalizedText name;
+    LocalizedText title;
+};
+
+// Reads only leading @version/@name/@title tags without parsing the body.
+NameBaseHeader read_name_base_header(const std::filesystem::path& file);
+
 // Reads a base; throws std::runtime_error if the file can't be read.
 NameBase read_name_base(const std::filesystem::path& file);
 

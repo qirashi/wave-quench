@@ -24,8 +24,14 @@ struct NameBaseUpdateResult;
 class Session;
 
 class NameBasesDialog : public QDialog {
+    Q_OBJECT
+
 public:
     NameBasesDialog(Session& session, QWidget* parent);
+    void refresh();
+
+signals:
+    void bases_changed();
 
 private:
     void fill();

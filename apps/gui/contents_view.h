@@ -57,6 +57,8 @@ signals:
     void opened(const Target& target);
     void play_requested(const Target& target);
     void recent_requested(const QString& path);
+    void name_bases_requested();
+    void name_bases_changed();
 
 private:
     void open_bank(const Target& entry);

@@ -133,6 +133,8 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     pages_->addWidget(list_block(package_table_, pages_));
     recent_ = new RecentPage(pages_);
     connect(recent_, &RecentPage::open_requested, this, &ContentsView::recent_requested);
+    connect(recent_, &RecentPage::name_bases_requested, this, &ContentsView::name_bases_requested);
+    connect(recent_, &RecentPage::bases_changed, this, &ContentsView::name_bases_changed);
     connect(&session_, &Session::busy_changed, recent_, [this](bool busy) { recent_->setEnabled(!busy); });
     pages_->addWidget(recent_);
 
@@ -488,6 +490,9 @@ void ContentsView::show_target(const Target& target) {
         tree_->expandToDepth(3);  // down to the .wem of a sound under an action
     }
     pages_->setCurrentIndex(page);
+    if (page == WelcomePage) {
+        recent_->refresh();
+    }
     update_title();
     graph_button_->setVisible(page == TreePage);
     details_->setVisible(page == TreePage);

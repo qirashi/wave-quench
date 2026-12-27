@@ -2,18 +2,24 @@
 
 #include "application.h"
 #include "gui_text.h"
+#include "name_base_store.h"
 #include "qt_text.h"
 
 #include "core/mod_project.h"
+#include "core/name_bases.h"
+#include "i18n/language.h"
 #include "icons/icons.h"
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QBoxLayout>
+#include <QCheckBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -154,6 +160,83 @@ private:
     QIcon icon_;
 };
 
+class BaseRow final : public QWidget {
+public:
+    BaseRow(const QString& name, const QString& subtitle, const QString& tooltip, bool enabled, QWidget* parent)
+        : QWidget(parent) {
+        setAttribute(Qt::WA_Hover);
+        setCursor(Qt::PointingHandCursor);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        setToolTip(tooltip);
+        auto* layout = new QHBoxLayout(this);
+        layout->setContentsMargins(10, 4, 10, 4);
+        layout->setSpacing(8);
+        check_ = new QCheckBox(this);
+        check_->setChecked(enabled);
+        check_->setAccessibleName(name);
+        check_->setCursor(Qt::PointingHandCursor);
+        layout->addWidget(check_, 0, Qt::AlignVCenter);
+        auto* labels = new QVBoxLayout;
+        labels->setContentsMargins(0, 0, 0, 0);
+        labels->setSpacing(0);
+        auto* title = new QLabel(name, this);
+        title->setTextFormat(Qt::PlainText);
+        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        labels->addWidget(title);
+        if (!subtitle.isEmpty()) {
+            auto* note = new QLabel(subtitle, this);
+            note->setObjectName(QStringLiteral("muted"));
+            note->setTextFormat(Qt::PlainText);
+            note->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            labels->addWidget(note);
+        }
+        layout->addLayout(labels, 1);
+    }
+
+    QCheckBox* checkbox() const noexcept { return check_; }
+    QSize sizeHint() const override { return {0, qMax(40, fontMetrics().height() * 2 + 12)}; }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto window = palette().color(QPalette::Window);
+        const bool dark = window.lightness() < 128;
+        const QColor base = dark ? window.darker(125) : window.darker(104);
+        const QColor fill = underMouse() ? (dark ? base.lighter(110) : base.darker(103)) : base;
+        p.setBrush(fill);
+        p.setPen(dark ? window.lighter(145) : window.darker(118));
+        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && rect().contains(event->pos())) {
+            check_->click();
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+private:
+    QCheckBox* check_ = nullptr;
+};
+
+QScrollArea* make_column_scroll(QWidget* parent, QVBoxLayout*& rows_out) {
+    auto* scroll = new QScrollArea(parent);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    auto* rows = new QWidget;
+    rows->setAutoFillBackground(false);
+    rows_out = new QVBoxLayout(rows);
+    rows_out->setContentsMargins(0, 0, 0, 0);
+    rows_out->setSpacing(6);
+    rows_out->setAlignment(Qt::AlignTop);
+    scroll->setWidget(rows);
+    return scroll;
+}
+
 }  // namespace
 
 RecentPage::RecentPage(QWidget* parent) : QWidget(parent) {
@@ -176,50 +259,79 @@ RecentPage::RecentPage(QWidget* parent) : QWidget(parent) {
     formats->setAlignment(Qt::AlignCenter);
     layout->addWidget(formats);
     layout->addSpacing(14);
-    panel_ = new QWidget(this);
-    panel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    auto* column = new QVBoxLayout(panel_);
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(6);
-    auto* heading = new QHBoxLayout;
-    heading->setContentsMargins(2, 0, 2, 0);
-    auto* title = localized(new QLabel(panel_), Text::WelcomeRecent);
-    title->setObjectName(QStringLiteral("muted"));
-    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    heading->addWidget(title, 1);
-    clear_ = new QToolButton(panel_);
+
+    columns_host_ = new QWidget(this);
+    columns_host_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    columns_layout_ = new QBoxLayout(QBoxLayout::LeftToRight, columns_host_);
+    columns_layout_->setContentsMargins(0, 0, 0, 0);
+    columns_layout_->setSpacing(16);
+
+    recent_panel_ = new QWidget(columns_host_);
+    recent_panel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* recent_column = new QVBoxLayout(recent_panel_);
+    recent_column->setContentsMargins(0, 0, 0, 0);
+    recent_column->setSpacing(6);
+    auto* recent_heading = new QHBoxLayout;
+    recent_heading->setContentsMargins(2, 0, 2, 0);
+    auto* recent_title = localized(new QLabel(recent_panel_), Text::WelcomeRecent);
+    recent_title->setObjectName(QStringLiteral("muted"));
+    recent_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    recent_heading->addWidget(recent_title, 1);
+    clear_ = new QToolButton(recent_panel_);
     clear_->setIcon(icons::get(QStringLiteral("delete")));
     clear_->setIconSize(QSize(16, 16));
     clear_->setAutoRaise(true);
     clear_->setCursor(Qt::PointingHandCursor);
     localized(clear_, Text::WelcomeClearRecent, &QWidget::setToolTip);
     localized(clear_, Text::WelcomeClearRecent, &QWidget::setAccessibleName);
-    heading->addWidget(clear_);
-    column->addLayout(heading);
-    empty_ = localized(new QLabel(panel_), Text::WelcomeNoRecent);
+    recent_heading->addWidget(clear_);
+    recent_column->addLayout(recent_heading);
+    empty_ = localized(new QLabel(recent_panel_), Text::WelcomeNoRecent);
     empty_->setObjectName(QStringLiteral("muted"));
     empty_->setWordWrap(true);
-    column->addWidget(empty_);
-    scroll_ = new QScrollArea(panel_);
-    scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setWidgetResizable(true);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    scroll_->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
-    auto* rows = new QWidget;
-    rows->setAutoFillBackground(false);
-    rows_ = new QVBoxLayout(rows);
-    rows_->setContentsMargins(0, 0, 0, 0);
-    rows_->setSpacing(6);
-    rows_->setAlignment(Qt::AlignTop);
-    scroll_->setWidget(rows);
-    column->addWidget(scroll_);
-    layout->addWidget(panel_, 0, Qt::AlignHCenter);
+    recent_column->addWidget(empty_);
+    scroll_ = make_column_scroll(recent_panel_, rows_);
+    recent_column->addWidget(scroll_);
+    recent_column->addStretch(1);
+    columns_layout_->addWidget(recent_panel_, 0, Qt::AlignTop);
+
+    bases_panel_ = new QWidget(columns_host_);
+    bases_panel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* bases_column = new QVBoxLayout(bases_panel_);
+    bases_column->setContentsMargins(0, 0, 0, 0);
+    bases_column->setSpacing(6);
+    auto* bases_heading = new QHBoxLayout;
+    bases_heading->setContentsMargins(2, 0, 2, 0);
+    auto* bases_title = localized(new QLabel(bases_panel_), Text::NameBasesNameBases);
+    bases_title->setObjectName(QStringLiteral("muted"));
+    bases_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    bases_heading->addWidget(bases_title, 1);
+    manage_bases_ = new QToolButton(bases_panel_);
+    manage_bases_->setIcon(icons::get(QStringLiteral("settings")));
+    manage_bases_->setIconSize(QSize(16, 16));
+    manage_bases_->setAutoRaise(true);
+    manage_bases_->setCursor(Qt::PointingHandCursor);
+    localized(manage_bases_, Text::NameBasesManageHint, &QWidget::setToolTip);
+    localized(manage_bases_, Text::NameBasesManageHint, &QWidget::setAccessibleName);
+    bases_heading->addWidget(manage_bases_);
+    bases_column->addLayout(bases_heading);
+    bases_empty_ = localized(new QLabel(bases_panel_), Text::NameBasesNoBasesAddWqnFiles);
+    bases_empty_->setObjectName(QStringLiteral("muted"));
+    bases_empty_->setWordWrap(true);
+    bases_column->addWidget(bases_empty_);
+    bases_scroll_ = make_column_scroll(bases_panel_, bases_rows_);
+    bases_column->addWidget(bases_scroll_);
+    bases_column->addStretch(1);
+    columns_layout_->addWidget(bases_panel_, 0, Qt::AlignTop);
+
+    layout->addWidget(columns_host_, 0, Qt::AlignHCenter);
     layout->addStretch(1);
     connect(clear_, &QToolButton::clicked, this, [this] {
         settings().remove(kRecentKey);
         refresh();
     });
+    connect(manage_bases_, &QToolButton::clicked, this, &RecentPage::name_bases_requested);
+    bind_ui_text(this, [this] { refresh(); });
     refresh();
 }
 
@@ -231,25 +343,85 @@ void RecentPage::refresh() {
         delete item;
     }
     const auto paths = recent_paths();
-    int row_height = 48;
+    recent_row_height_ = 48;
     for (const auto& path : paths) {
         auto* row = new RecentRow(path, scroll_->widget());
-        row_height = row->sizeHint().height();
-        row->setFixedHeight(row_height);
+        recent_row_height_ = row->sizeHint().height();
+        row->setFixedHeight(recent_row_height_);
         rows_->addWidget(row);
         connect(row, &QAbstractButton::clicked, this, [this, path] { emit open_requested(path); });
     }
-    const int count = static_cast<int>(paths.size());
-    scroll_->setVisible(count > 0);
-    clear_->setVisible(count > 0);
-    empty_->setVisible(count == 0);
-    const int spacing = rows_->spacing();
-    scroll_->setMaximumHeight(qMax(0, qMin(count, 4) * (row_height + spacing) - spacing));
+    const int recent_count = static_cast<int>(paths.size());
+    scroll_->setVisible(recent_count > 0);
+    clear_->setVisible(recent_count > 0);
+    empty_->setVisible(recent_count == 0);
+
+    while (auto* item = bases_rows_->takeAt(0)) {
+        auto* widget = item->widget();
+        widget->hide();
+        widget->deleteLater();
+        delete item;
+    }
+    const std::string_view language = i18n::code(ui_language());
+    const auto bases = list_name_bases();
+    base_row_height_ = 40;
+    for (const auto& entry : bases) {
+        QString name = qs(entry.file.stem());
+        QString description;
+        try {
+            const auto header = read_name_base_header(entry.file);
+            if (const auto localized_name = header.name.in(language); !localized_name.empty()) {
+                name = qs(localized_name);
+            }
+            description = qs(header.title.in(language));
+        } catch (...) {
+        }
+        QString subtitle = description.isEmpty() ? qs(entry.file.filename()) : description;
+        if (entry.updated) {
+            subtitle += QStringLiteral(" · %1").arg(tx(Text::NameBasesUpdatedTag));
+        }
+        QString tooltip = QDir::toNativeSeparators(qs(entry.file));
+        if (!description.isEmpty()) {
+            tooltip += QLatin1Char('\n') + description;
+        }
+        auto* row = new BaseRow(name, subtitle, tooltip, base_enabled(entry.key), bases_scroll_->widget());
+        base_row_height_ = row->sizeHint().height();
+        row->setFixedHeight(base_row_height_);
+        bases_rows_->addWidget(row);
+        connect(row->checkbox(), &QCheckBox::toggled, this, [this, key = entry.key](bool enabled) {
+            set_base_enabled(key, enabled);
+            emit bases_changed();
+        });
+    }
+    const int base_count = static_cast<int>(bases.size());
+    bases_scroll_->setVisible(base_count > 0);
+    bases_empty_->setVisible(base_count == 0);
+    update_columns_layout();
+}
+
+void RecentPage::update_columns_layout() {
+    const bool side_by_side = width() >= 560;
+    columns_layout_->setDirection(side_by_side ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    columns_layout_->setSpacing(side_by_side ? 16 : 12);
+    const int column_width = side_by_side ? qMax(0, qMin(340, (width() - 40) / 2)) : qMax(0, qMin(340, width() - 24));
+    recent_panel_->setFixedWidth(column_width);
+    bases_panel_->setFixedWidth(column_width);
+    const int recent_count = rows_->count();
+    const int recent_spacing = rows_->spacing();
+    const int recent_max =
+        side_by_side ? qMax(0, qMin(recent_count, 4) * (recent_row_height_ + recent_spacing) - recent_spacing)
+                     : qMax(0, qMin(recent_count, 3) * (recent_row_height_ + recent_spacing) - recent_spacing);
+    scroll_->setMaximumHeight(recent_max);
+    const int max_height = side_by_side ? qMax(4 * (recent_row_height_ + recent_spacing) - recent_spacing, 180) : 150;
+    const int base_count = bases_rows_->count();
+    const int base_spacing = bases_rows_->spacing();
+    const int base_natural = qMax(0, base_count * (base_row_height_ + base_spacing) - base_spacing);
+    bases_scroll_->setMaximumHeight(qMin(base_natural, max_height));
 }
 
 void RecentPage::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    panel_->setFixedWidth(qMax(0, qMin(340, width() - 24)));
+    update_columns_layout();
 }
 
 QWidget* make_welcome_page(const QList<QAction*>& actions, QWidget* parent) {
