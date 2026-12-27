@@ -31,6 +31,7 @@
 #include "welcome_page.h"
 #include "xorpad_bases_dialog.h"
 #include "xorpad_store.h"
+#include "xorpad_tool_dialog.h"
 
 #include "core/files.h"
 #include "icons/icons.h"
@@ -603,6 +604,11 @@ void MainWindow::create_actions() {
     localized(xorpad_bases_action_, Text::MainXorpadBasesTip, &QAction::setToolTip);
     connect(xorpad_bases_action_, &QAction::triggered, this, &MainWindow::show_xorpad_bases);
 
+    xorpad_tool_action_ =
+        localized(new QAction(icons::get(QStringLiteral("library")), QString(), this), Text::MainXorpadTool);
+    localized(xorpad_tool_action_, Text::MainXorpadToolTip, &QAction::setToolTip);
+    connect(xorpad_tool_action_, &QAction::triggered, this, &MainWindow::show_xorpad_tool);
+
     // They work from anywhere in the window, menus closed or not.
     addActions({open_folder_action_, add_banks_action_, add_folders_action_, save_action_, save_as_action_,
                 close_selected_action_, extract_action_, undo_action_, redo_action_, batch_replace_action_,
@@ -619,6 +625,7 @@ void MainWindow::create_menus(QMenuBar* menu_bar) {
     QMenu* tools_menu = localized(menu_bar->addMenu(QString()), Text::MainTools, &QMenu::setTitle);
     tools_menu->addAction(event_search_action_);
     tools_menu->addAction(converter_action_);
+    tools_menu->addAction(xorpad_tool_action_);
     localized(tools_menu->addAction(icons::get(QStringLiteral("dump")), QString(), this,
                                     [this] { show_fnv_dialog(this, *session_); }),
               Text::FnvTitle);
@@ -864,6 +871,15 @@ void MainWindow::show_xorpad_bases() {
     xorpad_bases_->show();
     xorpad_bases_->raise();
     xorpad_bases_->activateWindow();
+}
+
+void MainWindow::show_xorpad_tool() {
+    if (!xorpad_tool_) {
+        xorpad_tool_ = new XorpadToolDialog(*session_, this);
+    }
+    xorpad_tool_->show();
+    xorpad_tool_->raise();
+    xorpad_tool_->activateWindow();
 }
 
 // Icons only; it is dragged to any side of the window or out of it.

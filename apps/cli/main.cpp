@@ -22,6 +22,9 @@ int run(Options& options) {
     if (options.command == "convert") {
         return convert(options);
     }
+    if (options.command == "xorpad") {
+        return xorpad(options);
+    }
     if (options.command == "find") {
         return find(options);
     }

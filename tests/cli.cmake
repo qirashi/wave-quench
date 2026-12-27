@@ -227,3 +227,51 @@ endif()
 
 run(0 apply "${xorpad_dir}/enc.wqmod" --bank-header plain -o "${xorpad_dir}/plain")
 run(0 info "${xorpad_dir}/plain/TestBank.bnk")
+
+# Standalone `xorpad` command checks.
+set(xorpad_cli_dir "${WORK}/xorpad-cli")
+file(REMOVE_RECURSE "${xorpad_cli_dir}")
+file(MAKE_DIRECTORY "${xorpad_cli_dir}/in/sub")
+file(COPY_FILE "${bank}" "${xorpad_cli_dir}/in/top.bnk")
+file(COPY_FILE "${bank}" "${xorpad_cli_dir}/in/sub/nested.bnk")
+
+run(2 xorpad "${xorpad_cli_dir}/in/top.bnk")
+run(2 xorpad "${xorpad_cli_dir}/in/top.bnk" --xorpad "${xorpad_key}" --encrypt --decrypt)
+
+run(0 xorpad "${xorpad_cli_dir}/in/top.bnk" --xorpad "${xorpad_key}" --encrypt -o "${xorpad_cli_dir}/single")
+run(1 info "${xorpad_cli_dir}/single/top.bnk")
+run(0 info "${xorpad_cli_dir}/single/top.bnk" --xorpad "${xorpad_key}")
+
+run(0 xorpad "${xorpad_cli_dir}/single/top.bnk" --xorpad "${xorpad_key}" --encrypt)
+if(NOT output MATCHES "0 encrypted, 1 skipped, 0 failed")
+    message(FATAL_ERROR "Expected idempotent xorpad re-encrypt output: ${output}")
+endif()
+
+set(wrong_xorpad_key "${xorpad_cli_dir}/wrong-xorpad.bin")
+if(WIN32)
+    execute_process(COMMAND powershell -NoProfile -Command
+        "[IO.File]::WriteAllBytes('${wrong_xorpad_key}', [byte[]](0,0,0,0,0,0,0,0,172,188,17,146,56,112,16,163,152,98,207,201,153,71,224,9))"
+        COMMAND_ERROR_IS_FATAL ANY)
+else()
+    execute_process(COMMAND python3 -c
+        "open('${wrong_xorpad_key}','wb').write(bytes([0,0,0,0,0,0,0,0,172,188,17,146,56,112,16,163,152,98,207,201,153,71,224,9]))"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+run(1 xorpad "${xorpad_cli_dir}/single/top.bnk" --xorpad "${wrong_xorpad_key}" --decrypt)
+
+run(0 xorpad "${xorpad_cli_dir}/single/top.bnk" --xorpad "${xorpad_key}" --decrypt --backup)
+if(NOT EXISTS "${xorpad_cli_dir}/single/top.bnk.bak")
+    message(FATAL_ERROR "Expected backup file after in-place xorpad --decrypt --backup")
+endif()
+run(0 info "${xorpad_cli_dir}/single/top.bnk")
+
+run(0 xorpad "${xorpad_cli_dir}/in" --xorpad "${xorpad_key}" --top-only -o "${xorpad_cli_dir}/flat")
+if(NOT EXISTS "${xorpad_cli_dir}/flat/top.bnk" OR EXISTS "${xorpad_cli_dir}/flat/sub/nested.bnk")
+    message(FATAL_ERROR "Expected --top-only to process only top-level banks")
+endif()
+run(0 xorpad "${xorpad_cli_dir}/in" --xorpad "${xorpad_key}" -o "${xorpad_cli_dir}/rec")
+if(NOT EXISTS "${xorpad_cli_dir}/rec/top.bnk" OR NOT EXISTS "${xorpad_cli_dir}/rec/sub/nested.bnk")
+    message(FATAL_ERROR "Expected recursive folder mode to preserve subfolder layout")
+endif()
+run(1 info "${xorpad_cli_dir}/rec/sub/nested.bnk")
+run(0 info "${xorpad_cli_dir}/rec/sub/nested.bnk" --xorpad "${xorpad_key}")

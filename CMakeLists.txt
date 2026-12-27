@@ -248,6 +248,8 @@ add_library(wavequench_core STATIC
     src/core/workspace_media.cpp
     src/core/workspace_save.cpp
     src/core/workspace_structure.cpp
+    src/core/xorpad_apply.cpp
+    src/core/xorpad_apply.h
     src/core/zip_archive.cpp
     src/core/zip_archive.h
 )
@@ -410,6 +412,7 @@ add_executable(wavequench_cli
     apps/cli/replace.cpp
     apps/cli/variant.cpp
     apps/cli/wav.cpp
+    apps/cli/xorpad.cpp
 )
 if(WIN32)
     set_target_properties(wavequench_cli PROPERTIES OUTPUT_NAME WaveQuenchCLI)
@@ -611,6 +614,8 @@ add_library(wavequench_gui STATIC
     apps/gui/xorpad_bases_dialog.h
     apps/gui/xorpad_store.cpp
     apps/gui/xorpad_store.h
+    apps/gui/xorpad_tool_dialog.cpp
+    apps/gui/xorpad_tool_dialog.h
     apps/gui/xorpad_updater.cpp
     apps/gui/xorpad_updater.h
 )

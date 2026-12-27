@@ -76,3 +76,18 @@ WaveQuenchCLI.exe apply my-mod.wqmod --bank-header plain -o debug-out
 ```
 
 Флаг `--bank-header` работает и при экспорте проекта Wwise (`project`): подробнее см. в [справке по экспорту проекта Wwise](project-format.md#шифрование-генерируемых-банков-xorpad).
+
+## Пакетное применение xorpad.bin к банкам
+
+Чтобы зашифровать или расшифровать заголовки `BKHD` у выбранных файлов `.bnk` или целой папки без открытия проекта:
+
+- В GUI откройте **Утилиты → Применить XOR-ключ…**.
+- В CLI используйте команду `xorpad` (без `-o` файлы изменяются на месте; `--backup` один раз сохраняет `.bak` перед правкой на месте):
+
+```bat
+WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --encrypt -o out
+WaveQuenchCLI.exe xorpad "banks" --xorpad xorpad.bin --decrypt --backup
+WaveQuenchCLI.exe xorpad a.bnk b.bnk --xorpad xorpad.bin --top-only -o out
+```
+
+Банки, уже находящиеся в нужном состоянии, пропускаются автоматически.

@@ -68,6 +68,9 @@ int usage() {
                  "  " WAVEQUENCH_CLI_NAME
                  " convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
                  "                 [encoding] [--top-only] [--skip-existing] [--like <file.wem>]\n"
+                 "  " WAVEQUENCH_CLI_NAME
+                 " xorpad  <banks or folders...> --xorpad <file> [--encrypt|--decrypt]\n"
+                 "                 [-o <folder>] [--top-only] [--backup]\n"
                  "files are .bnk, .pck, <id>.wem or folders with them; a --wem that isn't\n"
                  "a .wem (wav, ogg, flac, mp3...) is encoded like the original\n"
                  "encoding: --bits 16|24|32 (WAV; FLAC 16|24), --quality -1..10 (Ogg, default 6),\n"
@@ -76,6 +79,9 @@ int usage() {
                  "          0 best, default 2), --rate <Hz>, --channels <n>; without them the source's\n"
                  "convert --format wem: a new Wwise Vorbis .wem, mono or stereo, 8000-48000 Hz;\n"
                  "          --like: each encoded like that .wem (its codec, rate and channels)\n"
+                 "xorpad: encrypt (default) or decrypt BKHD headers of .bnk files; without -o edits files in place\n"
+                 "          (--backup writes a .bak copy once before in-place edits; banks already in the target state "
+                 "are skipped)\n"
                  "extract --names: files \"<source, sound or event name> [<id>]\" instead of \"<id>\"\n"
                  "replace --folder: \"<id>\", \"<name> [<id>]\", \"<event>\", \"<sound>\" or \"<source .wav>\"\n"
                  "          find their .wem;\n"
@@ -343,6 +349,21 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.top_only = true;
         } else if (arg == "--skip-existing") {
             options.skip_existing = true;
+        } else if (arg == "--encrypt") {
+            if (options.command != "xorpad" || options.xorpad_action == wq::XorpadAction::Decrypt) {
+                return std::nullopt;
+            }
+            options.xorpad_action = wq::XorpadAction::Encrypt;
+        } else if (arg == "--decrypt") {
+            if (options.command != "xorpad" || options.xorpad_action == wq::XorpadAction::Encrypt) {
+                return std::nullopt;
+            }
+            options.xorpad_action = wq::XorpadAction::Decrypt;
+        } else if (arg == "--backup") {
+            if (options.command != "xorpad") {
+                return std::nullopt;
+            }
+            options.backup = true;
         } else {
             options.inputs.push_back(args[i]);
         }

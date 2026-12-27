@@ -2,6 +2,7 @@
 #include "core/fnv_search.h"
 #include "core/name_bases.h"
 #include "core/version_compare.h"
+#include "core/xorpad_apply.h"
 
 #include <wwiser/fnv.h>
 #include <wwiser/parser.h>
@@ -13,12 +14,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -424,4 +427,234 @@ TEST_CASE("read_name_base_text parses version tags and rejects HTML") {
 
     const NameBase html = read_name_base_text("<!doctype html><html><body>Error</body></html>\n", "error.wqn");
     CHECK(html.names.empty());
+}
+
+TEST_CASE("validate_xorpad checks length, zero prefix, and version mask") {
+    CHECK(validate_xorpad({}) == XorpadKeyError::Empty);
+    const std::vector<std::uint8_t> short_key(11, 0);
+    CHECK(validate_xorpad(short_key) == XorpadKeyError::TooShort);
+
+    std::vector<std::uint8_t> bad_prefix(24, 0);
+    bad_prefix[3] = 1;
+    bad_prefix[8] = 0x97;
+    bad_prefix[10] = 0xF5;
+    CHECK(validate_xorpad(bad_prefix) == XorpadKeyError::NonZeroPrefix);
+
+    const std::vector<std::uint8_t> zero_mask(24, 0);
+    CHECK(validate_xorpad(zero_mask) == XorpadKeyError::ZeroVersionMask);
+
+    // Real WoT 24-byte key layout: 8 zero bytes + 4 x u32 masks.
+    const std::vector<std::uint8_t> valid_key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x97, 0xB2, 0xF5, 0xD2, 0x7E, 0xA8, 0x7D, 0xC5,
+        0x03, 0x05, 0x0C, 0xD1, 0xD4, 0x03, 0x04, 0x6B,
+    };
+    CHECK(validate_xorpad(valid_key) == XorpadKeyError::None);
+}
+
+TEST_CASE("apply_xorpad encrypts, decrypts, skips idempotently, rejects bad files, and handles backups") {
+    TempDir dir("wq_xorpad_apply_test");
+    const std::vector<std::uint8_t> key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x97, 0xB2, 0xF5, 0xD2, 0x7E, 0xA8, 0x7D, 0xC5,
+        0x03, 0x05, 0x0C, 0xD1, 0xD4, 0x03, 0x04, 0x6B,
+    };
+    const std::vector<std::uint8_t> other_key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xAC, 0xBC, 0x11, 0x92, 0x38, 0x70, 0x10, 0xA3,
+        0x98, 0x62, 0xCF, 0xC9, 0x99, 0x47, 0xE0, 0x09,
+    };
+
+    const std::vector<std::uint8_t> wem{'R', 'I', 'F', 'F', 1, 2, 3, 4};
+    const auto original = simple_event_bank(12345, 1001, 2002, 3003, 5005, wem);
+    const auto bank_path = dir.path / "test.bnk";
+    write_bytes_file(bank_path, original);
+
+    const auto read_file = [](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary | std::ios::ate);
+        REQUIRE(in.good());
+        std::vector<std::uint8_t> data(static_cast<std::size_t>(in.tellg()));
+        in.seekg(0);
+        in.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+        return data;
+    };
+
+    // Encrypt in-place with backup.
+    auto jobs = plan_xorpad_files(std::array{bank_path});
+    REQUIRE(jobs.size() == 1);
+    const auto enc_report = apply_xorpad(jobs, key, {XorpadAction::Encrypt, true});
+    CHECK(enc_report.processed == 1);
+    CHECK(enc_report.skipped == 0);
+    CHECK(enc_report.failures.empty());
+    CHECK_FALSE(enc_report.cancelled);
+
+    const auto encrypted = read_file(bank_path);
+    CHECK(encrypted != original);
+    CHECK(read_file(fs::path(bank_path).concat(".bak")) == original);
+
+    // Without key, wwiser refuses the encrypted bank; with key it parses cleanly.
+    CHECK_THROWS(wwiser::parse_bank_file(bank_path, wwiser::ParseOptions{.search_xorpad = false}));
+    const auto parsed = wwiser::parse_bank_file(bank_path, wwiser::ParseOptions{.xorpad = key, .search_xorpad = false});
+    REQUIRE(parsed != nullptr);
+    CHECK(parsed->error_count() == 0);
+    CHECK(parsed->id() == 12345);
+
+    // Re-encrypting is idempotent (skipped) and does not overwrite .bak.
+    const auto enc_again = apply_xorpad(jobs, key, {XorpadAction::Encrypt, true});
+    CHECK(enc_again.processed == 0);
+    CHECK(enc_again.skipped == 1);
+    CHECK(enc_again.failures.empty());
+    CHECK(read_file(fs::path(bank_path).concat(".bak")) == original);
+
+    // Wrong key fails without altering the file.
+    const auto wrong_key_report = apply_xorpad(jobs, other_key, {XorpadAction::Decrypt, false});
+    CHECK(wrong_key_report.processed == 0);
+    CHECK(wrong_key_report.skipped == 0);
+    REQUIRE(wrong_key_report.failures.size() == 1);
+    CHECK(wrong_key_report.failures.front().failure == XorpadFailureKind::DifferentKey);
+    CHECK(read_file(bank_path) == encrypted);
+
+    // Decrypt restores original bytes identically.
+    const auto dec_report = apply_xorpad(jobs, key, {XorpadAction::Decrypt, false});
+    CHECK(dec_report.processed == 1);
+    CHECK(dec_report.skipped == 0);
+    CHECK(dec_report.failures.empty());
+    CHECK(read_file(bank_path) == original);
+
+    // Re-decrypting plain bank skips.
+    const auto dec_again = apply_xorpad(jobs, key, {XorpadAction::Decrypt, false});
+    CHECK(dec_again.processed == 0);
+    CHECK(dec_again.skipped == 1);
+    CHECK(dec_again.failures.empty());
+
+    // Non-bank and too-short files fail without modification.
+    const auto bad_bank = dir.path / "not_a_bank.bnk";
+    const std::vector<std::uint8_t> not_bank{'N', 'O', 'P', 'E', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    write_bytes_file(bad_bank, not_bank);
+    const auto tiny_bank = dir.path / "tiny.bnk";
+    const std::vector<std::uint8_t> tiny{'B', 'K', 'H', 'D', 1, 2};
+    write_bytes_file(tiny_bank, tiny);
+    const auto bad_report = apply_xorpad(plan_xorpad_files(std::array{bad_bank, tiny_bank}), key,
+                                         {XorpadAction::Encrypt, false});
+    REQUIRE(bad_report.failures.size() == 2);
+    CHECK(bad_report.failures[0].failure == XorpadFailureKind::NotABank);
+    CHECK(bad_report.failures[1].failure == XorpadFailureKind::TooShort);
+    CHECK(read_file(bad_bank) == not_bank);
+    CHECK(read_file(tiny_bank) == tiny);
+
+    // Invalid key throws.
+    CHECK_THROWS_AS(apply_xorpad(jobs, {}, {XorpadAction::Encrypt, false}), std::invalid_argument);
+
+    // Pre-cancelled stop token stops immediately.
+    std::stop_source stop;
+    stop.request_stop();
+    const auto cancelled = apply_xorpad(jobs, key, {XorpadAction::Encrypt, false}, {}, stop.get_token());
+    CHECK(cancelled.cancelled);
+    CHECK(cancelled.processed == 0);
+}
+
+TEST_CASE("plan_xorpad_folder and plan_xorpad_files handle structure, collisions, and big-endian banks") {
+    TempDir dir("wq_xorpad_plan_test");
+    const auto in_dir = dir.path / "in";
+    const auto out_dir = dir.path / "out";
+    const std::vector<std::uint8_t> wem{'R', 'I', 'F', 'F', 1, 2, 3, 4};
+    const auto bank = simple_event_bank(1, 1001, 2002, 3003, 5005, wem);
+
+    const auto root_bnk = in_dir / "main.bnk";
+    const auto ru_bnk = in_dir / "ru" / "voiceover.bnk";
+    const auto en_bnk = in_dir / "en" / "voiceover.bnk";
+    write_bytes_file(root_bnk, bank);
+    write_bytes_file(ru_bnk, bank);
+    write_bytes_file(en_bnk, bank);
+
+    const auto flat_jobs = plan_xorpad_folder(in_dir, false, out_dir);
+    REQUIRE(flat_jobs.size() == 1);
+    CHECK(flat_jobs.front().destination == out_dir / "main.bnk");
+
+    const auto rec_jobs = plan_xorpad_folder(in_dir, true, out_dir);
+    REQUIRE(rec_jobs.size() == 3);
+    const std::vector<std::uint8_t> key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x97, 0xB2, 0xF5, 0xD2, 0x7E, 0xA8, 0x7D, 0xC5,
+        0x03, 0x05, 0x0C, 0xD1, 0xD4, 0x03, 0x04, 0x6B,
+    };
+    const auto report = apply_xorpad(rec_jobs, key, {XorpadAction::Encrypt, false});
+    CHECK(report.processed == 3);
+    CHECK(report.failures.empty());
+    CHECK(fs::exists(out_dir / "main.bnk"));
+    CHECK(fs::exists(out_dir / "ru" / "voiceover.bnk"));
+    CHECK(fs::exists(out_dir / "en" / "voiceover.bnk"));
+
+    // Colliding filenames preserve relative paths under their common parent.
+    const auto collided = plan_xorpad_files(std::array{ru_bnk, en_bnk}, dir.path / "collided");
+    REQUIRE(collided.size() == 2);
+    CHECK(collided[0].destination == dir.path / "collided" / "ru" / "voiceover.bnk");
+    CHECK(collided[1].destination == dir.path / "collided" / "en" / "voiceover.bnk");
+
+    // Big-endian BKHD round-trip.
+    const std::vector<std::uint8_t> be_bank{
+        'B', 'K', 'H', 'D',
+        0x00, 0x00, 0x00, 0x14,  // size = 20 (big-endian)
+        0x00, 0x00, 0x00, 0x87,  // version = 135 (big-endian)
+        0x00, 0x00, 0x30, 0x39,  // bank id
+        0x00, 0x00, 0x00, 0x00,  // language id
+        0x00, 0x00, 0x00, 0x10,  // flags
+        0x00, 0x00, 0x00, 0x00,  // project id
+    };
+    const std::vector<std::uint8_t> be_key{
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xD2, 0xF5, 0xB2, 0x97, 0xC5, 0x7D, 0xA8, 0x7E,
+        0xD1, 0x0C, 0x05, 0x03, 0x6B, 0x04, 0x03, 0xD4,
+    };
+    const auto be_path = dir.path / "be.bnk";
+    write_bytes_file(be_path, be_bank);
+    const auto be_jobs = plan_xorpad_files(std::array{be_path});
+    CHECK(apply_xorpad(be_jobs, be_key, {XorpadAction::Encrypt, false}).processed == 1);
+    CHECK(apply_xorpad(be_jobs, be_key, {XorpadAction::Decrypt, false}).processed == 1);
+    std::ifstream in(be_path, std::ios::binary | std::ios::ate);
+    std::vector<std::uint8_t> be_after(static_cast<std::size_t>(in.tellg()));
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(be_after.data()), static_cast<std::streamsize>(be_after.size()));
+    CHECK(be_after == be_bank);
+}
+
+TEST_CASE("plan_xorpad_inputs handles single folder, loose files, and mixed inputs") {
+    TempDir dir("wq_xorpad_inputs_test");
+    const auto dir_a = dir.path / "dir_a";
+    const auto dir_b = dir.path / "dir_b";
+    const auto loose = dir.path / "loose.bnk";
+    const auto out_dir = dir.path / "out";
+    const std::vector<std::uint8_t> wem{'R', 'I', 'F', 'F', 1, 2, 3, 4};
+    const auto bank = simple_event_bank(1, 1001, 2002, 3003, 5005, wem);
+
+    write_bytes_file(dir_a / "a.bnk", bank);
+    write_bytes_file(dir_a / "sub" / "a_sub.bnk", bank);
+    write_bytes_file(dir_b / "b.bnk", bank);
+    write_bytes_file(loose, bank);
+
+    // Single folder delegates to plan_xorpad_folder.
+    const auto single_dir = plan_xorpad_inputs(std::array{dir_a}, false, out_dir);
+    REQUIRE(single_dir.size() == 1);
+    CHECK(single_dir.front().destination == out_dir / "a.bnk");
+
+    // Loose files delegate to plan_xorpad_files.
+    const auto loose_only = plan_xorpad_inputs(std::array{loose, dir_b / "b.bnk"}, true, out_dir);
+    REQUIRE(loose_only.size() == 2);
+    CHECK(loose_only[0].destination == out_dir / "loose.bnk");
+    CHECK(loose_only[1].destination == out_dir / "b.bnk");
+
+    // Mixed inputs: each folder gets its own leaf directory under output; duplicates dropped.
+    const auto mixed_out = plan_xorpad_inputs(std::array{dir_a, dir_b, loose, dir_b / "b.bnk"}, true, out_dir);
+    REQUIRE(mixed_out.size() == 4);
+    CHECK(mixed_out[0].destination == out_dir / "dir_a" / "a.bnk");
+    CHECK(mixed_out[1].destination == out_dir / "dir_a" / "sub" / "a_sub.bnk");
+    CHECK(mixed_out[2].destination == out_dir / "dir_b" / "b.bnk");
+    CHECK(mixed_out[3].destination == out_dir / "loose.bnk");
+
+    // Mixed inputs in-place keep destination == source.
+    const auto mixed_inplace = plan_xorpad_inputs(std::array{dir_a, loose}, true);
+    REQUIRE(mixed_inplace.size() == 3);
+    for (const auto& job : mixed_inplace) {
+        CHECK(job.source == job.destination);
+    }
 }

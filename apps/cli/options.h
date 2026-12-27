@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/changes.h"
+#include "core/xorpad_apply.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -33,6 +34,8 @@ struct Options {
     bool recover_xorpad = false;
     std::optional<std::uint32_t> bank_version;  // restrict recovery to this BKHD version
     std::optional<wq::HeaderMode> bank_header;  // --bank-header keep|encrypt|plain
+    std::optional<wq::XorpadAction> xorpad_action;  // xorpad: --encrypt / --decrypt (default Encrypt)
+    bool backup = false;                            // xorpad: --backup (.bak before in-place edits)
     std::filesystem::path folder;  // replace: sounds matched by their names
     bool every_wem = false;        // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;
