@@ -8,6 +8,7 @@
 # Секция — банк, где событие есть (сначала WoT); в конце — события
 # шаблонов, которых нет ни в одном банке.
 # Дополнено из SoundbanksInfo.xml (WoT UE 2.0, Wwise v150).
+# Добавлено 39 имён по совпадениям FNV-1 с ID событий WoT EU 2.4.2.1 и 2.4.2.2.
 @version  1
 @name     World of Tanks + Мир танков
 @name:en  World of Tanks + Mir Tankov
@@ -58,7 +59,10 @@ gp_abl_charged_shot_reach_level_01
 gp_abl_charged_shot_reach_level_02
 gp_abl_charged_shot_reach_level_03
 gp_abl_charged_shot_start
+gp_abl_ct_activation_NPC
+gp_abl_ct_activation_PC
 gp_abl_ct_deactivation_npc
+gp_abl_ct_deactivation_PC
 gp_abl_flm_move_down
 gp_abl_flm_move_stop_down
 gp_abl_flm_move_stop_up
@@ -156,6 +160,10 @@ gui_abl_concentration_start
 gui_abl_concentration_start_loop
 gui_abl_concentration_stop
 gui_abl_concentration_stop_utility
+gui_abl_ct_blocked
+gui_abl_ct_button_not_ready
+gui_abl_ct_button_trigger
+gui_abl_ct_ready
 gui_abl_flm_charge_complete
 gui_abl_flm_start
 gui_abl_gun_heating_marker
@@ -212,7 +220,11 @@ gui_abl_scs_chrgble_to_nonchrgble
 gui_abl_scs_finish
 gui_abl_scs_nonchrgble_to_chrgble
 gui_abl_scs_stop_utility
+gui_abl_sp_ready
+gui_abl_sp_start
 gui_abl_sp_utility_stop
+gui_abl_sp_warning
+gui_abl_sp_warning_off
 gui_abl_stab_stack_gain
 gui_abl_stab_stack_limit_reached
 gui_abl_stab_stack_pause
@@ -231,6 +243,7 @@ gui_abl_stance_shooting_full
 gui_abl_stance_shooting_on_pc
 gui_abl_stance_turbo_full
 gui_abl_stance_turbo_on_pc
+gui_abl_swmt_not_ready
 gui_abl_swmt_stop_utility
 gui_abl_tda_blindshot
 gui_abl_tda_enemy_spotted
@@ -1690,6 +1703,7 @@ style_cust_F108_Panhard_PC
 style_cust_G177_E65_Zwilling_W25_engine_NPC
 style_cust_G177_E65_Zwilling_W25_engine_PC
 style_cust_G183_gun_smoke
+style_cust_G183_radar
 style_cust_G89_engine_NPC
 style_cust_G89_engine_PC
 style_cust_GB100_Manticore_BXI_eye_blink
@@ -2662,8 +2676,10 @@ inf_shells_detonation_small
 # [fast_guns]
 gun_rld_auto_shoot_20_49
 gun_rld_auto_shoot_50_75
+gun_rld_auto_shoot_85_107
 gun_rld_intuition_auto_shoot_20_49
 gun_rld_intuition_auto_shoot_50_75
+gun_rld_intuition_auto_shoot_85_107
 imp_auto_shoot_20_49_critical_HE_NPC_PC
 imp_auto_shoot_20_49_critical_NPC_PC
 imp_auto_shoot_20_49_not_pierce_HE_NPC_PC
@@ -2676,6 +2692,14 @@ imp_auto_shoot_50_75_not_pierce_HE_NPC_PC
 imp_auto_shoot_50_75_not_pierce_NPC_PC
 imp_auto_shoot_50_75_pierce_HE_NPC_PC
 imp_auto_shoot_50_75_pierce_NPC_PC
+imp_auto_shoot_85_107_critical_HE_NPC_PC
+imp_auto_shoot_85_107_critical_NPC_PC
+imp_auto_shoot_85_107_not_pierce_HE_NPC_PC
+imp_auto_shoot_85_107_not_pierce_NPC_PC
+imp_auto_shoot_85_107_pierce_HE_NPC_PC
+imp_auto_shoot_85_107_pierce_NPC_PC
+psb_auto_shoot_85_107_NPC
+psb_auto_shoot_85_107_PC
 psb_auto_shoot_NPC
 psb_auto_shoot_PC
 wpn_auto_shoot_20_49_NPC_single_shot
@@ -3156,6 +3180,20 @@ pm_operation_10_stage_4
 pm_operation_10_stage_6
 pm_operation_10_stage_8
 pm_operation_10_stage_9
+pm_operation_11_stage_1
+pm_operation_11_stage_10
+pm_operation_11_stage_11
+pm_operation_11_stage_12
+pm_operation_11_stage_13
+pm_operation_11_stage_14
+pm_operation_11_stage_15
+pm_operation_11_stage_2
+pm_operation_11_stage_3
+pm_operation_11_stage_4
+pm_operation_11_stage_5
+pm_operation_11_stage_7
+pm_operation_11_stage_8
+pm_operation_11_stage_9
 pm_operation_8_stage_11
 pm_operation_8_stage_12
 pm_operation_8_stage_13
@@ -4889,6 +4927,7 @@ vo_loader_killed
 vo_radio_damaged
 vo_radioman_killed
 vo_start_battle
+vo_surveying_devices_crit_damaged
 vo_surveying_devices_damaged
 vo_surveying_devices_destroyed
 vo_surveying_devices_functional
@@ -5642,6 +5681,7 @@ vo_vid_pm_intro
 vo_vid_pm_o08
 vo_vid_pm_o09
 vo_vid_pm_o10
+vo_vid_pm_o11
 
 # [personal_reserves]
 personal_reserves
