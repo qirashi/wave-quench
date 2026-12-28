@@ -545,6 +545,22 @@ void Session::apply_pending_project() {
     try {
         const wq::ZipReader archive(mod_project_file_);
         const auto results = wq::apply_mod_project(workspace_, project, archive, wq::audio::encode_replacement);
+        preserved_game_folder_ = project.game_folder;
+        preserved_files_.clear();
+        for (const auto& file : project.files) {
+            if (!wq::find_project_file(workspace_, project.game_folder, file)) {
+                preserved_files_.push_back(file);
+            }
+        }
+        preserved_changes_.clear();
+        std::size_t applied_count = 0;
+        for (const auto& result : results) {
+            if (result.status == wq::ApplyStatus::Skipped) {
+                preserved_changes_.push_back({applied_count, project.changes.at(result.record)});
+            } else {
+                ++applied_count;
+            }
+        }
         log_apply_results(project, results);
     } catch (const std::exception& e) {
         log(wwiser::LogLevel::Error, tx(Text::SessionModProjectNotOpened).arg(qs(e.what())));
@@ -601,6 +617,9 @@ std::optional<QString> Session::save_mod_project(const QString& file, const wq::
         source.voice_language = voice_language_key(workspace_, *id);
     }
     source.previous = mod_project_file_;
+    source.preserved_game_folder = preserved_game_folder_;
+    source.preserved_files = preserved_files_;
+    source.preserved_changes = preserved_changes_;
     std::vector<std::filesystem::path> missing;
     try {
         wq::save_mod_project(workspace_, source, path, missing);
@@ -688,6 +707,9 @@ void Session::clear() {
     }
     saved_edit_count_ = workspace_.edit_count();
     mod_project_file_.clear();
+    preserved_game_folder_.clear();
+    preserved_files_.clear();
+    preserved_changes_.clear();
     pending_project_.reset();
     project_folder_.clear();
     names_ = {};

@@ -162,8 +162,9 @@ void Workspace::record_field(const wwiser::FieldRef& field, wwiser::FieldValue v
     }
     const std::optional<std::size_t> offset = block ? std::optional(block->offset) : std::nullopt;
     auto address = address_of(field);
-    auto existing = live_field_change(
-        *bank, [&](const Change& change) { return change.field == address && same_block(change, offset); });
+    auto existing = live_field_change(*bank, [&](const Change& change) {
+        return change.field == address && same_block(change, offset) && change.media_id == media_id;
+    });
     if (existing && !blockers(*existing).empty()) {
         existing.reset();  // keep the earlier edit ordered before its cross-file blocker
     }

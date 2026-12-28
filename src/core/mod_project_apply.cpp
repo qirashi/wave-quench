@@ -144,7 +144,8 @@ private:
                                 std::move(wem),
                                 wwiser::utf8_to_path(records[first].source_path),
                                 {},
-                                std::move(copies)});
+                                std::move(copies),
+                                records[first].source});
         workspace_.replace_media(std::move(replacements));
         const auto status = reason == ApplyReason::None ? ApplyStatus::Applied : ApplyStatus::Warning;
         for (std::size_t i = first; i < end; ++i) {
@@ -206,6 +207,7 @@ private:
         options.storage = record.storage;
         options.sound_id = record.object;
         options.media_id = record.media;
+        options.archive_source = record.source;
         if (record.package) {
             const auto package = file_of(*record.package);
             if (package.kind != FileKind::Package) {

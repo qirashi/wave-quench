@@ -79,15 +79,48 @@ std::vector<MediaJob> bank_media_jobs(const Workspace& workspace, std::span<cons
             continue;
         }
         const fs::path folder = workspace.banks()[*index].input.file.stem();
+        const auto prefetched = prefetched_media(*bank);
+        const auto bank_lang = workspace.bank_language(*bank);
+        const auto pick_streamed = [&](std::int64_t id) -> std::optional<MediaLocation> {
+            std::optional<MediaLocation> sfx;
+            std::optional<MediaLocation> voiced;
+            std::optional<MediaLocation> fallback;
+            for (const auto& copy : workspace.locate_media(id)) {
+                if (copy.file.kind == FileKind::Bank || copy.prefetch) {
+                    continue;
+                }
+                const auto lang = workspace.copy_language(copy);
+                if (lang == bank_lang) {
+                    return copy;
+                }
+                if (lang == 0 && !sfx) {
+                    sfx = copy;
+                }
+                if (workspace.in_voice_language(copy) && !voiced) {
+                    voiced = copy;
+                }
+                if (!fallback) {
+                    fallback = copy;
+                }
+            }
+            if (sfx) {
+                return sfx;
+            }
+            if (voiced) {
+                return voiced;
+            }
+            return fallback;
+        };
         std::unordered_set<std::int64_t> seen;
         for (const auto& entry : wwiser::bank_media(*bank)) {
             if (seen.insert(entry.id).second) {
-                jobs.push_back({folder, entry.id, std::nullopt});
+                MediaLocation own{{FileKind::Bank, *index}, entry.id, 0, entry.size, prefetched.contains(entry.id)};
+                jobs.push_back({folder, entry.id, own.prefetch ? pick_streamed(entry.id).value_or(own) : own});
             }
         }
         for (const auto id : streamed_media(*bank)) {
             if (seen.insert(id).second) {
-                jobs.push_back({folder, id, std::nullopt});
+                jobs.push_back({folder, id, pick_streamed(id)});
             }
         }
     }
@@ -98,7 +131,7 @@ std::vector<MediaJob> all_media_jobs(const Workspace& workspace) {
     auto jobs = bank_media_jobs(workspace, workspace.roots());
     std::set<LocationKey> taken;
     for (const auto& job : jobs) {
-        if (const auto copy = workspace.preferred_copy(job.id)) {
+        if (const auto copy = job.location ? job.location : workspace.preferred_copy(job.id)) {
             taken.insert(key(*copy));
         }
     }

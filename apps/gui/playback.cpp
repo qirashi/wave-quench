@@ -26,35 +26,36 @@ float gain(int percent) {
     return level * level;
 }
 
-// The change of a .wem, preferring one with its whole original: a bank may
-// have kept only the start. `latest` picks the newest replacement; otherwise
-// the earliest recorded change holds the pre-edit original.
-const wq::Change* media_change(const wq::Workspace& workspace, std::int64_t id, bool latest) {
-    const wq::Change* found = nullptr;
-    const auto& changes = workspace.changes();
-    const auto check = [&](const wq::Change& change) -> const wq::Change* {
-        if (change.kind == wq::ChangeKind::Media && change.location.id == id) {
-            if (!change.location.prefetch) {
-                return &change;
-            }
-            found = found ? found : &change;
-        }
-        return nullptr;
+QString location_key(const wq::MediaLocation& loc) {
+    return QStringLiteral("%1:%2:%3:%4")
+        .arg(static_cast<int>(loc.file.kind))
+        .arg(loc.file.index)
+        .arg(loc.id)
+        .arg(loc.language);
+}
+
+// The change matching a specific copy of a .wem. `latest` picks the newest
+// replacement; otherwise the earliest recorded change holds the pre-edit original.
+const wq::Change* copy_change(const wq::Workspace& workspace, const wq::MediaLocation& copy, bool latest) {
+    const auto matches = [&](const wq::Change& change) {
+        return change.kind == wq::ChangeKind::Media && change.location.file == copy.file &&
+               change.location.id == copy.id && change.location.language == copy.language;
     };
+    const auto& changes = workspace.changes();
     if (latest) {
         for (std::size_t i = changes.size(); i-- > 0;) {
-            if (const auto* hit = check(changes[i])) {
-                return hit;
+            if (matches(changes[i])) {
+                return &changes[i];
             }
         }
     } else {
         for (const auto& change : changes) {
-            if (const auto* hit = check(change)) {
-                return hit;
+            if (matches(change)) {
+                return &change;
             }
         }
     }
-    return found;
+    return nullptr;
 }
 
 }  // namespace
@@ -97,25 +98,29 @@ Playback::~Playback() {
 
 Playback::Sound Playback::media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
-    return {QStringLiteral("wem:%1").arg(id), QStringLiteral("%1.wem").arg(id), [&workspace, id] {
-                if (const auto* change = media_change(workspace, id, true)) {
-                    return change->replacement.get();
-                }
-                const auto copy = workspace.preferred_copy(id);
-                if (!copy) {
+    const auto copy = workspace.preferred_copy(id);
+    const QString key = copy ? QStringLiteral("wem:%1").arg(location_key(*copy)) : QStringLiteral("wem:%1").arg(id);
+    return {key, QStringLiteral("%1.wem").arg(id), [&workspace, id, copy] {
+                const auto active = copy ? copy : workspace.preferred_copy(id);
+                if (!active) {
                     throw std::runtime_error("the .wem isn't in the open files");
                 }
-                return workspace.media_bytes(*copy);
+                if (const auto* change = copy_change(workspace, *active, true)) {
+                    return change->replacement.get();
+                }
+                return workspace.media_bytes(*active);
             }};
 }
 
 std::optional<Playback::Sound> Playback::original_media(std::int64_t id) const {
     const auto& workspace = session_.workspace();
-    if (!media_change(workspace, id, false)) {
+    const auto copy = workspace.preferred_copy(id);
+    if (!copy || !copy_change(workspace, *copy, false)) {
         return std::nullopt;
     }
-    return Sound{QStringLiteral("wem:%1:original").arg(id), QStringLiteral("%1.wem").arg(id), [&workspace, id] {
-                     const auto* change = media_change(workspace, id, false);
+    return Sound{QStringLiteral("wem:%1:original").arg(location_key(*copy)), QStringLiteral("%1.wem").arg(id),
+                 [&workspace, target = *copy] {
+                     const auto* change = copy_change(workspace, target, false);
                      if (!change) {
                          throw std::runtime_error("the .wem has no replacement any more");
                      }

@@ -13,6 +13,7 @@
 #include "object_kinds.h"
 #include "page_stack.h"
 #include "param_names.h"
+#include "playback.h"
 #include "property_editor.h"
 #include "qt_text.h"
 #include "session.h"
@@ -24,8 +25,10 @@
 #include "xorpad_updater.h"
 
 #include "core/effects.h"
+#include "core/field_path.h"
 #include "core/media_names.h"
 #include "core/object_params.h"
+#include "core/zip_archive.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -1583,6 +1586,145 @@ int main(int argc, char** argv) {
             wait_for([&] { return !session.busy(); }, "opening unrelated bank timed out");
             require(session.mod_project_file().empty(),
                     "opening an unrelated bank after closing the last file must not inherit the old project path");
+
+            // Regression #14: Playback returns the active voice language copy, not another language's replacement.
+            {
+                const auto make_wem = [](std::uint32_t ms, std::uint8_t fill) {
+                    const std::uint32_t data_size = (48000u * ms / 1000u) * 2u;
+                    std::vector<std::uint8_t> out;
+                    auto put_tag = [&](const char* tag) {
+                        out.insert(out.end(), tag, tag + 4);
+                    };
+                    auto put_u16 = [&](std::uint16_t v) {
+                        out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+                        out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+                    };
+                    auto put_u32 = [&](std::uint32_t v) {
+                        for (int b = 0; b < 4; ++b) {
+                            out.push_back(static_cast<std::uint8_t>((v >> (8 * b)) & 0xFF));
+                        }
+                    };
+                    put_tag("RIFF");
+                    put_u32(4 + 8 + 16 + 8 + data_size);
+                    put_tag("WAVE");
+                    put_tag("fmt ");
+                    put_u32(16);
+                    put_u16(1);
+                    put_u16(1);
+                    put_u32(48000);
+                    put_u32(96000);
+                    put_u16(2);
+                    put_u16(16);
+                    put_tag("data");
+                    put_u32(data_size);
+                    out.insert(out.end(), data_size, fill);
+                    return out;
+                };
+                const auto make_lang_bank = [&](std::uint32_t bank_id, std::uint32_t lang_hash,
+                                                const std::vector<std::uint8_t>& wem) {
+                    std::vector<std::uint8_t> out;
+                    auto put_chunk = [&](const char* tag, const std::vector<std::uint8_t>& body) {
+                        out.insert(out.end(), tag, tag + 4);
+                        const auto sz = static_cast<std::uint32_t>(body.size());
+                        for (int b = 0; b < 4; ++b) {
+                            out.push_back(static_cast<std::uint8_t>((sz >> (8 * b)) & 0xFF));
+                        }
+                        out.insert(out.end(), body.begin(), body.end());
+                    };
+                    auto push_u32 = [](std::vector<std::uint8_t>& v, std::uint32_t x) {
+                        for (int b = 0; b < 4; ++b) {
+                            v.push_back(static_cast<std::uint8_t>((x >> (8 * b)) & 0xFF));
+                        }
+                    };
+                    std::vector<std::uint8_t> bkhd;
+                    push_u32(bkhd, 135);
+                    push_u32(bkhd, bank_id);
+                    push_u32(bkhd, lang_hash);
+                    push_u32(bkhd, 0);
+                    push_u32(bkhd, 0);
+                    std::vector<std::uint8_t> didx;
+                    push_u32(didx, 30001);
+                    push_u32(didx, 0);
+                    push_u32(didx, static_cast<std::uint32_t>(wem.size()));
+                    std::vector<std::uint8_t> hirc;
+                    push_u32(hirc, 0);
+                    put_chunk("BKHD", bkhd);
+                    put_chunk("DIDX", didx);
+                    put_chunk("DATA", wem);
+                    put_chunk("HIRC", hirc);
+                    return out;
+                };
+                const auto write_bin = [](const QString& path, const std::vector<std::uint8_t>& bytes) {
+                    QDir().mkpath(QFileInfo(path).path());
+                    QFile f(path);
+                    require(f.open(QIODevice::WriteOnly), "could not write temp bank");
+                    f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<qint64>(bytes.size()));
+                };
+                const auto ru_wem = make_wem(50, 0x11);
+                const auto en_wem = make_wem(80, 0x22);
+                const auto ru_rep = make_wem(100, 0x33);
+                const auto lang_dir = work.filePath(QStringLiteral("langs"));
+                const auto ru_path = lang_dir + QStringLiteral("/ru/Voice.bnk");
+                const auto en_path = lang_dir + QStringLiteral("/en/Voice.bnk");
+                write_bin(ru_path, make_lang_bank(7001, wwiser::fnv::hash("ru"), ru_wem));
+                write_bin(en_path, make_lang_bank(7001, wwiser::fnv::hash("en"), en_wem));
+
+                session.close_all();
+                window.open({ru_path, en_path});
+                wait_for([&] { return !session.busy(); }, "localized banks load timed out");
+
+                session.set_voice_language(QStringLiteral("ru"));
+                require(!session.replace_media({wq::MediaReplacement{.id = 30001, .data = ru_rep}}).has_value(),
+                        "replacing ru voice failed");
+                Playback playback(session);
+                require(playback.media(30001).bytes() == ru_rep, "ru playback should return replacement");
+                require(playback.original_media(30001).has_value(), "ru original should exist");
+                require(playback.original_media(30001)->bytes() == ru_wem, "ru original bytes mismatch");
+
+                session.set_voice_language(QStringLiteral("en"));
+                require(playback.media(30001).bytes() == en_wem, "en playback must not return ru replacement");
+                require(!playback.original_media(30001).has_value(), "en must not show ru original");
+            }
+
+            // Regression #4: saving a partially applied project via Session preserves skipped records.
+            {
+                const auto part_dir = work.filePath(QStringLiteral("partial"));
+                QDir().mkpath(part_dir);
+                const auto bank_a = part_dir + QStringLiteral("/A.bnk");
+                const auto bank_b = part_dir + QStringLiteral("/B.bnk");
+                const auto part_proj = part_dir + QStringLiteral("/partial.wqmod");
+                QFile::copy(qs(saved.written.front()), bank_a);
+                QFile::copy(qs(saved.written.front()), bank_b);
+
+                session.close_all();
+                window.open({bank_a, bank_b});
+                wait_for([&] { return !session.busy(); }, "partial banks load timed out");
+                const auto* obj_a = session.workspace().hierarchy().object(kSound);
+                require(obj_a != nullptr, "obj_a missing");
+                require(!session.set_field(wq::object_params(*obj_a, "Loop").front().value, std::int64_t{4}),
+                        "edit A failed");
+                const auto* bank_b_root = session.workspace().banks()[1].root.get();
+                const auto* obj_b = wq::hirc_object(*bank_b_root, kSound);
+                require(obj_b != nullptr, "obj_b missing");
+                require(!session.set_field(wq::object_params(*obj_b, "Loop").front().value, std::int64_t{6}),
+                        "edit B failed");
+                require(!session.save_mod_project(part_proj, {}).has_value(), "save partial failed");
+
+                QFile::remove(bank_b);
+                session.close_all();
+                window.open({part_proj});
+                wait_for([&] { return !session.busy(); }, "reopen partial project timed out");
+                const auto* reopened_a = session.workspace().hierarchy().object(kSound);
+                require(reopened_a != nullptr, "reopened A missing");
+                require(!session.set_field(wq::object_params(*reopened_a, "Loop").front().value, std::int64_t{5}),
+                        "second edit on A failed");
+                require(!session.save_mod_project(part_proj, {}).has_value(), "resave partial project failed");
+
+                const wq::ZipReader reader(to_path(part_proj));
+                const auto reparsed = wq::read_mod_project(reader, to_path(part_proj));
+                require(reparsed.changes.size() == 2, "resaved partial project must retain skipped edit");
+                require(reparsed.changes[1].file.path == "B.bnk", "skipped edit for B.bnk missing");
+            }
 
             std::cout << "GUI compact reset, table remove, change display, undo, redo, save, reopen and Tier 1 "
                          "regressions passed\n";

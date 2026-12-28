@@ -98,37 +98,48 @@ public:
         return entry;
     }
 
-    // The entry of the sound at `path`; from the previous project if it
-    // isn't on the disk; empty if it is in neither.
-    std::string source(const std::filesystem::path& path, const std::string& wem_entry) {
-        if (path.empty()) {
-            return {};
+    // Copy an entry from the previous archive directly without re-encoding.
+    void carry(const std::string& entry, bool is_compressible) {
+        if (!entry.empty() && previous_ && previous_->contains(entry) && written_.insert(entry).second) {
+            zip_.add(entry, previous_->read(entry), is_compressible);
         }
-        if (const auto known = sources_.find(path); known != sources_.end()) {
-            return known->second;
-        }
-        std::string entry;
-        std::error_code error;
-        if (std::filesystem::is_regular_file(path, error)) {
-            entry = add_source(path, read_bytes(path));
-        } else if (const auto* record = previous_record(wem_entry)) {
-            entry = record->source;
-            if (written_.insert(entry).second) {
-                zip_.add(entry, previous_->read(entry), compressible(path));
-            }
-        } else {
-            missing_.push_back(path);
-        }
-        sources_.emplace(path, entry);
-        return entry;
     }
 
-private:
     // Only PCM shrinks; the other sounds are compressed already.
     static bool compressible(const std::filesystem::path& path) {
         return lowercase(generic_text(path.extension())) == ".wav";
     }
 
+    // The entry of the sound at `path`; from the previous project if it
+    // isn't on the disk (by `archive_source` first, then by `wem_entry`);
+    // empty if it is in neither.
+    std::string source(const std::filesystem::path& path, const std::string& wem_entry,
+                       const std::string& archive_source) {
+        if (path.empty() && archive_source.empty()) {
+            return {};
+        }
+        const std::pair key{path, archive_source};
+        if (const auto known = sources_.find(key); known != sources_.end()) {
+            return known->second;
+        }
+        std::string entry;
+        std::error_code error;
+        if (!path.empty() && std::filesystem::is_regular_file(path, error)) {
+            entry = add_source(path, read_bytes(path));
+        } else if (!archive_source.empty() && previous_ && previous_->contains(archive_source)) {
+            entry = archive_source;
+            carry(entry, compressible(path.empty() ? std::filesystem::path(entry) : path));
+        } else if (const auto* record = previous_record(wem_entry)) {
+            entry = record->source;
+            carry(entry, compressible(path.empty() ? std::filesystem::path(entry) : path));
+        } else if (!path.empty()) {
+            missing_.push_back(path);
+        }
+        sources_.emplace(key, entry);
+        return entry;
+    }
+
+private:
     std::string add_source(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
         std::string entry = std::format("sources/{}/{}", content_hash(bytes), generic_text(path.filename()));
         if (written_.insert(entry).second) {
@@ -152,7 +163,7 @@ private:
     const ModProject* previous_project_;
     std::vector<std::filesystem::path>& missing_;
     std::unordered_set<std::string> written_;
-    std::map<std::filesystem::path, std::string> sources_;
+    std::map<std::pair<std::filesystem::path, std::string>, std::string> sources_;
 };
 
 void copy_structure(const Change& change, ChangeRecord& record) {
@@ -252,7 +263,7 @@ std::optional<ChangeRecord> record_of(const Workspace& workspace, const Change& 
             }
             break;
     }
-    record.source = content.source(change.source, record.wem);
+    record.source = content.source(change.source, record.wem, change.archive_source);
     record.source_path = change.source.empty() ? std::string() : generic_text(change.source);
     return record;
 }
@@ -353,6 +364,21 @@ void save_mod_project(const Workspace& workspace, const ProjectSource& source, c
         project.xorpad_recovered = workspace.xorpad_recovered();
     }
     project.files = open_files(workspace, source.game_folder);
+    const auto rebase_file = [&](const ProjectFile& f) {
+        if (source.preserved_game_folder.empty() ||
+            file_key(source.preserved_game_folder) == file_key(source.game_folder)) {
+            return f;
+        }
+        ProjectFile rebased = f;
+        rebased.path = game_path_text(game_file_path(source.preserved_game_folder, f), source.game_folder);
+        return rebased;
+    };
+    for (const auto& preserved : source.preserved_files) {
+        const auto rebased = rebase_file(preserved);
+        if (std::ranges::find(project.files, rebased) == project.files.end()) {
+            project.files.push_back(rebased);
+        }
+    }
 
     std::optional<ZipReader> previous;
     ModProject previous_project;
@@ -363,9 +389,38 @@ void save_mod_project(const Workspace& workspace, const ProjectSource& source, c
     }
     ZipWriter zip(file);
     ArchiveContent content(zip, previous ? &*previous : nullptr, &previous_project, missing_sources);
+    std::vector<ChangeRecord> applied_records;
     for (const auto& change : workspace.changes()) {
         if (auto record = record_of(workspace, change, source.game_folder, content)) {
-            project.changes.push_back(std::move(*record));
+            applied_records.push_back(std::move(*record));
+        }
+    }
+    const auto append_preserved = [&](const PreservedChange& item) {
+        ChangeRecord record = item.record;
+        record.file = rebase_file(record.file);
+        if (record.package) {
+            record.package = rebase_file(*record.package);
+        }
+        content.carry(record.wem, false);
+        const std::string src_hint = record.source_path.empty() ? record.source : record.source_path;
+        content.carry(record.source, ArchiveContent::compressible(portable_path(src_hint)));
+        project.changes.push_back(std::move(record));
+    };
+    std::vector<bool> emitted(source.preserved_changes.size(), false);
+    for (std::size_t i = 0; i <= applied_records.size(); ++i) {
+        for (std::size_t p = 0; p < source.preserved_changes.size(); ++p) {
+            if (!emitted[p] && source.preserved_changes[p].after_applied == i) {
+                append_preserved(source.preserved_changes[p]);
+                emitted[p] = true;
+            }
+        }
+        if (i < applied_records.size()) {
+            project.changes.push_back(std::move(applied_records[i]));
+        }
+    }
+    for (std::size_t p = 0; p < source.preserved_changes.size(); ++p) {
+        if (!emitted[p]) {
+            append_preserved(source.preserved_changes[p]);
         }
     }
     const std::string text = json::write(project_to_json(project, file));

@@ -429,7 +429,14 @@ std::string ProjectBuilder::media_language(const MediaLocation& location) const 
         std::string name = workspace_.language_name(location.file, location.language);
         return name.empty() || lowercase(name) == "sfx" ? "SFX" : name;
     }
-    return "SFX";
+    const auto lang = workspace_.copy_language(location);
+    if (lang == 0) {
+        return "SFX";
+    }
+    if (const auto name = workspace_.known_voice_language_name(lang); !name.empty()) {
+        return std::string(name);
+    }
+    return std::format("Language_{}", lang);
 }
 
 // ------------------------------------------------------------------ helpers

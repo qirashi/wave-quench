@@ -63,6 +63,7 @@ struct MediaReplacement {
     std::filesystem::path source;
     ReplaceScope scope;
     std::optional<std::vector<MediaLocation>> copies{};  // these instead of the scope's (a mod project)
+    std::string archive_source{};                        // sources/... entry from an opened .wqmod archive
 };
 
 struct MediaFile {
@@ -267,6 +268,7 @@ public:
         // adds it again); else new ones.
         std::optional<std::int64_t> sound_id;
         std::optional<std::int64_t> media_id;
+        std::string archive_source{};
     };
     std::int64_t add_variant(const wwiser::Object& container, const wwiser::Object& like,
                              std::vector<std::uint8_t> wem, const std::filesystem::path& source,
@@ -382,7 +384,8 @@ private:
     bool in_language(const MediaLocation& location, std::optional<std::uint32_t> language) const;
     void log(wwiser::LogLevel level, std::string_view message) const;
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
-    void replace_copy(const MediaLocation& location, const SharedBytes& data, const std::filesystem::path& source);
+    void replace_copy(const MediaLocation& location, const SharedBytes& data, const std::filesystem::path& source,
+                      const std::string& archive_source = {});
     std::size_t replace_copies(MediaReplacement replacement);
     void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem, std::span<const MediaLocation> replaced);
     void fit_codec(std::int64_t id, std::span<const std::uint8_t> wem, std::span<const MediaLocation> replaced);
@@ -432,7 +435,7 @@ private:
     std::vector<StreamedCopy> streamed_copies(const wwiser::MediaRef& source) const;
     std::vector<std::uint8_t> stored_part(const MediaLocation& location, std::span<const std::uint8_t> data) const;
     void record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored, SharedBytes replacement,
-                      const std::filesystem::path& source);
+                      const std::filesystem::path& source, const std::string& archive_source = {});
     // The banks, BankImages and packages reading from `file` load their bytes
     // into memory before `file` is replaced (`skip_package`: reloaded via commit_temp).
     void load_from_disk(const std::filesystem::path& file, std::optional<std::size_t> skip_package = std::nullopt);

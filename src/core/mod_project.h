@@ -142,6 +142,11 @@ std::filesystem::path common_folder(const Workspace& workspace);
 // The open files and the changes as a project. `missing_sources` gets the
 // sounds a .wem was made from that are neither on the disk nor in the
 // previous project: the .wem is kept without them.
+struct PreservedChange {
+    std::size_t after_applied = 0;  // number of applied ChangeRecords preceding this skipped record
+    ChangeRecord record;
+};
+
 struct ProjectSource {
     std::filesystem::path game_folder;
     SaveOptions export_options;  // the folder: the last export, may be empty
@@ -150,6 +155,10 @@ struct ProjectSource {
     // The project the files were opened from: the sounds no longer on the
     // disk are taken from it. It may be `file` itself.
     std::filesystem::path previous;
+    // Unapplied entries kept from `previous` when the project was partially opened.
+    std::filesystem::path preserved_game_folder;
+    std::vector<ProjectFile> preserved_files;
+    std::vector<PreservedChange> preserved_changes;
 };
 void save_mod_project(const Workspace& workspace, const ProjectSource& source, const std::filesystem::path& file,
                       std::vector<std::filesystem::path>& missing_sources);

@@ -1696,3 +1696,214 @@ TEST_CASE("apply_mod_project remaps media replacements when added variant media 
         CHECK(ws_apply.media_bytes(bank_copies.front()) == wem_300);
     }
 }
+
+TEST_CASE("Manual override of auto-computed music duration survives wqmod round-trip") {
+    const auto fixture = fs::path(WQ_TEST_FIXTURES_DIR) / "wwise2019" / "game" / "MusicBank.bnk";
+    if (!fs::is_regular_file(fixture)) {
+        SKIP("MusicBank.bnk fixture missing");
+    }
+    TempDir dir("wq_manual_music_duration");
+    const auto bank_path = dir.path / "MusicBank.bnk";
+    const auto project_file = dir.path / "music.wqmod";
+    write_raw(bank_path, read_bytes(fixture));
+
+    const auto find_duration_field = [](const wwiser::Root& root, std::int64_t media_id) -> const wwiser::Field* {
+        for (const auto* obj : wwiser::hirc_items(root)) {
+            if (obj->name() != "CAkMusicTrack") {
+                continue;
+            }
+            for (const auto* node : wwiser::find_all(*obj, wwiser::NodeQuery::named("AkTrackSrcInfo"))) {
+                if (node->kind() != wwiser::NodeKind::Object) {
+                    continue;
+                }
+                const auto* src = wwiser::direct_field(*node, "sourceID");
+                const auto* dur = wwiser::direct_field(*node, "fSrcDuration");
+                if (src && dur && src->int_value() == media_id) {
+                    return dur;
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    Workspace ws;
+    const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, false}};
+    ws.add(load_inputs(inputs, {}, {}));
+    const auto* orig_field = find_duration_field(*ws.banks()[0].root, 83564793);
+    REQUIRE(orig_field != nullptr);
+    const double orig_dur = wwiser::as_number(orig_field->value()).value();
+
+    ws.replace_media(83564793, make_pcm_wem(100, 0x33), "100ms.wem");
+    const auto* auto_field = find_duration_field(*ws.banks()[0].root, 83564793);
+    REQUIRE(auto_field != nullptr);
+    CHECK(std::abs(wwiser::as_number(auto_field->value()).value() - 100.0) < 0.01);
+
+    ws.set_field(*auto_field, 98.25);
+    const auto* manual_field = find_duration_field(*ws.banks()[0].root, 83564793);
+    CHECK(std::abs(wwiser::as_number(manual_field->value()).value() - 98.25) < 0.01);
+
+    ProjectSource src;
+    src.game_folder = dir.path;
+    src.export_options.folder = dir.path / "out";
+    std::vector<fs::path> missing;
+    save_mod_project(ws, src, project_file, missing);
+
+    // Undo / redo toggles between 100 and 98.25.
+    REQUIRE(ws.undo().has_value());
+    CHECK(std::abs(wwiser::as_number(find_duration_field(*ws.banks()[0].root, 83564793)->value()).value() - 100.0) <
+          0.01);
+    REQUIRE(ws.redo().has_value());
+    CHECK(std::abs(wwiser::as_number(find_duration_field(*ws.banks()[0].root, 83564793)->value()).value() - 98.25) <
+          0.01);
+
+    // Reopen fresh bank and apply project: manual 98.25 must survive.
+    const ZipReader archive(project_file);
+    const auto project = read_mod_project(archive, project_file);
+    REQUIRE(project.changes.size() == 2);
+    CHECK(project.changes[0].kind == RecordKind::Media);
+    CHECK(project.changes[1].kind == RecordKind::Field);
+
+    Workspace ws_reapply;
+    ws_reapply.add(load_inputs(inputs, {}, {}));
+    const auto results = apply_mod_project(ws_reapply, project, archive, {});
+    REQUIRE(results.size() == 2);
+    CHECK(results[0].status == ApplyStatus::Applied);
+    CHECK(results[1].status == ApplyStatus::Applied);
+    CHECK(std::abs(wwiser::as_number(find_duration_field(*ws_reapply.banks()[0].root, 83564793)->value()).value() -
+                   98.25) < 0.01);
+
+    // Manual return to original duration must also be saved in .wqmod.
+    ws_reapply.set_field(*find_duration_field(*ws_reapply.banks()[0].root, 83564793), orig_dur);
+    const auto project_orig = dir.path / "music_orig.wqmod";
+    save_mod_project(ws_reapply, src, project_orig, missing);
+    const ZipReader archive2(project_orig);
+    const auto p2 = read_mod_project(archive2, project_orig);
+    REQUIRE(p2.changes.size() == 2);
+    Workspace ws_check;
+    ws_check.add(load_inputs(inputs, {}, {}));
+    (void)apply_mod_project(ws_check, p2, archive2, {});
+    CHECK(std::abs(wwiser::as_number(find_duration_field(*ws_check.banks()[0].root, 83564793)->value()).value() -
+                   orig_dur) < 0.01);
+}
+
+TEST_CASE("Embedded WAV source survives re-encoding and resaving a wqmod") {
+    TempDir dir("wq_preserve_wav_source");
+    const auto pcm_wem = make_pcm_wem(100, 0x11);
+    const auto new_pcm_wem = make_pcm_wem(120, 0x22);
+    const auto vorbis_wem = make_vorbis_wem(100, 0x33);
+    const auto reencoded_wem = make_vorbis_wem(120, 0x44);
+    const std::vector<std::uint8_t> fake_wav = {'R', 'I', 'F', 'F', 1, 2, 3, 4, 'W', 'A', 'V', 'E'};
+
+    const auto bank_v1 = dir.path / "v1" / "Test.bnk";
+    const auto bank_v2 = dir.path / "v2" / "Test.bnk";
+    const auto wav_file = dir.path / "sound.wav";
+    const auto project1 = dir.path / "p1.wqmod";
+    const auto project2 = dir.path / "p2.wqmod";
+    write_raw(bank_v1, single_sound_bank(1001, 10001, 30001, wwiser::MediaStorage::Bank, 0x00010001, pcm_wem));
+    write_raw(bank_v2, single_sound_bank(1001, 10001, 30001, wwiser::MediaStorage::Bank, 0x00040001, vorbis_wem));
+    write_raw(wav_file, fake_wav);
+
+    Workspace ws1;
+    const InputFile in1[] = {{bank_v1, bank_v1.parent_path(), FileKind::Bank, false}};
+    ws1.add(load_inputs(in1, {}, {}));
+    ws1.replace_media(30001, new_pcm_wem, wav_file);
+    ProjectSource src1;
+    src1.game_folder = bank_v1.parent_path();
+    std::vector<fs::path> missing1;
+    save_mod_project(ws1, src1, project1, missing1);
+    CHECK(missing1.empty());
+
+    // Remove the WAV from disk before applying to the updated Vorbis bank.
+    fs::remove(wav_file);
+
+    const ZipReader archive1(project1);
+    auto p1 = read_mod_project(archive1, project1);
+    REQUIRE(p1.changes.size() == 1);
+    REQUIRE_FALSE(p1.changes.front().source.empty());
+    p1.game_folder = bank_v2.parent_path();
+
+    Workspace ws2;
+    const InputFile in2[] = {{bank_v2, bank_v2.parent_path(), FileKind::Bank, false}};
+    ws2.add(load_inputs(in2, {}, {}));
+    bool reencoded = false;
+    const auto results = apply_mod_project(
+        ws2, p1, archive1,
+        [&](std::span<const std::uint8_t>, std::vector<std::uint8_t> src_bytes, const fs::path&) {
+            reencoded = true;
+            CHECK(src_bytes == fake_wav);
+            return reencoded_wem;
+        });
+    REQUIRE(reencoded);
+    REQUIRE(results.size() == 1);
+    CHECK(results.front().status == ApplyStatus::Warning);
+    CHECK(results.front().reason == ApplyReason::Reencoded);
+
+    ProjectSource src2;
+    src2.game_folder = bank_v2.parent_path();
+    src2.previous = project1;
+    std::vector<fs::path> missing2;
+    save_mod_project(ws2, src2, project2, missing2);
+    CHECK(missing2.empty());
+
+    const ZipReader archive2(project2);
+    const auto p2 = read_mod_project(archive2, project2);
+    REQUIRE(p2.changes.size() == 1);
+    CHECK_FALSE(p2.changes.front().source.empty());
+    CHECK(archive2.read(p2.changes.front().source) == fake_wav);
+}
+
+TEST_CASE("save_mod_project preserves skipped changes and missing files in order") {
+    TempDir dir("wq_preserve_skipped");
+    const auto bank_a = dir.path / "A.bnk";
+    const auto bank_b = dir.path / "B.bnk";
+    const auto project1 = dir.path / "p1.wqmod";
+    const auto project2 = dir.path / "p2.wqmod";
+    write_raw(bank_a, switch_and_random_bank(1, 0));
+    write_raw(bank_b, switch_and_random_bank(2, 0));
+
+    Workspace ws_full;
+    const InputFile both[] = {{bank_a, dir.path, FileKind::Bank, false}, {bank_b, dir.path, FileKind::Bank, false}};
+    ws_full.add(load_inputs(both, {}, {}));
+    ws_full.set_field(*wwiser::find_field(*hirc_object(*ws_full.banks()[0].root, 4001), "DirectParentID"),
+                      std::int64_t{3003});
+    ws_full.set_field(*wwiser::find_field(*hirc_object(*ws_full.banks()[1].root, 4001), "DirectParentID"),
+                      std::int64_t{3002});
+    ProjectSource src_full;
+    src_full.game_folder = dir.path;
+    std::vector<fs::path> missing;
+    save_mod_project(ws_full, src_full, project1, missing);
+
+    const ZipReader archive1(project1);
+    const auto p1 = read_mod_project(archive1, project1);
+    REQUIRE(p1.changes.size() == 2);
+
+    Workspace ws_partial;
+    const InputFile only_a[] = {{bank_a, dir.path, FileKind::Bank, false}};
+    ws_partial.add(load_inputs(only_a, {}, {}));
+    const auto results = apply_mod_project(ws_partial, p1, archive1, {});
+    REQUIRE(results.size() == 2);
+    CHECK(results[0].status == ApplyStatus::Applied);
+    CHECK(results[1].status == ApplyStatus::Skipped);
+
+    ProjectSource src_partial;
+    src_partial.game_folder = dir.path;
+    src_partial.previous = project1;
+    src_partial.preserved_game_folder = p1.game_folder;
+    for (const auto& f : p1.files) {
+        if (!find_project_file(ws_partial, p1.game_folder, f)) {
+            src_partial.preserved_files.push_back(f);
+        }
+    }
+    src_partial.preserved_changes.push_back({1, p1.changes[1]});
+    ws_partial.set_field(*wwiser::find_field(*hirc_object(*ws_partial.banks()[0].root, 4002), "DirectParentID"),
+                         std::int64_t{3003});
+    save_mod_project(ws_partial, src_partial, project2, missing);
+
+    const ZipReader archive2(project2);
+    const auto p2 = read_mod_project(archive2, project2);
+    REQUIRE(p2.files.size() == 2);
+    REQUIRE(p2.changes.size() == 3);
+    CHECK(p2.changes[0].file.path == "A.bnk");
+    CHECK(p2.changes[1].file.path == "B.bnk");
+    CHECK(p2.changes[2].file.path == "A.bnk");
+}

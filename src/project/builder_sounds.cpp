@@ -167,13 +167,23 @@ void ProjectBuilder::add_source(ProjectObject& sound, const SourceSpec& spec) {
     const auto [job, inserted] = audio_jobs_.try_emplace(std::pair(media_id, language), model_.audio.size());
     if (inserted) {
         std::optional<MediaLocation> best;
+        std::optional<MediaLocation> shared_fallback;
+        const auto target_lang = lowercase(language);
+        const auto prefer = [](std::optional<MediaLocation>& slot, const MediaLocation& loc) {
+            if (!slot || (slot->prefetch && !loc.prefetch)) {
+                slot = loc;
+            }
+        };
         for (const MediaLocation& location : workspace_.locate_media(media_id)) {
-            if (language != "SFX" && media_language(location) != language) {
-                continue;
+            const auto loc_lang = lowercase(media_language(location));
+            if (target_lang == "sfx" || loc_lang == target_lang) {
+                prefer(best, location);
+            } else if (loc_lang == "sfx") {
+                prefer(shared_fallback, location);
             }
-            if (!best || (best->prefetch && !location.prefetch)) {
-                best = location;
-            }
+        }
+        if (!best) {
+            best = shared_fallback;
         }
         std::filesystem::path relative;
         if (options_.originals.empty()) {

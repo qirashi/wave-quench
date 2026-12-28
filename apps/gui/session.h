@@ -252,6 +252,9 @@ private:
     std::filesystem::path project_folder_;
     std::filesystem::path mod_project_file_;
     std::uint64_t saved_edit_count_ = 0;
+    std::filesystem::path preserved_game_folder_;
+    std::vector<wq::ProjectFile> preserved_files_;
+    std::vector<wq::PreservedChange> preserved_changes_;
     // A project being opened: applied when its files are loaded, after the
     // banks it needs from the packages.
     struct PendingProject {

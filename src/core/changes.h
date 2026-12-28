@@ -125,6 +125,7 @@ struct Change {
     // Media: the copy that was replaced, its old bytes and the new file.
     MediaLocation location;
     std::filesystem::path source;
+    std::string archive_source;  // entry in the opened .wqmod archive, preserved across re-encoding
     SharedBytes original;
     SharedBytes replacement;  // the whole new .wem (a structure change: the one it added)
     SharedBytes stored;       // what the copy got: the start of it for a prefetched one

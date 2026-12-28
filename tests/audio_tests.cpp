@@ -1750,3 +1750,67 @@ TEST_CASE("source_file_path and export_media preserve sanitized source subfolder
         CHECK(fs::is_regular_file(opts.folder / "beta" / "5003.wem"));
     }
 }
+
+TEST_CASE("all_media_jobs keeps each bank's own embedded copy when media IDs collide") {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "wq_audio_export_copy_scope";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } cleanup{tmp};
+
+    const auto make_bank = [](std::uint32_t bank_id, const std::vector<std::uint8_t>& wem) {
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+        BankBuilder didx;
+        didx.u32(30001).u32(0).u32(static_cast<std::uint32_t>(wem.size()));
+        BankBuilder data;
+        for (const auto b : wem) {
+            data.u8(b);
+        }
+        BankBuilder hirc;
+        hirc.u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("DIDX", didx).chunk("DATA", data).chunk("HIRC", hirc);
+        return bank.data();
+    };
+    const auto write_file = [](const fs::path& file, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto read_file = [](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {});
+    };
+
+    const std::vector<std::uint8_t> wem_a(24, 0xAA);
+    const std::vector<std::uint8_t> wem_b(32, 0xBB);
+    const auto bank_a = tmp / "Alpha.bnk";
+    const auto bank_b = tmp / "Beta.bnk";
+    write_file(bank_a, make_bank(1, wem_a));
+    write_file(bank_b, make_bank(2, wem_b));
+
+    for (const bool reverse : {false, true}) {
+        wq::LoadBatch batch;
+        const auto first = reverse ? bank_b : bank_a;
+        const auto second = reverse ? bank_a : bank_b;
+        batch.banks.push_back({{first, tmp, wq::FileKind::Bank}, wwiser::parse_bank_file(first)});
+        batch.banks.push_back({{second, tmp, wq::FileKind::Bank}, wwiser::parse_bank_file(second)});
+        wq::Workspace workspace;
+        workspace.add(std::move(batch));
+
+        MediaExportOptions opts;
+        opts.folder = tmp / (reverse ? "out_ba" : "out_ab");
+        const auto report = export_media(workspace, all_media_jobs(workspace), opts);
+        CHECK(report.failures.empty());
+        CHECK(report.written == 2);
+        CHECK(read_file(opts.folder / "Alpha" / "30001.wem") == wem_a);
+        CHECK(read_file(opts.folder / "Beta" / "30001.wem") == wem_b);
+    }
+}

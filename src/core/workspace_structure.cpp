@@ -172,6 +172,7 @@ std::int64_t Workspace::add_variant(const wwiser::Object& container, const wwise
     change.storage = options.storage;
     change.switch_id = options.switch_id;
     change.source = source;
+    change.archive_source = options.archive_source;
     if (in_package) {
         add_streamed_media(*options.package, change, like, wem);
     }

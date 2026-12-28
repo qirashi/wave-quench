@@ -212,7 +212,8 @@ void Workspace::apply_media(const MediaLocation& location, std::span<const std::
 }
 
 void Workspace::record_media(const MediaLocation& location, SharedBytes original, SharedBytes stored,
-                             SharedBytes replacement, const std::filesystem::path& source) {
+                             SharedBytes replacement, const std::filesystem::path& source,
+                             const std::string& archive_source) {
     const bool unchanged = std::ranges::equal(stored.get(), original.get());
     const auto existing = live_media_change(location);
     if (existing) {
@@ -223,6 +224,7 @@ void Workspace::record_media(const MediaLocation& location, SharedBytes original
             updated.replacement = std::move(replacement);
             updated.stored = std::move(stored);
             updated.source = source;
+            updated.archive_source = archive_source;
             update_change(*existing, std::move(updated));
         }
         return;
@@ -235,6 +237,7 @@ void Workspace::record_media(const MediaLocation& location, SharedBytes original
     change.file = location.file;
     change.location = location;
     change.source = source;
+    change.archive_source = archive_source;
     change.original = std::move(original);
     change.replacement = std::move(replacement);
     change.stored = std::move(stored);
@@ -242,12 +245,12 @@ void Workspace::record_media(const MediaLocation& location, SharedBytes original
 }
 
 void Workspace::replace_copy(const MediaLocation& location, const SharedBytes& data,
-                             const std::filesystem::path& source) {
+                             const std::filesystem::path& source, const std::string& archive_source) {
     const auto existing = live_media_change(location);
     SharedBytes original = existing ? changes_[*existing].original : SharedBytes(media_bytes(location));
     const SharedBytes stored = location.prefetch ? SharedBytes(stored_part(location, data)) : data;
     apply_media(location, stored);
-    record_media(location, std::move(original), stored, data, source);
+    record_media(location, std::move(original), stored, data, source, archive_source);
     unsaved_ = true;
     log(LogLevel::Info, std::format("{}.wem replaced in {}", location.id, location_name(location)));
 }
@@ -257,7 +260,7 @@ std::size_t Workspace::replace_copies(MediaReplacement replacement) {
         replacement.copies ? std::move(*replacement.copies) : copies_to_replace(replacement.id, replacement.scope);
     const SharedBytes data(std::move(replacement.data));  // one buffer for every copy
     for (const auto& location : copies) {
-        replace_copy(location, data, replacement.source);
+        replace_copy(location, data, replacement.source, replacement.archive_source);
     }
     if (!copies.empty()) {
         fit_music_length(replacement.id, data, copies);

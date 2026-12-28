@@ -1174,3 +1174,113 @@ TEST_CASE("Music clip curve points keep at least 1 ms gap in both double and flo
         CHECK(static_cast<float>(xs[i]) - static_cast<float>(xs[i - 1]) >= 0.001f);
     }
 }
+
+TEST_CASE("ProjectBuilder detects loose voice WEM language instead of emitting silence") {
+    const auto make_pcm_wem = [](std::uint32_t ms, std::uint8_t fill) {
+        constexpr std::uint32_t kRate = 48000;
+        const std::uint32_t data_size = (kRate * ms / 1000) * 2;
+        BankBuilder wem;
+        wem.tag("RIFF").u32(4 + 8 + 16 + 8 + data_size).tag("WAVE");
+        wem.tag("fmt ").u32(16).u16(0x0001).u16(1).u32(kRate).u32(kRate * 2).u16(2).u16(16);
+        wem.tag("data").u32(data_size);
+        for (std::uint32_t i = 0; i < data_size; ++i) {
+            wem.u8(fill);
+        }
+        return wem.data();
+    };
+    const auto make_voice_bank = [](std::uint32_t bank_id, std::uint32_t lang_hash, std::uint32_t sound_id,
+                                    std::uint32_t media_id, std::uint32_t size) {
+        BankBuilder sound;
+        sound.u32(sound_id).u32(0x00010001).u8(2).u32(media_id).u32(size).u8(0x01);  // Streamed, bIsLanguageSpecific=1
+        sound.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u8(0);
+        sound.u8(0).u32(0);
+        sound.u8(0).u8(0).u16(0).u8(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u16(0);
+
+        BankBuilder hirc;
+        hirc.u32(1).u8(0x02).u32(static_cast<std::uint32_t>(sound.data().size()));
+        append_bytes(hirc, sound.data());
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(lang_hash).u32(0).u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        return bank.data();
+    };
+    const auto wav_size = [](const fs::path& file) { return fs::file_size(file); };
+
+    const auto ru_wem = make_pcm_wem(100, 0x11);
+    const auto en_wem = make_pcm_wem(200, 0x22);
+    const auto ru_hash = wwiser::fnv::hash("ru");
+    const auto en_hash = wwiser::fnv::hash("en");
+
+    SECTION("single Russian voice bank exports real 100ms audio") {
+        TempDir dir("wq_voice_loose_single");
+        const auto ru_dir = dir.path / "ru";
+        write_raw(ru_dir / "Voices.bnk", make_voice_bank(1001, ru_hash, 4001, 5001, static_cast<std::uint32_t>(ru_wem.size())));
+        write_raw(ru_dir / "5001.wem", ru_wem);
+
+        Workspace ws;
+        ws.add(load_inputs(collect_inputs(std::array{dir.path}), {}, {}));
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        const auto report = export_project(ws, opts);
+        CHECK(report.silent_files == 0);
+        const auto out_wav = opts.folder / "Originals" / "Voices" / "ru" / "Voices" / "5001.wav";
+        REQUIRE(fs::is_regular_file(out_wav));
+        CHECK(wav_size(out_wav) == 9644);
+    }
+
+    SECTION("two languages with the same media ID export distinct audio, and missing language stays silent") {
+        TempDir dir("wq_voice_loose_two");
+        const auto ru_dir = dir.path / "ru";
+        const auto en_dir = dir.path / "en";
+        write_raw(ru_dir / "Voices.bnk", make_voice_bank(1001, ru_hash, 4001, 5001, static_cast<std::uint32_t>(ru_wem.size())));
+        write_raw(ru_dir / "5001.wem", ru_wem);
+        write_raw(en_dir / "Voices.bnk", make_voice_bank(1001, en_hash, 4001, 5001, static_cast<std::uint32_t>(en_wem.size())));
+        write_raw(en_dir / "5001.wem", en_wem);
+
+        Workspace ws;
+        ws.add(load_inputs(collect_inputs(std::array{dir.path}), {}, {}));
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        (void)export_project(ws, opts);
+        const auto ru_wav = opts.folder / "Originals" / "Voices" / "ru" / "Voices" / "5001.wav";
+        const auto en_wav = opts.folder / "Originals" / "Voices" / "en" / "Voices" / "5001.wav";
+        REQUIRE(fs::is_regular_file(ru_wav));
+        REQUIRE(fs::is_regular_file(en_wav));
+        CHECK(wav_size(ru_wav) == 9644);
+        CHECK(wav_size(en_wav) == 19244);
+
+        // Remove English WEM: en must not pick up Russian audio (either omitted or silence).
+        fs::remove(en_dir / "5001.wem");
+        Workspace ws_missing;
+        ws_missing.add(load_inputs(collect_inputs(std::array{dir.path}), {}, {}));
+        ProjectExportOptions opts_missing;
+        opts_missing.folder = dir.path / "proj_missing";
+        (void)export_project(ws_missing, opts_missing);
+        const auto ru_wav2 = opts_missing.folder / "Originals" / "Voices" / "ru" / "Voices" / "5001.wav";
+        const auto en_wav2 = opts_missing.folder / "Originals" / "Voices" / "en" / "Voices" / "5001.wav";
+        CHECK(wav_size(ru_wav2) == 9644);
+        CHECK((!fs::exists(en_wav2) || wav_size(en_wav2) > 90000));
+    }
+
+    SECTION("shared SFX loose WEM serves as fallback for a voice source") {
+        TempDir dir("wq_voice_loose_shared");
+        const auto ru_dir = dir.path / "ru";
+        write_raw(ru_dir / "Voices.bnk", make_voice_bank(1001, ru_hash, 4001, 5001, static_cast<std::uint32_t>(ru_wem.size())));
+        write_raw(dir.path / "5001.wem", ru_wem);
+
+        Workspace ws;
+        ws.add(load_inputs(collect_inputs(std::array{dir.path}), {}, {}));
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        const auto report = export_project(ws, opts);
+        CHECK(report.silent_files == 0);
+        const auto out_wav = opts.folder / "Originals" / "Voices" / "ru" / "Voices" / "5001.wav";
+        REQUIRE(fs::is_regular_file(out_wav));
+        CHECK(wav_size(out_wav) == 9644);
+    }
+}
