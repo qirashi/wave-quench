@@ -64,7 +64,7 @@ int usage() {
                  "  " WAVEQUENCH_CLI_NAME
                  " project <files...> --extract-originals --originals <existing folder>\n"
                  "  " WAVEQUENCH_CLI_NAME
-                 " apply   <file.wqmod> [-o <folder>]   (a mod project applied and exported)\n"
+                 " apply   <file.wqmod> [-o <folder>] [--allow-partial]   (a mod project applied and exported)\n"
                  "  " WAVEQUENCH_CLI_NAME
                  " convert <sounds or folders...> -o <folder> --format wav|flac|ogg|wem|mp3\n"
                  "                 [encoding] [--top-only] [--skip-existing] [--like <file.wem>]\n"
@@ -341,6 +341,8 @@ std::optional<Options> parse_arguments(const std::vector<std::filesystem::path>&
             options.linked = true;
         } else if (arg == "--other-banks") {
             options.other_banks = true;
+        } else if (arg == "--allow-partial") {
+            options.allow_partial = true;
         } else if (arg == "--event" && has_value) {
             options.event = path_to_utf8(args[++i]);
         } else if (arg == "--language" && has_value) {

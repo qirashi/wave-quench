@@ -42,12 +42,18 @@ std::filesystem::path portable_path(std::string_view text) {
     return wwiser::utf8_to_path(normalized);
 }
 
+std::filesystem::path abs_normal(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(path, error);
+    return (error ? path : absolute).lexically_normal();
+}
+
 // `path` below `base` ("." for `base` itself), or nothing if it is more than
 // `up` folders above it or on another drive.
 std::optional<std::filesystem::path> near_path(const std::filesystem::path& path, const std::filesystem::path& base,
                                                int up) {
-    const auto normal = path.lexically_normal();
-    const auto from = base.lexically_normal();
+    const auto normal = abs_normal(path);
+    const auto from = abs_normal(base);
     if (normal.root_name() != from.root_name()) {
         return std::nullopt;
     }
@@ -484,7 +490,15 @@ std::vector<InputFile> project_inputs(const ModProject& project) {
             paths.push_back(game_file_path(project.game_folder, file));
         }
     }
-    return collect_inputs(paths);
+    auto inputs = collect_inputs(paths);
+    if (!project.whole_folder && !project.game_folder.empty()) {
+        for (auto& input : inputs) {
+            if (near_path(input.file, project.game_folder, 0)) {
+                input.base = project.game_folder;
+            }
+        }
+    }
+    return inputs;
 }
 
 std::vector<PackedBankInput> missing_packed_banks(const Workspace& workspace, const ModProject& project) {

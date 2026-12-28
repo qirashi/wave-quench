@@ -306,9 +306,12 @@ SaveReport Workspace::save(const SaveOptions& options) {
         FileRef file;
         std::filesystem::path out;
         std::filesystem::path temp;
+        std::filesystem::path prev;
         std::vector<std::uint8_t> key;  // banks: the header key they are written with
         bool staged = false;
+        bool had_prev = false;
         bool committed = false;
+        bool in_place_own_pkg = false;
     };
 
     SaveReport report;
@@ -335,6 +338,19 @@ SaveReport Workspace::save(const SaveOptions& options) {
             report.errors.push_back(std::format("{}: output path conflict between {} and {}", path_to_utf8(out),
                                                 path_to_utf8(input(files[it->second]).file),
                                                 path_to_utf8(input(files[i]).file)));
+        }
+        std::error_code ec;
+        if (std::filesystem::is_directory(out, ec) && !ec) {
+            report.errors.push_back(std::format("{}: target path is a directory", path_to_utf8(out)));
+        }
+        for (auto ancestor = out.parent_path(); !ancestor.empty() && ancestor != ancestor.parent_path();
+             ancestor = ancestor.parent_path()) {
+            std::error_code aec;
+            if (std::filesystem::is_regular_file(ancestor, aec) && !aec) {
+                report.errors.push_back(
+                    std::format("{}: parent path {} is a file", path_to_utf8(out), path_to_utf8(ancestor)));
+                break;
+            }
         }
         outputs.push_back(std::move(out));
     }
@@ -404,66 +420,141 @@ SaveReport Workspace::save(const SaveOptions& options) {
         return report;
     }
 
-    // Phase 2: preload any disk-backed handles aliasing each target and commit.
-    std::vector<Written> written;
-    for (auto& target : targets) {
+    // Verify staged .part files before replacing any destination file.
+    if (options.verify) {
+        std::vector<Written> staged_written;
+        staged_written.reserve(targets.size());
+        for (const auto& target : targets) {
+            if (target.staged) {
+                staged_written.push_back({target.file, target.temp, target.key});
+            }
+        }
+        std::ranges::move(verify_files(staged_written), std::back_inserter(report.errors));
+        if (!report.errors.empty()) {
+            cleanup_temp();
+            for (const auto& error : report.errors) {
+                log(LogLevel::Error, error);
+            }
+            return report;
+        }
+    }
+
+    // Phase 2: preload any disk-backed handles aliasing each target, move old targets aside,
+    // and commit atomically with rollback if any rename fails.
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        auto& target = targets[i];
         if (!target.staged) {
             continue;
         }
         try {
-            const bool in_place_own_pkg = options.target == SaveTarget::InPlace &&
-                                          target.file.kind == FileKind::Package &&
-                                          !packages_.at(target.file.index).package->source().empty() &&
-                                          same_path(target.out, packages_.at(target.file.index).package->source());
-            load_from_disk(target.out, in_place_own_pkg ? std::optional(target.file.index) : std::nullopt);
-            if (in_place_own_pkg) {
-                packages_.at(target.file.index).package->commit_temp(target.temp, target.out);
-            } else {
-                std::filesystem::rename(target.temp, target.out);
+            target.in_place_own_pkg = options.target == SaveTarget::InPlace &&
+                                      target.file.kind == FileKind::Package &&
+                                      !packages_.at(target.file.index).package->source().empty() &&
+                                      same_path(target.out, packages_.at(target.file.index).package->source());
+            if (target.in_place_own_pkg) {
+                (void)wwiser::Package::open(target.temp);  // validate staged package before replacing original
             }
+            load_from_disk(target.out, target.in_place_own_pkg ? std::optional(target.file.index) : std::nullopt);
+            std::error_code ec;
+            if (std::filesystem::exists(target.out, ec) && !ec) {
+                target.prev = unique_part_path(target.out);
+                std::filesystem::rename(target.out, target.prev);
+                target.had_prev = true;
+            }
+            std::filesystem::rename(target.temp, target.out);
             target.committed = true;
-            report.written.push_back(target.out);
-            if (options.target == SaveTarget::InPlace) {
-                if (target.file.kind == FileKind::Bank) {
-                    auto& bank = banks_.at(target.file.index);
-                    bank.written_key.reset();
-                    if (!std::ranges::equal(target.key, bank.root->reader().xorpad())) {
-                        bank.written_key = target.key;
+        } catch (const std::exception& e) {
+            report.errors.push_back(std::format("{}: {}", path_to_utf8(target.out), e.what()));
+            if (target.had_prev && !target.committed) {
+                std::error_code rb_ec;
+                std::filesystem::rename(target.prev, target.out, rb_ec);
+                if (rb_ec) {
+                    report.errors.push_back(std::format("{}: rollback failed (backup kept at {}): {}",
+                                                        path_to_utf8(target.out), path_to_utf8(target.prev),
+                                                        rb_ec.message()));
+                } else {
+                    target.had_prev = false;
+                }
+            }
+            for (std::size_t j = i; j-- > 0;) {
+                auto& prev_target = targets[j];
+                if (!prev_target.committed) {
+                    continue;
+                }
+                std::error_code rb_ec;
+                if (prev_target.had_prev) {
+                    std::filesystem::remove(prev_target.out, rb_ec);
+                    rb_ec.clear();
+                    std::filesystem::rename(prev_target.prev, prev_target.out, rb_ec);
+                    if (rb_ec) {
+                        report.errors.push_back(std::format("{}: rollback failed (backup kept at {}): {}",
+                                                            path_to_utf8(prev_target.out),
+                                                            path_to_utf8(prev_target.prev), rb_ec.message()));
+                    } else {
+                        prev_target.had_prev = false;
+                        prev_target.committed = false;
                     }
-                } else if (target.file.kind == FileKind::Package) {
-                    for (auto& packed : packed_banks_) {
-                        if (packed.package != target.file.index) {
-                            continue;
-                        }
-                        const auto resolved = header_key(mode, stored_key(packed.bank, packed.written_key));
-                        std::vector<std::uint8_t> key(resolved.begin(), resolved.end());
-                        packed.written_key.reset();
-                        if (!std::ranges::equal(key, banks_.at(packed.bank).root->reader().xorpad())) {
-                            packed.written_key = std::move(key);
-                        }
-                        packed.original_bytes.reset();
+                } else {
+                    std::filesystem::remove(prev_target.out, rb_ec);
+                    if (rb_ec) {
+                        report.errors.push_back(
+                            std::format("{}: rollback failed: {}", path_to_utf8(prev_target.out), rb_ec.message()));
+                    } else {
+                        prev_target.committed = false;
                     }
                 }
             }
-            written.push_back({target.file, target.out, target.key});
-            log(LogLevel::Info, std::format("written {}", path_to_utf8(target.out)));
-        } catch (const std::exception& e) {
-            report.errors.push_back(std::format("{}: {}", path_to_utf8(target.out), e.what()));
+            break;
         }
     }
     cleanup_temp();
-    if (options.verify) {
-        std::ranges::move(verify_files(written), std::back_inserter(report.errors));
-    }
-    for (const auto& error : report.errors) {
-        log(LogLevel::Error, error);
-    }
-    if (report.errors.empty()) {
-        unsaved_ = false;
-        if (options.target == SaveTarget::InPlace) {
-            changes_.clear();  // the files on disk are the new originals, their .bak the old ones
-            history_.clear();
+    if (!report.errors.empty()) {
+        for (const auto& error : report.errors) {
+            log(LogLevel::Error, error);
         }
+        return report;
+    }
+
+    for (auto& target : targets) {
+        if (!target.committed) {
+            continue;
+        }
+        if (target.had_prev) {
+            std::error_code ignored;
+            std::filesystem::remove(target.prev, ignored);
+        }
+        if (target.in_place_own_pkg) {
+            packages_.at(target.file.index).package = std::make_unique<wwiser::Package>(wwiser::Package::open(target.out));
+        }
+        report.written.push_back(target.out);
+        if (options.target == SaveTarget::InPlace) {
+            if (target.file.kind == FileKind::Bank) {
+                auto& bank = banks_.at(target.file.index);
+                bank.written_key.reset();
+                if (!std::ranges::equal(target.key, bank.root->reader().xorpad())) {
+                    bank.written_key = target.key;
+                }
+            } else if (target.file.kind == FileKind::Package) {
+                for (auto& packed : packed_banks_) {
+                    if (packed.package != target.file.index) {
+                        continue;
+                    }
+                    const auto resolved = header_key(mode, stored_key(packed.bank, packed.written_key));
+                    std::vector<std::uint8_t> key(resolved.begin(), resolved.end());
+                    packed.written_key.reset();
+                    if (!std::ranges::equal(key, banks_.at(packed.bank).root->reader().xorpad())) {
+                        packed.written_key = std::move(key);
+                    }
+                    packed.original_bytes.reset();
+                }
+            }
+        }
+        log(LogLevel::Info, std::format("written {}", path_to_utf8(target.out)));
+    }
+    unsaved_ = false;
+    if (options.target == SaveTarget::InPlace) {
+        changes_.clear();  // the files on disk are the new originals, their .bak the old ones
+        history_.clear();
     }
     return report;
 }

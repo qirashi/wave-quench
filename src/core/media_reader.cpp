@@ -110,11 +110,7 @@ void MediaReader::init_package(std::size_t index) const {
         const auto& pkg = *workspace_.packages().at(index).package;
         PackageIndex built;
         if (!pkg.source().empty() && !pkg.edited()) {
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(pkg.source(), ec)) {
-                throw wwiser::ReaderError(
-                    std::format("package: {} is not available on disk", wwiser::path_to_utf8(pkg.source())));
-            }
+            pkg.check_source();
             built.direct = true;
             built.disk_file = pkg.source();
             const auto& all = pkg.entries();
@@ -141,6 +137,9 @@ std::vector<std::uint8_t> MediaReader::read(const MediaLocation& location, Strea
             const auto& entry = found->second;
             switch (bank.mode) {
                 case BankMode::Disk:
+                    if (const auto disk = workspace_.banks().at(location.file.index).root->reader().disk()) {
+                        check_disk_unchanged(*disk);
+                    }
                     return cache.read(bank.disk_file, bank.data_file_offset + entry.offset, entry.size);
                 case BankMode::Memory: {
                     if (entry.offset > bank.memory_payload.size() ||
@@ -161,6 +160,7 @@ std::vector<std::uint8_t> MediaReader::read(const MediaLocation& location, Strea
             init_package(location.file.index);
             const auto& pkg = packages_[location.file.index];
             if (pkg.direct) {
+                workspace_.packages().at(location.file.index).package->check_source();
                 const auto found = pkg.entries.find(PackageKey{static_cast<std::uint64_t>(location.id), location.language});
                 if (found == pkg.entries.end()) {
                     throw wwiser::Error(

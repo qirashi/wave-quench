@@ -1907,3 +1907,27 @@ TEST_CASE("save_mod_project preserves skipped changes and missing files in order
     CHECK(p2.changes[1].file.path == "B.bnk");
     CHECK(p2.changes[2].file.path == "A.bnk");
 }
+
+TEST_CASE("Workspace::save preflight rejects directory target without modifying earlier files") {
+    TempDir dir("wq_save_preflight_dir");
+    const auto a = dir.path / "A.bnk";
+    const auto b = dir.path / "B.bnk";
+    const auto out = dir.path / "out";
+    const auto orig_a = switch_and_random_bank(1, 0);
+    const auto orig_b = switch_and_random_bank(2, 0);
+    write_raw(a, orig_a);
+    write_raw(b, orig_b);
+    write_raw(out / "A.bnk", orig_a);
+    fs::create_directories(out / "B.bnk");  // collides with target file B.bnk
+
+    Workspace ws;
+    const InputFile inputs[] = {{a, dir.path, FileKind::Bank, true}, {b, dir.path, FileKind::Bank, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+    ws.set_field(*wwiser::find_field(*hirc_object(*ws.banks()[0].root, 4001), "DirectParentID"), std::int64_t{3003});
+    ws.set_field(*wwiser::find_field(*hirc_object(*ws.banks()[1].root, 4001), "DirectParentID"), std::int64_t{3002});
+
+    const auto report = ws.save(SaveOptions{.folder = out});
+    CHECK_FALSE(report.errors.empty());
+    CHECK(report.written.empty());
+    CHECK(read_bytes(out / "A.bnk") == orig_a);
+}

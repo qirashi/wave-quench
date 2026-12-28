@@ -99,20 +99,33 @@ int apply(const Options& options) {
     }
     const auto results = wq::apply_mod_project(workspace, project, archive, wq::audio::encode_replacement);
     print_results(project, results);
+    const auto skipped = static_cast<std::size_t>(
+        std::ranges::count_if(results, [](const wq::ApplyResult& r) { return r.status == wq::ApplyStatus::Skipped; }));
+    if (skipped > 0 && (!options.allow_partial || skipped == results.size())) {
+        if (skipped < results.size()) {
+            std::cerr << std::format("error: {} of {} changes were skipped (use --allow-partial to write anyway)\n",
+                                     skipped, results.size());
+        } else {
+            std::cerr << std::format("error: all {} changes were skipped\n", results.size());
+        }
+        return 1;
+    }
 
     Options save = options;
-    if (!save.bank_header) {
-        save.bank_header = project.bank_header;
+    wq::SaveOptions save_opts = wq::export_options(project);
+    save_opts.target = wq::SaveTarget::ModFolder;  // never overwrite originals automatically from a project archive
+    if (save.bank_header) {
+        save_opts.bank_header = save.bank_header;
     }
-    if (save.output.empty()) {
-        save.output = project.mod_folder;
+    if (!save.output.empty()) {
+        save_opts.folder = save.output;
     }
-    if (save.output.empty()) {
+    if (save_opts.folder.empty()) {
         std::cerr << "the project has no mod folder: give one with -o\n";
         return 1;
     }
     save.save_project.clear();
-    return save_changes(workspace, save);
+    return save_changes(workspace, save, save_opts);
 }
 
 }  // namespace wq::cli

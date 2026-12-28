@@ -1284,3 +1284,85 @@ TEST_CASE("ProjectBuilder detects loose voice WEM language instead of emitting s
         CHECK(wav_size(out_wav) == 9644);
     }
 }
+
+TEST_CASE("MediaReader and export_project fail loudly when a source PCK changes on disk") {
+    const auto make_pcm_wem = [](std::uint32_t ms, std::uint8_t fill) {
+        constexpr std::uint32_t kRate = 48000;
+        const std::uint32_t data_size = (kRate * ms / 1000) * 2;
+        BankBuilder wem;
+        wem.tag("RIFF").u32(4 + 8 + 16 + 8 + data_size).tag("WAVE");
+        wem.tag("fmt ").u32(16).u16(0x0001).u16(1).u32(kRate).u32(kRate * 2).u16(2).u16(16);
+        wem.tag("data").u32(data_size);
+        for (std::uint32_t i = 0; i < data_size; ++i) {
+            wem.u8(fill);
+        }
+        return wem.data();
+    };
+    const auto make_pck = [](std::uint32_t wem_id, const std::vector<std::uint8_t>& wem) {
+        BankBuilder langs;
+        langs.u32(1).u32(12).u32(0).u8('s').u8('f').u8('x').u8(0);
+        BankBuilder sounds;
+        sounds.u32(1);
+        const std::uint32_t header_size = static_cast<std::uint32_t>(5 * 4 + langs.data().size() + 4 + (4 + 20) + 4);
+        const std::uint32_t data_offset = 8 + header_size;
+        sounds.u32(wem_id).u32(1).u32(static_cast<std::uint32_t>(wem.size())).u32(data_offset).u32(0);
+        BankBuilder empty;
+        empty.u32(0);
+        BankBuilder pck;
+        pck.tag("AKPK").u32(header_size).u32(1);
+        pck.u32(static_cast<std::uint32_t>(langs.data().size()));
+        pck.u32(4).u32(static_cast<std::uint32_t>(sounds.data().size())).u32(4);
+        append_bytes(pck, langs.data());
+        append_bytes(pck, empty.data());
+        append_bytes(pck, sounds.data());
+        append_bytes(pck, empty.data());
+        append_bytes(pck, wem);
+        return pck.data();
+    };
+    const auto make_bank = [](std::uint32_t media_id, std::uint32_t size) {
+        BankBuilder sound;
+        sound.u32(4001).u32(0x00010001).u8(2).u32(media_id).u32(size).u8(0);
+        sound.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u8(0);
+        sound.u8(0).u32(0);
+        sound.u8(0).u8(0).u16(0).u8(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u16(0);
+        BankBuilder hirc;
+        hirc.u32(1).u8(0x02).u32(static_cast<std::uint32_t>(sound.data().size()));
+        append_bytes(hirc, sound.data());
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(123).u32(0).u32(0).u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        return bank.data();
+    };
+
+    TempDir dir("wq_stale_pck_reader");
+    const auto wem = make_pcm_wem(50, 0x11);
+    const auto pck_path = dir.path / "Sounds.pck";
+    const auto bnk_path = dir.path / "Sounds.bnk";
+    auto pck_bytes = make_pck(5001, wem);
+    write_raw(pck_path, pck_bytes);
+    write_raw(bnk_path, make_bank(5001, static_cast<std::uint32_t>(wem.size())));
+
+    Workspace ws;
+    const InputFile inputs[] = {{bnk_path, dir.path, FileKind::Bank, true},
+                                {pck_path, dir.path, FileKind::Package, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+    const auto copies = ws.locate_media(5001);
+    REQUIRE(copies.size() == 1);
+
+    // Mutate the PCK file size on disk after opening.
+    pck_bytes.push_back(0xFF);
+    write_raw(pck_path, pck_bytes);
+
+    MediaReader reader(ws);
+    MediaReader::StreamCache cache;
+    CHECK_THROWS_AS(reader.read(copies.front(), cache), wwiser::ReaderError);
+
+    ProjectExportOptions opts;
+    opts.folder = dir.path / "proj";
+    CHECK_THROWS_AS(export_project(ws, opts), wwiser::ReaderError);
+}

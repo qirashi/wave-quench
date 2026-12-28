@@ -275,6 +275,8 @@ void write_audio(const MediaReader& media, const ProjectModel& model, const std:
                         try {
                             audio::Decoder decoder(media.read(*job.copy, cache), std::format("{}.wem", job.media_id));
                             wav = audio::decode_to_wav(decoder);
+                        } catch (const wwiser::ReaderError&) {
+                            throw;
                         } catch (const std::runtime_error&) {
                             decode_failed = true;
                         }

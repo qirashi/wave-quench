@@ -294,3 +294,72 @@ if(NOT EXISTS "${xorpad_cli_dir}/rec/top.bnk" OR NOT EXISTS "${xorpad_cli_dir}/r
 endif()
 run(1 info "${xorpad_cli_dir}/rec/sub/nested.bnk")
 run(0 info "${xorpad_cli_dir}/rec/sub/nested.bnk" --xorpad "${xorpad_key}")
+
+# Regression #9: CLI stops on validation errors and skipped apply records.
+set(cli_err_dir "${WORK}/cli-errors")
+file(REMOVE_RECURSE "${cli_err_dir}")
+file(MAKE_DIRECTORY "${cli_err_dir}")
+file(WRITE "${cli_err_dir}/bad.wem" "not a wem file")
+run(1 replace "${bank}" --id 10002 --wem "${cli_err_dir}/bad.wem" -o "${cli_err_dir}/mod")
+if(EXISTS "${cli_err_dir}/mod/TestBank.bnk")
+    message(FATAL_ERROR "replace wrote a broken bank after validation error")
+endif()
+
+# Project with two edits: one missing object (skipped) and one valid edit.
+file(COPY_FILE "${bank}" "${cli_err_dir}/TestBank.bnk")
+run(0 property "${cli_err_dir}/TestBank.bnk" --id 10002 --set Loop=3 -o "${cli_err_dir}/p_out"
+    --save-project "${cli_err_dir}/partial.wqmod")
+file(ARCHIVE_EXTRACT INPUT "${cli_err_dir}/partial.wqmod" DESTINATION "${cli_err_dir}/partial_json")
+file(READ "${cli_err_dir}/partial_json/project.json" p_json)
+string(JSON c0 GET "${p_json}" changes 0)
+string(JSON c_miss SET "${c0}" container 99999999)
+string(JSON p_all_skip SET "${p_json}" changes "[${c_miss}]")
+file(WRITE "${cli_err_dir}/partial_json/project.json" "${p_all_skip}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${cli_err_dir}/all_skip.wqmod" --format=zip project.json
+    WORKING_DIRECTORY "${cli_err_dir}/partial_json" COMMAND_ERROR_IS_FATAL ANY)
+run(1 apply "${cli_err_dir}/all_skip.wqmod" -o "${cli_err_dir}/skip_out")
+if(EXISTS "${cli_err_dir}/skip_out/TestBank.bnk")
+    message(FATAL_ERROR "all-skipped apply should not write output")
+endif()
+
+string(JSON p_partial SET "${p_json}" changes "[${c0},${c_miss}]")
+file(WRITE "${cli_err_dir}/partial_json/project.json" "${p_partial}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${cli_err_dir}/mixed_skip.wqmod" --format=zip project.json
+    WORKING_DIRECTORY "${cli_err_dir}/partial_json" COMMAND_ERROR_IS_FATAL ANY)
+run(1 apply "${cli_err_dir}/mixed_skip.wqmod" -o "${cli_err_dir}/mixed_out")
+if(EXISTS "${cli_err_dir}/mixed_out/TestBank.bnk")
+    message(FATAL_ERROR "apply with skipped records should fail without --allow-partial")
+endif()
+run(0 apply "${cli_err_dir}/mixed_skip.wqmod" --allow-partial -o "${cli_err_dir}/mixed_out")
+if(NOT EXISTS "${cli_err_dir}/mixed_out/TestBank.bnk")
+    message(FATAL_ERROR "apply --allow-partial should write output")
+endif()
+
+# Regression #16: relative input + absolute --save-project in sibling folder, and preserving subfolder layout.
+set(cli_rel_dir "${WORK}/cli-rel")
+file(REMOVE_RECURSE "${cli_rel_dir}")
+file(MAKE_DIRECTORY "${cli_rel_dir}/a" "${cli_rel_dir}/projects" "${cli_rel_dir}/game/ru" "${cli_rel_dir}/elsewhere")
+file(COPY_FILE "${bank}" "${cli_rel_dir}/a/TestBank.bnk")
+file(COPY_FILE "${bank}" "${cli_rel_dir}/game/ru/TestBank.bnk")
+
+execute_process(COMMAND "${CLI}" property "a/TestBank.bnk" --id 10002 --set Loop=4
+    -o "${cli_rel_dir}/rel_out" --save-project "${cli_rel_dir}/projects/p.wqmod"
+    WORKING_DIRECTORY "${cli_rel_dir}" RESULT_VARIABLE r1 OUTPUT_VARIABLE o1 ERROR_VARIABLE e1)
+if(NOT r1 EQUAL 0)
+    message(FATAL_ERROR "relative property --save-project failed: ${o1}\n${e1}")
+endif()
+execute_process(COMMAND "${CLI}" apply "${cli_rel_dir}/projects/p.wqmod" -o "${cli_rel_dir}/rel_apply"
+    WORKING_DIRECTORY "${cli_rel_dir}/elsewhere" RESULT_VARIABLE r2 OUTPUT_VARIABLE o2 ERROR_VARIABLE e2)
+if(NOT r2 EQUAL 0 OR NOT EXISTS "${cli_rel_dir}/rel_apply/TestBank.bnk")
+    message(FATAL_ERROR "apply from elsewhere failed: ${o2}\n${e2}")
+endif()
+
+run(0 property "${cli_rel_dir}/game" --id 10002 --set Loop=4 -o "${cli_rel_dir}/first"
+    --save-project "${cli_rel_dir}/full.wqmod")
+if(NOT EXISTS "${cli_rel_dir}/first/ru/TestBank.bnk")
+    message(FATAL_ERROR "expected subfolder structure in first/ru/TestBank.bnk")
+endif()
+run(0 apply "${cli_rel_dir}/full.wqmod" -o "${cli_rel_dir}/second")
+if(NOT EXISTS "${cli_rel_dir}/second/ru/TestBank.bnk")
+    message(FATAL_ERROR "apply lost subfolder structure (missing second/ru/TestBank.bnk)")
+endif()

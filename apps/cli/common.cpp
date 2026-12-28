@@ -339,12 +339,15 @@ wq::audio::ConvertProgress console_progress() {
     };
 }
 
-int save_changes(wq::Workspace& workspace, const Options& options) {
+int save_changes(wq::Workspace& workspace, const Options& options, std::optional<wq::SaveOptions> save_override) {
+    bool has_errors = false;
     for (const auto& issue : workspace.check()) {
+        const bool err = wq::is_error(issue.kind);
+        has_errors |= err;
         if (issue.kind == wq::IssueKind::RemovedObjectReferenced ||
             issue.kind == wq::IssueKind::RemovedMediaReferenced ||
             issue.kind == wq::IssueKind::ObjectReferenceUnresolved || issue.kind == wq::IssueKind::UnusedMedia) {
-            std::cerr << std::format("{}: {}\n", wq::is_error(issue.kind) ? "error" : "warning", issue_text(issue));
+            std::cerr << std::format("{}: {}\n", err ? "error" : "warning", issue_text(issue));
             continue;
         }
         const auto& change = workspace.changes().at(issue.change);
@@ -354,24 +357,35 @@ int save_changes(wq::Workspace& workspace, const Options& options) {
         if (!issue.owner.empty() && issue.owner != change.owner) {
             subject += std::format(" ({})", issue.owner);  // the source checked
         }
-        std::cerr << std::format("{}: {}: {}\n", wq::is_error(issue.kind) ? "error" : "warning", subject,
-                                 issue_text(issue));
+        std::cerr << std::format("{}: {}: {}\n", err ? "error" : "warning", subject, issue_text(issue));
     }
-    wq::SaveOptions save;
-    save.folder = options.output;
-    save.bank_header = options.bank_header;
+    if (has_errors) {
+        std::cerr << "error: export stopped because the changes would produce broken files\n";
+        return 1;
+    }
+    wq::SaveOptions save = save_override.value_or(wq::SaveOptions{});
+    if (!save_override) {
+        save.folder = options.output;
+        save.bank_header = options.bank_header;
+    }
     const auto report = workspace.save(save);
     for (const auto& file : report.written) {
         std::cout << "written " << path_to_utf8(file) << '\n';
     }
     if (!options.save_project.empty()) {
         wq::ProjectSource source;
-        source.game_folder = wq::common_folder(workspace);
-        source.export_options.folder = std::filesystem::absolute(options.output);
-        source.export_options.bank_header = options.bank_header;
+        if (!options.event && options.inputs.size() == 1 && std::filesystem::is_directory(options.inputs.front())) {
+            source.whole_folder = true;
+            source.game_folder = std::filesystem::absolute(options.inputs.front()).lexically_normal();
+        } else {
+            source.game_folder = std::filesystem::absolute(wq::common_folder(workspace)).lexically_normal();
+        }
+        source.export_options = save;
+        source.export_options.folder = std::filesystem::absolute(save.folder).lexically_normal();
         source.voice_language = options.language.value_or("");
         std::vector<std::filesystem::path> missing;
-        wq::save_mod_project(workspace, source, options.save_project, missing);
+        wq::save_mod_project(workspace, source, std::filesystem::absolute(options.save_project).lexically_normal(),
+                             missing);
         for (const auto& sound : missing) {
             std::cerr << "warning: " << path_to_utf8(sound) << ": not found, its .wem is kept without it\n";
         }

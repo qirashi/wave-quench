@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -54,6 +55,7 @@ wq::audio::EncodeSettings sound_settings(const Options& options);
 // Prints "done/total" now and then on one line.
 wq::audio::ConvertProgress console_progress();
 
-int save_changes(wq::Workspace& workspace, const Options& options);
+int save_changes(wq::Workspace& workspace, const Options& options,
+                 std::optional<wq::SaveOptions> save_override = std::nullopt);
 
 }  // namespace wq::cli

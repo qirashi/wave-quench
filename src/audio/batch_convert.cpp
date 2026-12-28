@@ -2,15 +2,18 @@
 
 #include "audio/replacement.h"
 #include "core/files.h"
+#include "core/loader.h"
 #include "core/parallel.h"
 
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <mutex>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace wq::audio {
 namespace {
@@ -86,10 +89,27 @@ ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettin
         }
     };
 
+    std::vector<std::size_t> run_indices;
+    run_indices.reserve(jobs.size());
+    std::unordered_map<std::string, std::size_t> seen_targets;
+    seen_targets.reserve(jobs.size());
+    for (std::size_t i = 0; i < jobs.size(); ++i) {
+        const auto key = file_key(jobs[i].target);
+        if (const auto [it, inserted] = seen_targets.emplace(key, i); !inserted) {
+            finish([&] {
+                report.failures.push_back(
+                    {jobs[i].source,
+                     std::format("target path conflict with {}", wwiser::path_to_utf8(jobs[it->second].source))});
+            });
+            continue;
+        }
+        run_indices.push_back(i);
+    }
+
     parallel_for(
-        jobs.size(),
-        [&](std::size_t i) {
-            const ConvertJob& job = jobs[i];
+        run_indices.size(),
+        [&](std::size_t pos) {
+            const ConvertJob& job = jobs[run_indices[pos]];
             if (same_file(job.source, job.target)) {
                 finish([&] { report.failures.push_back({job.source, "the target is the source file itself"}); });
                 return;
@@ -102,7 +122,14 @@ ConvertReport convert_files(std::span<const ConvertJob> jobs, const EncodeSettin
             try {
                 const auto data =
                     transcode(read_bytes(job.source), wwiser::path_to_utf8(job.source.filename()), settings);
-                write_bytes(job.target, data);
+                if (!overwrite) {
+                    if (!write_bytes_exclusive(job.target, data)) {
+                        finish([&] { ++report.skipped; });
+                        return;
+                    }
+                } else {
+                    write_bytes(job.target, data);
+                }
                 finish([&] { ++report.converted; });
             } catch (const std::exception& e) {
                 finish([&] { report.failures.push_back({job.source, e.what()}); });

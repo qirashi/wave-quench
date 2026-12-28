@@ -22,6 +22,7 @@
 #include "audio/wem_pcm.h"
 #include "audio/wem_setup.h"
 #include "audio/wem_vorbis.h"
+#include "core/files.h"
 #include "core/media_names.h"
 #include "core/parallel.h"
 
@@ -1813,4 +1814,54 @@ TEST_CASE("all_media_jobs keeps each bank's own embedded copy when media IDs col
         CHECK(read_file(opts.folder / "Alpha" / "30001.wem") == wem_a);
         CHECK(read_file(opts.folder / "Beta" / "30001.wem") == wem_b);
     }
+}
+
+TEST_CASE("convert_files rejects colliding targets and write_bytes_exclusive never overwrites") {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "wq_batch_convert_conflict";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } cleanup{tmp};
+
+    const auto make_wav = [](std::size_t frames, float amp) {
+        Pcm pcm{1, 48000, std::vector<float>(frames, amp)};
+        return wav_file(pcm, WavSample::Pcm16);
+    };
+    const auto a = tmp / "1" / "sample.wav";
+    const auto b = tmp / "2" / "sample.wav";
+    const auto c = tmp / "3" / "sample.ogg";
+    const auto out = tmp / "out";
+    wq::write_bytes(a, make_wav(4800, 0.1f));
+    wq::write_bytes(b, make_wav(9600, 0.2f));
+    const EncodeSettings ogg{.format = SoundFormat::Ogg, .quality = 5.0f};
+    wq::write_bytes(c, encode_sound(Pcm{1, 48000, std::vector<float>(4800, 0.3f)}, ogg));
+
+    const EncodeSettings settings{.format = SoundFormat::Wav, .bits = 16};
+    const std::vector<ConvertJob> jobs = {
+        {a, out / "sample.wav"},
+        {b, out / "sample.wav"},
+        {c, out / "sample.wav"},
+    };
+    const auto report = convert_files(jobs, settings, false);
+    CHECK(report.converted == 1);
+    CHECK(report.skipped == 0);
+    CHECK(report.failures.size() == 2);
+    REQUIRE(fs::is_regular_file(out / "sample.wav"));
+    const auto decoded = decode_sound(wq::read_bytes(out / "sample.wav"), "sample.wav");
+    CHECK(decoded.frames() == 4800);
+
+    // Exclusive write must refuse to overwrite an existing file.
+    const auto marker = tmp / "marker.bin";
+    const std::vector<std::uint8_t> first_data = {1, 2, 3};
+    const std::vector<std::uint8_t> second_data = {4, 5, 6, 7};
+    CHECK(wq::write_bytes_exclusive(marker, first_data));
+    CHECK_FALSE(wq::write_bytes_exclusive(marker, second_data));
+    CHECK(wq::read_bytes(marker) == first_data);
 }
