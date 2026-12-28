@@ -17,6 +17,7 @@
 #include "audio/wav_file.h"
 #include "audio/wem_analysis.h"
 #include "audio/wem_chunks.h"
+#include "audio/wem_decoder_memory.h"
 #include "audio/wem_encoder.h"
 #include "audio/wem_opus.h"
 #include "audio/wem_pcm.h"
@@ -1944,4 +1945,191 @@ TEST_CASE("export_media matches MediaReader bytes across disk bank, edited bank,
     CHECK(wq::read_bytes(opts.folder / "Disk" / "1001.wem") == wem_disk);
     CHECK(wq::read_bytes(opts.folder / "Edited" / "1002.wem") == wem_edited_new);
     CHECK(wq::read_bytes(opts.folder / "Stream" / "1003.wem") == wem_pkg);
+}
+
+TEST_CASE("WEM decoder memory matches all Wwise-measured mono and stereo setups") {
+    struct Reference {
+        int channels;
+        int sample_rate;
+        int quality;
+        long small_block;
+        long large_block;
+        std::uint32_t x86;
+        std::uint32_t x64;
+    };
+    constexpr Reference kReferences[] = {
+        {1, 48000, 0, 256, 2048, 17892, 18292},  {1, 48000, 1, 256, 2048, 15492, 15892},
+        {1, 48000, 2, 256, 2048, 16192, 16616},  {1, 48000, 3, 256, 2048, 16872, 17296},
+        {1, 48000, 4, 256, 2048, 18180, 18636},  {1, 48000, 5, 256, 2048, 19956, 20436},
+        {1, 48000, 6, 256, 2048, 20128, 20608},  {1, 48000, 7, 256, 2048, 18436, 18916},
+        {1, 48000, 8, 256, 2048, 20904, 21400},  {1, 48000, 9, 256, 2048, 21480, 21976},
+        {1, 48000, 10, 256, 2048, 21480, 21976}, {1, 8000, 0, 512, 512, 13788, 14032},
+        {1, 8000, 1, 512, 512, 13788, 14032},    {1, 8000, 2, 512, 512, 13788, 14032},
+        {1, 8000, 3, 512, 512, 13788, 14032},    {1, 8000, 4, 512, 512, 13788, 14032},
+        {1, 8000, 5, 512, 512, 13788, 14032},    {1, 8000, 6, 512, 512, 13788, 14032},
+        {1, 8000, 7, 512, 512, 13788, 14032},    {1, 8000, 8, 512, 512, 13788, 14032},
+        {1, 8000, 9, 512, 512, 13788, 14032},    {1, 8000, 10, 512, 512, 13788, 14032},
+        {1, 16000, 1, 512, 1024, 17692, 18116},  {1, 16000, 2, 512, 1024, 17692, 18116},
+        {1, 16000, 3, 512, 1024, 17692, 18116},  {1, 16000, 4, 512, 1024, 17692, 18116},
+        {1, 16000, 5, 512, 1024, 18892, 19332},  {1, 16000, 6, 512, 1024, 18892, 19332},
+        {1, 16000, 7, 512, 1024, 18892, 19332},  {1, 16000, 8, 512, 1024, 18892, 19332},
+        {1, 16000, 9, 512, 1024, 18892, 19332},  {1, 16000, 10, 512, 1024, 18892, 19332},
+        {1, 16000, 0, 1024, 1024, 16452, 16848}, {2, 48000, 0, 256, 2048, 15116, 15532},
+        {2, 48000, 1, 256, 2048, 13300, 13716},  {2, 48000, 2, 256, 2048, 14316, 14764},
+        {2, 48000, 3, 256, 2048, 14540, 14988},  {2, 48000, 4, 256, 2048, 16080, 16560},
+        {2, 48000, 5, 256, 2048, 16596, 17076},  {2, 48000, 6, 256, 2048, 18240, 18736},
+        {2, 48000, 7, 256, 2048, 18240, 18736},  {2, 48000, 8, 256, 2048, 19488, 19984},
+        {2, 48000, 9, 256, 2048, 19776, 20272},  {2, 48000, 10, 256, 2048, 19776, 20272},
+        {2, 8000, 0, 512, 512, 9200, 9436},      {2, 8000, 1, 512, 512, 9200, 9436},
+        {2, 8000, 2, 512, 512, 9200, 9436},      {2, 8000, 3, 512, 512, 9200, 9436},
+        {2, 8000, 4, 512, 512, 9200, 9436},      {2, 8000, 5, 512, 512, 9200, 9436},
+        {2, 8000, 6, 512, 512, 9200, 9436},      {2, 8000, 7, 512, 512, 9200, 9436},
+        {2, 8000, 8, 512, 512, 9200, 9436},      {2, 8000, 9, 512, 512, 9200, 9436},
+        {2, 8000, 10, 512, 512, 9200, 9436},     {2, 16000, 1, 512, 1024, 13076, 13492},
+        {2, 16000, 2, 512, 1024, 13076, 13492},  {2, 16000, 3, 512, 1024, 13076, 13492},
+        {2, 16000, 4, 512, 1024, 13076, 13492},  {2, 16000, 5, 512, 1024, 15920, 16360},
+        {2, 16000, 6, 512, 1024, 15920, 16360},  {2, 16000, 7, 512, 1024, 15920, 16360},
+        {2, 16000, 8, 512, 1024, 15920, 16360},  {2, 16000, 9, 512, 1024, 15920, 16360},
+        {2, 16000, 10, 512, 1024, 15920, 16360}, {2, 16000, 0, 1024, 1024, 13268, 13680},
+    };
+    for (const auto& ref : kReferences) {
+        CAPTURE(ref.channels, ref.sample_rate, ref.quality);
+        VorbisEncoder encoder(ref.channels, ref.sample_rate, static_cast<float>(ref.quality) / 10.0f);
+        REQUIRE(encoder.block_size(0) == ref.small_block);
+        REQUIRE(encoder.block_size(1) == ref.large_block);
+        const WemDecoderMemory from_vorbis = wem_decoder_memory(encoder.setup_packet(), ref.channels);
+        CHECK(from_vorbis.x86 == ref.x86);
+        CHECK(from_vorbis.x64 == ref.x64);
+
+        const WemSetup setup = to_wem_setup(encoder.setup_packet(), ref.channels);
+        const WemDecoderMemory from_wem = wem_decoder_memory_from_wem_setup(setup.bytes, ref.channels);
+        CHECK(from_wem.x86 == ref.x86);
+        CHECK(from_wem.x64 == ref.x64);
+    }
+}
+
+TEST_CASE("WEM decoder memory is consistent across unmeasured uncoupled and multichannel setups") {
+    struct Case {
+        int channels;
+        int sample_rate;
+        int quality;
+        bool coupling;
+    };
+    constexpr Case kCases[] = {
+        {2, 48000, 0, false}, {2, 48000, 7, false}, {3, 48000, 0, false}, {3, 48000, 7, false},
+        {4, 48000, 0, false}, {4, 48000, 7, false}, {6, 8000, 0, false},  {6, 16000, 0, false},
+        {6, 16000, 5, false}, {6, 48000, 0, false}, {6, 48000, 7, false}, {8, 48000, 0, false},
+        {8, 48000, 7, false}, {1, 4000, 7, false},  {1, 96000, 7, false}, {2, 96000, 7, true},
+    };
+    for (const auto& tc : kCases) {
+        CAPTURE(tc.channels, tc.sample_rate, tc.quality, tc.coupling);
+        VorbisEncoder encoder(tc.channels, tc.sample_rate, static_cast<float>(tc.quality) / 10.0f, tc.coupling);
+        const WemSetup setup = to_wem_setup(encoder.setup_packet(), tc.channels);
+        const WemDecoderMemory from_vorbis = wem_decoder_memory(encoder.setup_packet(), tc.channels);
+        const WemDecoderMemory from_wem = wem_decoder_memory_from_wem_setup(setup.bytes, tc.channels);
+        CHECK(from_vorbis.x86 == from_wem.x86);
+        CHECK(from_vorbis.x64 == from_wem.x64);
+        CHECK(from_vorbis.x86 > 0);
+        CHECK(from_vorbis.x64 > from_vorbis.x86);
+        CHECK(from_vorbis.x86 % 4 == 0);
+        CHECK(from_vorbis.x64 % 4 == 0);
+    }
+}
+
+TEST_CASE("encode_like falls back cleanly for Vorbis setups aoTuV does not reproduce") {
+    const auto make_unreproducible_wem = [](const Pcm& pcm, bool coupling) {
+        const auto base = make_vorbis_wem(pcm, 0.7f, coupling);
+        WemVorbisFormat fmt = read_wem_vorbis_format(base);
+        // Force a block-size mismatch so no aoTuV quality reproduces this setup.
+        fmt.small_block = 7;
+        fmt.large_block = 12;
+        fmt.setup_hash = setup_hash(fmt.setup);
+        std::vector<WemVorbisPacket> packets(8, {{0x00, 0x01}, false});
+        return write_wem_vorbis(fmt, packets, 256);
+    };
+
+    // Mono with akd, loop, and markers.
+    {
+        Pcm mono{1, 48000, std::vector<float>(16000)};
+        for (std::size_t i = 0; i < mono.frames(); ++i) {
+            mono.samples[i] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / 48000.0f);
+        }
+        mono.loop = PcmLoop{1000, 8000};
+        mono.markers.push_back({2000, 1, "cue"});
+
+        const auto orig_base = make_unreproducible_wem(mono, false);
+        const auto orig_fmt = read_wem_vorbis_format(orig_base);
+        const std::array<WemEnvelopePoint, 2> dummy_pts{{{0, 20}, {16000, 40}}};
+        const auto orig_akd = make_akd_payload(2.0f, 1.0f, dummy_pts, -20.0f);
+        const auto orig = [&] {
+            const auto fmt_chunk = riff_chunk(orig_base, "fmt ");
+            const auto data_chunk = riff_chunk(orig_base, "data");
+            REQUIRE(fmt_chunk.has_value());
+            REQUIRE(data_chunk.has_value());
+            return riff_wave(wem_chunks({*fmt_chunk, std::nullopt, {}, 48000, 256, orig_akd}), *data_chunk);
+        }();
+
+        const auto replaced = encode_like(orig, mono);
+        const auto out_fmt = read_wem_vorbis_format(replaced);
+        const auto expected_mem = wem_decoder_memory_from_wem_setup(out_fmt.setup, out_fmt.channels);
+        CHECK(out_fmt.setup_hash == setup_hash(out_fmt.setup));
+        CHECK(out_fmt.decode_alloc == expected_mem.x86);
+        CHECK(out_fmt.decode_alloc_x64 == expected_mem.x64);
+        CHECK(out_fmt.channels == orig_fmt.channels);
+        CHECK(out_fmt.sample_rate == orig_fmt.sample_rate);
+        CHECK(out_fmt.channel_config == orig_fmt.channel_config);
+        CHECK(out_fmt.seek_granularity == orig_fmt.seek_granularity);
+        CHECK(read_wem_analysis_header(replaced).has_value());
+
+        const auto decoded = decode_sound(replaced, "fallback_mono.wem");
+        CHECK(decoded.channels == 1);
+        CHECK(decoded.frames() == mono.frames());
+        REQUIRE(decoded.loop.has_value());
+        CHECK(decoded.loop->start == 1000);
+        CHECK(decoded.loop->end == 8000);
+        REQUIRE(decoded.markers.size() == 1);
+        CHECK(decoded.markers[0].frame == 2000);
+    }
+
+    // Stereo fallback.
+    {
+        Pcm stereo{2, 48000, std::vector<float>(8192 * 2)};
+        for (std::size_t i = 0; i < 8192; ++i) {
+            stereo.samples[i * 2] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * i / 48000.0f);
+            stereo.samples[i * 2 + 1] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 880.0f * i / 48000.0f);
+        }
+        const auto orig = make_unreproducible_wem(stereo, true);
+        const auto replaced = encode_like(orig, stereo);
+        const auto out_fmt = read_wem_vorbis_format(replaced);
+        const auto expected_mem = wem_decoder_memory_from_wem_setup(out_fmt.setup, out_fmt.channels);
+        CHECK(out_fmt.decode_alloc == expected_mem.x86);
+        CHECK(out_fmt.decode_alloc_x64 == expected_mem.x64);
+        const auto decoded = decode_sound(replaced, "fallback_stereo.wem");
+        CHECK(decoded.channels == 2);
+        CHECK(decoded.frames() == stereo.frames());
+    }
+
+    // 5.1 fallback preserves WAV channel order across all 6 channels.
+    {
+        constexpr int tones[6] = {331, 443, 557, 71, 661, 773};
+        Pcm surround{6, 48000, std::vector<float>(24000 * 6)};
+        for (std::size_t i = 0; i < 24000; ++i) {
+            for (int c = 0; c < 6; ++c) {
+                surround.samples[i * 6 + c] =
+                    0.25f * std::sin(2.0f * std::numbers::pi_v<float> * tones[c] * i / 48000.0f);
+            }
+        }
+        const auto orig = make_unreproducible_wem(surround, false);
+        const auto replaced = encode_like(orig, surround);
+        const auto out_fmt = read_wem_vorbis_format(replaced);
+        const auto expected_mem = wem_decoder_memory_from_wem_setup(out_fmt.setup, out_fmt.channels);
+        CHECK(out_fmt.decode_alloc == expected_mem.x86);
+        CHECK(out_fmt.decode_alloc_x64 == expected_mem.x64);
+        const auto decoded = decode_sound(replaced, "fallback_51.wem");
+        REQUIRE(decoded.channels == 6);
+        for (int c = 0; c < 6; ++c) {
+            CAPTURE(c);
+            CHECK(dominant_tone(decoded, c, tones) == tones[c]);
+        }
+    }
 }

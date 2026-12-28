@@ -2,6 +2,7 @@
 
 #include "audio/bits.h"
 #include "audio/decoder.h"
+#include "audio/riff.h"
 #include "audio/riff_markers.h"
 #include "audio/vorbis_encoder.h"
 #include "audio/wem_analysis.h"
@@ -15,7 +16,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -43,6 +43,14 @@ constexpr std::array<std::uint16_t, 12> kMonoQ1ResidueBooks = {188, 178, 179, 18
 
 std::uint8_t block_exponent(long size) {
     return static_cast<std::uint8_t>(bit_length(static_cast<std::uint32_t>(size)) - 1);
+}
+
+std::span<const std::uint16_t> residue_books_for(int channels, long small_block, long large_block, int quality) {
+    if (channels == 1 && small_block == 256 && large_block == 2048 && quality <= 1) {
+        return quality == 0 ? std::span<const std::uint16_t>(kMonoQ0ResidueBooks)
+                            : std::span<const std::uint16_t>(kMonoQ1ResidueBooks);
+    }
+    return {};
 }
 
 // The setup of aoTuV at that quality, if it's the original's.
@@ -102,11 +110,12 @@ std::vector<std::uint8_t> encode_packets(const WemVorbisFormat& format, VorbisEn
                             loop_within(pcm.loop, pcm.frames()), pcm.markers, akd);
 }
 
-// A quality that gives the original's setup.
+// A quality that gives a compatible setup.
 struct Candidate {
     float quality = 0;
     bool coupling = true;
     WemSetup setup;
+    WemVorbisFormat format;
 };
 
 // The qualities of Wwise (0..10, aoTuV's / 10) that give the original's setup.
@@ -117,8 +126,41 @@ std::vector<Candidate> setup_candidates(const WemVorbisFormat& format, bool coup
         try {
             VorbisEncoder encoder(format.channels, format.sample_rate, quality, coupling);
             if (auto setup = setup_at(format, encoder)) {
-                candidates.push_back({quality, coupling, std::move(*setup)});
+                candidates.push_back({quality, coupling, std::move(*setup), format});
             }
+        } catch (const std::runtime_error&) {
+            continue;
+        }
+    }
+    return candidates;
+}
+
+std::vector<Candidate> fallback_candidates(const WemVorbisFormat& original_format) {
+    // Wwise's aoTuV 6.03 codebook library only has coupled books for stereo.
+    const bool coupling = original_format.channels == 2;
+    std::vector<Candidate> candidates;
+    for (int step = kMinWemQuality; step <= kMaxWemQuality; ++step) {
+        const float quality = static_cast<float>(step) / 10.0f;
+        try {
+            VorbisEncoder encoder(original_format.channels, original_format.sample_rate, quality, coupling);
+            const long small_block = encoder.block_size(0);
+            const long large_block = encoder.block_size(1);
+            const auto residue_books = residue_books_for(original_format.channels, small_block, large_block, step);
+            WemSetup setup = to_wem_setup(encoder.setup_packet(), original_format.channels, residue_books);
+            const WemDecoderMemory memory = wem_decoder_memory(encoder.setup_packet(), original_format.channels);
+
+            WemVorbisFormat format;
+            format.channels = original_format.channels;
+            format.sample_rate = original_format.sample_rate;
+            format.channel_config = original_format.channel_config;
+            format.setup = setup.bytes;
+            format.small_block = block_exponent(small_block);
+            format.large_block = block_exponent(large_block);
+            format.decode_alloc = memory.x86;
+            format.decode_alloc_x64 = memory.x64;
+            format.setup_hash = setup_hash(setup.bytes);
+            format.seek_granularity = original_format.seek_granularity;
+            candidates.push_back({quality, coupling, std::move(setup), std::move(format)});
         } catch (const std::runtime_error&) {
             continue;
         }
@@ -170,8 +212,9 @@ Pcm sound_start(const Pcm& pcm, std::int64_t frames) {
     return {pcm.channels, pcm.sample_rate, {pcm.samples.begin(), pcm.samples.begin() + samples}};
 }
 
-PacketSpan encoded_span(const WemVorbisFormat& format, const Candidate& candidate, const Pcm& pcm) {
-    VorbisEncoder encoder(format.channels, format.sample_rate, candidate.quality, candidate.coupling);
+PacketSpan encoded_span(const Candidate& candidate, const Pcm& pcm) {
+    VorbisEncoder encoder(candidate.format.channels, candidate.format.sample_rate, candidate.quality,
+                          candidate.coupling);
     std::vector<WemVorbisPacket> packets;
     for (const auto& packet : encoder.encode(pcm)) {
         packets.push_back(to_wem_packet(packet, candidate.setup));
@@ -180,7 +223,28 @@ PacketSpan encoded_span(const WemVorbisFormat& format, const Candidate& candidat
     for (const auto& packet : packets) {
         bytes.emplace_back(packet.bytes);
     }
-    return measure(bytes, format, candidate.setup);
+    return measure(bytes, candidate.format, candidate.setup);
+}
+
+const Candidate& nearest_usual_quality(std::span<const Candidate> candidates) {
+    return *std::ranges::min_element(
+        candidates, {}, [](const Candidate& candidate) { return std::abs(candidate.quality - kUsualQuality); });
+}
+
+const Candidate& nearest_bitrate_candidate(std::span<const Candidate> candidates, double target_bytes_per_frame,
+                                           int sample_rate, const Pcm& pcm) {
+    const Pcm probe = sound_start(pcm, static_cast<std::int64_t>(kProbeSeconds * sample_rate));
+    const Candidate* best = &candidates.front();
+    double best_distance = std::numeric_limits<double>::max();
+    for (const auto& candidate : candidates) {
+        const double distance =
+            std::abs(std::log(bytes_per_frame(encoded_span(candidate, probe)) / target_bytes_per_frame));
+        if (distance < best_distance) {
+            best = &candidate;
+            best_distance = distance;
+        }
+    }
+    return *best;
 }
 
 // The new sound (its start) encoded at each quality: the one nearest to the
@@ -190,17 +254,7 @@ const Candidate& matching_quality(std::span<const std::uint8_t> original_wem, co
                                   std::span<const Candidate> candidates, const Pcm& pcm) {
     const double target =
         bytes_per_frame(measure(read_wem_vorbis_packets(original_wem), format, candidates.front().setup));
-    const Pcm probe = sound_start(pcm, static_cast<std::int64_t>(kProbeSeconds * format.sample_rate));
-    const Candidate* best = &candidates.front();
-    double best_distance = std::numeric_limits<double>::max();
-    for (const auto& candidate : candidates) {
-        const double distance = std::abs(std::log(bytes_per_frame(encoded_span(format, candidate, probe)) / target));
-        if (distance < best_distance) {
-            best = &candidate;
-            best_distance = distance;
-        }
-    }
-    return *best;
+    return nearest_bitrate_candidate(candidates, target, format.sample_rate, pcm);
 }
 
 // Up to 24 kHz Wwise gives several qualities one setup (5 to 10 and others).
@@ -215,8 +269,24 @@ const Candidate& chosen_quality(std::span<const std::uint8_t> original_wem, cons
         return matching_quality(original_wem, format, candidates, pcm);
     } catch (const std::runtime_error&) {
         // A start without a whole packet: the usual quality, or the nearest.
-        return *std::ranges::min_element(
-            candidates, {}, [](const Candidate& candidate) { return std::abs(candidate.quality - kUsualQuality); });
+        return nearest_usual_quality(candidates);
+    }
+}
+
+const Candidate& chosen_fallback_quality(std::span<const std::uint8_t> original_wem, const WemVorbisFormat& format,
+                                         std::span<const Candidate> candidates, const Pcm& pcm) {
+    if (candidates.size() == 1 || pcm.frames() == 0) {
+        return candidates.front();
+    }
+    const std::uint32_t bytes_per_second = u32_at(wem_fmt(original_wem), 0x08);
+    if (bytes_per_second == 0) {
+        return nearest_usual_quality(candidates);
+    }
+    try {
+        const double target = static_cast<double>(bytes_per_second) / static_cast<double>(format.sample_rate);
+        return nearest_bitrate_candidate(candidates, target, format.sample_rate, pcm);
+    } catch (const std::runtime_error&) {
+        return nearest_usual_quality(candidates);
     }
 }
 
@@ -228,13 +298,18 @@ std::vector<std::uint8_t> encode_vorbis_like(std::span<const std::uint8_t> origi
         // aoTuV defaults to coupled templates for stereo/5.1. Wwise can use the uncoupled template.
         candidates = setup_candidates(format, false);
     }
-    if (candidates.empty()) {
-        throw std::runtime_error("aoTuV doesn't give the Vorbis setup of the original at any quality");
+    bool exact_setup = !candidates.empty();
+    if (!exact_setup) {
+        candidates = fallback_candidates(format);
     }
-    const Candidate& chosen = chosen_quality(original_wem, format, candidates, pcm);
-    VorbisEncoder encoder(format.channels, format.sample_rate, chosen.quality, chosen.coupling);
+    if (candidates.empty()) {
+        throw std::runtime_error("aoTuV doesn't encode this Vorbis format");
+    }
+    const Candidate& chosen = exact_setup ? chosen_quality(original_wem, format, candidates, pcm)
+                                          : chosen_fallback_quality(original_wem, format, candidates, pcm);
+    VorbisEncoder encoder(chosen.format.channels, chosen.format.sample_rate, chosen.quality, chosen.coupling);
     const auto akd = akd_chunk_for(original_wem, pcm);
-    return encode_packets(format, encoder, chosen.setup, pcm, akd);
+    return encode_packets(chosen.format, encoder, chosen.setup, pcm, akd);
 }
 
 }  // namespace
@@ -268,15 +343,8 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
     VorbisEncoder encoder(pcm.channels, pcm.sample_rate, static_cast<float>(quality) / 10.0f);
     const long small_block = encoder.block_size(0);
     const long large_block = encoder.block_size(1);
-    const auto memory = wem_decoder_memory(pcm.channels, small_block, large_block, quality);
-    if (!memory) {
-        throw std::invalid_argument(std::format("Wwise's decoder memory for {} at quality {} and {} Hz isn't known",
-                                                pcm.channels == 1 ? "mono" : "stereo", quality, pcm.sample_rate));
-    }
-    std::span<const std::uint16_t> residue_books;
-    if (pcm.channels == 1 && small_block == 256 && large_block == 2048 && quality <= 1) {
-        residue_books = quality == 0 ? kMonoQ0ResidueBooks : kMonoQ1ResidueBooks;
-    }
+    const WemDecoderMemory memory = wem_decoder_memory(encoder.setup_packet(), pcm.channels);
+    const auto residue_books = residue_books_for(pcm.channels, small_block, large_block, quality);
     const WemSetup setup = to_wem_setup(encoder.setup_packet(), pcm.channels, residue_books);
 
     WemVorbisFormat format;
@@ -286,8 +354,8 @@ std::vector<std::uint8_t> encode_wem(const Pcm& pcm, int quality) {
     format.setup = setup.bytes;
     format.small_block = block_exponent(small_block);
     format.large_block = block_exponent(large_block);
-    format.decode_alloc = memory->x86;
-    format.decode_alloc_x64 = memory->x64;
+    format.decode_alloc = memory.x86;
+    format.decode_alloc_x64 = memory.x64;
     format.setup_hash = setup_hash(setup.bytes);
     format.seek_granularity = kWwiseSeekGranularity;
     return encode_packets(format, encoder, setup, pcm);

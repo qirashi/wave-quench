@@ -24,7 +24,7 @@ wave-quench-cli.exe convert replacement.wav --format wem --like original.wem -o 
 | `--bits` | Select the bit depth for WAV (16, 24, or 32 bits) or FLAC (16 or 24 bits). |
 | `--bitrate`, `--vbr` | For MP3, select a constant bitrate in kbps or variable quality from 0 (best) to 9. |
 
-Without a reference, new WEMs use Wwise Vorbis in mono or stereo, from 8 to 48 kHz. A Vorbis replacement uses settings compatible with the original setup. Check the conversion message if no match is available. Opus (`0x3040`) replacements retain the codec for mono and stereo. PCM is used when the original codec or channel layout cannot be encoded.
+Without a reference, new WEMs use Wwise Vorbis in mono or stereo, from 8 to 48 kHz. A Vorbis replacement uses settings compatible with the original setup. If aoTuV does not reproduce the original setup directly, Wave Quench generates a compatible Wwise Vorbis setup with computed decoder memory sizes. Opus (`0x3040`) replacements retain the codec for mono and stereo. PCM is used when the original codec or channel layout cannot be encoded.
 
 ## Loops and markers
 

@@ -1,13 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
+#include <span>
 
-// The decoder memory a Vorbis .wem asks for ("fmt " 0x34 and 0x38), as
-// Wwise 2019.2 writes it. It depends only on the quality of the conversion
-// settings, on mono or stereo and on the block sizes (which follow from the
-// sample rate): measured on Wwise 2019.2.9 at 8–48 kHz, the same in the
-// files of Tanks Blitz, Mir Tankov and Atomic Heart (Wwise 2021.1).
+// The decoder memory a Vorbis .wem asks for ("fmt " 0x34 and 0x38), matching
+// Wwise's Tremor-derived low-memory decoder setup allocations on x86 and x64.
 
 namespace wq::audio {
 
@@ -16,8 +13,15 @@ struct WemDecoderMemory {
     std::uint32_t x64 = 0;
 };
 
-// `quality` 0..10 as in Wwise, `channels` 1 or 2, block sizes in samples.
-// None where it wasn't measured.
-std::optional<WemDecoderMemory> wem_decoder_memory(int channels, long small_block, long large_block, int quality);
+// Computes Wwise's x86 and x64 decoder memory sizes from a standard Vorbis
+// setup packet (type 5, "vorbis", codebooks through framing bit).
+// Throws std::runtime_error if the setup is invalid or `channels <= 0`.
+WemDecoderMemory wem_decoder_memory(std::span<const std::uint8_t> vorbis_setup, int channels);
+
+// Computes the same sizes directly from a .wem Vorbis setup packet using
+// codebook IDs from the bundled aoTuV 6.03 codebook library.
+// Throws std::runtime_error if the setup is invalid, `channels <= 0`, or a
+// codebook ID is missing from the library.
+WemDecoderMemory wem_decoder_memory_from_wem_setup(std::span<const std::uint8_t> wem_setup, int channels);
 
 }  // namespace wq::audio
