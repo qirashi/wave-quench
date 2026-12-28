@@ -1561,6 +1561,29 @@ int main(int argc, char** argv) {
             QObject::disconnect(c3);
             require(spurious == 0, "blocked Session::revert() emitted spurious signals");
 
+            // Regression #8: closing the last open file clears mod_project_file_ and unsaved state.
+            const auto close_project = work.filePath(QStringLiteral("close_last.wqmod"));
+            require(!session.save_mod_project(close_project, {}).has_value(), "could not save close_last.wqmod");
+            require(!session.mod_project_file().empty(), "mod_project_file should be set after save");
+            require(!session.has_unsaved_edits(), "project should be clean right after save");
+            session.close_all();
+            window.open({qs(saved.written.front())});
+            wait_for([&] { return !session.busy(); }, "reload for close test timed out");
+            require(!session.save_mod_project(close_project, {}).has_value(), "could not re-save close_last.wqmod");
+            require(!session.mod_project_file().empty(), "mod_project_file should be set");
+            require(!session.has_unsaved_edits(), "project should be clean");
+            const wq::FileRef last_file[] = {{wq::FileKind::Bank, 0}};
+            require(!session.close(last_file).has_value(), "closing last bank failed");
+            require(session.workspace().empty(), "workspace should be empty after closing last bank");
+            require(session.mod_project_file().empty(), "mod_project_file should clear after closing last bank");
+            require(!session.has_unsaved_edits(), "closing last bank should not mark project dirty");
+            const auto other_bank = work.filePath(QStringLiteral("OtherAfterClose.bnk"));
+            QFile::copy(qs(saved.written.front()), other_bank);
+            window.open({other_bank});
+            wait_for([&] { return !session.busy(); }, "opening unrelated bank timed out");
+            require(session.mod_project_file().empty(),
+                    "opening an unrelated bank after closing the last file must not inherit the old project path");
+
             std::cout << "GUI compact reset, table remove, change display, undo, redo, save, reopen and Tier 1 "
                          "regressions passed\n";
             app.exit(0);

@@ -217,6 +217,16 @@ void Workspace::close(std::span<const FileRef> requested) {
             change.added_media->file = indices.moved(change.added_media->file);
         }
     }
+    for (auto& packed : packed_banks_) {
+        if (!indices.banks.at(packed.bank) && indices.packages.at(packed.package) &&
+            !banks_.at(packed.bank).in_package && packed.original_bytes) {
+            if (const auto id = banks_.at(packed.bank).root->id()) {
+                packages_.at(packed.package)
+                    .package->replace(wwiser::PackageTable::Banks, static_cast<std::uint64_t>(*id),
+                                      std::move(*packed.original_bytes), packed.language);
+            }
+        }
+    }
     std::erase_if(packed_banks_, [&indices](const PackedBank& packed) {
         return !indices.banks.at(packed.bank) || !indices.packages.at(packed.package);
     });

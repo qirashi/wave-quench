@@ -10,6 +10,7 @@
 #include <wwiser/parser.h>
 
 #include <exception>
+#include <format>
 #include <map>
 
 namespace wq {
@@ -68,6 +69,11 @@ private:
         return found == new_ids_.end() ? id : found->second;
     }
 
+    std::int64_t mapped_media(std::int64_t id) const {
+        const auto found = new_media_ids_.find(id);
+        return found == new_media_ids_.end() ? id : found->second;
+    }
+
     FileRef file_of(const ProjectFile& file) const {
         const auto found = find_project_file(workspace_, project_.game_folder, file);
         if (!found) {
@@ -96,7 +102,7 @@ private:
 
     MediaLocation copy_of(const ChangeRecord& record) const {
         const auto file = file_of(record.file);
-        for (const auto& copy : workspace_.locate_media(record.media)) {
+        for (const auto& copy : workspace_.locate_media(mapped_media(record.media))) {
             if (copy.file == file && copy.language == record.language) {
                 return copy;
             }
@@ -105,13 +111,14 @@ private:
     }
 
     // The new .wem; made again from its sound if the game's original changed.
-    std::vector<std::uint8_t> new_wem(const ChangeRecord& record, bool original_changed, ApplyReason& reason) const {
+    std::vector<std::uint8_t> new_wem(const ChangeRecord& record, std::int64_t media, bool original_changed,
+                                      ApplyReason& reason) const {
         auto wem = archive_.read(record.wem);
         if (!original_changed) {
             return wem;
         }
         reason = ApplyReason::OriginalChanged;
-        const auto original = workspace_.preferred_copy(record.media);
+        const auto original = workspace_.preferred_copy(media);
         if (!reencode_ || record.source.empty() || !original) {
             return wem;
         }
@@ -129,10 +136,11 @@ private:
             copies.push_back(copy_of(records[i]));
             original_changed |= content_hash(workspace_.media_bytes(copies.back())) != records[i].original;
         }
+        const auto media = mapped_media(records[first].media);
         ApplyReason reason = ApplyReason::None;
-        auto wem = new_wem(records[first], original_changed, reason);
+        auto wem = new_wem(records[first], media, original_changed, reason);
         std::vector<MediaReplacement> replacements;
-        replacements.push_back({records[first].media,
+        replacements.push_back({media,
                                 std::move(wem),
                                 wwiser::utf8_to_path(records[first].source_path),
                                 {},
@@ -208,12 +216,29 @@ private:
         const auto sound =
             workspace_.add_variant(object_in(bank, mapped(record.container)), object_in(bank, mapped(record.like)),
                                    archive_.read(record.wem), wwiser::utf8_to_path(record.source_path), options);
-        new_media_ids_[record.media] = workspace_.changes().back().media;
-        if (sound == record.object) {
+        const auto media = workspace_.changes().back().media;
+        const bool sound_changed = sound != record.object;
+        const bool media_changed = media != record.media;
+        if (sound_changed) {
+            new_ids_[record.object] = sound;
+        }
+        if (media_changed) {
+            new_media_ids_[record.media] = media;
+        }
+        if (!sound_changed && !media_changed) {
             return {index};
         }
-        new_ids_[record.object] = sound;
-        return {index, ApplyStatus::Warning, ApplyReason::IdChanged, std::to_string(sound)};
+        std::string detail;
+        if (sound_changed) {
+            detail = std::to_string(sound);
+        }
+        if (media_changed) {
+            if (!detail.empty()) {
+                detail += ", ";
+            }
+            detail += std::format("{}.wem", media);
+        }
+        return {index, ApplyStatus::Warning, ApplyReason::IdChanged, std::move(detail)};
     }
 
     // The field that counts the points of the curve of a record.
@@ -247,8 +272,7 @@ private:
             if (file.kind == FileKind::Media) {
                 throw Skip{ApplyReason::FileMissing};
             }
-            const auto it = new_media_ids_.find(record.media);
-            const auto id = it == new_media_ids_.end() ? record.media : it->second;
+            const auto id = mapped_media(record.media);
             const auto copies = workspace_.locate_media(id);
             const bool present = std::ranges::any_of(copies, [&](const MediaLocation& copy) {
                 return copy.file == file && (file.kind != FileKind::Package || copy.language == record.language);

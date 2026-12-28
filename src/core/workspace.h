@@ -384,9 +384,10 @@ private:
     void apply_media(const MediaLocation& location, std::span<const std::uint8_t> data);
     void replace_copy(const MediaLocation& location, const SharedBytes& data, const std::filesystem::path& source);
     std::size_t replace_copies(MediaReplacement replacement);
-    void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem);
-    void fit_codec(std::int64_t id, std::span<const std::uint8_t> wem);
+    void fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem, std::span<const MediaLocation> replaced);
+    void fit_codec(std::int64_t id, std::span<const std::uint8_t> wem, std::span<const MediaLocation> replaced);
     std::vector<MediaLocation> played_copies(const wwiser::MediaRef& source) const;
+    bool source_uses_replaced(const wwiser::MediaRef& source, std::span<const MediaLocation> replaced) const;
     void fit_in_memory_size(std::int64_t id, std::span<const std::uint8_t> wem,
                             std::span<const MediaLocation> replaced);
     void record_field(const wwiser::FieldRef& field, wwiser::FieldValue value, std::int64_t media_id,
@@ -454,7 +455,6 @@ private:
     // The key `mode` writes a header stored with `stored` with.
     std::span<const std::uint8_t> header_key(HeaderMode mode, std::span<const std::uint8_t> stored) const;
     void update_packed_banks(HeaderMode mode, std::span<const FileRef> targets);
-    std::vector<FileRef> files_to_save(const SaveOptions& options);
 
     wwiser::Logger logger_;
     wwiser::ParseOptions bank_options_{.search_xorpad = false};
@@ -481,6 +481,9 @@ private:
         // The header key of the copy update_packed_banks put into the
         // package, if another than the one the bank was read with.
         std::optional<std::vector<std::uint8_t>> written_key;
+        // Original package copy before update_packed_banks replaced it (loose banks only),
+        // restored if the loose bank is closed while the package remains open.
+        std::optional<std::vector<std::uint8_t>> original_bytes;
     };
     std::vector<PackedBank> packed_banks_;
     bool unsaved_ = false;

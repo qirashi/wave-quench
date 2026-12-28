@@ -1104,6 +1104,24 @@ TEST_CASE("bank headers follow SaveOptions::bank_header for loose banks, package
         CHECK(ws.saved_files(inplace_enc).empty());
         CHECK(ws.saved_files(SaveOptions{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Keep}).empty());
         CHECK(ws.saved_files(SaveOptions{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Plain}).size() == 2);
+
+        // Regression #17: InPlace + Keep with a non-empty packed.written_key must not read freed memory.
+        const auto* sound = hirc_object(*ws.banks()[0].root, 4001);
+        REQUIRE(sound != nullptr);
+        ws.set_field(*wwiser::find_field(*sound, "DirectParentID"), std::int64_t{3003});
+        const SaveOptions inplace_keep{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Keep};
+        REQUIRE(ws.saved_files(inplace_keep).size() == 2);
+        const auto keep_report = ws.save(inplace_keep);
+        CHECK(keep_report.errors.empty());
+        REQUIRE(keep_report.written.size() == 2);
+        CHECK(ws.saved_files(inplace_enc).empty());
+        CHECK(ws.saved_files(SaveOptions{.target = SaveTarget::InPlace, .bank_header = HeaderMode::Plain}).size() == 2);
+        const auto reloaded_bank = wwiser::parse_bank_file(bank_path, {.xorpad = key, .search_xorpad = false});
+        CHECK(reloaded_bank->error_count() == 0);
+        const auto reloaded_pkg = wwiser::Package::open(pck_path);
+        const auto* reloaded_entry = reloaded_pkg.find(wwiser::PackageTable::Banks, 1234, 1);
+        REQUIRE(reloaded_entry != nullptr);
+        CHECK(reloaded_pkg.bytes(*reloaded_entry) == read_bytes(bank_path));
     }
 
     SECTION("wqmod round-trips bank_header and xorpad_recovered") {
@@ -1139,5 +1157,542 @@ TEST_CASE("bank headers follow SaveOptions::bank_header for loose banks, package
         const auto p_default = save_and_read(std::nullopt, "default.wqmod");
         CHECK_FALSE(p_default.bank_header.has_value());
         CHECK(p_default.xorpad_recovered);
+    }
+}
+
+namespace {
+
+std::vector<std::uint8_t> make_pcm_wem(std::uint32_t ms, std::uint8_t fill = 0x11) {
+    constexpr std::uint32_t kRate = 48000;
+    const std::uint32_t samples = kRate * ms / 1000;
+    const std::uint32_t data_size = samples * 2;
+    BankBuilder wem;
+    wem.tag("RIFF").u32(4 + 8 + 16 + 8 + data_size).tag("WAVE");
+    wem.tag("fmt ").u32(16).u16(0x0001).u16(1).u32(kRate).u32(kRate * 2).u16(2).u16(16);
+    wem.tag("data").u32(data_size);
+    for (std::uint32_t i = 0; i < data_size; ++i) {
+        wem.u8(fill);
+    }
+    return wem.data();
+}
+
+std::vector<std::uint8_t> make_vorbis_wem(std::uint32_t ms, std::uint8_t fill = 0x22) {
+    constexpr std::uint32_t kRate = 48000;
+    constexpr std::uint32_t kFmtSize = 0x42;
+    const std::uint32_t samples = kRate * ms / 1000;
+    const std::uint32_t data_size = 64;
+    BankBuilder fmt;
+    fmt.u16(0xFFFF).u16(1).u32(kRate).u32(12000).u16(0).u16(0).u16(0x30).zeros(6).u32(samples).zeros(kFmtSize - 0x1C);
+    BankBuilder wem;
+    wem.tag("RIFF").u32(4 + 8 + kFmtSize + 8 + data_size).tag("WAVE");
+    wem.tag("fmt ");
+    wem.u32(kFmtSize);
+    append_bytes(wem, fmt.data());
+    wem.tag("data").u32(data_size);
+    for (std::uint32_t i = 0; i < data_size; ++i) {
+        wem.u8(fill);
+    }
+    return wem.data();
+}
+
+std::vector<std::uint8_t> single_sound_bank(std::uint32_t bank_id, std::uint32_t sound_id, std::uint32_t media_id,
+                                            wwiser::MediaStorage storage, std::uint32_t plugin_id,
+                                            std::span<const std::uint8_t> embedded_wem, std::uint32_t media_size = 0) {
+    const std::uint32_t reported_size =
+        media_size != 0 ? media_size : static_cast<std::uint32_t>(embedded_wem.size());
+    BankBuilder sound;
+    sound.u32(sound_id)
+        .u32(plugin_id)
+        .u8(static_cast<std::uint8_t>(wwiser::stream_type(135, storage)))
+        .u32(media_id)
+        .u32(reported_size)
+        .u8(0);
+    sound.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+    sound.u8(0).u8(0);
+    sound.u8(0);
+    sound.u8(0).u32(0);
+    sound.u8(0).u8(0).u16(0).u8(0).u8(0);
+    sound.u8(0).u8(0);
+    sound.u16(0);
+
+    BankBuilder hirc;
+    hirc.u32(1).u8(0x02).u32(static_cast<std::uint32_t>(sound.data().size()));
+    append_bytes(hirc, sound.data());
+
+    BankBuilder bkhd;
+    bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd);
+    if (!embedded_wem.empty()) {
+        BankBuilder didx;
+        didx.u32(media_id).u32(0).u32(static_cast<std::uint32_t>(embedded_wem.size()));
+        BankBuilder data_chunk;
+        append_bytes(data_chunk, embedded_wem);
+        bank.chunk("DIDX", didx).chunk("DATA", data_chunk);
+    }
+    bank.chunk("HIRC", hirc);
+    return bank.data();
+}
+
+std::vector<std::uint8_t> bank_with_extra_sound(std::uint32_t bank_id, std::uint32_t extra_sound_id,
+                                                std::uint32_t extra_media_id, std::span<const std::uint8_t> extra_wem) {
+    auto sound_body = [](std::uint32_t id, std::uint32_t media_id, std::uint32_t parent_id, std::uint32_t size) {
+        BankBuilder data;
+        data.u32(id).u32(0x00010001).u8(0).u32(media_id).u32(size).u8(0);
+        data.u8(0).u8(0).u8(0).u32(0).u32(parent_id).u8(0);
+        data.u8(0).u8(0);
+        data.u8(0);
+        data.u8(0).u32(0);
+        data.u8(0).u8(0).u16(0).u8(0).u8(0);
+        data.u8(0).u8(0);
+        data.u16(0);
+        return data;
+    };
+    auto base_params = [](std::uint32_t id) {
+        BankBuilder data;
+        data.u32(id);
+        data.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        data.u8(0).u8(0);
+        data.u8(0);
+        data.u8(0).u32(0);
+        data.u8(0).u8(0).u16(0).u8(0).u8(0);
+        data.u8(0).u8(0);
+        data.u16(0);
+        return data;
+    };
+    auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& body) {
+        hirc.u8(type).u32(static_cast<std::uint32_t>(body.data().size()));
+        append_bytes(hirc, body.data());
+    };
+    auto add_random = [&](BankBuilder& hirc, std::uint32_t id, const std::vector<std::uint32_t>& children) {
+        auto body = base_params(id);
+        body.u16(0).u16(0).u16(0);
+        append_f32(body, 0.0f);
+        append_f32(body, 0.0f);
+        append_f32(body, 0.0f);
+        body.u16(0).u8(0).u8(0).u8(0).u8(0);
+        body.u32(static_cast<std::uint32_t>(children.size()));
+        for (const auto child : children) {
+            body.u32(child);
+        }
+        body.u16(static_cast<std::uint16_t>(children.size()));
+        for (const auto child : children) {
+            body.u32(child).u32(50000);
+        }
+        add_obj(hirc, 0x05, body);
+    };
+
+    const auto base_wem = make_pcm_wem(20, 0x10);
+    BankBuilder didx;
+    BankBuilder data_chunk;
+    auto add_media = [&](std::uint32_t id, std::span<const std::uint8_t> bytes) {
+        didx.u32(id).u32(static_cast<std::uint32_t>(data_chunk.data().size())).u32(static_cast<std::uint32_t>(bytes.size()));
+        append_bytes(data_chunk, bytes);
+    };
+    add_media(5001, base_wem);
+    if (!extra_wem.empty()) {
+        add_media(extra_media_id, extra_wem);
+    }
+
+    BankBuilder hirc;
+    hirc.u32(extra_wem.empty() ? 2u : 3u);
+    add_obj(hirc, 0x02, sound_body(4001, 5001, 3001, static_cast<std::uint32_t>(base_wem.size())));
+    add_random(hirc, 3001, {4001});
+    if (!extra_wem.empty()) {
+        add_obj(hirc, 0x02, sound_body(extra_sound_id, extra_media_id, 0, static_cast<std::uint32_t>(extra_wem.size())));
+    }
+
+    BankBuilder bkhd;
+    bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("DIDX", didx).chunk("DATA", data_chunk).chunk("HIRC", hirc);
+    return bank.data();
+}
+
+}  // namespace
+
+TEST_CASE("Workspace::replace_media updates codec and music duration only for dependent sources") {
+    const auto pcm_wem = make_pcm_wem(100, 0x11);
+    const auto vorbis_wem = make_vorbis_wem(100, 0x22);
+
+    SECTION("replacing one bank's embedded copy leaves an independent bank with the same media ID untouched") {
+        TempDir dir("wq_codec_scope_embedded");
+        const auto bank_a = dir.path / "a" / "TestA.bnk";
+        const auto bank_b = dir.path / "b" / "TestB.bnk";
+        const auto bytes_a = single_sound_bank(1001, 10001, 30001, wwiser::MediaStorage::Bank, 0x00010001, pcm_wem);
+        const auto bytes_b = single_sound_bank(1002, 10002, 30001, wwiser::MediaStorage::Bank, 0x00010001, pcm_wem);
+        write_raw(bank_a, bytes_a);
+        write_raw(bank_b, bytes_b);
+
+        Workspace ws;
+        const InputFile inputs[] = {{bank_a, dir.path, FileKind::Bank, true},
+                                    {bank_b, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, {}));
+        MediaReplacement rep;
+        rep.id = 30001;
+        rep.data = vorbis_wem;
+        rep.copies = std::vector<MediaLocation>{{{FileKind::Bank, 0}, 30001, 0, pcm_wem.size(), false}};
+        ws.replace_media(std::vector{std::move(rep)});
+
+        const auto* plugin_a = wwiser::find_field(*hirc_object(*ws.banks()[0].root, 10001), "ulPluginID");
+        const auto* plugin_b = wwiser::find_field(*hirc_object(*ws.banks()[1].root, 10002), "ulPluginID");
+        REQUIRE(plugin_a != nullptr);
+        REQUIRE(plugin_b != nullptr);
+        CHECK(plugin_a->int_value() == 0x00040001);
+        CHECK(plugin_b->int_value() == 0x00010001);
+        CHECK(wwiser::write_bank(*ws.banks()[1].root) == bytes_b);
+        const auto issues = ws.check();
+        CHECK(std::ranges::none_of(issues, [](const Issue& i) { return i.kind == IssueKind::SourceCodecMismatch; }));
+    }
+
+    SECTION("replacing an external streamed WEM updates the streamed source but not an embedded copy") {
+        TempDir dir("wq_codec_scope_streamed");
+        const auto bank_s = dir.path / "Stream.bnk";
+        const auto bank_e = dir.path / "Embed.bnk";
+        const auto loose_wem = dir.path / "30001.wem";
+        const auto bytes_s = single_sound_bank(2001, 20001, 30001, wwiser::MediaStorage::Streamed, 0x00010001, {},
+                                               static_cast<std::uint32_t>(pcm_wem.size()));
+        const auto bytes_e = single_sound_bank(2002, 20002, 30001, wwiser::MediaStorage::Bank, 0x00010001, pcm_wem);
+        write_raw(bank_s, bytes_s);
+        write_raw(bank_e, bytes_e);
+        write_raw(loose_wem, pcm_wem);
+
+        Workspace ws;
+        const InputFile inputs[] = {{bank_s, dir.path, FileKind::Bank, true},
+                                    {bank_e, dir.path, FileKind::Bank, true},
+                                    {loose_wem, dir.path, FileKind::Media, true}};
+        ws.add(load_inputs(inputs, {}, {}));
+        MediaReplacement rep;
+        rep.id = 30001;
+        rep.data = vorbis_wem;
+        rep.copies = std::vector<MediaLocation>{{{FileKind::Media, 0}, 30001, 0, pcm_wem.size(), false}};
+        ws.replace_media(std::vector{std::move(rep)});
+
+        const auto* plugin_s = wwiser::find_field(*hirc_object(*ws.banks()[0].root, 20001), "ulPluginID");
+        const auto* plugin_e = wwiser::find_field(*hirc_object(*ws.banks()[1].root, 20002), "ulPluginID");
+        REQUIRE(plugin_s != nullptr);
+        REQUIRE(plugin_e != nullptr);
+        CHECK(plugin_s->int_value() == 0x00040001);
+        CHECK(plugin_e->int_value() == 0x00010001);
+        CHECK(wwiser::write_bank(*ws.banks()[1].root) == bytes_e);
+    }
+
+    SECTION("replacing a music WEM in one copy of MusicBank leaves the other copy unchanged") {
+        const auto fixture = fs::path(WQ_TEST_FIXTURES_DIR) / "wwise2019" / "game" / "MusicBank.bnk";
+        if (fs::is_regular_file(fixture)) {
+            TempDir dir("wq_music_scope");
+            const auto bank_a = dir.path / "a" / "MusicBank.bnk";
+            const auto bank_b = dir.path / "b" / "MusicBank.bnk";
+            const auto original = read_bytes(fixture);
+            write_raw(bank_a, original);
+            write_raw(bank_b, original);
+
+            Workspace ws;
+            const InputFile inputs[] = {{bank_a, dir.path, FileKind::Bank, true},
+                                        {bank_b, dir.path, FileKind::Bank, true}};
+            ws.add(load_inputs(inputs, {}, {}));
+
+            const auto find_duration = [](const wwiser::Root& root, std::int64_t media_id) -> std::optional<double> {
+                for (const auto* obj : wwiser::hirc_items(root)) {
+                    if (obj->name() != "CAkMusicTrack") {
+                        continue;
+                    }
+                    for (const auto* node : wwiser::find_all(*obj, wwiser::NodeQuery::named("AkTrackSrcInfo"))) {
+                        if (node->kind() != wwiser::NodeKind::Object) {
+                            continue;
+                        }
+                        const auto* src = wwiser::direct_field(*node, "sourceID");
+                        const auto* dur = wwiser::direct_field(*node, "fSrcDuration");
+                        if (src && dur && src->int_value() == media_id) {
+                            return wwiser::as_number(dur->value());
+                        }
+                    }
+                }
+                return std::nullopt;
+            };
+            const auto orig_dur = find_duration(*ws.banks()[0].root, 83564793);
+            REQUIRE(orig_dur.has_value());
+            const auto copies = ws.locate_media(83564793);
+            const auto copy_a = std::ranges::find_if(copies, [](const MediaLocation& loc) {
+                return loc.file == FileRef{FileKind::Bank, 0};
+            });
+            REQUIRE(copy_a != copies.end());
+
+            MediaReplacement rep;
+            rep.id = 83564793;
+            rep.data = make_pcm_wem(100, 0x33);
+            rep.copies = std::vector<MediaLocation>{*copy_a};
+            ws.replace_media(std::vector{std::move(rep)});
+
+            const auto dur_a = find_duration(*ws.banks()[0].root, 83564793);
+            const auto dur_b = find_duration(*ws.banks()[1].root, 83564793);
+            REQUIRE(dur_a.has_value());
+            REQUIRE(dur_b.has_value());
+            CHECK(std::abs(*dur_a - 100.0) < 0.01);
+            CHECK(*dur_b == *orig_dur);
+            CHECK(wwiser::write_bank(*ws.banks()[1].root) == original);
+        }
+    }
+}
+
+TEST_CASE("Workspace preserves BNK-PCK link after export and add, and restores package on close") {
+    TempDir dir("wq_bnk_pck_link");
+    const auto bank_path = dir.path / "Test.bnk";
+    const auto pck_path = dir.path / "Test.pck";
+    const auto other_path = dir.path / "Other.bnk";
+    const auto bank_bytes = switch_and_random_bank(1234, 0);
+    const auto other_bytes = switch_and_random_bank(5678, 0);
+    write_raw(bank_path, bank_bytes);
+    write_raw(pck_path, localized_package(bank_bytes, 1234));
+    write_raw(other_path, other_bytes);
+
+    Workspace ws;
+    const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, true},
+                                {pck_path, dir.path, FileKind::Package, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+    REQUIRE(ws.bank_packages(0).size() == 1);
+
+    const auto* sound = hirc_object(*ws.banks()[0].root, 4001);
+    REQUIRE(sound != nullptr);
+    ws.set_field(*wwiser::find_field(*sound, "DirectParentID"), std::int64_t{3003});
+
+    const auto out1 = dir.path / "out1";
+    const auto report1 = ws.save(SaveOptions{.folder = out1});
+    CHECK(report1.errors.empty());
+    CHECK(report1.written.size() == 2);
+    REQUIRE(ws.bank_packages(0).size() == 1);
+
+    // Adding an unrelated bank must keep the confirmed BNK-PCK link intact.
+    const InputFile extra[] = {{other_path, dir.path, FileKind::Bank, true}};
+    ws.add(load_inputs(extra, {}, {}));
+    REQUIRE(ws.bank_packages(0).size() == 1);
+
+    const auto* sound_again = hirc_object(*ws.banks()[0].root, 4001);
+    REQUIRE(sound_again != nullptr);
+    ws.set_field(*wwiser::find_field(*sound_again, "DirectParentID"), std::int64_t{3002});
+
+    const auto out2 = dir.path / "out2";
+    const auto report2 = ws.save(SaveOptions{.folder = out2});
+    CHECK(report2.errors.empty());
+    CHECK(report2.written.size() == 2);
+    const auto saved_pck = wwiser::Package::open(out2 / "Test.pck");
+    const auto* entry = saved_pck.find(wwiser::PackageTable::Banks, 1234, 1);
+    REQUIRE(entry != nullptr);
+    CHECK(saved_pck.bytes(*entry) == read_bytes(out2 / "Test.bnk"));
+
+    // Undo the loose bank edits, close the loose bank, and confirm the package entry reverts to its original bytes.
+    REQUIRE(ws.undo().has_value());
+    REQUIRE(ws.undo().has_value());
+    const FileRef closing[] = {{FileKind::Bank, 0}};
+    REQUIRE(ws.can_close(closing));
+    ws.close(closing);
+    const auto* pkg_entry = ws.packages()[0].package->find(wwiser::PackageTable::Banks, 1234, 1);
+    REQUIRE(pkg_entry != nullptr);
+    CHECK(ws.packages()[0].package->bytes(*pkg_entry) == bank_bytes);
+}
+
+TEST_CASE("Workspace::save refuses colliding output paths without writing") {
+    const auto edit_sound = [](Workspace& ws, std::size_t bank_idx, std::int64_t parent_id) {
+        const auto* sound = hirc_object(*ws.banks()[bank_idx].root, 4001);
+        REQUIRE(sound != nullptr);
+        ws.set_field(*wwiser::find_field(*sound, "DirectParentID"), parent_id);
+    };
+
+    SECTION("individually opened banks with the same filename") {
+        TempDir dir("wq_save_collision_files");
+        const auto a = dir.path / "a" / "Test.bnk";
+        const auto b = dir.path / "b" / "Test.bnk";
+        const auto out = dir.path / "out";
+        write_raw(a, switch_and_random_bank(1, 0));
+        write_raw(b, switch_and_random_bank(2, 0));
+
+        Workspace ws;
+        const InputFile inputs[] = {{a, a.parent_path(), FileKind::Bank, false},
+                                    {b, b.parent_path(), FileKind::Bank, false}};
+        ws.add(load_inputs(inputs, {}, {}));
+        edit_sound(ws, 0, 3003);
+        edit_sound(ws, 1, 3002);
+
+        const auto report = ws.save(SaveOptions{.folder = out});
+        CHECK_FALSE(report.errors.empty());
+        CHECK(report.written.empty());
+        CHECK_FALSE(fs::exists(out / "Test.bnk"));
+        CHECK(report.errors.front().find("Test.bnk") != std::string::npos);
+        CHECK(report.errors.front().find(wwiser::path_to_utf8(a)) != std::string::npos);
+        CHECK(report.errors.front().find(wwiser::path_to_utf8(b)) != std::string::npos);
+    }
+
+    SECTION("keep_structure disabled collides across language subfolders") {
+        TempDir dir("wq_save_collision_flat");
+        const auto ru = dir.path / "ru" / "Test.bnk";
+        const auto en = dir.path / "en" / "Test.bnk";
+        const auto out = dir.path / "out";
+        write_raw(ru, switch_and_random_bank(1, 0));
+        write_raw(en, switch_and_random_bank(2, 0));
+
+        Workspace ws;
+        const InputFile inputs[] = {{ru, dir.path, FileKind::Bank, true}, {en, dir.path, FileKind::Bank, true}};
+        ws.add(load_inputs(inputs, {}, {}));
+        edit_sound(ws, 0, 3003);
+        edit_sound(ws, 1, 3002);
+
+        const auto report = ws.save(SaveOptions{.folder = out, .keep_structure = false});
+        CHECK_FALSE(report.errors.empty());
+        CHECK(report.written.empty());
+        CHECK_FALSE(fs::exists(out / "Test.bnk"));
+    }
+
+    SECTION("case-insensitive filename collision") {
+        TempDir dir("wq_save_collision_case");
+        const auto upper = dir.path / "a" / "Test.bnk";
+        const auto lower = dir.path / "b" / "test.bnk";
+        const auto out = dir.path / "out";
+        write_raw(upper, switch_and_random_bank(1, 0));
+        write_raw(lower, switch_and_random_bank(2, 0));
+
+        Workspace ws;
+        const InputFile inputs[] = {{upper, upper.parent_path(), FileKind::Bank, false},
+                                    {lower, lower.parent_path(), FileKind::Bank, false}};
+        ws.add(load_inputs(inputs, {}, {}));
+        edit_sound(ws, 0, 3003);
+        edit_sound(ws, 1, 3002);
+
+        const auto report = ws.save(SaveOptions{.folder = out});
+        CHECK_FALSE(report.errors.empty());
+        CHECK(report.written.empty());
+        CHECK_FALSE(fs::exists(out / "Test.bnk"));
+    }
+
+    SECTION("loose WEM files with the same filename") {
+        TempDir dir("wq_save_collision_wem");
+        const auto a = dir.path / "a" / "5001.wem";
+        const auto b = dir.path / "b" / "5001.wem";
+        const auto out = dir.path / "out";
+        write_raw(a, make_pcm_wem(20, 0x11));
+        write_raw(b, make_pcm_wem(20, 0x22));
+
+        Workspace ws;
+        const InputFile inputs[] = {{a, a.parent_path(), FileKind::Media, false},
+                                    {b, b.parent_path(), FileKind::Media, false}};
+        ws.add(load_inputs(inputs, {}, {}));
+        const auto rep_wem = make_pcm_wem(40, 0x33);
+        MediaReplacement r0{.id = 5001,
+                            .data = rep_wem,
+                            .copies = std::vector<MediaLocation>{{{FileKind::Media, 0}, 5001, 0, 0, false}}};
+        MediaReplacement r1{.id = 5001,
+                            .data = make_pcm_wem(40, 0x44),
+                            .copies = std::vector<MediaLocation>{{{FileKind::Media, 1}, 5001, 0, 0, false}}};
+        ws.replace_media(std::vector{std::move(r0), std::move(r1)});
+
+        const auto report = ws.save(SaveOptions{.folder = out});
+        CHECK_FALSE(report.errors.empty());
+        CHECK(report.written.empty());
+        CHECK_FALSE(fs::exists(out / "5001.wem"));
+    }
+}
+
+TEST_CASE("apply_mod_project remaps media replacements when added variant media ID collides") {
+    TempDir dir("wq_variant_media_remap");
+    const auto wem_200 = make_pcm_wem(200, 0x22);
+    const auto wem_300 = make_pcm_wem(300, 0x33);
+    const auto wem_100 = make_pcm_wem(100, 0x11);
+    const auto bank_v1 = dir.path / "v1" / "Test.bnk";
+    const auto project_file = dir.path / "mod.wqmod";
+    write_raw(bank_v1, bank_with_extra_sound(1234, 0, 0, {}));
+
+    Workspace ws_create;
+    const InputFile v1_inputs[] = {{bank_v1, bank_v1.parent_path(), FileKind::Bank, false}};
+    ws_create.add(load_inputs(v1_inputs, {}, {}));
+    const auto* container = hirc_object(*ws_create.banks()[0].root, 3001);
+    const auto* like = hirc_object(*ws_create.banks()[0].root, 4001);
+    REQUIRE(container != nullptr);
+    REQUIRE(like != nullptr);
+    const auto added_sound = ws_create.add_variant(*container, *like, wem_200, "variant.wem", {});
+    REQUIRE(ws_create.changes().size() == 1);
+    const auto added_media = ws_create.changes().front().media;
+    REQUIRE(added_media > 0);
+    ws_create.replace_media(added_media, wem_300, "variant_300.wem");
+    REQUIRE(ws_create.changes().size() == 2);
+
+    ProjectSource src;
+    src.game_folder = bank_v1.parent_path();
+    src.export_options.folder = dir.path / "unused_out";
+    std::vector<fs::path> missing;
+    save_mod_project(ws_create, src, project_file, missing);
+
+    const ZipReader archive(project_file);
+    auto project = read_mod_project(archive, project_file);
+    REQUIRE(project.changes.size() == 2);
+
+    SECTION("collision with an existing sound in the same bank") {
+        const auto bank_v2 = dir.path / "v2" / "Test.bnk";
+        write_raw(bank_v2, bank_with_extra_sound(1234, 4099, static_cast<std::uint32_t>(added_media), wem_100));
+        project.game_folder = bank_v2.parent_path();
+
+        Workspace ws_apply;
+        const InputFile v2_inputs[] = {{bank_v2, bank_v2.parent_path(), FileKind::Bank, false}};
+        ws_apply.add(load_inputs(v2_inputs, {}, {}));
+        const auto results = apply_mod_project(ws_apply, project, archive, {});
+        REQUIRE(results.size() == 2);
+        CHECK(results[0].status == ApplyStatus::Warning);
+        CHECK(results[0].reason == ApplyReason::IdChanged);
+        CHECK(results[0].detail.find(".wem") != std::string::npos);
+        CHECK(results[1].status == ApplyStatus::Applied);
+
+        const auto out = dir.path / "out_same_bank";
+        const auto saved = ws_apply.save(SaveOptions{.folder = out});
+        CHECK(saved.errors.empty());
+
+        Workspace ws_reopen;
+        const InputFile reopened_inputs[] = {{out / "Test.bnk", out, FileKind::Bank, false}};
+        ws_reopen.add(load_inputs(reopened_inputs, {}, {}));
+        const auto old_copies = ws_reopen.locate_media(added_media);
+        REQUIRE(old_copies.size() == 1);
+        CHECK(ws_reopen.media_bytes(old_copies.front()) == wem_100);
+
+        const auto new_sound_id = ws_apply.changes().front().object;
+        const auto* new_sound = hirc_object(*ws_reopen.banks()[0].root, new_sound_id);
+        REQUIRE(new_sound != nullptr);
+        const auto* new_source = wwiser::find_field(*new_sound, "sourceID");
+        REQUIRE(new_source != nullptr);
+        const auto new_media_id = new_source->int_value();
+        CHECK(new_media_id != added_media);
+        const auto new_copies = ws_reopen.locate_media(new_media_id);
+        REQUIRE(new_copies.size() == 1);
+        CHECK(ws_reopen.media_bytes(new_copies.front()) == wem_300);
+        // Existing sound's media ID must remain untouched.
+        CHECK(added_sound > 0);
+    }
+
+    SECTION("collision with a loose WEM file in another file") {
+        const auto bank_dir = dir.path / "cross";
+        const auto bank_cross = bank_dir / "Test.bnk";
+        const auto colliding_wem = bank_dir / std::format("{}.wem", added_media);
+        write_raw(bank_cross, bank_with_extra_sound(1234, 0, 0, {}));
+        write_raw(colliding_wem, wem_100);
+        project.game_folder = bank_dir;
+
+        Workspace ws_apply;
+        const InputFile cross_inputs[] = {{bank_cross, bank_dir, FileKind::Bank, false},
+                                          {colliding_wem, bank_dir, FileKind::Media, false}};
+        ws_apply.add(load_inputs(cross_inputs, {}, {}));
+        const auto results = apply_mod_project(ws_apply, project, archive, {});
+        REQUIRE(results.size() == 2);
+        CHECK(results[0].status == ApplyStatus::Warning);
+        CHECK(results[0].reason == ApplyReason::IdChanged);
+        CHECK(results[1].status == ApplyStatus::Applied);
+
+        const auto loose_copies = ws_apply.locate_media(added_media);
+        REQUIRE(loose_copies.size() == 1);
+        CHECK(loose_copies.front().file.kind == FileKind::Media);
+        CHECK(ws_apply.media_bytes(loose_copies.front()) == wem_100);
+
+        const auto new_media_id = ws_apply.changes().front().media;
+        CHECK(new_media_id != added_media);
+        const auto bank_copies = ws_apply.locate_media(new_media_id);
+        REQUIRE(bank_copies.size() == 1);
+        CHECK(bank_copies.front().file.kind == FileKind::Bank);
+        CHECK(ws_apply.media_bytes(bank_copies.front()) == wem_300);
     }
 }

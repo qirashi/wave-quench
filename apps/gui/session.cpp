@@ -709,6 +709,11 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
         log(wwiser::LogLevel::Error, qs(e.what()));
         return qs(e.what());
     }
+    if (workspace_.empty()) {
+        clear();
+        emit files_changed();
+        return std::nullopt;
+    }
     if (!load_problems_.empty()) {
         const auto open = workspace_.open_files();
         if (std::erase_if(load_problems_, [&open](const auto& problem) {
@@ -716,10 +721,6 @@ std::optional<QString> Session::close(std::span<const wq::FileRef> files) {
             }) != 0) {
             emit load_problems_changed();
         }
-    }
-    if (workspace_.empty()) {
-        project_folder_.clear();
-        names_ = {};
     }
     hashed_ids_ = wq::hashed_ids(workspace_.roots());
     use_voice_language();

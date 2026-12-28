@@ -15,6 +15,7 @@
 #include <format>
 #include <iterator>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace wq {
@@ -224,7 +225,6 @@ std::vector<std::string> Workspace::verify_files(std::span<const Written> files)
 // from disk tells it is the same bank. The banks opened from a package keep
 // their entry.
 void Workspace::find_packed_banks() {
-    std::erase_if(packed_banks_, [this](const PackedBank& packed) { return !banks_.at(packed.bank).in_package; });
     for (std::size_t b = 0; b < banks_.size(); ++b) {
         const auto id = banks_[b].root->id();
         if (!id || banks_[b].in_package) {
@@ -279,7 +279,7 @@ std::span<const std::uint8_t> Workspace::header_key(HeaderMode mode, std::span<c
 
 // Each package copy in `targets` as its bank is now.
 void Workspace::update_packed_banks(HeaderMode mode, std::span<const FileRef> targets) {
-    for (const auto& packed : packed_banks_) {
+    for (auto& packed : packed_banks_) {
         const FileRef file{FileKind::Package, packed.package};
         if (std::ranges::find(targets, file) == targets.end()) {
             continue;
@@ -293,15 +293,12 @@ void Workspace::update_packed_banks(HeaderMode mode, std::span<const FileRef> ta
         if (!entry || std::ranges::equal(package.bytes(*entry), bytes)) {
             continue;
         }
+        if (!banks_.at(packed.bank).in_package && !packed.original_bytes) {
+            packed.original_bytes = package.bytes(*entry);
+        }
         package.replace(wwiser::PackageTable::Banks, entry->id, std::move(bytes), packed.language);
         log(LogLevel::Info, std::format("{}: its copy in {} updated", root.filename(), file_name(file)));
     }
-}
-
-std::vector<FileRef> Workspace::files_to_save(const SaveOptions& options) {
-    auto files = saved_files(options);
-    update_packed_banks(header_mode(options), files);
-    return files;
 }
 
 SaveReport Workspace::save(const SaveOptions& options) {
@@ -326,10 +323,32 @@ SaveReport Workspace::save(const SaveOptions& options) {
             "bank headers are encrypted with a recovered key: if any bytes were guessed "
             "incorrectly, the audio may not work in-game");
     }
+    const auto files = saved_files(options);
+    std::vector<std::filesystem::path> outputs;
+    outputs.reserve(files.size());
+    std::unordered_map<std::string, std::size_t> seen_outputs;
+    seen_outputs.reserve(files.size());
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        auto out = output_path(files[i], options);
+        const auto key = file_key(out);
+        if (const auto [it, inserted] = seen_outputs.emplace(key, i); !inserted) {
+            report.errors.push_back(std::format("{}: output path conflict between {} and {}", path_to_utf8(out),
+                                                path_to_utf8(input(files[it->second]).file),
+                                                path_to_utf8(input(files[i]).file)));
+        }
+        outputs.push_back(std::move(out));
+    }
+    if (!report.errors.empty()) {
+        for (const auto& error : report.errors) {
+            log(LogLevel::Error, error);
+        }
+        return report;
+    }
+    update_packed_banks(mode, files);
     std::vector<Staged> targets;
-    for (const FileRef file : files_to_save(options)) {
-        const auto out = output_path(file, options);
-        targets.push_back({file, out, unique_part_path(out)});
+    targets.reserve(files.size());
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        targets.push_back({files[i], outputs[i], unique_part_path(outputs[i])});
     }
     const auto cleanup_temp = [&targets] {
         for (const auto& target : targets) {
@@ -416,11 +435,13 @@ SaveReport Workspace::save(const SaveOptions& options) {
                         if (packed.package != target.file.index) {
                             continue;
                         }
-                        const auto key = header_key(mode, stored_key(packed.bank, packed.written_key));
+                        const auto resolved = header_key(mode, stored_key(packed.bank, packed.written_key));
+                        std::vector<std::uint8_t> key(resolved.begin(), resolved.end());
                         packed.written_key.reset();
                         if (!std::ranges::equal(key, banks_.at(packed.bank).root->reader().xorpad())) {
-                            packed.written_key.emplace(key.begin(), key.end());
+                            packed.written_key = std::move(key);
                         }
+                        packed.original_bytes.reset();
                     }
                 }
             }

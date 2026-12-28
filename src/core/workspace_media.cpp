@@ -15,6 +15,7 @@
 #include <format>
 #include <iterator>
 #include <tuple>
+#include <unordered_set>
 #include <utility>
 
 namespace wq {
@@ -259,8 +260,8 @@ std::size_t Workspace::replace_copies(MediaReplacement replacement) {
         replace_copy(location, data, replacement.source);
     }
     if (!copies.empty()) {
-        fit_music_length(replacement.id, data);
-        fit_codec(replacement.id, data);
+        fit_music_length(replacement.id, data, copies);
+        fit_codec(replacement.id, data, copies);
         fit_in_memory_size(replacement.id, data, copies);
     }
     return copies.size();
@@ -289,13 +290,36 @@ std::size_t Workspace::replace_media(std::int64_t id, std::vector<std::uint8_t> 
     return replace_media(std::move(replacements)).front();
 }
 
-void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem) {
+void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> wem,
+                                 std::span<const MediaLocation> replaced) {
     const auto info = wwiser::read_wem_info(wem);
     if (!info || !info->samples || info->sample_rate == 0) {
         return;
     }
+    std::unordered_set<const wwiser::Root*> affected_set;
+    for (const auto* owner : media_owners(id)) {
+        if (owner->name() != "CAkMusicTrack") {
+            continue;
+        }
+        for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
+            if (source.source_id == id && source_uses_replaced(source, replaced)) {
+                affected_set.insert(&owner->root());
+                break;
+            }
+        }
+    }
+    if (affected_set.empty()) {
+        return;
+    }
+    std::vector<const wwiser::Root*> affected_banks;
+    affected_banks.reserve(affected_set.size());
+    for (const auto* bank : roots()) {
+        if (affected_set.contains(bank)) {
+            affected_banks.push_back(bank);
+        }
+    }
     const double duration_ms = static_cast<double>(*info->samples) * 1000.0 / info->sample_rate;
-    const auto edits = wwiser::music_length_edits(roots(), id, duration_ms);
+    const auto edits = wwiser::music_length_edits(affected_banks, id, duration_ms);
     for (const auto& edit : edits) {
         record_field(*edit.field, edit.value, id);
     }
@@ -305,7 +329,7 @@ void Workspace::fit_music_length(std::int64_t id, std::span<const std::uint8_t> 
 }
 
 // The game decodes a .wem by the codec of its source, not by its header.
-void Workspace::fit_codec(std::int64_t id, std::span<const std::uint8_t> wem) {
+void Workspace::fit_codec(std::int64_t id, std::span<const std::uint8_t> wem, std::span<const MediaLocation> replaced) {
     const auto info = wwiser::read_wem_info(wem);
     const auto plugin = info ? codec_plugin(info->format_tag) : std::nullopt;
     if (!plugin) {
@@ -314,7 +338,7 @@ void Workspace::fit_codec(std::int64_t id, std::span<const std::uint8_t> wem) {
     std::size_t count = 0;
     for (const auto* owner : media_owners(id)) {
         for (const auto& source : wwiser::Hierarchy::sources(*owner)) {
-            if (source.source_id != id || source.plugin_id == *plugin) {
+            if (source.source_id != id || source.plugin_id == *plugin || !source_uses_replaced(source, replaced)) {
                 continue;
             }
             if (const wwiser::Field* field = wwiser::direct_field(*source.source, "ulPluginID")) {
@@ -340,6 +364,43 @@ std::vector<MediaLocation> Workspace::played_copies(const wwiser::MediaRef& sour
         std::erase_if(whole, [&](const MediaLocation& copy) { return !in_language(copy); });
     }
     return whole;
+}
+
+bool Workspace::source_uses_replaced(const wwiser::MediaRef& source, std::span<const MediaLocation> replaced) const {
+    const auto is_replaced = [&](const MediaLocation& copy) {
+        return std::ranges::any_of(replaced, [&](const MediaLocation& other) { return same_copy(other, copy); });
+    };
+    const auto own_bank_replaced = [&] {
+        const auto index = bank_index(source.source->root());
+        if (!index) {
+            return false;
+        }
+        const FileRef bank{FileKind::Bank, *index};
+        return std::ranges::any_of(replaced, [&](const MediaLocation& copy) {
+            return copy.file == bank && copy.id == source.source_id;
+        });
+    };
+    const auto streamed_locations = [&] {
+        std::vector<MediaLocation> streamed;
+        std::ranges::copy_if(locate_media(source.source_id), std::back_inserter(streamed),
+                             [](const MediaLocation& copy) { return copy.file.kind != FileKind::Bank; });
+        const auto language = bank_language(source.source->root());
+        const auto in_language = [&](const MediaLocation& copy) { return copy_language(copy) == language; };
+        if (std::ranges::any_of(streamed, in_language)) {
+            std::erase_if(streamed, [&](const MediaLocation& copy) { return !in_language(copy); });
+        }
+        return streamed;
+    };
+    const bool has_own_entry = find_entry(source.source->root(), source.source_id).has_value();
+    switch (source.storage) {
+        case wwiser::MediaStorage::Bank:
+            return has_own_entry ? own_bank_replaced() : std::ranges::any_of(played_copies(source), is_replaced);
+        case wwiser::MediaStorage::Prefetch:
+            return (has_own_entry && own_bank_replaced()) || std::ranges::any_of(streamed_locations(), is_replaced);
+        case wwiser::MediaStorage::Streamed:
+            return std::ranges::any_of(streamed_locations(), is_replaced);
+    }
+    return false;
 }
 
 // An in-memory source whose bank doesn't keep its .wem plays it from another
