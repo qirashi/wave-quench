@@ -54,6 +54,10 @@ public:
 
     bool can_undo() const noexcept { return !undo_.empty(); }
     bool can_redo() const noexcept { return !redo_.empty(); }
+    std::size_t undo_count() const noexcept { return undo_.size(); }
+    std::size_t redo_count() const noexcept { return redo_.size(); }
+    std::size_t memory() const noexcept;
+    void set_live_changes(const std::vector<Change>* live) noexcept { live_ = live; }
     std::optional<HistoryStep> take_undo();
     std::optional<HistoryStep> take_redo();
     void add_undo(HistoryStep step);  // after redo
@@ -71,6 +75,7 @@ private:
     std::vector<HistoryStep> redo_;
     HistoryStep recording_;
     int depth_ = 0;
+    const std::vector<Change>* live_ = nullptr;
 };
 
 // begin() now and end() when it goes: an edit that fails half way keeps the

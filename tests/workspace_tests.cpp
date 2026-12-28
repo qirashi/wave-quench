@@ -1931,3 +1931,123 @@ TEST_CASE("Workspace::save preflight rejects directory target without modifying 
     CHECK(report.written.empty());
     CHECK(read_bytes(out / "A.bnk") == orig_a);
 }
+
+TEST_CASE("apply_mod_project batches consecutive media replacements and preserves repeated media ID order") {
+    TempDir dir("wq_batch_apply_media");
+    const auto bank_path = dir.path / "Test.bnk";
+    const auto project_file = dir.path / "batch.wqmod";
+    write_raw(bank_path, switch_and_random_bank(1234, 0));
+
+    const auto wem_5001 = make_pcm_wem(30, 0x11);
+    const auto wem_5002 = make_pcm_wem(40, 0x22);
+    const auto wem_5003 = make_pcm_wem(50, 0x33);
+
+    Workspace ws_create;
+    const InputFile inputs[] = {{bank_path, dir.path, FileKind::Bank, false}};
+    ws_create.add(load_inputs(inputs, {}, {}));
+    ws_create.replace_media(5001, wem_5001, "a.wem");
+    ws_create.replace_media(5002, wem_5002, "b.wem");
+    ws_create.replace_media(5003, wem_5003, "c.wem");
+
+    ProjectSource src;
+    src.game_folder = dir.path;
+    std::vector<fs::path> missing;
+    save_mod_project(ws_create, src, project_file, missing);
+
+    const ZipReader archive(project_file);
+    auto project = read_mod_project(archive, project_file);
+    REQUIRE(project.changes.size() == 3);
+    // Append a second replacement for 5001 to force a batch flush before reusing the same ID.
+    project.changes.push_back(project.changes[0]);
+    project.changes.back().original = content_hash(wem_5001);
+
+    Workspace ws_apply;
+    ws_apply.add(load_inputs(inputs, {}, {}));
+    const auto results = apply_mod_project(ws_apply, project, archive, {});
+    REQUIRE(results.size() == 4);
+    for (const auto& r : results) {
+        CHECK(r.status == ApplyStatus::Applied);
+    }
+    CHECK(ws_apply.media_bytes(ws_apply.locate_media(5001).front()) == wem_5001);
+    CHECK(ws_apply.media_bytes(ws_apply.locate_media(5002).front()) == wem_5002);
+    CHECK(ws_apply.media_bytes(ws_apply.locate_media(5003).front()) == wem_5003);
+    CHECK(ws_apply.undo().has_value());
+    CHECK(ws_apply.undo().has_value());
+    CHECK(ws_apply.undo().has_value());
+}
+
+TEST_CASE("Workspace::revert_blockers matches per-index revert_blocker across mixed edits") {
+    TempDir dir("wq_revert_blockers_equiv");
+    const auto bank_a = dir.path / "A.bnk";
+    const auto bank_b = dir.path / "B.bnk";
+    const auto pck_path = dir.path / "S.pck";
+    const auto bytes_a = switch_and_random_bank(1, 0);
+    const auto bytes_b = switch_and_random_bank(2, 0);
+    write_raw(bank_a, bytes_a);
+    write_raw(bank_b, bytes_b);
+    write_raw(pck_path, localized_package(bytes_a, 1));
+
+    Workspace ws;
+    const InputFile inputs[] = {{bank_a, dir.path, FileKind::Bank, true},
+                                {bank_b, dir.path, FileKind::Bank, true},
+                                {pck_path, dir.path, FileKind::Package, true}};
+    ws.add(load_inputs(inputs, {}, {}));
+
+    ws.set_field(*wwiser::find_field(*hirc_object(*ws.banks()[0].root, 4001), "DirectParentID"), std::int64_t{3003});
+    ws.replace_media(5001, make_pcm_wem(30, 0x11), "a.wem");
+    ws.set_field(*wwiser::find_field(*hirc_object(*ws.banks()[1].root, 4001), "DirectParentID"), std::int64_t{3002});
+    ws.add_property(*hirc_object(*ws.banks()[0].root, 4001), "Volume", -3.0);
+    ws.set_field(*wwiser::find_field(*hirc_object(*ws.banks()[0].root, 4002), "DirectParentID"), std::int64_t{3003});
+    ws.add_variant(*hirc_object(*ws.banks()[0].root, 3001), *hirc_object(*ws.banks()[0].root, 4001),
+                   make_pcm_wem(25, 0x22), "v.wem", {});
+    const auto added_media = ws.changes().back().media;
+    ws.replace_media(added_media, make_pcm_wem(35, 0x33), "v2.wem");
+
+    const auto batch = ws.revert_blockers();
+    REQUIRE(batch.size() == ws.changes().size());
+    for (std::size_t i = 0; i < batch.size(); ++i) {
+        CAPTURE(i);
+        CHECK(batch[i] == ws.revert_blocker(i));
+    }
+}
+
+TEST_CASE("History counts unique SharedBytes audio buffers against its memory budget") {
+    constexpr std::size_t kOneMiB = std::size_t{1} << 20;
+    const SharedBytes buf_a(std::vector<std::uint8_t>(kOneMiB, 0x11));
+    const SharedBytes buf_b(std::vector<std::uint8_t>(kOneMiB, 0x22));
+
+    std::vector<Change> live;
+    History history;
+    history.set_live_changes(&live);
+
+    // Sharing the same buffer across original/replacement/stored counts it only once.
+    Change c1;
+    c1.kind = ChangeKind::Media;
+    c1.original = buf_a;
+    c1.replacement = buf_b;
+    c1.stored = buf_b;
+    history.begin();
+    history.record({0, std::nullopt, c1});
+    history.end();
+    CHECK(history.memory() == 2 * kOneMiB);
+
+    // Live buffers pinned in Workspace::changes_ are excluded from reclaimable history memory.
+    live.push_back(c1);
+    CHECK(history.memory() == 0);
+    live.clear();
+    CHECK(history.memory() == 2 * kOneMiB);
+
+    // Exceeding kMaxMemory (512 MiB) evicts the oldest undo step(s).
+    constexpr std::size_t kChunk = std::size_t{190} << 20;
+    History big;
+    for (int i = 0; i < 3; ++i) {
+        Change step_change;
+        step_change.kind = ChangeKind::Media;
+        step_change.replacement = SharedBytes(std::vector<std::uint8_t>(kChunk, static_cast<std::uint8_t>(i)));
+        big.begin();
+        big.record({0, std::nullopt, step_change});
+        big.end();
+    }
+    CHECK(big.undo_count() == 2);
+    CHECK(big.memory() <= History::kMaxMemory);
+}

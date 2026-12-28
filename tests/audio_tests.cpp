@@ -1865,3 +1865,83 @@ TEST_CASE("convert_files rejects colliding targets and write_bytes_exclusive nev
     CHECK_FALSE(wq::write_bytes_exclusive(marker, second_data));
     CHECK(wq::read_bytes(marker) == first_data);
 }
+
+TEST_CASE("export_media matches MediaReader bytes across disk bank, edited bank, and package") {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "wq_audio_export_media_reader";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } cleanup{tmp};
+
+    const auto make_bank = [](std::uint32_t bank_id, std::uint32_t wem_id, const std::vector<std::uint8_t>& wem) {
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+        BankBuilder didx;
+        didx.u32(wem_id).u32(0).u32(static_cast<std::uint32_t>(wem.size()));
+        BankBuilder data;
+        for (const auto b : wem) {
+            data.u8(b);
+        }
+        BankBuilder hirc;
+        hirc.u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("DIDX", didx).chunk("DATA", data).chunk("HIRC", hirc);
+        return bank.data();
+    };
+    const auto make_pck = [](std::uint32_t wem_id, const std::vector<std::uint8_t>& wem) {
+        BankBuilder langs;
+        langs.u32(1).u32(12).u32(0).u8('s').u8('f').u8('x').u8(0);
+        BankBuilder sounds;
+        sounds.u32(1);
+        const std::uint32_t header_size = static_cast<std::uint32_t>(5 * 4 + langs.data().size() + 4 + (4 + 20) + 4);
+        const std::uint32_t data_offset = 8 + header_size;
+        sounds.u32(wem_id).u32(1).u32(static_cast<std::uint32_t>(wem.size())).u32(data_offset).u32(0);
+        BankBuilder empty;
+        empty.u32(0);
+        BankBuilder pck;
+        pck.tag("AKPK").u32(header_size).u32(1);
+        pck.u32(static_cast<std::uint32_t>(langs.data().size()));
+        pck.u32(4).u32(static_cast<std::uint32_t>(sounds.data().size())).u32(4);
+        for (const auto& chunk : {langs.data(), empty.data(), sounds.data(), empty.data(), wem}) {
+            for (const auto b : chunk) {
+                pck.u8(b);
+            }
+        }
+        return pck.data();
+    };
+
+    const std::vector<std::uint8_t> wem_disk(48, 0x1A);
+    const std::vector<std::uint8_t> wem_edited_orig(32, 0x2B);
+    const std::vector<std::uint8_t> wem_edited_new(64, 0x3C);
+    const std::vector<std::uint8_t> wem_pkg(80, 0x4D);
+
+    const auto disk_bnk = tmp / "Disk.bnk";
+    const auto edited_bnk = tmp / "Edited.bnk";
+    const auto pkg_file = tmp / "Stream.pck";
+    wq::write_bytes(disk_bnk, make_bank(1, 1001, wem_disk));
+    wq::write_bytes(edited_bnk, make_bank(2, 1002, wem_edited_orig));
+    wq::write_bytes(pkg_file, make_pck(1003, wem_pkg));
+
+    wq::Workspace ws;
+    const wq::InputFile inputs[] = {{disk_bnk, tmp, wq::FileKind::Bank, true},
+                                    {edited_bnk, tmp, wq::FileKind::Bank, true},
+                                    {pkg_file, tmp, wq::FileKind::Package, true}};
+    ws.add(wq::load_inputs(inputs, {}, {}));
+    ws.replace_media(1002, wem_edited_new, "edited.wem");
+
+    MediaExportOptions opts;
+    opts.folder = tmp / "out";
+    const auto report = export_media(ws, all_media_jobs(ws), opts);
+    CHECK(report.failures.empty());
+    CHECK(report.written == 3);
+    CHECK(wq::read_bytes(opts.folder / "Disk" / "1001.wem") == wem_disk);
+    CHECK(wq::read_bytes(opts.folder / "Edited" / "1002.wem") == wem_edited_new);
+    CHECK(wq::read_bytes(opts.folder / "Stream" / "1003.wem") == wem_pkg);
+}

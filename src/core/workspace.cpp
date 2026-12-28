@@ -92,7 +92,26 @@ NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::N
 }
 
 Workspace::Workspace(wwiser::Logger logger) : logger_(std::move(logger)) {
+    history_.set_live_changes(&changes_);
     reindex();
+}
+
+Workspace::BatchReindex::BatchReindex(Workspace& workspace) noexcept : workspace_(workspace) {
+    ++workspace_.reindex_defer_;
+}
+
+Workspace::BatchReindex::~BatchReindex() {
+    if (--workspace_.reindex_defer_ == 0 && workspace_.reindex_pending_) {
+        workspace_.reindex();
+    }
+}
+
+void Workspace::request_reindex() {
+    if (reindex_defer_ > 0) {
+        reindex_pending_ = true;
+    } else {
+        reindex();
+    }
 }
 
 void Workspace::log(LogLevel level, std::string_view message) const {
@@ -316,6 +335,7 @@ std::optional<std::size_t> Workspace::bank_index(const wwiser::Root& root) const
 }
 
 void Workspace::reindex() {
+    reindex_pending_ = false;
     bank_indices_.clear();
     for (std::size_t i = 0; i < banks_.size(); ++i) {
         bank_indices_.emplace(banks_[i].root.get(), i);

@@ -5,6 +5,7 @@
 #include "core/loader.h"
 #include "core/media.h"
 #include "core/media_names.h"
+#include "core/media_reader.h"
 #include "core/parallel.h"
 #include "core/strings.h"
 
@@ -12,9 +13,12 @@
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <atomic>
 #include <format>
 #include <mutex>
+#include <numeric>
 #include <set>
+#include <thread>
 #include <tuple>
 #include <unordered_set>
 
@@ -204,8 +208,21 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
     }
 
     MediaExportReport report;
-    std::mutex workspace_mutex;  // the workspace isn't thread-safe
+    const MediaReader media(workspace);
+    std::vector<std::size_t> order(resolved.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
+        const auto& ca = resolved[a].copy;
+        const auto& cb = resolved[b].copy;
+        if (!ca || !cb) {
+            return static_cast<bool>(ca) > static_cast<bool>(cb);
+        }
+        return std::tuple(ca->file.kind, ca->file.index, media.sort_offset(*ca)) <
+               std::tuple(cb->file.kind, cb->file.index, media.sort_offset(*cb));
+    });
+
     std::mutex report_mutex;
+    std::atomic<std::size_t> next{0};
     std::size_t done = skipped_duplicates;
     const auto finish = [&](auto&& record) {
         const std::lock_guard lock(report_mutex);
@@ -216,32 +233,42 @@ MediaExportReport export_media(const Workspace& workspace, std::span<const Media
         }
     };
 
-    parallel_for(
-        resolved.size(),
-        [&](std::size_t i) {
-            const ResolvedJob& job = resolved[i];
-            try {
-                if (!job.copy) {
-                    finish([&] { ++report.missing; });
+    const std::size_t thread_count =
+        std::min<std::size_t>(order.size(), std::max(1u, std::thread::hardware_concurrency()));
+    std::vector<std::jthread> workers;
+    workers.reserve(thread_count);
+    for (std::size_t t = 0; t < thread_count; ++t) {
+        workers.emplace_back([&] {
+            MediaReader::StreamCache cache;
+            for (;;) {
+                if (stop.stop_requested()) {
                     return;
                 }
-                std::vector<std::uint8_t> bytes;
-                {
-                    const std::lock_guard lock(workspace_mutex);
-                    bytes = workspace.media_bytes(*job.copy);
+                const std::size_t pos = next.fetch_add(1, std::memory_order_relaxed);
+                if (pos >= order.size()) {
+                    return;
                 }
-                const auto data =
-                    options.encode ? transcode_media(std::move(bytes), job.id, *options.encode) : std::move(bytes);
-                write_bytes(job.target, data);
-                finish([&] {
-                    ++report.written;
-                    report.partial += job.copy->prefetch ? 1 : 0;
-                });
-            } catch (const std::exception& e) {
-                finish([&] { report.failures.push_back({job.id, e.what()}); });
+                const ResolvedJob& job = resolved[order[pos]];
+                try {
+                    if (!job.copy) {
+                        finish([&] { ++report.missing; });
+                        continue;
+                    }
+                    auto bytes = media.read(*job.copy, cache);
+                    const auto data =
+                        options.encode ? transcode_media(std::move(bytes), job.id, *options.encode) : std::move(bytes);
+                    write_bytes(job.target, data);
+                    finish([&] {
+                        ++report.written;
+                        report.partial += job.copy->prefetch ? 1 : 0;
+                    });
+                } catch (const std::exception& e) {
+                    finish([&] { report.failures.push_back({job.id, e.what()}); });
+                }
             }
-        },
-        stop);
+        });
+    }
+    workers.clear();
 
     report.cancelled = stop.stop_requested() && done < jobs.size();
     std::ranges::sort(report.failures, {}, &MediaFailure::id);

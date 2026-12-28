@@ -3,6 +3,7 @@
 #include "core/mod_project.h"
 
 #include "core/effects.h"
+#include "core/loader.h"
 #include "core/node_text.h"
 #include "core/zip_archive.h"
 
@@ -12,6 +13,8 @@
 #include <exception>
 #include <format>
 #include <map>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace wq {
 namespace {
@@ -19,26 +22,80 @@ namespace {
 class ProjectApplier {
 public:
     ProjectApplier(Workspace& workspace, const ModProject& project, const ZipReader& archive, const Reencode& reencode)
-        : workspace_(workspace), project_(project), archive_(archive), reencode_(reencode) {}
+        : workspace_(workspace), project_(project), archive_(archive), reencode_(reencode) {
+        build_file_index();
+    }
 
     std::vector<ApplyResult> run() {
         const auto& records = project_.changes;
         for (std::size_t i = 0; i < records.size();) {
-            std::size_t end = i + 1;
-            if (records[i].kind == RecordKind::Media) {
+            if (records[i].kind != RecordKind::Media) {
+                apply_guarded(i, i + 1);
+                ++i;
+                continue;
+            }
+            // Batch consecutive independent media replacements with one reindex at the end of the run.
+            std::unordered_set<std::int64_t> seen_media;
+            Workspace::BatchReindex batch(workspace_);
+            while (i < records.size() && records[i].kind == RecordKind::Media) {
+                const auto media = mapped_media(records[i].media);
+                if (!seen_media.insert(media).second) {
+                    break;  // flush pending reindex before replacing the same media ID again
+                }
+                std::size_t end = i + 1;
                 // The copies of a .wem replaced together: its music length is fit once.
                 while (end < records.size() && records[end].kind == RecordKind::Media &&
                        records[end].media == records[i].media && records[end].wem == records[i].wem) {
                     ++end;
                 }
+                apply_guarded(i, end);
+                i = end;
             }
-            apply_guarded(i, end);
-            i = end;
         }
         return std::move(results_);
     }
 
 private:
+    struct PackedFileKey {
+        std::string package_key;
+        std::int64_t bank = 0;
+        std::uint32_t language = 0;
+
+        bool operator==(const PackedFileKey&) const = default;
+    };
+
+    struct PackedFileKeyHash {
+        std::size_t operator()(const PackedFileKey& k) const noexcept {
+            const std::size_t h1 = std::hash<std::string>{}(k.package_key);
+            const std::size_t h2 = std::hash<std::int64_t>{}(k.bank);
+            const std::size_t h3 = std::hash<std::uint32_t>{}(k.language);
+            return h1 ^ (h2 * 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2)) ^ (h3 + 0x517cc1b727220a95ULL);
+        }
+    };
+
+    void build_file_index() {
+        const auto& packages = workspace_.packages();
+        for (std::size_t i = 0; i < workspace_.banks().size(); ++i) {
+            const auto& bank = workspace_.banks()[i];
+            if (bank.in_package) {
+                if (const auto home = workspace_.home_packed_bank(i)) {
+                    const auto lang = workspace_.copy_language({{FileKind::Package, home->first}, 0, home->second});
+                    packed_files_.try_emplace(
+                        PackedFileKey{file_key(packages[home->first].input.file), bank.root->id().value_or(0), lang},
+                        FileRef{FileKind::Bank, i});
+                }
+            } else {
+                loose_files_.try_emplace(file_key(bank.input.file), FileRef{FileKind::Bank, i});
+            }
+        }
+        for (std::size_t i = 0; i < packages.size(); ++i) {
+            loose_files_.try_emplace(file_key(packages[i].input.file), FileRef{FileKind::Package, i});
+        }
+        for (std::size_t i = 0; i < workspace_.media_files().size(); ++i) {
+            loose_files_.try_emplace(file_key(workspace_.media_files()[i].input.file), FileRef{FileKind::Media, i});
+        }
+    }
+
     struct Skip {
         ApplyReason reason;
     };
@@ -75,11 +132,19 @@ private:
     }
 
     FileRef file_of(const ProjectFile& file) const {
-        const auto found = find_project_file(workspace_, project_.game_folder, file);
-        if (!found) {
-            throw Skip{ApplyReason::FileMissing};
+        const auto key = file_key(game_file_path(project_.game_folder, file));
+        if (file.bank != 0) {
+            const auto found = packed_files_.find(PackedFileKey{key, file.bank, file.language});
+            if (found != packed_files_.end()) {
+                return found->second;
+            }
+        } else {
+            const auto found = loose_files_.find(key);
+            if (found != loose_files_.end()) {
+                return found->second;
+            }
         }
-        return *found;
+        throw Skip{ApplyReason::FileMissing};
     }
 
     const wwiser::Root& bank_of(const ChangeRecord& record) const {
@@ -373,6 +438,8 @@ private:
     const Reencode& reencode_;
     std::map<std::int64_t, std::int64_t> new_ids_;  // a sound added again under another id
     std::map<std::int64_t, std::int64_t> new_media_ids_;
+    std::unordered_map<std::string, FileRef> loose_files_;
+    std::unordered_map<PackedFileKey, FileRef, PackedFileKeyHash> packed_files_;
     std::vector<ApplyResult> results_;
 };
 

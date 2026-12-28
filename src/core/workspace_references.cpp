@@ -532,7 +532,7 @@ bool Workspace::media_in_use(FileRef file, std::int64_t id, std::uint32_t langua
     return it != external.end() && languages_include_compatible(it->second, copy_lang);
 }
 
-void Workspace::check_references(std::vector<Issue>& issues) const {
+void Workspace::check_references(std::vector<Issue>& issues, bool check_external) const {
     struct DetachedEntry {
         std::size_t index = 0;
         FileRef file;
@@ -670,7 +670,8 @@ void Workspace::check_references(std::vector<Issue>& issues) const {
         }
     }
     if (!candidate_ids.empty()) {
-        const auto external = external_media_users(*this, candidate_ids);
+        const auto external = check_external ? external_media_users(*this, candidate_ids)
+                                             : std::unordered_map<std::int64_t, std::vector<std::uint32_t>>{};
         for (const auto& item : pending) {
             if (const auto it = external.find(item.id);
                 it != external.end() && languages_include_compatible(it->second, item.copy_lang)) {

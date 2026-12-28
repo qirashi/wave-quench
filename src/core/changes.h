@@ -58,6 +58,7 @@ public:
     operator std::span<const std::uint8_t>() const noexcept { return get(); }     // NOLINT
     std::size_t size() const noexcept { return get().size(); }
     bool empty() const noexcept { return get().empty(); }
+    const void* identity() const noexcept { return bytes_.get(); }
 
 private:
     static const std::vector<std::uint8_t>& none() noexcept;

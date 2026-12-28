@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <map>
+#include <tuple>
 #include <utility>
 
 namespace wq {
@@ -431,6 +433,118 @@ std::optional<std::size_t> Workspace::revert_blocker(std::size_t change) const {
     return found.empty() ? std::nullopt : std::optional(found.back());
 }
 
+std::vector<std::optional<std::size_t>> Workspace::revert_blockers() const {
+    const std::size_t count = changes_.size();
+    std::vector<std::optional<std::size_t>> result(count);
+    if (count == 0) {
+        return result;
+    }
+    using PkgEntryKey = std::tuple<std::size_t, std::int64_t, std::uint32_t>;
+    using FieldKey = std::tuple<FileKind, std::size_t, std::vector<std::uint32_t>, std::optional<std::size_t>,
+                                std::optional<std::size_t>>;
+    const auto is_source_field = [](const Change& c) {
+        return c.kind == ChangeKind::Field &&
+               (c.field_name == "sourceID" || c.field_name == "uFileID" || c.field_name == "sourceId");
+    };
+    const auto update_max = [](std::optional<std::size_t>& slot, std::size_t candidate) {
+        if (!slot || candidate > *slot) {
+            slot = candidate;
+        }
+    };
+
+    std::unordered_map<std::size_t, std::size_t> latest_bank_change;
+    std::unordered_map<std::size_t, std::size_t> latest_bank_struct;
+    std::map<PkgEntryKey, std::size_t> latest_pkg_entry;
+    std::map<PkgEntryKey, std::size_t> latest_pkg_removed;
+    std::map<PkgEntryKey, std::size_t> latest_added_pkg_entry;
+    std::unordered_map<std::int64_t, std::size_t> latest_media_touch;
+    std::unordered_map<std::int64_t, std::size_t> latest_removed_media;
+    std::map<FieldKey, std::size_t> latest_field;
+
+    for (std::size_t i = count; i-- > 0;) {
+        const Change& change = changes_[i];
+        std::optional<std::size_t> blocker;
+        const bool removed_media =
+            change.kind == ChangeKind::Structure && change.structure == StructureEdit::UnusedMediaRemoved;
+
+        if (change.file.kind == FileKind::Bank) {
+            const auto& table = change.kind == ChangeKind::Structure ? latest_bank_change : latest_bank_struct;
+            if (const auto it = table.find(change.file.index); it != table.end()) {
+                update_max(blocker, it->second);
+            }
+        }
+        if (change.file.kind == FileKind::Package) {
+            const PkgEntryKey entry_key{change.file.index, change.location.id, change.location.language};
+            const auto& table = change.kind == ChangeKind::Structure ? latest_pkg_entry : latest_pkg_removed;
+            if (const auto it = table.find(entry_key); it != table.end()) {
+                update_max(blocker, it->second);
+            }
+            if (change.kind == ChangeKind::Structure) {
+                const PkgEntryKey reused_key{change.file.index, change.media, change.location.language};
+                if (const auto it = latest_added_pkg_entry.find(reused_key); it != latest_added_pkg_entry.end()) {
+                    update_max(blocker, it->second);
+                }
+            }
+        }
+        if (change.added_media) {
+            if (const auto it = latest_media_touch.find(change.added_media->id); it != latest_media_touch.end()) {
+                update_max(blocker, it->second);
+            }
+        }
+        if (change.kind == ChangeKind::Field) {
+            const FieldKey key{change.file.kind, change.file.index, change.field.path, change.field.part,
+                               change.block ? std::optional(change.block->offset) : std::nullopt};
+            if (const auto it = latest_field.find(key); it != latest_field.end()) {
+                update_max(blocker, it->second);
+            }
+        }
+        for (const auto id : change.detached_media) {
+            if (const auto it = latest_removed_media.find(id); it != latest_removed_media.end()) {
+                update_max(blocker, it->second);
+            }
+        }
+        result[i] = blocker;
+
+        if (change.file.kind == FileKind::Bank) {
+            latest_bank_change.try_emplace(change.file.index, i);
+            if (change.kind == ChangeKind::Structure) {
+                latest_bank_struct.try_emplace(change.file.index, i);
+            }
+        }
+        if (change.file.kind == FileKind::Package) {
+            const PkgEntryKey entry_key{change.file.index, change.location.id, change.location.language};
+            latest_pkg_entry.try_emplace(entry_key, i);
+            if (removed_media) {
+                latest_pkg_removed.try_emplace(entry_key, i);
+            }
+        }
+        if (change.added_media && change.added_media->file.kind == FileKind::Package) {
+            const PkgEntryKey added_key{change.added_media->file.index, change.added_media->id,
+                                        change.added_media->language};
+            latest_added_pkg_entry.try_emplace(added_key, i);
+        }
+        if (change.kind == ChangeKind::Media) {
+            latest_media_touch.try_emplace(change.location.id, i);
+        }
+        if (removed_media) {
+            latest_media_touch.try_emplace(change.media, i);
+            latest_removed_media.try_emplace(change.media, i);
+        }
+        if (is_source_field(change)) {
+            latest_media_touch.try_emplace(change.media_id, i);
+            if (const auto val = wwiser::as_int(change.value)) {
+                latest_media_touch.try_emplace(*val, i);
+            }
+        }
+        if (change.kind == ChangeKind::Field) {
+            const FieldKey key{change.file.kind, change.file.index, change.field.path, change.field.part,
+                               change.block ? std::optional(change.block->offset) : std::nullopt};
+            latest_field.try_emplace(key, i);
+        }
+    }
+    return result;
+}
+
 void Workspace::check_revert(std::span<const std::size_t> indices) const {
     for (const auto index : indices) {
         for (const auto blocker : blockers(index)) {
@@ -604,7 +718,7 @@ std::vector<FileRef> Workspace::saved_files(const SaveOptions& options) const {
     return files;
 }
 
-std::vector<Issue> Workspace::check() const {
+std::vector<Issue> Workspace::check(bool check_external) const {
     std::vector<Issue> issues;
     std::unordered_set<const wwiser::Node*> checked_media;
     for (std::size_t i = 0; i < changes_.size(); ++i) {
@@ -627,7 +741,7 @@ std::vector<Issue> Workspace::check() const {
             issues.push_back({IssueKind::UnknownValue, i, std::nullopt, std::nullopt});
         }
     }
-    check_references(issues);
+    check_references(issues, check_external);
     return issues;
 }
 

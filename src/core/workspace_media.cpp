@@ -279,10 +279,10 @@ std::vector<std::size_t> Workspace::replace_media(std::vector<MediaReplacement> 
             counts.push_back(replace_copies(std::move(replacement)));
         }
     } catch (...) {
-        reindex();  // the copies replaced so far stay, with their changes
+        request_reindex();  // the copies replaced so far stay, with their changes
         throw;
     }
-    reindex();
+    request_reindex();
     return counts;
 }
 

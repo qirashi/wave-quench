@@ -330,6 +330,8 @@ public:
     // The later change to revert first, if there is one: a structure change
     // of the same bank, or any later change of the bank of a structure change.
     std::optional<std::size_t> revert_blocker(std::size_t change) const;
+    // Revert blocker for every entry in changes() computed in a single O(C) pass.
+    std::vector<std::optional<std::size_t>> revert_blockers() const;
     // Throw wwiser::Error if a change to revert is blocked; nothing is reverted then.
     void revert(std::size_t index);
     void revert_media(std::int64_t id);
@@ -360,7 +362,19 @@ public:
     std::optional<StepSummary> undo();
     std::optional<StepSummary> redo();
 
-    std::vector<Issue> check() const;
+    // Defers reindex() after media replacements until the outermost scope exits.
+    class BatchReindex {
+    public:
+        explicit BatchReindex(Workspace& workspace) noexcept;
+        ~BatchReindex();
+        BatchReindex(const BatchReindex&) = delete;
+        BatchReindex& operator=(const BatchReindex&) = delete;
+
+    private:
+        Workspace& workspace_;
+    };
+
+    std::vector<Issue> check(bool check_external = true) const;
     // Where save() writes a file.
     std::filesystem::path output_path(FileRef file, const SaveOptions& options) const;
     // How save() writes the bank headers: SaveOptions::bank_header, else
@@ -373,7 +387,8 @@ public:
 
 private:
     void reindex();
-    void check_references(std::vector<Issue>& issues) const;
+    void request_reindex();
+    void check_references(std::vector<Issue>& issues, bool check_external = true) const;
     static void record_reference_changes(const wwiser::Root& before, const wwiser::Root& after, Change& change);
     static void record_field_reference_changes(const wwiser::FieldRef& field, const wwiser::FieldValue& original,
                                                Change& change);
@@ -491,6 +506,8 @@ private:
     std::vector<PackedBank> packed_banks_;
     bool unsaved_ = false;
     std::uint64_t edit_count_ = 0;
+    int reindex_defer_ = 0;
+    bool reindex_pending_ = false;
 };
 
 }  // namespace wq

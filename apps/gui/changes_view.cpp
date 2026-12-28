@@ -34,7 +34,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <map>
 #include <optional>
+#include <utility>
 
 namespace wq::gui {
 namespace {
@@ -485,9 +487,9 @@ wq::SaveOptions ChangesView::export_options() const {
 }
 
 // Reverts the change on a click, or tells which later change of its bank goes first.
-void ChangesView::connect_revert(QAbstractButton* button, std::size_t index) {
+void ChangesView::connect_revert(QAbstractButton* button, std::size_t index, std::optional<std::size_t> blocker) {
     const auto& workspace = session_.workspace();
-    if (const auto blocker = workspace.revert_blocker(index)) {
+    if (blocker) {
         // A structure change keeps the tree of the edits before it.
         button->setEnabled(false);
         button->setToolTip(
@@ -498,7 +500,7 @@ void ChangesView::connect_revert(QAbstractButton* button, std::size_t index) {
 }
 
 // The buttons of an issue's row: open what its change edited, revert the change.
-QWidget* ChangesView::issue_actions(const wq::Issue& issue) {
+QWidget* ChangesView::issue_actions(const wq::Issue& issue, std::optional<std::size_t> blocker) {
     const auto index = issue.change;
     auto* actions = new QWidget;
     auto* go = row_button(QStringLiteral("chevron-right"), tx(Text::ChangesGoToTheObject), actions);
@@ -508,7 +510,7 @@ QWidget* ChangesView::issue_actions(const wq::Issue& issue) {
         go->setEnabled(false);
     }
     auto* revert = row_button(QStringLiteral("undo"), tx(Text::ChangesRevertTheChange), actions);
-    connect_revert(revert, index);
+    connect_revert(revert, index, blocker);
     auto* row = new QHBoxLayout(actions);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(2);
@@ -548,38 +550,49 @@ void ChangesView::show_change(const QTreeWidgetItem* item) {
 }
 
 void ChangesView::refresh() {
-    fill_changes();
-    fill_issues();
+    const auto blockers = session_.workspace().revert_blockers();
+    fill_changes(blockers);
+    fill_issues(blockers);
     fill_outputs();
 }
 
-void ChangesView::fill_changes() {
+void ChangesView::fill_changes(std::span<const std::optional<std::size_t>> blockers) {
     const auto& workspace = session_.workspace();
     const auto& changes = workspace.changes();
+    changes_->setUpdatesEnabled(false);
     changes_->clear();
     const auto files = workspace.changed_files();
+    std::map<std::pair<wq::FileKind, std::size_t>, std::vector<std::size_t>> by_file;
+    std::map<std::size_t, std::vector<std::size_t>> added_by_package;
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        by_file[{changes[i].file.kind, changes[i].file.index}].push_back(i);
+        if (changes[i].added_media && changes[i].added_media->file.kind == wq::FileKind::Package) {
+            added_by_package[changes[i].added_media->file.index].push_back(i);
+        }
+    }
     summary_->setText(changes.empty() ? tx(Text::ChangesNoChangesDropAWemOn)
                                       : tx(Text::ChangesChangesInFileS).arg(changes.size()).arg(files.size()));
     for (const auto& file : files) {
         auto* group = new QTreeWidgetItem(changes_);
         int count = 0;
-        for (std::size_t i = 0; i < changes.size(); ++i) {
-            if (!(changes[i].file == file)) {
-                continue;
+        if (const auto it = by_file.find({file.kind, file.index}); it != by_file.end()) {
+            for (const std::size_t i : it->second) {
+                ++count;
+                auto* item = new QTreeWidgetItem(group);
+                item->setText(0, change_text(workspace, changes[i]));
+                item->setToolTip(0, qs(changes[i].source));
+                item->setData(0, kChangeRole, QVariant::fromValue(i));
+                auto* revert =
+                    localized(new QPushButton(icons::get(QStringLiteral("undo")), QString()), Text::ChangesRevert);
+                connect_revert(revert, i, blockers[i]);
+                changes_->setItemWidget(item, 1, revert);
             }
-            ++count;
-            auto* item = new QTreeWidgetItem(group);
-            item->setText(0, change_text(workspace, changes[i]));
-            item->setToolTip(0, qs(changes[i].source));
-            item->setData(0, kChangeRole, QVariant::fromValue(i));
-            auto* revert =
-                localized(new QPushButton(icons::get(QStringLiteral("undo")), QString()), Text::ChangesRevert);
-            connect_revert(revert, i);
-            changes_->setItemWidget(item, 1, revert);
         }
         bool home_banks = false;  // banks opened from the package, not copies
         if (file.kind == wq::FileKind::Package) {
-            count += add_new_media(group, file);
+            if (const auto it = added_by_package.find(file.index); it != added_by_package.end()) {
+                count += add_new_media(group, it->second);
+            }
             home_banks = add_packed_copies(group, file);
         }
         group->setText(0, count > 0    ? tx(Text::ChangesChanges).arg(qs(workspace.file_name(file))).arg(count)
@@ -594,16 +607,16 @@ void ChangesView::fill_changes() {
                                   : qs(workspace.input(file).file));
         group->setExpanded(true);
     }
+    changes_->setUpdatesEnabled(true);
 }
 
 // .wem that new sounds of a bank stream from the package; reverted with them.
-int ChangesView::add_new_media(QTreeWidgetItem* group, wq::FileRef package) {
+int ChangesView::add_new_media(QTreeWidgetItem* group, std::span<const std::size_t> indices) {
     const auto& workspace = session_.workspace();
+    const auto& changes = workspace.changes();
     int count = 0;
-    for (const auto& change : workspace.changes()) {
-        if (!change.added_media || !(change.added_media->file == package)) {
-            continue;
-        }
+    for (const std::size_t i : indices) {
+        const auto& change = changes[i];
         auto* item = new QTreeWidgetItem(group);
         item->setText(0, tx(Text::ChangesNewWemOfSound)
                              .arg(change.added_media->id)
@@ -637,10 +650,13 @@ bool ChangesView::add_packed_copies(QTreeWidgetItem* group, wq::FileRef package)
     return home_banks;
 }
 
-void ChangesView::fill_issues() {
+void ChangesView::fill_issues(std::span<const std::optional<std::size_t>> blockers) {
     const auto& workspace = session_.workspace();
+    issues_->setUpdatesEnabled(false);
     issues_->clear();
-    const auto issues = workspace.changes().empty() ? std::vector<wq::Issue>{} : workspace.check();
+    // Skip scanning unopened banks/packages on disk during interactive UI refreshes;
+    // export_mod() still runs the full check(true).
+    const auto issues = workspace.changes().empty() ? std::vector<wq::Issue>{} : workspace.check(false);
     for (const auto& issue : issues) {
         const QString text = issue_text(workspace, issue);
         auto* item = new QTreeWidgetItem(issues_);
@@ -648,8 +664,9 @@ void ChangesView::fill_issues() {
         item->setToolTip(0, text);
         item->setForeground(0, wq::is_error(issue.kind) ? colors::error() : colors::modified());
         item->setData(0, kChangeRole, QVariant::fromValue(issue.change));
-        issues_->setItemWidget(item, 1, issue_actions(issue));
+        issues_->setItemWidget(item, 1, issue_actions(issue, blockers[issue.change]));
     }
+    issues_->setUpdatesEnabled(true);
     checks_->setVisible(!issues.empty());
     fit_rows(issues_, kIssueRows);
 }

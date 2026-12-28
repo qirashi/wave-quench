@@ -6,7 +6,10 @@
 
 #include <QWidget>
 
+#include <cstddef>
 #include <filesystem>
+#include <optional>
+#include <span>
 
 class QAbstractButton;
 class QCheckBox;
@@ -51,13 +54,13 @@ signals:
 private:
     QWidget* make_list();
     QWidget* make_options();
-    void fill_changes();
+    void fill_changes(std::span<const std::optional<std::size_t>> blockers);
     void show_change(const QTreeWidgetItem* item);
-    void fill_issues();
-    QWidget* issue_actions(const wq::Issue& issue);
-    void connect_revert(QAbstractButton* button, std::size_t index);
+    void fill_issues(std::span<const std::optional<std::size_t>> blockers);
+    QWidget* issue_actions(const wq::Issue& issue, std::optional<std::size_t> blocker);
+    void connect_revert(QAbstractButton* button, std::size_t index, std::optional<std::size_t> blocker);
     bool add_packed_copies(QTreeWidgetItem* group, wq::FileRef package);
-    int add_new_media(QTreeWidgetItem* group, wq::FileRef package);
+    int add_new_media(QTreeWidgetItem* group, std::span<const std::size_t> indices);
     void fill_outputs();
     void choose_folder();
     bool in_place() const;

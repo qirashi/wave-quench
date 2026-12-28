@@ -1,18 +1,39 @@
 #include "core/history.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <utility>
 
 namespace wq {
 namespace {
 
-std::size_t image_memory(const std::optional<Change>& change) {
-    if (!change) {
-        return 0;
-    }
+std::size_t add_change_memory(const Change& change, std::unordered_set<const void*>& seen_images,
+                              std::unordered_set<const void*>& seen_bytes) {
     std::size_t size = 0;
-    for (const auto& image : {change->bank_before, change->bank_after}) {
-        size += image ? image->memory_size() : 0;
+    for (const auto& image : {change.bank_before, change.bank_after}) {
+        if (image && seen_images.insert(image.get()).second) {
+            size += image->memory_size();
+        }
+    }
+    for (const SharedBytes* buffer : {&change.original, &change.replacement, &change.stored}) {
+        if (const void* id = buffer->identity(); id && seen_bytes.insert(id).second) {
+            size += buffer->size();
+        }
+    }
+    return size;
+}
+
+std::size_t add_opt_change_memory(const std::optional<Change>& change, std::unordered_set<const void*>& seen_images,
+                                  std::unordered_set<const void*>& seen_bytes) {
+    return change ? add_change_memory(*change, seen_images, seen_bytes) : 0;
+}
+
+std::size_t add_step_memory(const HistoryStep& step, std::unordered_set<const void*>& seen_images,
+                            std::unordered_set<const void*>& seen_bytes) {
+    std::size_t size = 0;
+    for (const auto& edit : step.edits) {
+        size += add_opt_change_memory(edit.before, seen_images, seen_bytes);
+        size += add_opt_change_memory(edit.after, seen_images, seen_bytes);
     }
     return size;
 }
@@ -52,11 +73,27 @@ std::int64_t HistoryStep::container() const noexcept {
 }
 
 std::size_t HistoryStep::memory() const noexcept {
-    std::size_t size = 0;
-    for (const auto& edit : edits) {
-        size += image_memory(edit.before) + image_memory(edit.after);
+    std::unordered_set<const void*> seen_images;
+    std::unordered_set<const void*> seen_bytes;
+    return add_step_memory(*this, seen_images, seen_bytes);
+}
+
+std::size_t History::memory() const noexcept {
+    std::unordered_set<const void*> seen_images;
+    std::unordered_set<const void*> seen_bytes;
+    if (live_) {
+        for (const auto& change : *live_) {
+            (void)add_change_memory(change, seen_images, seen_bytes);
+        }
     }
-    return size;
+    std::size_t total = 0;
+    for (const auto& step : redo_) {
+        total += add_step_memory(step, seen_images, seen_bytes);
+    }
+    for (const auto& step : undo_) {
+        total += add_step_memory(step, seen_images, seen_bytes);
+    }
+    return total;
 }
 
 void History::end() noexcept {
@@ -124,13 +161,20 @@ std::vector<Change*> History::changes() {
 
 // The oldest steps go first; the redo steps stay, they are the newest.
 void History::limit() {
+    std::unordered_set<const void*> seen_images;
+    std::unordered_set<const void*> seen_bytes;
+    if (live_) {
+        for (const auto& change : *live_) {
+            (void)add_change_memory(change, seen_images, seen_bytes);
+        }
+    }
     std::size_t memory = 0;
     for (const auto& step : redo_) {
-        memory += step.memory();
+        memory += add_step_memory(step, seen_images, seen_bytes);
     }
     std::size_t keep = 0;
     for (auto it = undo_.rbegin(); it != undo_.rend(); ++it) {
-        memory += it->memory();
+        memory += add_step_memory(*it, seen_images, seen_bytes);
         if (keep == kMaxSteps || (keep > 0 && memory > kMaxMemory)) {
             break;
         }
