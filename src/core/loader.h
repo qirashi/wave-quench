@@ -31,6 +31,7 @@ struct InputFile {
     std::filesystem::path base;
     FileKind kind = FileKind::Bank;
     bool in_folder = false;  // found in the opened folder `base`, not opened by itself
+    std::optional<std::uint64_t> size{};  // known from directory listing (loose .wem)
 };
 
 // Kind of a file by its extension, or nothing for files we don't read.

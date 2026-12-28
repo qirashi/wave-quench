@@ -1,6 +1,7 @@
 #include "core/event_reports.h"
 
 #include "core/loader.h"
+#include "core/strings.h"
 
 #include <wwiser/parser.h>
 
@@ -10,6 +11,8 @@
 #include <filesystem>
 #include <optional>
 #include <ranges>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace wq {
 namespace {
@@ -20,6 +23,73 @@ bool is_file(const fs::path& file) {
     std::error_code error;
     return fs::is_regular_file(file, error);
 }
+
+std::string report_entry_key(std::string name) {
+#ifdef _WIN32
+    return lowercase(name);
+#else
+    return name;
+#endif
+}
+
+// Per-folder cache of .json and .xml filenames so expect() avoids per-bank
+// is_file() syscalls when opening games with tens of thousands of banks.
+class ReportFiles {
+public:
+    std::optional<fs::path> find(const fs::path& folder, std::string_view filename) {
+        const auto& files = files_in(folder);
+        const auto it = files.find(report_entry_key(std::string(filename)));
+        return it == files.end() ? std::nullopt : std::optional(folder / wwiser::utf8_to_path(it->second));
+    }
+
+    std::optional<fs::path> find_shared(const fs::path& folder) {
+        for (const char* name : {"SoundbanksInfo.json", "SoundbanksInfo.xml"}) {
+            if (auto found = find(folder, name)) {
+                return found;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<fs::path> find_for_bank(const wwiser::Root& bank) {
+        const auto folder = wwiser::utf8_to_path(bank.path());
+        const auto stem = wwiser::path_to_utf8(wwiser::utf8_to_path(bank.filename()).stem());
+        for (const char* extension : {".json", ".xml"}) {
+            if (auto own = find(folder, stem + extension)) {
+                return own;
+            }
+        }
+        if (auto shared = find_shared(folder)) {
+            return shared;
+        }
+        return find_shared(folder.parent_path());
+    }
+
+private:
+    const std::unordered_map<std::string, std::string>& files_in(const fs::path& folder) {
+        auto [it, inserted] = folders_.try_emplace(file_key(folder));
+        if (inserted) {
+            const auto target = folder.empty() ? fs::path(".") : folder;
+            std::error_code error;
+            for (fs::directory_iterator dir(target, fs::directory_options::skip_permission_denied, error), end;
+                 !error && dir != end; dir.increment(error)) {
+                std::error_code entry_error;
+                if (!dir->is_regular_file(entry_error)) {
+                    continue;
+                }
+                const auto ext = lowercase(wwiser::path_to_utf8(dir->path().extension()));
+                if (ext == ".json" || ext == ".xml") {
+                    auto name = wwiser::path_to_utf8(dir->path().filename());
+                    auto key = report_entry_key(name);
+                    it->second.try_emplace(std::move(key), std::move(name));
+                }
+            }
+        }
+        return it->second;
+    }
+
+    std::unordered_map<std::string, std::unordered_map<std::string, std::string>> folders_;
+};
 
 }  // namespace
 
@@ -79,8 +149,9 @@ void EventReports::add(std::span<const wwiser::Root* const> banks, const wwiser:
 void EventReports::expect(std::span<const wwiser::Root* const> banks) {
     expected_.clear();  // what a load that failed midway left
     expected_keys_.clear();
+    ReportFiles files;
     for (const wwiser::Root* bank : banks) {
-        if (auto report = event_report_path(*bank)) {
+        if (auto report = files.find_for_bank(*bank)) {
             auto key = file_key(*report);
             if (!read_.contains(key) && expected_keys_.emplace(std::move(key), expected_.size()).second) {
                 expected_.push_back({std::move(*report), std::nullopt, {}});

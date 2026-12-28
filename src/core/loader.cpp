@@ -58,7 +58,15 @@ void add_folder(const std::filesystem::path& folder, std::vector<InputFile>& inp
             continue;
         }
         if (const auto kind = file_kind(entry.path())) {
-            found.push_back({entry.path(), folder, *kind, true});
+            std::optional<std::uint64_t> size;
+            if (*kind == FileKind::Media) {
+                std::error_code size_error;
+                const auto found_size = entry.file_size(size_error);
+                if (!size_error) {
+                    size = static_cast<std::uint64_t>(found_size);
+                }
+            }
+            found.push_back({entry.path(), folder, *kind, true, size});
         }
     }
     std::ranges::sort(found, {}, &InputFile::file);
@@ -138,7 +146,8 @@ void load_input(const InputFile& input, LoadBatch& batch, const wwiser::Logger& 
             batch.packages.push_back({input, std::make_unique<wwiser::Package>(wwiser::Package::open(input.file))});
             break;
         case FileKind::Media:
-            batch.media.push_back({input, media_id(input.file).value_or(0), std::filesystem::file_size(input.file)});
+            batch.media.push_back(
+                {input, media_id(input.file).value_or(0), input.size ? *input.size : std::filesystem::file_size(input.file)});
             break;
     }
 }
