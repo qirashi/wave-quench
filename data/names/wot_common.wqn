@@ -565,6 +565,12 @@ SWITCH_mod_impact_surface_football
   SWITCH_mod_impact_surface_football_water
   SWITCH_mod_impact_surface_football_wood
 
+SWITCH_int_pet_system_dog_type
+  SWITCH_int_pet_system_dog_type_00
+  SWITCH_int_pet_system_dog_type_01
+  SWITCH_int_pet_system_dog_type_02
+  SWITCH_int_pet_system_dog_type_03
+  SWITCH_int_pet_system_dog_type_04
 [States]
 STATE_viewPlayMode
   STATE_viewPlayMode_arcade
@@ -614,6 +620,7 @@ STATE_hangar_place
   STATE_hangar_place_paragons
   STATE_hangar_place_paragons_preview
   STATE_hangar_place_tournaments
+  STATE_hangar_place_open_bundle
 STATE_hangar_camera_rotating
   STATE_hangar_camera_rotating_on
   STATE_hangar_camera_rotating_off
@@ -1230,6 +1237,40 @@ STATE_white_tiger_lootbox_space
   STATE_white_tiger_lootbox_space_rewards
   STATE_white_tiger_lootbox_space_storage
 
+STATE_int_ev_hw_quants_vo
+  STATE_int_quants_vo_off
+  STATE_int_quants_vo_on
+STATE_int_ev_hw_bossfight_music
+STATE_int_ev_hw_boss_aura
+  STATE_int_ev_hw_boss_aura_player_in
+  STATE_int_ev_hw_boss_aura_player_out
+STATE_int_ev_gp_postmortem_mode
+  STATE_int_ev_gp_postmortem_mode_on
+  STATE_int_ev_gp_postmortem_mode_off
+STATE_ev_fep_fall_music
+  STATE_ev_fep_fall_music_01_intro
+  STATE_ev_fep_fall_music_02_race_start
+  STATE_ev_fep_fall_music_03_race_01
+  STATE_ev_fep_fall_music_04_race_02
+  STATE_ev_fep_fall_music_05_race_03
+  STATE_ev_fep_fall_music_06_observer
+  STATE_ev_fep_fall_music_07_race_end
+STATE_int_ev_gp_battle
+  STATE_int_ev_gp_battle_start
+  STATE_int_ev_gp_battle_stop
+STATE_ev_fep_fall_resp
+  STATE_ev_fep_fall_resp_on
+  STATE_ev_fep_fall_resp_off
+STATE_gameplay_overlay
+  STATE_gameplay_overlay_off
+  STATE_gameplay_overlay_on
+STATE_ev_hw_gp_phase
+  STATE_ev_hw_gp_phase_00
+  STATE_ev_hw_gp_phase_01
+  STATE_ev_hw_gp_phase_02
+  STATE_ev_hw_gp_phase_03
+  STATE_ev_hw_gp_phase_04
+STATE_fortified_area
 [Ungrouped]
 # [Game Parameters]
 RTPC_ext_wind_intensity
@@ -1688,6 +1729,11 @@ lost_paradise_stinger
 nordskar_stinger
 stalingrad_stinger
 
+caucasus_2025_stinger
+battle_moscow_stinger
+kaliningrad_stinger
+ev_last_stand_final_bots_spawn
+ev_last_stand_bots_spawn_add
 # [Buses]
 Master Audio Bus
   HDR_dbc
@@ -1948,6 +1994,11 @@ Master Secondary Bus
 AUX_reverb_ablities_gui
 Lobby_music_paragons
 
+reflect_pc
+135_mod_equip_PC_ducking
+135_mod_equip_PC_ducking_source
+136_mod_equip_NPC_ducking
+136_mod_equip_NPC_ducking_source
 # [Effects]
 New_Wwise_Flanger
 ev_football_distortion_eng
@@ -2093,6 +2144,13 @@ Fabric
 Tile
 Wood
 
+Mountain
+Concrete
+Wood_Deep
+Anechoic
+Curtains
+Acoustic_Banner
+Wood_Bright
 # [Languages]
 # Из файлов игры
 BB25_Jove
@@ -2516,6 +2574,38 @@ story_mode_voiceover
 wot_extension_example_01
 wot_extension_example_02
 wot_extension_example_03
+hangar_h09_bday_CN_2016
+ev_1apr2016_spheretank
+hangar_h11_WGL_GrandFinal_2016
+hangar_12_bday_EU_2015
+hangar_premium_1may
+hangar_26_april_Asia
+hangar_premium_IGR
+hangar_prem_v2
+hangar_victory_day
+ev_mark_1
+wheel_vehicles
+hangar_h02_tmday_2015
+hangar_v2
+hangar_h10_summer_holiday_2016
+hangar_h15_gamescom_2016
+hangar_h16_WG_bday_2016
+hangar_h17_thgday_KR_2016
+hangar_NatDay_CN
+hangar_h18_bdtanks100_2016
+hangar_premium_15aug
+eng_continentalR
+eng_continental_R975
+eng_ford
+eng_gaz_aa
+eng_hetzer
+eng_v55
+ExternalMusicSources
+hangar_premium_23feb_v3
+hangar_prem_v3
+ev_fep_fall_music
+ev_fep_fall
+ev_fep_fall_hangar
 
 # Переключатели и состояния без известной родительской группы
 SWITCH_ext_AY_drone_02
