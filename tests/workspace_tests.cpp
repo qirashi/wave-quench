@@ -2319,3 +2319,73 @@ TEST_CASE("SoundSeed Air Wind and Woosh parser, layouts, and U16 BlockValue") {
     CHECK(updated[8] == 0);
     CHECK(updated[9] == 0);
 }
+
+TEST_CASE("name_coverage counts unique CAkEvent and CAkDialogueEvent names separately") {
+    const auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& body) {
+        hirc.u8(type).u32(static_cast<std::uint32_t>(body.data().size()));
+        for (const auto byte : body.data()) {
+            hirc.u8(byte);
+        }
+    };
+    const auto make_event = [](std::uint32_t id) {
+        BankBuilder ev;
+        ev.u32(id).u8(0);  // ulID, 0 actions
+        return ev;
+    };
+    const auto make_dialogue_event = [](std::uint32_t id) {
+        BankBuilder dev;
+        dev.u32(id).u8(100).u32(0).u32(12).u8(0);  // uID, uProbability, uTreeDepth, uTreeDataSize, uMode
+        dev.u32(0).u32(0).u32(0);                  // empty root decision tree node (12 bytes)
+        dev.u8(0).u8(0);                           // empty prop bundles
+        return dev;
+    };
+    const auto make_sound = [](std::uint32_t id) {
+        BankBuilder sound;
+        sound.u32(id).u32(0x00010001).u8(0).u32(0).u32(0).u8(0);
+        sound.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u8(0);
+        sound.u8(0).u32(0);
+        sound.u8(0).u8(0).u16(0).u8(0).u8(0);
+        sound.u8(0).u8(0);
+        sound.u16(0);
+        return sound;
+    };
+
+    const auto named_ev = wwiser::fnv::hash("ev_named");
+    const auto unnamed_ev = wwiser::fnv::hash("ev_unnamed");
+    const auto named_dev = wwiser::fnv::hash("dev_named");
+    const auto unnamed_sound = wwiser::fnv::hash("snd_unnamed");
+
+    const auto make_bank = [&](std::uint32_t bank_id, bool include_extra) {
+        BankBuilder hirc;
+        hirc.u32(include_extra ? 4 : 2);
+        add_obj(hirc, 0x04, make_event(named_ev));  // duplicated across both banks
+        add_obj(hirc, 0x04, make_event(unnamed_ev));
+        if (include_extra) {
+            add_obj(hirc, 0x0F, make_dialogue_event(named_dev));
+            add_obj(hirc, 0x02, make_sound(unnamed_sound));
+        }
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(bank_id).u32(0).u32(0).u32(0);
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        return bank.data();
+    };
+
+    const auto bank1 = wwiser::parse_bank(make_bank(1, true), "b1.bnk", "");
+    const auto bank2 = wwiser::parse_bank(make_bank(2, false), "b2.bnk", "");
+    REQUIRE(bank1->error_count() == 0);
+    REQUIRE(bank2->error_count() == 0);
+
+    wwiser::Names names;
+    names.add(std::nullopt, "ev_named");
+    names.add(std::nullopt, "dev_named");
+
+    const wwiser::Root* const roots[] = {bank1.get(), bank2.get()};
+    const auto cov = name_coverage(roots, names);
+    CHECK(cov.total == 6);         // 4 objects in bank1 + 2 in bank2
+    CHECK(cov.named == 3);         // ev_named twice + dev_named once
+    CHECK(cov.events_total == 3);  // unique: ev_named, ev_unnamed, dev_named
+    CHECK(cov.events_named == 2);  // unique: ev_named, dev_named
+}

@@ -81,10 +81,12 @@ struct VoiceLanguage {
     bool verified = false;  // name confirmed by the ID, rather than a path label
 };
 
-// How many HIRC objects have a name.
+// How many HIRC objects and unique events have a name.
 struct NameCoverage {
     std::size_t named = 0;
     std::size_t total = 0;
+    std::size_t events_named = 0;
+    std::size_t events_total = 0;
 };
 
 NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::Names& names);

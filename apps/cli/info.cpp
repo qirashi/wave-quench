@@ -29,6 +29,9 @@ int info(const wq::Workspace& workspace) {
     }
     const auto coverage = workspace.coverage();
     std::cout << std::format("names: {} of {} objects\n", coverage.named, coverage.total);
+    if (coverage.events_total > 0) {
+        std::cout << std::format("event names: {} of {} events\n", coverage.events_named, coverage.events_total);
+    }
     return 0;
 }
 

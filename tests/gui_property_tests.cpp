@@ -432,17 +432,21 @@ void check_language(MainWindow& window, Session& session, const QTemporaryDir& w
     emit editor->navigate(Target{});
     QApplication::processEvents();
     bool saw_init = false, saw_sbi = false, saw_plugin = false;
+    bool saw_name_cov = false, saw_event_cov = false;
     bool saw_loaded = false, saw_loaded_json = false, saw_loaded_xml = false;
     for (auto* label : editor->findChildren<QLabel*>()) {
         const QString t = label->text();
         saw_init |= t == tx(Text::WelcomeInitBank);
         saw_sbi |= t == tx(Text::WelcomeSoundbanksInfo);
         saw_plugin |= t == tx(Text::WelcomePluginInfo);
+        saw_name_cov |= t == tx(Text::WelcomeNameCoverage);
+        saw_event_cov |= t == tx(Text::WelcomeEventNameCoverage);
         saw_loaded |= t == tx(Text::WelcomeXorpadLoaded);
         saw_loaded_json |= t == QStringLiteral("%1 \u00B7 JSON").arg(tx(Text::WelcomeXorpadLoaded));
         saw_loaded_xml |= t == QStringLiteral("%1 \u00B7 XML").arg(tx(Text::WelcomeXorpadLoaded));
     }
-    require(saw_init && saw_sbi && saw_plugin, "session overview status labels missing");
+    require(saw_init && saw_sbi && saw_plugin && saw_name_cov && saw_event_cov,
+            "session overview status labels missing");
     require(saw_loaded && saw_loaded_json && saw_loaded_xml, "session overview status values mismatch");
 
     // Verify media_title and media_source_path with XML ShortName.

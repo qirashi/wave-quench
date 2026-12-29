@@ -521,14 +521,15 @@ void PropertyEditor::show_session_overview() {
         }
     }
     const auto coverage = workspace.coverage();
-    const QString names =
-        coverage.total == 0
-            ? QStringLiteral("\u2014")
-            : QStringLiteral("%1 / %2 (%3%)")
-                  .arg(coverage.named)
-                  .arg(coverage.total)
-                  .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1);
-    page->add_row(tx(Text::WelcomeNameCoverage), names);
+    const auto format_coverage = [](std::size_t named, std::size_t total) {
+        return total == 0 ? QStringLiteral("\u2014")
+                          : QStringLiteral("%1 / %2 (%3%)")
+                                .arg(named)
+                                .arg(total)
+                                .arg(100.0 * static_cast<double>(named) / static_cast<double>(total), 0, 'f', 1);
+    };
+    page->add_row(tx(Text::WelcomeNameCoverage), format_coverage(coverage.named, coverage.total));
+    page->add_row(tx(Text::WelcomeEventNameCoverage), format_coverage(coverage.events_named, coverage.events_total));
     if (workspace.has_xorpad()) {
         const auto& key = *workspace.bank_options().xorpad;
         const QString text = QStringLiteral("%1 \u00B7 %2")

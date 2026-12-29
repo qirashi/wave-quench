@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <format>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace wq {
@@ -73,6 +74,7 @@ std::vector<T> kept_items(std::vector<T> items, const std::vector<std::optional<
 
 NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::Names& names) {
     NameCoverage coverage;
+    std::unordered_set<std::int64_t> seen_events;
     for (const auto* bank : banks) {
         for (const auto* item : wwiser::hirc_items(*bank)) {
             const auto* field = wwiser::Hierarchy::id_field(*item);
@@ -83,8 +85,15 @@ NameCoverage name_coverage(std::span<const wwiser::Root* const> banks, wwiser::N
             ++coverage.total;
             const auto* row = names.find(*id, field->hash_type());
             const bool hashname = row && row->hashname && field->hash_type() != wwiser::HashType::None;
-            if (row && (hashname || row->guidname)) {
+            const bool is_named = row && (hashname || row->guidname);
+            if (is_named) {
                 ++coverage.named;
+            }
+            if (wwiser::Hierarchy::is_event(*item) && seen_events.insert(*id).second) {
+                ++coverage.events_total;
+                if (is_named) {
+                    ++coverage.events_named;
+                }
             }
         }
     }

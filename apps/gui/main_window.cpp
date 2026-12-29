@@ -1620,13 +1620,25 @@ void MainWindow::update_title() {
 
     const auto coverage = workspace.coverage();
     coverage_->setVisible(coverage.total != 0);
-    coverage_->setText(
-        coverage.total == 0
-            ? QString()
-            : tx(Text::MainNamesFound)
-                  .arg(coverage.named)
-                  .arg(coverage.total)
-                  .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1));
+    if (coverage.total == 0) {
+        coverage_->setText(QString());
+    } else if (coverage.events_total != 0) {
+        coverage_->setText(
+            tx(Text::MainNamesFoundWithEvents)
+                .arg(coverage.named)
+                .arg(coverage.total)
+                .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1)
+                .arg(coverage.events_named)
+                .arg(coverage.events_total)
+                .arg(100.0 * static_cast<double>(coverage.events_named) / static_cast<double>(coverage.events_total), 0,
+                     'f', 1));
+    } else {
+        coverage_->setText(
+            tx(Text::MainNamesFound)
+                .arg(coverage.named)
+                .arg(coverage.total)
+                .arg(100.0 * static_cast<double>(coverage.named) / static_cast<double>(coverage.total), 0, 'f', 1));
+    }
 }
 
 void MainWindow::update_status() {

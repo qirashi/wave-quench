@@ -319,7 +319,13 @@ void Session::finish_load() {
         watcher_.reset();
         workspace_.set_names(names_.names, job->coverage);
         log(wwiser::LogLevel::Info,
-            tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
+            job->coverage.events_total != 0
+                ? tx(Text::SessionNamesUpdatedWithEvents)
+                      .arg(job->coverage.named)
+                      .arg(job->coverage.total)
+                      .arg(job->coverage.events_named)
+                      .arg(job->coverage.events_total)
+                : tx(Text::SessionNamesUpdatedOfObjectsHaveA).arg(job->coverage.named).arg(job->coverage.total));
         use_voice_language();
         emit files_changed();
         start_queued();
