@@ -20,7 +20,9 @@ namespace wq {
 
 enum class ParamKind : std::uint8_t {
     Real,
+    Real64,
     Int,
+    Int16,
     Bool,
     GameParameter,  // id of a game parameter the plugin writes (Meter output)
 };
@@ -29,6 +31,7 @@ enum class ParamEncoding : std::uint8_t {
     F32,
     U32,
     I32,
+    U16,
     U8,
     Flag,  // u8, true is 0xFF
 };

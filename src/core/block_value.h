@@ -16,7 +16,7 @@ namespace wq {
 
 struct BlockValue {
     std::size_t offset = 0;                           // in the bytes of the field
-    wwiser::FieldType type = wwiser::FieldType::U32;  // F32, U32, S32 or U8
+    wwiser::FieldType type = wwiser::FieldType::U32;  // F32, U32, S32, U16 or U8
     std::string_view name;                            // from a table: it outlives the edits
 
     friend bool operator==(const BlockValue&, const BlockValue&) = default;

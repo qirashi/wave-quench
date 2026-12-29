@@ -232,6 +232,8 @@ add_library(wavequench_core STATIC
     src/core/replace_matching.h
     src/core/rtpc.cpp
     src/core/rtpc.h
+    src/core/soundseed_air.cpp
+    src/core/soundseed_air.h
     src/core/states.cpp
     src/core/states.h
     src/core/strings.h

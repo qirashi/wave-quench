@@ -6,6 +6,7 @@
 #include "core/mod_project.h"
 #include "core/plugin_layouts.h"
 #include "core/reflect.h"
+#include "core/soundseed_air.h"
 #include "core/variants.h"
 #include "core/workspace.h"
 #include "core/zip_archive.h"
@@ -2050,4 +2051,271 @@ TEST_CASE("History counts unique SharedBytes audio buffers against its memory bu
     }
     CHECK(big.undo_count() == 2);
     CHECK(big.memory() <= History::kMaxMemory);
+}
+
+TEST_CASE("SoundSeed Air Wind and Woosh parser, layouts, and U16 BlockValue") {
+    const auto put_u8 = [](std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); };
+    const auto put_u16 = [](std::vector<std::uint8_t>& out, std::uint16_t v, bool be = false) {
+        if (be) {
+            out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+            out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+        } else {
+            out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+            out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+        }
+    };
+    const auto put_u32 = [](std::vector<std::uint8_t>& out, std::uint32_t v, bool be = false) {
+        for (int i = 0; i < 4; ++i) {
+            const int shift = be ? (3 - i) * 8 : i * 8;
+            out.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFF));
+        }
+    };
+    const auto put_f32 = [&](std::vector<std::uint8_t>& out, float v, bool be = false) {
+        put_u32(out, std::bit_cast<std::uint32_t>(v), be);
+    };
+
+    const auto make_wind = [&](bool with_items, bool be = false) {
+        std::vector<std::uint8_t> b;
+        put_f32(b, 12.0f, be);  // Duration
+        put_f32(b, 2.5f, be);   // DurationRandom
+        put_u16(b, 2, be);      // ChannelMask = 4.0
+        put_f32(b, 4.0f, be);   // MinDistance
+        put_f32(b, 2.0f, be);   // AttenuationRollOff
+        put_f32(b, 0.75f, be);  // VelocityDynamicRange
+        put_f32(b, 1.5f, be);   // PlaybackRate
+        for (int i = 0; i < 7; ++i) {
+            put_f32(b, static_cast<float>(i), be);  // value
+            put_f32(b, 0.0f, be);                   // random
+            put_u8(b, i == 0 && with_items ? 1 : 0);
+        }
+        REQUIRE(b.size() == kSoundSeedWindPrefixSize);
+        if (!with_items) {
+            put_u16(b, 0, be);      // 0 deflectors
+            put_f32(b, 10.0f, be);  // max_distance
+            put_u16(b, 0, be);      // 0 curves
+            return b;
+        }
+        put_u16(b, 2, be);      // 2 deflectors
+        put_f32(b, 20.0f, be);  // max_distance
+        // Deflector 0: distance=10, angle=90 deg -> PanX=50, PanY=0
+        put_f32(b, 10.0f, be);
+        put_f32(b, 90.0f, be);
+        put_f32(b, 300.0f, be);
+        put_f32(b, 2.0f, be);
+        put_f32(b, -3.0f, be);
+        // Deflector 1: distance=0 -> PanX=0, PanY=0
+        put_f32(b, 0.0f, be);
+        put_f32(b, 0.0f, be);
+        put_f32(b, 440.0f, be);
+        put_f32(b, 10.0f, be);
+        put_f32(b, 0.0f, be);
+        // 1 curve: AverageVelocity (id 0), 2 points
+        put_u16(b, 1, be);
+        put_u32(b, 0, be);
+        put_u16(b, 2, be);
+        put_f32(b, 0.0f, be);
+        put_f32(b, -100.0f, be);
+        put_u32(b, 4, be);
+        put_f32(b, 12.0f, be);
+        put_f32(b, 500.0f, be);
+        put_u32(b, 4, be);
+        return b;
+    };
+
+    const auto make_woosh = [&](bool with_items, bool be = false) {
+        std::vector<std::uint8_t> b;
+        put_f32(b, 2.0f, be);   // Duration
+        put_f32(b, 0.5f, be);   // DurationRandom
+        put_u16(b, 2, be);      // ChannelMask = 4.0
+        put_f32(b, 15.0f, be);  // MinDistance
+        put_f32(b, 2.5f, be);   // AttenuationRollOff
+        put_f32(b, 0.8f, be);   // VelocityDynamicRange
+        put_f32(b, 1.25f, be);  // PlaybackRate
+        put_u16(b, 2, be);      // NoiseColor = Red
+        put_f32(b, 0.25f, be);  // SpeedPointTimeRandom
+        put_f32(b, 5.0f, be);   // SpeedPointSpeedRandom
+        put_u8(b, 0);           // DistanceAttenuation = false
+        put_u16(b, 4, be);      // Oversampling = 4
+        for (int i = 0; i < 4; ++i) {
+            put_f32(b, 0.0f, be);
+            put_f32(b, 0.0f, be);
+            put_u8(b, i == 0 && with_items ? 1 : 0);
+        }
+        REQUIRE(b.size() == kSoundSeedWooshPrefixSize);
+        if (!with_items) {
+            put_u16(b, static_cast<std::uint16_t>(-1), be);  // anchor = -1
+            put_u16(b, 0, be);                               // 0 deflectors
+            put_u16(b, 0, be);                               // 0 curves
+            put_u16(b, 0, be);                               // 0 path points (no total_distance)
+            return b;
+        }
+        put_u16(b, 1, be);  // anchor = 1
+        put_u16(b, 2, be);  // 2 deflectors
+        put_f32(b, 300.0f, be);
+        put_f32(b, 3.0f, be);
+        put_f32(b, -6.0f, be);
+        put_f32(b, 1200.0f, be);
+        put_f32(b, 8.0f, be);
+        put_f32(b, 6.0f, be);
+        put_u16(b, 1, be);  // 1 curve: Speed (id 0)
+        put_u32(b, 0, be);
+        put_u16(b, 2, be);
+        put_f32(b, 0.0f, be);
+        put_f32(b, 10.0f, be);
+        put_u32(b, 8, be);  // Exp3
+        put_f32(b, 2.0f, be);
+        put_f32(b, 40.0f, be);
+        put_u32(b, 4, be);
+        put_u16(b, 2, be);     // 2 path points
+        put_f32(b, 1.0f, be);  // total_distance
+        put_f32(b, 0.0f, be);
+        put_f32(b, -0.5f, be);
+        put_f32(b, 0.25f, be);
+        put_f32(b, 1.0f, be);
+        put_f32(b, 0.5f, be);
+        put_f32(b, -0.25f, be);
+        return b;
+    };
+
+    const auto* wind_layout = plugin_layout(kSoundSeedWind);
+    const auto* woosh_layout = plugin_layout(kSoundSeedWoosh);
+    REQUIRE(wind_layout != nullptr);
+    REQUIRE(woosh_layout != nullptr);
+    CHECK(params_size(*wind_layout) == kSoundSeedWindPrefixSize);
+    CHECK(params_size(*woosh_layout) == kSoundSeedWooshPrefixSize);
+
+    // Valid Wind (little-endian and big-endian, full and empty).
+    for (const bool be : {false, true}) {
+        const auto wind_bytes = make_wind(true, be);
+        const auto wind = parse_soundseed_wind(wind_bytes, be);
+        REQUIRE(wind.has_value());
+        CHECK(wind->max_distance == 20.0f);
+        REQUIRE(wind->deflectors.size() == 2);
+        const auto [px, py] = wind->deflectors[0].pan(wind->max_distance);
+        CHECK(std::abs(px - 50.0) < 1e-6);
+        CHECK(py == 0.0);
+        CHECK(wind->deflectors[1].pan(wind->max_distance) == std::pair{0.0, 0.0});
+        REQUIRE(wind->curves.size() == 1);
+        CHECK(wind->curves[0].project_name == "AverageVelocity");
+        const auto decoded = decode_params(*wind_layout, wind_bytes, be);
+        REQUIRE(decoded.has_value());
+        CHECK((*decoded)[2].param->name == "ChannelMask");
+        CHECK((*decoded)[2].value == 2.0);
+    }
+    const auto wind_empty = make_wind(false);
+    REQUIRE(parse_soundseed_wind(wind_empty).has_value());
+    CHECK(parse_soundseed_wind(wind_empty)->deflectors.empty());
+    CHECK(parse_soundseed_wind(wind_empty)->curves.empty());
+
+    // Valid Woosh (little-endian and big-endian, full and empty with no total_distance).
+    for (const bool be : {false, true}) {
+        const auto woosh_bytes = make_woosh(true, be);
+        const auto woosh = parse_soundseed_woosh(woosh_bytes, be);
+        REQUIRE(woosh.has_value());
+        CHECK(woosh->anchor_index == 1);
+        REQUIRE(woosh->deflectors.size() == 2);
+        REQUIRE(woosh->curves.size() == 1);
+        CHECK(woosh->curves[0].project_name == "Speed");
+        REQUIRE(woosh->path.size() == 2);
+        const auto decoded = decode_params(*woosh_layout, woosh_bytes, be);
+        REQUIRE(decoded.has_value());
+        CHECK((*decoded)[7].param->name == "NoiseColor");
+        CHECK((*decoded)[7].value == 2.0);
+        CHECK((*decoded)[11].param->name == "Oversampling");
+        CHECK((*decoded)[11].value == 4.0);
+    }
+    const auto woosh_empty = make_woosh(false);
+    REQUIRE(parse_soundseed_woosh(woosh_empty).has_value());
+    CHECK(parse_soundseed_woosh(woosh_empty)->path.empty());
+
+    // Reject malformed blocks.
+    auto bad_wind = make_wind(true);
+    bad_wind.push_back(0);  // trailing garbage
+    CHECK_FALSE(parse_soundseed_wind(bad_wind).has_value());
+    CHECK(block_params(*wind_layout, bad_wind).empty());
+
+    auto trunc_wind = make_wind(true);
+    trunc_wind.pop_back();
+    CHECK_FALSE(parse_soundseed_wind(trunc_wind).has_value());
+
+    auto dup_curve_wind = make_wind(false);
+    dup_curve_wind.resize(kSoundSeedWindPrefixSize + 6);
+    put_u16(dup_curve_wind, 2);  // 2 curves with same id=0
+    for (int i = 0; i < 2; ++i) {
+        put_u32(dup_curve_wind, 0);
+        put_u16(dup_curve_wind, 2);
+        put_f32(dup_curve_wind, 0.0f);
+        put_f32(dup_curve_wind, 0.0f);
+        put_u32(dup_curve_wind, 4);
+        put_f32(dup_curve_wind, 1.0f);
+        put_f32(dup_curve_wind, 1.0f);
+        put_u32(dup_curve_wind, 4);
+    }
+    CHECK_FALSE(parse_soundseed_wind(dup_curve_wind).has_value());
+
+    auto unknown_curve_wind = make_wind(false);
+    unknown_curve_wind.resize(kSoundSeedWindPrefixSize + 6);
+    put_u16(unknown_curve_wind, 1);
+    put_u32(unknown_curve_wind, 99);
+    put_u16(unknown_curve_wind, 2);
+    put_f32(unknown_curve_wind, 0.0f);
+    put_f32(unknown_curve_wind, 0.0f);
+    put_u32(unknown_curve_wind, 4);
+    put_f32(unknown_curve_wind, 1.0f);
+    put_f32(unknown_curve_wind, 1.0f);
+    put_u32(unknown_curve_wind, 4);
+    CHECK_FALSE(parse_soundseed_wind(unknown_curve_wind).has_value());
+
+    auto bad_shape_wind = make_wind(true);
+    bad_shape_wind.back() = 1;  // shape >= 0x01000000
+    CHECK_FALSE(parse_soundseed_wind(bad_shape_wind).has_value());
+
+    auto nan_wind = make_wind(true);
+    const auto nan_bits = std::bit_cast<std::uint32_t>(std::numeric_limits<float>::quiet_NaN());
+    for (std::size_t i = 0; i < 4; ++i) {
+        nan_wind[kSoundSeedWindPrefixSize + 2 + i] = static_cast<std::uint8_t>((nan_bits >> (8 * i)) & 0xFF);
+    }
+    CHECK_FALSE(parse_soundseed_wind(nan_wind).has_value());
+
+    auto bad_anchor_woosh = make_woosh(true);
+    bad_anchor_woosh[kSoundSeedWooshPrefixSize] = 5;  // >= deflector_count (2)
+    CHECK_FALSE(parse_soundseed_woosh(bad_anchor_woosh).has_value());
+    CHECK(block_params(*woosh_layout, bad_anchor_woosh).empty());
+
+    auto trailing_woosh = make_woosh(false);
+    put_f32(trailing_woosh, 0.0f);  // unexpected total_distance when path_count == 0
+    CHECK_FALSE(parse_soundseed_woosh(trailing_woosh).has_value());
+
+    // Verify BlockValue U16 read/write via a parsed SoundSeed Wind CAkFxCustom.
+    BankBuilder fx_body;
+    fx_body.u32(7001).u32(static_cast<std::uint32_t>(kSoundSeedWind));
+    const auto fx_params = make_wind(false);
+    fx_body.u32(static_cast<std::uint32_t>(fx_params.size()));
+    for (const auto byte : fx_params) {
+        fx_body.u8(byte);
+    }
+    fx_body.u8(0).u16(0).u16(0).u16(0);  // media, rtpcs, state props, state groups
+    BankBuilder hirc;
+    hirc.u32(1).u8(0x11).u32(static_cast<std::uint32_t>(fx_body.data().size()));
+    for (const auto byte : fx_body.data()) {
+        hirc.u8(byte);
+    }
+    BankBuilder bkhd;
+    bkhd.u32(135).u32(4242).u32(0).u32(0).u32(0);
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+    const auto parsed_bank = wwiser::parse_bank(bank.data(), "wind.bnk", "");
+    REQUIRE(parsed_bank->error_count() == 0);
+    const auto* fx_obj = wwiser::find_hirc_object(*parsed_bank, 7001);
+    REQUIRE(fx_obj != nullptr);
+    const auto pf = plugin_fields(*fx_obj);
+    REQUIRE(pf.plugin == wind_layout);
+    REQUIRE(pf.fields.size() == wind_layout->params.size());
+    REQUIRE(pf.fields[2].param->name == "ChannelMask");
+    REQUIRE(pf.fields[2].block.has_value());
+    CHECK(pf.fields[2].block->type == wwiser::FieldType::U16);
+    CHECK(std::get<std::int64_t>(pf.fields[2].value()) == 2);
+    const auto updated = with_block_value(*pf.fields[2].field, *pf.fields[2].block, std::int64_t{0});
+    CHECK(updated[8] == 0);
+    CHECK(updated[9] == 0);
 }

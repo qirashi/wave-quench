@@ -33,6 +33,7 @@ wwiser::FieldType field_type(ParamEncoding encoding) noexcept {
         case ParamEncoding::F32: return wwiser::FieldType::F32;
         case ParamEncoding::I32: return wwiser::FieldType::S32;
         case ParamEncoding::U32: return wwiser::FieldType::U32;
+        case ParamEncoding::U16: return wwiser::FieldType::U16;
         case ParamEncoding::U8:
         case ParamEncoding::Flag: return wwiser::FieldType::U8;
     }

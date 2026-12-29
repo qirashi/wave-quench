@@ -1,6 +1,8 @@
 #include "core/media_names.h"
 #include "core/paths.h"
+#include "core/soundseed_air.h"
 #include "core/strings.h"
+#include "project/curves.h"
 #include "project/project_builder.h"
 
 #include <wwiser/hierarchy.h>
@@ -60,6 +62,111 @@ std::string shared_wav_name(const MediaReader& media, MediaReader::StreamCache& 
         return fingerprint.substr(1, fingerprint.size() - 2) + ".wav";
     } catch (const std::runtime_error&) {
         return "unreadable.wav";
+    }
+}
+
+void write_curve_list(XmlElement& parent, std::string_view key_prefix, std::int64_t fx_id,
+                      std::vector<SoundSeedAirCurve> curves) {
+    if (curves.empty()) {
+        return;
+    }
+    std::ranges::sort(curves, {}, &SoundSeedAirCurve::project_name);
+    XmlElement& list = parent.add("CurveList");
+    list.attr("Version", "1");
+    for (const SoundSeedAirCurve& entry : curves) {
+        const Guid curve_id = Guid::from_key(std::format("{}:{}:curve:{}", key_prefix, fx_id, entry.id));
+        const Curve curve = entry.authored();
+        list.add("CurveInfo")
+            .attr("Name", std::string(entry.project_name))
+            .add(curve_xml(curve, "", curve_flags(curve.scaling, false), curve_id));
+    }
+}
+
+void apply_soundseed_wind(std::int64_t fx_id, const SoundSeedWindData& wind, ProjectObject& source) {
+    write_curve_list(source.section("PluginData"), "soundseed-wind", fx_id, wind.curves);
+    if (wind.deflectors.empty()) {
+        return;
+    }
+    XmlElement& list = source.section("PluginInnerObjectList").add("List");
+    list.attr("Name", "Deflectors");
+    for (std::size_t i = 0; i < wind.deflectors.size(); ++i) {
+        const SoundSeedWindDeflector& deflector = wind.deflectors[i];
+        ProjectObject item("PluginInnerObject", "",
+                           Guid::from_key(std::format("soundseed-wind:{}:deflector:{}", fx_id, i)));
+        item.attr("PluginName", "Deflector");
+        item.attr("CompanyID", "0");
+        item.attr("PluginID", "121");
+        if (deflector.frequency != 440.0f) {
+            item.set("Frequency", PropType::Real32, static_cast<double>(deflector.frequency));
+        }
+        if (deflector.gain != 0.0f) {
+            item.set("Gain", PropType::Real32, static_cast<double>(deflector.gain));
+        }
+        const auto [pan_x, pan_y] = deflector.pan(wind.max_distance);
+        if (pan_x != 0.0) {
+            item.set("PanX", PropType::Real64, pan_x);
+        }
+        if (pan_y != 0.0) {
+            item.set("PanY", PropType::Real64, pan_y);
+        }
+        if (deflector.q_factor != 10.0f) {
+            item.set("QFactor", PropType::Real32, static_cast<double>(deflector.q_factor));
+        }
+        list.add(item.to_xml());
+    }
+}
+
+void apply_soundseed_woosh(std::int64_t fx_id, const SoundSeedWooshData& woosh, ProjectObject& source) {
+    if (!woosh.curves.empty() || !woosh.path.empty()) {
+        XmlElement& data = source.section("PluginData").add("WooshData");
+        write_curve_list(data, "soundseed-woosh", fx_id, woosh.curves);
+        if (!woosh.path.empty()) {
+            XmlElement& path = data.add("Path");
+            path.attr("Version", "1");
+            XmlElement& path2d = path.add("Path2D");
+            path2d.attr("Name", "").attr("ID", Guid::from_key(std::format("soundseed-woosh:{}:path", fx_id)).text());
+            XmlElement& props = path2d.add("PropertyList");
+            const std::size_t duration_ms = woosh.path.size() * 1000;
+            if (duration_ms > 5000) {
+                props.add(property_xml({"Duration", PropType::Uint32, static_cast<std::int64_t>(duration_ms)}));
+            }
+            props.add(property_xml({"LinearTime", PropType::Bool, false}));
+            XmlElement& points = path2d.add("PointList");
+            for (std::size_t i = 0; i < woosh.path.size(); ++i) {
+                const SoundSeedWooshPathPoint& pt = woosh.path[i];
+                XmlElement& point = points.add("Point");
+                point.add("XPos").text(real_text(static_cast<double>(pt.x * 100.0f)));
+                point.add("YPos").text(real_text(static_cast<double>(pt.y * 100.0f)));
+                point.add("Flags").text(i == 0 ? "12" : "0");
+                point.add("Time").text(std::to_string(i * 1000));
+            }
+        }
+    }
+    if (woosh.deflectors.empty()) {
+        return;
+    }
+    XmlElement& list = source.section("PluginInnerObjectList").add("List");
+    list.attr("Name", "Deflectors");
+    for (std::size_t i = 0; i < woosh.deflectors.size(); ++i) {
+        const SoundSeedWooshDeflector& deflector = woosh.deflectors[i];
+        ProjectObject item("PluginInnerObject", "",
+                           Guid::from_key(std::format("soundseed-woosh:{}:deflector:{}", fx_id, i)));
+        item.attr("PluginName", "Deflector");
+        item.attr("CompanyID", "0");
+        item.attr("PluginID", "122");
+        if (static_cast<std::int64_t>(i) == woosh.anchor_index) {
+            item.set("Anchor", PropType::Bool, true);
+        }
+        if (deflector.frequency != 440.0f) {
+            item.set("Frequency", PropType::Real32, static_cast<double>(deflector.frequency));
+        }
+        if (deflector.gain != 0.0f) {
+            item.set("Gain", PropType::Real32, static_cast<double>(deflector.gain));
+        }
+        if (deflector.q_factor != 10.0f) {
+            item.set("QFactor", PropType::Real32, static_cast<double>(deflector.q_factor));
+        }
+        list.add(item.to_xml());
     }
 }
 
@@ -145,17 +252,39 @@ void ProjectBuilder::add_plugin_source(const NodeView& initial, ProjectObject& s
     source.attr("PluginName", std::string(plugin->name));
     source.attr("CompanyID", std::to_string(plugin->id.company));
     source.attr("PluginID", std::to_string(plugin->id.number));
+    std::optional<SoundSeedWindData> wind;
+    std::optional<SoundSeedWooshData> woosh;
     const auto effect = effects_.find(fx_id);
     if (plugin->source == LayoutSource::Unknown) {
         note(Text::ExportSourceLayoutUnknown, plugin->name);
     } else if (effect == effects_.end()) {
         note(Text::ExportSourceParamsNotFound, plugin->name);
-    } else if (const auto values = decode_params(*plugin, effect->second.params, effect->second.big_endian)) {
-        apply_plugin_values(effect->second, *plugin, *values, source);
     } else {
-        note(Text::ExportSourceParamsSize, plugin->name);
+        if (plugin_id == kSoundSeedWind) {
+            wind = parse_soundseed_wind(effect->second.params, effect->second.big_endian);
+        } else if (plugin_id == kSoundSeedWoosh) {
+            woosh = parse_soundseed_woosh(effect->second.params, effect->second.big_endian);
+        }
+        const bool tail_ok =
+            (plugin_id != kSoundSeedWind || wind.has_value()) && (plugin_id != kSoundSeedWoosh || woosh.has_value());
+        if (const auto values =
+                tail_ok ? decode_params(*plugin, effect->second.params, effect->second.big_endian) : std::nullopt) {
+            apply_plugin_values(effect->second, *plugin, *values, source);
+            if (wind && wind->max_distance != 10.0f) {
+                source.set("MaxDistance", PropType::Real32, static_cast<double>(wind->max_distance));
+            }
+        } else {
+            wind.reset();
+            woosh.reset();
+            note(Text::ExportSourceParamsSize, plugin->name);
+        }
     }
-    source.inner("Language").text("SFX");
+    source.section("Language").text("SFX");
+    if (wind) {
+        apply_soundseed_wind(fx_id, *wind, source);
+    } else if (woosh) {
+        apply_soundseed_woosh(fx_id, *woosh, source);
+    }
     sound.add_child(std::move(source));
 }
 

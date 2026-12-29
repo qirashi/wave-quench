@@ -4,6 +4,7 @@
 #include "core/media_reader.h"
 #include "core/parallel.h"
 #include "core/rtpc.h"
+#include "core/soundseed_air.h"
 #include "core/states.h"
 #include "core/workspace.h"
 #include "project/project_2023.h"
@@ -1365,4 +1366,238 @@ TEST_CASE("MediaReader and export_project fail loudly when a source PCK changes 
     ProjectExportOptions opts;
     opts.folder = dir.path / "proj";
     CHECK_THROWS_AS(export_project(ws, opts), wwiser::ReaderError);
+}
+
+TEST_CASE("SoundSeed Air Wind and Woosh export parameters, curves, deflectors, and path in 2019.2 and 2023.1") {
+    const auto build_bank = [](std::uint32_t version) {
+        const auto make_wind_fx = [version](std::uint32_t id) {
+            BankBuilder params;
+            append_f32(params, 12.0f);  // Duration
+            append_f32(params, 0.0f);   // DurationRandom
+            params.u16(2);              // ChannelMask = 4.0 (int16)
+            append_f32(params, 3.0f);   // MinDistance
+            append_f32(params, 2.0f);   // AttenuationRollOff
+            append_f32(params, 1.0f);   // VelocityDynamicRange
+            append_f32(params, 1.0f);   // PlaybackRate
+            for (int i = 0; i < 7; ++i) {
+                const float dval = i == 2 ? 0.25f : i == 3 ? 0.5f : 0.0f;
+                append_f32(params, i == 0 ? 600.0f : dval);
+                append_f32(params, 0.0f);
+                params.u8(i == 0 ? 1 : 0);
+            }
+            REQUIRE(params.data().size() == kSoundSeedWindPrefixSize);
+            params.u16(1);              // 1 deflector
+            append_f32(params, 20.0f);  // MaxDistance
+            append_f32(params, 10.0f);  // distance -> 50%
+            append_f32(params, 90.0f);  // angle -> PanX=50, PanY=0
+            append_f32(params, 200.0f);
+            append_f32(params, 0.8f);
+            append_f32(params, -3.0f);
+            params.u16(1);  // 1 curve: AverageVelocity (id 0)
+            params.u32(0).u16(2);
+            append_f32(params, 0.0f);
+            append_f32(params, -400.0f);
+            params.u32(4);
+            append_f32(params, 12.0f);
+            append_f32(params, 1200.0f);
+            params.u32(4);
+
+            BankBuilder fx;
+            fx.u32(id).u32(static_cast<std::uint32_t>(kSoundSeedWind));
+            fx.u32(static_cast<std::uint32_t>(params.data().size()));
+            append_bytes(fx, params.data());
+            fx.u8(0);  // media
+            if (version >= 145) {
+                append_rtpcs_v150(fx, {0}, 9001);
+                append_states_v150(fx, {0}, 9100, 9101);
+                fx.u16(0);  // numValues
+            } else {
+                // v135 RTPC on AverageVelocity (0)
+                fx.u16(1);
+                fx.u32(9001).u8(0).u8(2);
+                append_var(fx, 0);
+                fx.u32(9200).u8(0).u16(2);
+                append_f32(fx, 0.0f);
+                append_f32(fx, 0.0f);
+                fx.u32(4);
+                append_f32(fx, 1.0f);
+                append_f32(fx, 100.0f);
+                fx.u32(4);
+                // v135 StateChunk on AverageVelocity (0)
+                append_var(fx, 1);
+                append_var(fx, 0);
+                fx.u8(0).u8(0);
+                append_var(fx, 1);
+                fx.u32(9100).u8(0);
+                append_var(fx, 1);
+                fx.u32(9101).u32(9300);
+                fx.u16(0);  // numValues
+            }
+            return fx;
+        };
+
+        const auto make_woosh_fx = [version](std::uint32_t id, bool with_items) {
+            BankBuilder params;
+            append_f32(params, with_items ? 2.0f : 0.5f);  // Duration
+            append_f32(params, 0.0f);                      // DurationRandom
+            params.u16(with_items ? 2 : 1);                // ChannelMask (int32 in XML)
+            append_f32(params, 10.0f);                     // MinDistance
+            append_f32(params, 1.0f);                      // AttenuationRollOff
+            append_f32(params, 1.0f);                      // VelocityDynamicRange
+            append_f32(params, 1.0f);                      // PlaybackRate
+            params.u16(with_items ? 2 : 0);                // NoiseColor = Red (int16)
+            append_f32(params, 0.5f);                      // SpeedPointTimeRandom
+            append_f32(params, 10.0f);                     // SpeedPointSpeedRandom
+            params.u8(with_items ? 0 : 1);                 // DistanceAttenuation
+            params.u16(with_items ? 4 : 1);                // Oversampling (int16)
+            for (int i = 0; i < 4; ++i) {
+                append_f32(params, 0.0f);
+                append_f32(params, 0.0f);
+                params.u8(i == 0 && with_items ? 1 : 0);
+            }
+            REQUIRE(params.data().size() == kSoundSeedWooshPrefixSize);
+            if (!with_items) {
+                params.u16(static_cast<std::uint16_t>(-1)).u16(0).u16(0).u16(0);
+            } else {
+                params.u16(1).u16(2);  // anchor=1, 2 deflectors
+                append_f32(params, 300.0f);
+                append_f32(params, 3.0f);
+                append_f32(params, -6.0f);
+                append_f32(params, 1200.0f);
+                append_f32(params, 8.0f);
+                append_f32(params, 6.0f);
+                params.u16(1);  // Speed curve (id 0)
+                params.u32(0).u16(2);
+                append_f32(params, 0.0f);
+                append_f32(params, 10.0f);
+                params.u32(8);  // Exp3
+                append_f32(params, 2.0f);
+                append_f32(params, 40.0f);
+                params.u32(4);
+                params.u16(6);  // 6 path points -> Duration=6000
+                append_f32(params, 5.0f);
+                for (int p = 0; p < 6; ++p) {
+                    append_f32(params, static_cast<float>(p));
+                    append_f32(params, static_cast<float>(p) * 0.1f);
+                    append_f32(params, -0.25f);
+                }
+            }
+
+            BankBuilder fx;
+            fx.u32(id).u32(static_cast<std::uint32_t>(kSoundSeedWoosh));
+            fx.u32(static_cast<std::uint32_t>(params.data().size()));
+            append_bytes(fx, params.data());
+            fx.u8(0).u16(0).u16(0).u16(0);
+            return fx;
+        };
+
+        const auto make_sound = [version](std::uint32_t sound_id, std::uint32_t plugin_id, std::uint32_t fx_id) {
+            BankBuilder sound;
+            sound.u32(sound_id).u32(plugin_id).u8(0).u32(fx_id).u32(0).u8(0);
+            sound.u8(0).u8(0).u8(0);  // fx params
+            if (version >= 145) {
+                sound.u8(0).u8(0);  // metadata params
+            }
+            sound.u32(0).u32(0).u8(0).u8(0).u8(0);
+            sound.u8(0).u8(0).u32(0);
+            sound.u8(0).u8(0).u16(0).u8(0).u8(0);
+            sound.u8(0).u8(0).u16(0);
+            return sound;
+        };
+
+        const auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& obj) {
+            hirc.u8(type).u32(static_cast<std::uint32_t>(obj.data().size()));
+            append_bytes(hirc, obj.data());
+        };
+
+        BankBuilder hirc;
+        hirc.u32(6);
+        add_obj(hirc, 0x11, make_wind_fx(101));
+        add_obj(hirc, 0x11, make_woosh_fx(201, true));
+        add_obj(hirc, 0x11, make_woosh_fx(202, false));
+        add_obj(hirc, 0x02, make_sound(100, static_cast<std::uint32_t>(kSoundSeedWind), 101));
+        add_obj(hirc, 0x02, make_sound(200, static_cast<std::uint32_t>(kSoundSeedWoosh), 201));
+        add_obj(hirc, 0x02, make_sound(203, static_cast<std::uint32_t>(kSoundSeedWoosh), 202));
+
+        BankBuilder bkhd;
+        bkhd.u32(version).u32(5555).u32(0).u32(0).u32(0);
+        if (version >= 143) {
+            bkhd.u32(0).u32(0).u32(0).u32(0).u32(0);
+        }
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        return bank.data();
+    };
+
+    for (const auto [bank_ver, proj_ver] : {std::pair{std::uint32_t{135}, ProjectVersion::Wwise2019_2},
+                                            std::pair{std::uint32_t{150}, ProjectVersion::Wwise2023_1}}) {
+        TempDir dir(bank_ver == 135 ? "wq_soundseed_2019" : "wq_soundseed_2023");
+        const auto bnk = dir.path / "soundseed.bnk";
+        write_raw(bnk, build_bank(bank_ver));
+
+        Workspace ws;
+        const InputFile input{bnk, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        opts.version = proj_ver;
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+        // No unknown-layout or size-mismatch warnings.
+        for (const auto& note : report.notes) {
+            CHECK(note.find("SoundSeed") == std::string::npos);
+        }
+
+        const auto wwu = read_text(opts.folder / "Actor-Mixer Hierarchy" / "soundseed.wwu");
+        // Scalar properties and exact XML types.
+        CHECK(wwu.find("<Property Name=\"Duration\" Type=\"Real64\" Value=\"12\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"ChannelMask\" Type=\"int16\" Value=\"2\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"MaxDistance\" Type=\"Real32\" Value=\"20\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"Duration\" Type=\"Real64\" Value=\"2\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"ChannelMask\" Type=\"int32\" Value=\"2\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"NoiseColor\" Type=\"int16\" Value=\"2\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"Oversampling\" Type=\"int16\" Value=\"4\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"DistanceAttenuation\" Type=\"bool\" Value=\"False\"/>") != std::string::npos);
+        // Curves, deflectors, and path.
+        CHECK(wwu.find("<CurveList Version=\"1\">") != std::string::npos);
+        CHECK(wwu.find("<CurveInfo Name=\"AverageVelocity\">") != std::string::npos);
+        CHECK(wwu.find("<WooshData>") != std::string::npos);
+        CHECK(wwu.find("<CurveInfo Name=\"Speed\">") != std::string::npos);
+        CHECK(wwu.find("<Path Version=\"1\">") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"Duration\" Type=\"Uint32\" Value=\"6000\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"LinearTime\" Type=\"bool\" Value=\"False\"/>") != std::string::npos);
+        CHECK(wwu.find("<PluginInnerObjectList>") != std::string::npos);
+        CHECK(wwu.find("<List Name=\"Deflectors\">") != std::string::npos);
+        CHECK(wwu.find("PluginID=\"121\"") != std::string::npos);
+        CHECK(wwu.find("PluginID=\"122\"") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"Anchor\" Type=\"bool\" Value=\"True\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"PanX\" Type=\"Real64\" Value=\"50\"/>") != std::string::npos);
+        CHECK(wwu.find("<Property Name=\"PanX\" Type=\"Real64\" Value=\"0\"/>") == std::string::npos);
+        // Verify tag order on Wind SourcePlugin: StateInfo / ObjectLists before Language before PluginData before
+        // PluginInnerObjectList.
+        const auto wind_pos = wwu.find("PluginID=\"119\"");
+        REQUIRE(wind_pos != std::string::npos);
+        const auto lang_pos = wwu.find("<Language>SFX</Language>", wind_pos);
+        const auto data_pos = wwu.find("<PluginData>", wind_pos);
+        const auto inner_pos = wwu.find("<PluginInnerObjectList>", wind_pos);
+        REQUIRE(lang_pos != std::string::npos);
+        REQUIRE(data_pos != std::string::npos);
+        REQUIRE(inner_pos != std::string::npos);
+        CHECK(lang_pos < data_pos);
+        CHECK(data_pos < inner_pos);
+        if (proj_ver == ProjectVersion::Wwise2023_1) {
+            const auto ol_pos = wwu.find("<ObjectLists>", wind_pos);
+            REQUIRE(ol_pos != std::string::npos);
+            CHECK(ol_pos < lang_pos);
+        }
+        // Empty Woosh source (ShortID 202) must not emit empty PluginData or PluginInnerObjectList.
+        const auto empty_pos = wwu.find("ShortID=\"202\"");
+        REQUIRE(empty_pos != std::string::npos);
+        const auto empty_end = wwu.find("</SourcePlugin>", empty_pos);
+        REQUIRE(empty_end != std::string::npos);
+        const auto empty_xml = wwu.substr(empty_pos, empty_end - empty_pos);
+        CHECK(empty_xml.find("<PluginData>") == std::string::npos);
+        CHECK(empty_xml.find("<PluginInnerObjectList>") == std::string::npos);
+    }
 }

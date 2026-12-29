@@ -1,6 +1,7 @@
 #include "core/plugin_layouts.h"
 
 #include "core/reflect.h"
+#include "core/soundseed_air.h"
 
 #include <algorithm>
 #include <array>
@@ -926,6 +927,114 @@ constexpr PluginParam kAudioInput[] = {
     {"AudioInputGain", ParamKind::Real, ParamEncoding::F32, -12.0f, 1, "Gain", "Audio Input", number(-96.3, 0)},
 };
 
+constexpr Choice kSoundSeedAirChannelChoices[] = {
+    {0, "1.0"},
+    {1, "2.0"},
+    {2, "4.0"},
+};
+
+constexpr Choice kSoundSeedNoiseColorChoices[] = {
+    {0, "White"},
+    {1, "Pink"},
+    {2, "Red"},
+    {3, "Purple"},
+};
+
+// SoundSeed Air Wind: 89-byte fixed prefix, followed by deflectors and automation curves.
+constexpr PluginParam kSoundSeedWind[] = {
+    {"Duration", ParamKind::Real64, ParamEncoding::F32, 10.0f, 42, "Duration", "Duration", number(0.1, 3600.0)},
+    {"DurationRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 43, "Duration Random", "Duration",
+     number(0.0, 3600.0)},
+    {"ChannelMask", ParamKind::Int16, ParamEncoding::U16, 1.0f, 40, "Channels", "Output",
+     choice(kSoundSeedAirChannelChoices)},
+    {"MinDistance", ParamKind::Real, ParamEncoding::F32, 5.0f, 44, "Minimum Distance", "Attenuation",
+     number(0.1, 50.0)},
+    {"AttenuationRollOff", ParamKind::Real, ParamEncoding::F32, 1.0f, 45, "Roll-off Factor", "Attenuation",
+     number(0.0, 4.0)},
+    {"VelocityDynamicRange", ParamKind::Real, ParamEncoding::F32, 0.5f, 46, "Dynamic Range", "Output",
+     number(0.0, 1.0)},
+    {"PlaybackRate", ParamKind::Real, ParamEncoding::F32, 1.0f, 48, "Playback Rate", "Duration", number(0.1, 10.0)},
+    {"AverageVelocity", ParamKind::Real, ParamEncoding::F32, 0.0f, 0, "Wind Speed", "Wind Speed",
+     number(-2400.0, 2400.0)},
+    {"AverageVelocityRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 1, "Wind Speed Random", "Wind Speed",
+     number(0.0, 2400.0)},
+    {"AverageVelocityAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 2, "Wind Speed Automate", "Wind Speed",
+     flag()},
+    {"Direction", ParamKind::Real, ParamEncoding::F32, 0.0f, 3, "Direction", "Direction", number(-180.0, 180.0)},
+    {"DirectionRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 4, "Direction Random", "Direction",
+     number(0.0, 180.0)},
+    {"DirectionAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 5, "Direction Automate", "Direction", flag()},
+    {"Variability", ParamKind::Real, ParamEncoding::F32, 0.25f, 6, "Variability", "Variability", number(0.0, 1.0)},
+    {"VariabilityRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 7, "Variability Random", "Variability",
+     number(0.0, 0.5)},
+    {"VariabilityAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 8, "Variability Automate", "Variability", flag()},
+    {"Gustiness", ParamKind::Real, ParamEncoding::F32, 0.5f, 9, "Gustiness", "Gustiness", number(0.0, 1.0)},
+    {"GustinessRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 10, "Gustiness Random", "Gustiness",
+     number(0.0, 0.5)},
+    {"GustinessAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 11, "Gustiness Automate", "Gustiness", flag()},
+    {"FrequencyScale", ParamKind::Real, ParamEncoding::F32, 0.0f, 20, "Frequency Shift", "Frequency Shift",
+     number(-4.0, 4.0)},
+    {"FrequencyScaleRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 21, "Frequency Shift Random", "Frequency Shift",
+     number(0.0, 4.0)},
+    {"FrequencyScaleAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 22, "Frequency Shift Automate",
+     "Frequency Shift", flag()},
+    {"QFactorScale", ParamKind::Real, ParamEncoding::F32, 0.0f, 23, "Q Factor Shift", "Q Factor Shift",
+     number(-4.0, 4.0)},
+    {"QFactorScaleRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 24, "Q Factor Shift Random", "Q Factor Shift",
+     number(0.0, 4.0)},
+    {"QFactorScaleAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 25, "Q Factor Shift Automate", "Q Factor Shift",
+     flag()},
+    {"GainOffset", ParamKind::Real, ParamEncoding::F32, 0.0f, 26, "Gain Offset", "Gain Offset", number(-96.3, 24.0)},
+    {"GainOffsetRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 27, "Gain Offset Random", "Gain Offset",
+     number(0.0, 48.0)},
+    {"GainOffsetAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 28, "Gain Offset Automate", "Gain Offset", flag()},
+};
+
+// SoundSeed Air Woosh: 75-byte fixed prefix, followed by deflectors, automation curves and path.
+constexpr PluginParam kSoundSeedWoosh[] = {
+    {"Duration", ParamKind::Real64, ParamEncoding::F32, 0.5f, 42, "Duration", "Duration", number(0.1, 3600.0)},
+    {"DurationRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 43, "Duration Random", "Duration",
+     number(0.0, 3600.0)},
+    {"ChannelMask", ParamKind::Int, ParamEncoding::U16, 1.0f, 40, "Channels", "Output",
+     choice(kSoundSeedAirChannelChoices)},
+    {"MinDistance", ParamKind::Real, ParamEncoding::F32, 10.0f, 44, "Minimum Distance", "Attenuation",
+     number(1.0, 100.0)},
+    {"AttenuationRollOff", ParamKind::Real, ParamEncoding::F32, 1.0f, 45, "Roll-off Factor", "Attenuation",
+     number(0.1, 4.0)},
+    {"VelocityDynamicRange", ParamKind::Real, ParamEncoding::F32, 1.0f, 52, "Dynamic Range", "Output",
+     number(0.0, 1.0)},
+    {"PlaybackRate", ParamKind::Real, ParamEncoding::F32, 1.0f, 50, "Playback Rate", "Duration", number(0.1, 10.0)},
+    {"NoiseColor", ParamKind::Int16, ParamEncoding::U16, 0.0f, 46, "Noise Color", "Noise",
+     choice(kSoundSeedNoiseColorChoices)},
+    {"SpeedPointTimeRandom", ParamKind::Real, ParamEncoding::F32, 0.5f, 47, "Point Time Random", "Object Speed",
+     number(0.0, 1.0)},
+    {"SpeedPointSpeedRandom", ParamKind::Real, ParamEncoding::F32, 10.0f, 48, "Point Speed Random", "Object Speed",
+     number(0.0, 50.0)},
+    {"DistanceAttenuation", ParamKind::Bool, ParamEncoding::U8, 1.0f, 49, "Distance Attenuation Enable", "Attenuation",
+     flag()},
+    {"Oversampling", ParamKind::Int16, ParamEncoding::U16, 1.0f, 51, "Oversampling", "Quality", number(1, 8)},
+    {"Speed", ParamKind::Real, ParamEncoding::F32, 0.0f, 0, "Object Speed", "Object Speed", number(-50.0, 50.0)},
+    {"SpeedRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 1, "Object Speed Random", "Object Speed",
+     number(0.0, 50.0)},
+    {"SpeedAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 2, "Object Speed Automate", "Object Speed", flag()},
+    {"FrequencyScale", ParamKind::Real, ParamEncoding::F32, 0.0f, 20, "Frequency Shift", "Frequency Shift",
+     number(-4.0, 4.0)},
+    {"FrequencyScaleRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 21, "Frequency Shift Random", "Frequency Shift",
+     number(0.0, 4.0)},
+    {"FrequencyScaleAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 22, "Frequency Shift Automate",
+     "Frequency Shift", flag()},
+    {"QFactorScale", ParamKind::Real, ParamEncoding::F32, 0.0f, 23, "Q Factor Shift", "Q Factor Shift",
+     number(-4.0, 4.0)},
+    {"QFactorScaleRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 24, "Q Factor Shift Random", "Q Factor Shift",
+     number(0.0, 4.0)},
+    {"QFactorScaleAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 25, "Q Factor Shift Automate", "Q Factor Shift",
+     flag()},
+    {"GainOffset", ParamKind::Real, ParamEncoding::F32, 0.0f, 26, "Gain Offset", "Gain Offset", number(-96.3, 24.0)},
+    {"GainOffsetRandom", ParamKind::Real, ParamEncoding::F32, 0.0f, 27, "Gain Offset Random", "Gain Offset",
+     number(0.0, 48.0)},
+    {"GainOffsetAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 28, "Gain Offset Automate", "Gain Offset", flag()},
+};
+
 // Wwise Reflect v2019.2: 56-byte fixed prefix, followed by variable-length
 // attenuation/filter curves. Confirmed against an authoring-generated v135 bank.
 constexpr Choice kReflectSmoothingChoices[] = {{0, "IIR"}, {1, "FIR"}};
@@ -999,9 +1108,8 @@ constexpr PluginLayout kPlugins[] = {
     {{102, 0, kPluginSource}, "Wwise Tone Generator", kToneGenerator},
     {{148, 0, kPluginSource}, "Wwise Synth One", kSynthOne},
     {{200, 0, kPluginSource}, "Wwise Audio Input", kAudioInput},
-    // Their block also holds automation curves and deflectors: not taken yet.
-    {{119, 0, kPluginSource}, "SoundSeed Air Wind", {}, LayoutSource::Unknown},
-    {{120, 0, kPluginSource}, "SoundSeed Air Woosh", {}, LayoutSource::Unknown},
+    {{119, 0, kPluginSource}, "SoundSeed Air Wind", kSoundSeedWind, LayoutSource::Prefix},
+    {{120, 0, kPluginSource}, "SoundSeed Air Woosh", kSoundSeedWoosh, LayoutSource::Prefix},
 };
 
 double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes, bool big_endian) {
@@ -1015,6 +1123,7 @@ double read_value(ParamEncoding encoding, std::span<const std::uint8_t> bytes, b
         case ParamEncoding::F32: return std::bit_cast<float>(raw);
         case ParamEncoding::I32: return static_cast<double>(static_cast<std::int32_t>(raw));
         case ParamEncoding::U32:
+        case ParamEncoding::U16:
         case ParamEncoding::U8: return static_cast<double>(raw);
         case ParamEncoding::Flag: return raw != 0 ? 1 : 0;
     }
@@ -1039,7 +1148,15 @@ bool matches_version(const PluginLayout& plugin, std::uint32_t bank_version) noe
 }  // namespace
 
 std::size_t encoding_size(ParamEncoding encoding) noexcept {
-    return encoding == ParamEncoding::U8 || encoding == ParamEncoding::Flag ? 1 : 4;
+    switch (encoding) {
+        case ParamEncoding::U8:
+        case ParamEncoding::Flag: return 1;
+        case ParamEncoding::U16: return 2;
+        case ParamEncoding::F32:
+        case ParamEncoding::U32:
+        case ParamEncoding::I32: return 4;
+    }
+    return 4;
 }
 
 PluginId PluginId::from(std::int64_t fx_id) noexcept {
@@ -1103,6 +1220,14 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
     if (plugin.source == LayoutSource::Prefix && plugin.id.number == 171 && plugin.id.company == 0 &&
         (big_endian || !reflect_2019_block(block))) {
         return {};
+    }
+    if (plugin.source == LayoutSource::Prefix && plugin.id.company == 0 && plugin.id.type == kPluginSource) {
+        if (plugin.id.number == 119 && !parse_soundseed_wind(block, big_endian).has_value()) {
+            return {};
+        }
+        if (plugin.id.number == 120 && !parse_soundseed_woosh(block, big_endian).has_value()) {
+            return {};
+        }
     }
     std::size_t expected_size = fixed_size;
     std::size_t extra_count = 0;

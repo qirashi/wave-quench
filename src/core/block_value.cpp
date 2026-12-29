@@ -16,6 +16,7 @@ std::size_t type_size(wwiser::FieldType type) {
         case wwiser::FieldType::F32:
         case wwiser::FieldType::U32:
         case wwiser::FieldType::S32: return 4;
+        case wwiser::FieldType::U16: return 2;
         case wwiser::FieldType::U8: return 1;
         default: throw wwiser::Error(std::format("a block value can't be {}", wwiser::type_name(type)));
     }
@@ -39,6 +40,7 @@ wwiser::FieldValue read_block_value(const wwiser::Field& field, const BlockValue
     switch (at.type) {
         case wwiser::FieldType::F32: return static_cast<double>(reader.f32());
         case wwiser::FieldType::S32: return std::int64_t{reader.s32()};
+        case wwiser::FieldType::U16: return std::int64_t{reader.u16()};
         case wwiser::FieldType::U8: return std::int64_t{reader.u8()};
         default: return std::int64_t{reader.u32()};
     }

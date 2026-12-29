@@ -27,9 +27,11 @@ namespace {
 PropType plugin_prop_type(ParamKind kind) noexcept {
     switch (kind) {
         case ParamKind::Bool: return PropType::Bool;
+        case ParamKind::Int16: return PropType::Int16;
         case ParamKind::Int:
         case ParamKind::GameParameter: return PropType::Int32;
         case ParamKind::Real: return PropType::Real32;
+        case ParamKind::Real64: return PropType::Real64;
     }
     return PropType::Real32;
 }
