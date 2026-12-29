@@ -88,6 +88,7 @@ wave-quench-cli merge-report-names --media SoundbanksInfo.xml SoundbanksInfo.jso
 | --- | --- |
 | `wwnames.wqn` | Общий словарь Wwise из [wwiser](https://github.com/bnnm/wwiser/releases/tag/v20241210) |
 | `blitz_events.wqn`, `blitz_common.wqn` | События и общие имена Tanks Blitz и WoT Blitz |
+| `blitz_media_sfx.wqn` | Tanks Blitz — 4 284 исходных пути WAV для медиа SFX из семи отчётов версий 9.5–26.6 |
 | `wot_events.wqn`, `wot_common.wqn` | События и общие имена World of Tanks и «Мира танков» |
 | `wot_media_sfx.wqn` | World of Tanks — 23 509 исходных путей WAV для медиа с языком SFX из отчёта версии 2.0 |
 | `languages.wqn` | Имена языков озвучки |
