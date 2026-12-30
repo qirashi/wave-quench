@@ -25,6 +25,7 @@
 #include "application_style.h"
 
 #include "scroll_bars.h"
+#include "style.h"
 #include "style_parts.h"
 
 #include "icons/icons.h"
@@ -32,13 +33,51 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QPainter>
-#include <QPixmap>
-#include <QStyleFactory>
+#include <QStyleOptionMenuItem>
+#include <QStyleOptionSlider>
+#include <QStyleOptionViewItem>
 
 #include <algorithm>
 
 namespace wq::gui::style_parts {
+namespace {
+enum class Chevron {
+    Left,
+    Right,
+    Down
+};
+
+void draw_chevron(QPainter* painter, const QRect& rect, Chevron direction, const QColor& color, qreal half) {
+    const QPointF center = QRectF(rect).center();
+    QPolygonF points;
+    switch (direction) {
+        case Chevron::Down:
+            points = {QPointF(center.x() - half, center.y() - half / 2.0),
+                      QPointF(center.x(), center.y() + half / 2.0),
+                      QPointF(center.x() + half, center.y() - half / 2.0)};
+            break;
+        case Chevron::Left:
+            points = {QPointF(center.x() + half / 2.0, center.y() - half),
+                      QPointF(center.x() - half / 2.0, center.y()),
+                      QPointF(center.x() + half / 2.0, center.y() + half)};
+            break;
+        case Chevron::Right:
+            points = {QPointF(center.x() - half / 2.0, center.y() - half),
+                      QPointF(center.x() + half / 2.0, center.y()),
+                      QPointF(center.x() - half / 2.0, center.y() + half)};
+            break;
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPolyline(points);
+    painter->restore();
+}
+}  // namespace
 // A 12 px icon of resources/icons (chevrons, check boxes) in the middle of
 // `rect`, in `color`.
 void ApplicationStyle::draw_small_icon(QPainter* painter, const QRect& rect, const QString& name, const QColor& color) {
@@ -57,6 +96,27 @@ void ApplicationStyle::draw_check_box(const QStyleOption* option, QPainter* pain
     draw_small_icon(painter, option->rect, checked ? QStringLiteral("checked") : QStringLiteral("unchecked"), color);
 }
 
+void ApplicationStyle::draw_radio_button(const QStyleOption* option, QPainter* painter) {
+    const FieldColors colors = field_colors();
+    const bool enabled = option->state & State_Enabled;
+    const bool selected = option->state & State_On;
+    const QColor color = !enabled ? option->palette.color(QPalette::Disabled, QPalette::Text)
+                         : selected || (option->state & State_MouseOver) ? theme().accent
+                                                                         : colors::muted();
+    const QPointF center = QRectF(option->rect).center();
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setBrush(enabled ? colors.fill : colors.disabled_fill);
+    painter->setPen(QPen(color, 1.3));
+    painter->drawEllipse(center, 6.0, 6.0);
+    if (selected) {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(color);
+        painter->drawEllipse(center, 3.3, 3.3);
+    }
+    painter->restore();
+}
+
 // A chevron for an item with children of a tree, right when closed and down
 // when open; no lines between the items.
 void ApplicationStyle::draw_branch(const QStyleOption* option, QPainter* painter) {
@@ -66,8 +126,7 @@ void ApplicationStyle::draw_branch(const QStyleOption* option, QPainter* painter
     QColor color = option->palette.color(QPalette::WindowText);
     color.setAlpha(option->state & State_Enabled ? 200 : 70);
     const bool open = option->state & State_Open;
-    draw_small_icon(painter, option->rect, open ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right"),
-                    color);
+    draw_chevron(painter, option->rect, open ? Chevron::Down : Chevron::Right, color, 3.0);
 }
 
 // A menu whose items are styled draws them itself and asks the style for
@@ -77,6 +136,7 @@ void ApplicationStyle::draw_branch(const QStyleOption* option, QPainter* painter
 // style sheet (see menu_indicator_style).
 void ApplicationStyle::draw_menu_check_mark(const QStyleOptionMenuItem* menu_item, QPainter* painter,
                                             const QWidget* widget) const {
+    Q_UNUSED(widget);
     QStyleOptionButton indicator;
     indicator.QStyleOption::operator=(*menu_item);
     // The item keeps its check state in a field of its own, and the states
@@ -85,7 +145,7 @@ void ApplicationStyle::draw_menu_check_mark(const QStyleOptionMenuItem* menu_ite
     indicator.state.setFlag(State_Off, !menu_item->checked);
     indicator.state &= ~(State_Selected | State_MouseOver | State_Sunken | State_HasFocus);
     if (menu_item->checkType == QStyleOptionMenuItem::Exclusive) {
-        QProxyStyle::drawPrimitive(PE_IndicatorRadioButton, &indicator, painter, widget);
+        draw_radio_button(&indicator, painter);
         return;
     }
     draw_check_box(&indicator, painter);
@@ -124,6 +184,40 @@ void ApplicationStyle::draw_button(const QStyleOptionButton* option, QPainter* p
     painter->restore();
 }
 
+// A borderless rounded block for tool buttons; checked buttons are tinted with the accent.
+void ApplicationStyle::draw_tool_button(const QStyleOption* option, QPainter* painter) {
+    const bool enabled = option->state & State_Enabled;
+    const bool hovered = enabled && (option->state & State_MouseOver);
+    const bool pressed = enabled && (option->state & State_Sunken);
+    const bool checked = option->state & State_On;
+    const bool flat = option->state & State_AutoRaise;
+    if (flat && !hovered && !pressed && !checked) {
+        return;
+    }
+    const FieldColors colors = field_colors();
+    QColor fill = !enabled  ? colors.disabled_fill
+                  : pressed ? colors.pressed_fill
+                  : hovered ? colors.hovered_fill
+                            : colors.fill;
+    if (checked && enabled) {
+        const int alpha = pressed ? 102 : hovered ? 82 : 64;
+        fill = mix(fill, theme().accent, alpha);
+    }
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(fill);
+    painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    painter->restore();
+}
+
+// A chevron matching the combo box arrow, for tool buttons with a menu.
+void ApplicationStyle::draw_tool_button_arrow_down(const QStyleOption* option, QPainter* painter) {
+    QColor color = option->palette.color(QPalette::ButtonText);
+    color.setAlpha(option->state & State_Enabled ? 200 : 70);
+    draw_chevron(painter, option->rect, Chevron::Down, color, 3.0);
+}
+
 // A field like a button with a chevron; Fusion puts the text over it.
 void ApplicationStyle::draw_combo_box(const QStyleOptionComboBox* option, QPainter* painter,
                                       const QWidget* widget) const {
@@ -146,16 +240,16 @@ void ApplicationStyle::draw_combo_box(const QStyleOptionComboBox* option, QPaint
         painter->setBrush(fill);
         painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), kFieldRadius, kFieldRadius);
     }
+    painter->restore();
 
     if (option->subControls & SC_ComboBoxArrow) {
         QColor color = option->palette.color(QPalette::ButtonText);
         if (!enabled) {
             color.setAlpha(90);
         }
-        draw_small_icon(painter, proxy()->subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget),
-                        QStringLiteral("chevron-down"), color);
+        draw_chevron(painter, proxy()->subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget), Chevron::Down,
+                     color, 3.5);
     }
-    painter->restore();
 }
 
 bool ApplicationStyle::is_combo_item(const QStyleOptionMenuItem* menu_item, const QWidget* widget) {
@@ -207,33 +301,50 @@ void ApplicationStyle::draw_list_item_panel(const QStyleOptionViewItem* item, QP
     painter->restore();
 }
 
-// An item of the list of a combo box, its selection a rounded block like
-// the one of a menu item; the text keeps its color over it, as in a menu.
+// Drawn directly without delegating to QFusionStyle::drawControl(CE_MenuItem),
+// which reserves a wide checkmark/shortcut gutter (~35px) and clips short
+// combo items.
 void ApplicationStyle::draw_combo_item(const QStyleOptionMenuItem* menu_item, QPainter* painter,
-                                       const QWidget* widget) const {
-    QStyleOptionMenuItem item(*menu_item);
-    if ((item.state & State_Selected) && (item.state & State_Enabled)) {
+                                       const QWidget* widget) {
+    const bool enabled = menu_item->state & State_Enabled;
+    const bool selected = enabled && (menu_item->state & State_Selected);
+
+    if (selected) {
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(Qt::NoPen);
-        painter->setBrush(item.palette.highlight());
-        painter->drawRoundedRect(QRectF(item.rect).adjusted(kComboItemInset, 0, -kComboItemInset, 0), kFieldRadius,
-                                 kFieldRadius);
+        painter->setBrush(menu_item->palette.highlight());
+        painter->drawRoundedRect(QRectF(menu_item->rect).adjusted(kComboItemInset, 0, -kComboItemInset, 0),
+                                 kFieldRadius, kFieldRadius);
         painter->restore();
     }
-    item.state &= ~State_Selected;
-    item.rect.adjust(kComboItemInset + kComboItemTextIndent, 0, -kComboItemInset, 0);
 
-    // The style puts the text after the icon only when there is one, so an
-    // item without an icon among the ones with it gets a blank icon to keep
-    // the text in a single column.
     const auto* combo_box = static_cast<const QComboBox*>(widget);
-    if (item.icon.isNull() && has_icons(combo_box)) {
-        QPixmap blank(combo_box->iconSize());
-        blank.fill(Qt::transparent);
-        item.icon = QIcon(blank);
+    QRect content = menu_item->rect.adjusted(kComboItemInset + kComboItemTextPadding, 0,
+                                             -(kComboItemInset + kComboItemTextPadding), 0);
+
+    if (has_icons(combo_box)) {
+        const QSize icon_size = combo_box->iconSize();
+        if (!menu_item->icon.isNull()) {
+            const QRect icon_rect(content.left(), content.top() + (content.height() - icon_size.height()) / 2,
+                                  icon_size.width(), icon_size.height());
+            const QIcon::Mode mode = !enabled ? QIcon::Disabled : selected ? QIcon::Active : QIcon::Normal;
+            menu_item->icon.paint(painter, icon_rect, Qt::AlignCenter, mode, QIcon::Off);
+        }
+        content.setLeft(content.left() + icon_size.width() + kComboItemIconGap);
     }
-    QProxyStyle::drawControl(CE_MenuItem, &item, painter, widget);
+
+    if (content.width() > 0 && !menu_item->text.isEmpty()) {
+        const QPalette::ColorGroup group = !enabled ? QPalette::Disabled : QPalette::Active;
+        const QColor text_color = menu_item->palette.color(group, QPalette::Text);
+        const QFontMetrics metrics(menu_item->font);
+        const QString text = metrics.elidedText(menu_item->text, Qt::ElideRight, content.width());
+        painter->save();
+        painter->setFont(menu_item->font);
+        painter->setPen(text_color);
+        painter->drawText(content, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+        painter->restore();
+    }
 }
 
 bool ApplicationStyle::is_horizontal(QTabBar::Shape shape) {
@@ -304,8 +415,7 @@ void ApplicationStyle::draw_tab_scroll_panel(const QStyleOption* option, QPainte
 void ApplicationStyle::draw_tab_scroll_arrow(const QStyleOption* option, QPainter* painter, bool left) {
     QColor text = option->palette.color(QPalette::WindowText);
     text.setAlpha(option->state & State_Enabled ? 220 : 70);
-    draw_small_icon(painter, option->rect, left ? QStringLiteral("chevron-left") : QStringLiteral("chevron-right"),
-                    text);
+    draw_chevron(painter, option->rect, left ? Chevron::Left : Chevron::Right, text, 3.5);
 }
 
 // A thin line along the side of the tab bar that faces its pages, in the

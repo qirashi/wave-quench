@@ -76,9 +76,11 @@ constexpr int kPillCheckedAlpha = 70;
 // The names of the tabs that are neither current nor hovered: their alpha.
 constexpr int kTabFadedAlpha = 150;
 // An item of the list of a combo box: its selection is inset from the sides and
-// rounded after the items of a menu, and it is lower than the one Fusion gives it.
+// rounded after the items of a menu, and it is drawn directly without Fusion's
+// wide menu gutter.
 constexpr int kComboItemInset = 2;
-constexpr int kComboItemTextIndent = 4;
+constexpr int kComboItemTextPadding = 8;
+constexpr int kComboItemIconGap = 6;
 constexpr int kComboItemVerticalPadding = 2;
 constexpr int kComboListVerticalMargin = 3;
 

@@ -63,15 +63,18 @@ public:
 private:
     static void draw_small_icon(QPainter* painter, const QRect& rect, const QString& name, const QColor& color);
     static void draw_check_box(const QStyleOption* option, QPainter* painter);
+    static void draw_radio_button(const QStyleOption* option, QPainter* painter);
     static void draw_branch(const QStyleOption* option, QPainter* painter);
     void draw_menu_check_mark(const QStyleOptionMenuItem* menu_item, QPainter* painter, const QWidget* widget) const;
     void draw_button(const QStyleOptionButton* option, QPainter* painter) const;
+    static void draw_tool_button(const QStyleOption* option, QPainter* painter);
+    static void draw_tool_button_arrow_down(const QStyleOption* option, QPainter* painter);
     void draw_combo_box(const QStyleOptionComboBox* option, QPainter* painter, const QWidget* widget) const;
     static bool is_combo_item(const QStyleOptionMenuItem* menu_item, const QWidget* widget);
     static bool has_icons(const QComboBox* combo_box);
     static bool in_list_block(const QWidget* widget);
     void draw_list_item_panel(const QStyleOptionViewItem* item, QPainter* painter, const QWidget* widget) const;
-    void draw_combo_item(const QStyleOptionMenuItem* menu_item, QPainter* painter, const QWidget* widget) const;
+    static void draw_combo_item(const QStyleOptionMenuItem* menu_item, QPainter* painter, const QWidget* widget);
     static bool is_horizontal(QTabBar::Shape shape);
     void draw_tab(const QStyleOptionTab* tab, QPainter* painter) const;
     static const QTabBar* tab_scroll_bar(const QWidget* widget);

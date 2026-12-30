@@ -30,11 +30,7 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
-#include <QImage>
 #include <QPainter>
-#include <QPixmap>
-#include <QPixmapCache>
-#include <QStyleFactory>
 #include <QToolButton>
 
 #include <algorithm>
@@ -52,6 +48,12 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
         case PE_IndicatorCheckBox:
             if (!(option->state & State_NoChange)) {
                 draw_check_box(option, painter);
+                return;
+            }
+            break;
+        case PE_IndicatorRadioButton:
+            if (option != nullptr) {
+                draw_radio_button(option, painter);
                 return;
             }
             break;
@@ -73,29 +75,7 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
                 return;
             }
             if (qobject_cast<const QToolButton*>(widget) != nullptr) {
-                const bool enabled = option->state & State_Enabled;
-                const bool hovered = enabled && (option->state & State_MouseOver);
-                const bool pressed = enabled && (option->state & State_Sunken);
-                const bool checked = option->state & State_On;
-                const bool flat = option->state & State_AutoRaise;
-                if (flat && !hovered && !pressed && !checked) {
-                    return;
-                }
-                const auto colors = field_colors();
-                QColor fill = !enabled  ? colors.disabled_fill
-                              : pressed ? colors.pressed_fill
-                              : hovered ? colors.hovered_fill
-                                        : colors.fill;
-                if (checked && enabled) {
-                    const int alpha = pressed ? 102 : hovered ? 82 : 64;
-                    fill = mix(fill, theme().accent, alpha);
-                }
-                painter->save();
-                painter->setRenderHint(QPainter::Antialiasing);
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(fill);
-                painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
-                painter->restore();
+                draw_tool_button(option, painter);
                 return;
             }
             break;
@@ -103,9 +83,7 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
         // The menu of a tool button opens below it.
         case PE_IndicatorArrowDown:
             if (qobject_cast<const QToolButton*>(widget) != nullptr) {
-                QColor color = option->palette.color(QPalette::ButtonText);
-                color.setAlpha(option->state & State_Enabled ? 200 : 70);
-                draw_small_icon(painter, option->rect, QStringLiteral("chevron-down"), color);
+                draw_tool_button_arrow_down(option, painter);
                 return;
             }
             break;
@@ -199,12 +177,17 @@ QSize ApplicationStyle::sizeFromContents(ContentsType type, const QStyleOption* 
     const auto* menu_item = qstyleoption_cast<const QStyleOptionMenuItem*>(option);
     if (type == CT_MenuItem && is_combo_item(menu_item, widget)) {
         const auto* combo_box = static_cast<const QComboBox*>(widget);
+        const bool icons = !menu_item->icon.isNull() || has_icons(combo_box);
+        int width = menu_item->fontMetrics.horizontalAdvance(menu_item->text) +
+                    2 * (kComboItemInset + kComboItemTextPadding);
+        if (icons) {
+            width += combo_box->iconSize().width() + kComboItemIconGap;
+        }
         int height = menu_item->fontMetrics.height() + 2 * kComboItemVerticalPadding;
-        if (!menu_item->icon.isNull() || has_icons(combo_box)) {
+        if (icons) {
             height = std::max(height, combo_box->iconSize().height() + 2);
         }
-        size.setHeight(height);
-        size.rwidth() += 2 * kComboItemInset + kComboItemTextIndent;
+        return QSize(width, height);
     }
     // A tab is as high as the other pills, with room around its pill.
     if (const auto* tab = qstyleoption_cast<const QStyleOptionTab*>(option);

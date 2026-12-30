@@ -32,6 +32,7 @@
 
 #include <QApplication>
 #include <QFontDatabase>
+#include <QStyle>
 #include <QWidget>
 
 #include <array>
@@ -181,8 +182,14 @@ QColor sound() {
 }
 }  // namespace colors
 
-void mark_modified(QWidget& value) {
-    value.setProperty("modifiedValue", true);
+void mark_modified(QWidget& widget, bool modified) {
+    if (widget.property("modifiedValue").toBool() == modified) {
+        return;
+    }
+    widget.setProperty("modifiedValue", modified);
+    widget.style()->unpolish(&widget);
+    widget.style()->polish(&widget);
+    widget.update();
 }
 
 QFont mono_font() {

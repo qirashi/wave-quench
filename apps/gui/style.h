@@ -59,6 +59,6 @@ QColor container();
 QColor sound();
 }  // namespace colors
 
-void mark_modified(QWidget& value);
+void mark_modified(QWidget& widget, bool modified = true);
 QFont mono_font();
 }  // namespace wq::gui

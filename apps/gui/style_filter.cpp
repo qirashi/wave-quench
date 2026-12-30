@@ -33,8 +33,11 @@
 #include <QGraphicsView>
 #include <QLayout>
 #include <QMenu>
+#include <QScreen>
 #include <QScrollBar>
 #include <QWheelEvent>
+
+#include <algorithm>
 
 #ifdef __linux__
 #include "style_parts.h"
@@ -92,8 +95,8 @@ private:
 
 bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
     switch (event->type()) {
-#ifdef __linux__
         case QEvent::Show:
+#ifdef __linux__
             if (auto* window = qobject_cast<QWidget*>(object); window && window->isWindow()) {
                 const bool dialog = qobject_cast<QDialog*>(window) && !qobject_cast<QFileDialog*>(window) &&
                                     window->windowFlags().testFlag(Qt::FramelessWindowHint);
@@ -104,8 +107,14 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
                     new WindowOutline(window);
                 }
             }
-            break;
 #endif
+            if (auto* list = qobject_cast<QWidget*>(object);
+                list != nullptr && list->isWindow() && list->inherits("QComboBoxPrivateContainer")) {
+                if (const auto* combo_box = qobject_cast<QComboBox*>(list->parentWidget())) {
+                    fit_combo_popup(combo_box, list);
+                }
+            }
+            break;
         case QEvent::Polish:
             if (auto* bar = qobject_cast<QScrollBar*>(object)) {
                 OverlayScrollBar::attach(bar);
@@ -165,6 +174,45 @@ void StyleFilter::make_translucent(QWidget* window) {
 #else
     Q_UNUSED(window);
 #endif
+}
+
+// Widen a combo box popup before it paints if its items need more horizontal
+// space than the closed combo box provides.
+void StyleFilter::fit_combo_popup(const QComboBox* combo_box, QWidget* list) {
+    QAbstractItemView* view = combo_box->view();
+    if (view == nullptr) {
+        return;
+    }
+    const int column_width = view->sizeHintForColumn(combo_box->modelColumn());
+    if (column_width <= 0) {
+        return;
+    }
+
+    int needed = column_width;
+    if (const QLayout* layout = list->layout()) {
+        const QMargins margins = layout->contentsMargins();
+        needed += margins.left() + margins.right();
+    }
+    const QMargins view_margins = view->contentsMargins();
+    needed += view_margins.left() + view_margins.right();
+    if (const QScrollBar* vbar = view->verticalScrollBar(); vbar != nullptr && vbar->minimum() < vbar->maximum()) {
+        needed += kOverlayExtent;
+    }
+
+    const QScreen* screen = combo_box->screen() != nullptr ? combo_box->screen() : list->screen();
+    QRect screen_rect;
+    if (screen != nullptr) {
+        screen_rect = screen->availableGeometry();
+        needed = std::min(needed, screen_rect.width());
+    }
+
+    if (needed > list->width()) {
+        int x = list->x();
+        if (screen != nullptr && x + needed > screen_rect.right() + 1) {
+            x = std::max(screen_rect.left(), screen_rect.right() + 1 - needed);
+        }
+        list->setGeometry(x, list->y(), needed, list->height());
+    }
 }
 
 // Plain mouse wheel notches over a scroll area's viewport or vertical bar.

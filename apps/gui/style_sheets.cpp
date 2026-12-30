@@ -88,11 +88,10 @@ QString menu_style(const QColor& background, const QColor& selected, const QColo
                "QMenu::icon { left: 6px; }\n"
                "QMenu::separator { height: 1px; margin: 2px 0px; background: %3; }\n"
                // The list of a combo box is a menu as well; its window and items
-               // are drawn by ApplicationStyle. Every item is filled with the color
-               // of the list first, so the list is given the color of its panel, and
-               // its margin leaves the outline in sight.
+               // are drawn by ApplicationStyle. The popup layout already insets
+               // the view by 2px so its border stays visible without double margin.
                "QComboBox QAbstractItemView { background: %6; selection-background-color: %2;"
-               " border: none; outline: 0px; margin: 0px 1px; }\n"
+               " border: none; outline: 0px; margin: 0px; }\n"
                "#busPickerPopup QTreeWidget { background: transparent; }\n")
         .arg(color_name(background), color_name(selected), color_name(separator), color_name(border))
         .arg(kMenuRadius)
@@ -113,8 +112,9 @@ QString tool_tip_style(const QColor& background, const QColor& text, const QColo
 // check box repeats its image, which a style sheet couldn't give the color of the
 // text; the radio button repeats what Fusion paints around its dot.
 QString menu_indicator_style(const QColor& window, bool dark) {
-    const QColor base = dark ? window.darker(130) : QColor(Qt::white);
     const QColor text = dark ? QColor(0xF2, 0xF2, 0xF2) : QColor(0x25, 0x25, 0x25);
+    const QColor muted = mix(window, text, dark ? 150 : 185);
+    const QColor field = dark ? window.lighter(119) : window.lighter(106);
     // A size given to a subcontrol excludes its border, hence the 2 px less. The
     // check box is smaller than the radio button, and stands in the middle of its place.
     return QStringLiteral(
@@ -131,9 +131,9 @@ QString menu_indicator_style(const QColor& window, bool dark) {
         .arg(color_name(text))
         .arg(kCheckBoxRadius)
         .arg(kMenuIndicatorSize - 2)
-        .arg(color_name(window.darker(150)))
+        .arg(color_name(muted))
         .arg(kMenuIndicatorSize / 2)
-        .arg(color_name(base));
+        .arg(color_name(field));
 }
 
 // Rounded blocks: every tool bar of a window (the way Visual Studio has them),
@@ -217,6 +217,8 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
     const QColor head = dark ? window.lighter(112) : window.darker(103);
     const QColor border = block_border_color(window, dark);
     const QColor line = dark ? window.lighter(125) : window.darker(110);
+    const QColor accent_pressed = accent.darker(115);
+    const QColor dark_text(0x25, 0x25, 0x25);
     const QString tint =
         QStringLiteral("rgba(%1, %2, %3, 70)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
     return QStringLiteral(
@@ -228,12 +230,15 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
                "#cardBody #listBlock, #cardBody #textBlock { background: transparent; border: none;"
                " border-radius: 0px; }\n"
                "QLabel#cardTitle { font-weight: 600; }\n"
-               "#primaryButton { background: %5; border: 1px solid %6; border-radius: 6px; padding: 3px 10px; }\n"
-               "#primaryButton:hover { background: %6; }\n"
-               "#primaryButton:pressed { background: %4; }\n"
+               "#primaryButton { background: %5; border: 1px solid %6; border-radius: 6px; padding: 4px 12px;"
+               " font-weight: 600; }\n"
+               "#primaryButton:hover { background: %6; color: %7; }\n"
+               "#primaryButton:pressed { background: %8; border-color: %8; color: %9; }\n"
                "#primaryButton:disabled { background: transparent; border-color: %4; color: palette(mid); }\n"
                "QToolBar #primaryButton { padding: 3px; }\n")
-        .arg(color_name(ground), color_name(head), color_name(border), color_name(line), tint, color_name(accent));
+        .arg(color_name(ground), color_name(head), color_name(border), color_name(line), tint, color_name(accent),
+             color_name(text_over(accent, dark_text)), color_name(accent_pressed),
+             color_name(text_over(accent_pressed, dark_text)));
 }
 
 // Every slider is the volume's: a thick bar filled in the accent up to a

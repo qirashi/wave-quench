@@ -27,6 +27,7 @@
 
 #include <QObject>
 
+class QComboBox;
 class QWheelEvent;
 class QWidget;
 
@@ -43,6 +44,7 @@ protected:
 
 private:
     static void make_translucent(QWidget* window);
+    static void fit_combo_popup(const QComboBox* combo_box, QWidget* list);
     static bool smooth_wheel(QObject* object, QWheelEvent* wheel);
 };
 }  // namespace wq::gui::style_parts
