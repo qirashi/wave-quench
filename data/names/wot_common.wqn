@@ -1241,6 +1241,15 @@ STATE_int_ev_hw_quants_vo
   STATE_int_quants_vo_off
   STATE_int_quants_vo_on
 STATE_int_ev_hw_bossfight_music
+  STATE_ev_hw_bf_battle_01
+  STATE_ev_hw_bf_battle_02
+  STATE_ev_hw_bf_battle_lose
+  STATE_ev_hw_bf_battle_win
+  STATE_ev_hw_bf_intro_01
+  STATE_ev_hw_bf_intro_01_lose
+  STATE_ev_hw_bf_intro_02
+  STATE_ev_hw_bf_intro_02_lose
+  STATE_ev_hw_bf_intro_02_win
 STATE_int_ev_hw_boss_aura
   STATE_int_ev_hw_boss_aura_player_in
   STATE_int_ev_hw_boss_aura_player_out
@@ -2606,6 +2615,7 @@ hangar_prem_v3
 ev_fep_fall_music
 ev_fep_fall
 ev_fep_fall_hangar
+ev_fep_fall_music_hangar
 
 # Переключатели и состояния без известной родительской группы
 SWITCH_ext_AY_drone_02

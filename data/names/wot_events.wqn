@@ -5572,6 +5572,7 @@ ev_hw_meta_quantum1_vid_sync
 ev_hw_meta_quantum1_vo_off
 ev_hw_meta_quantum1_vo_on
 ev_hw_meta_quantum3_vid_sync
+ev_hw_meta_quantum2_vid_sync
 ev_hw_meta_quantum2_vo_off
 ev_hw_meta_quantum2_vo_on
 ev_hw_meta_quantum3_vo_off
@@ -7428,6 +7429,7 @@ ev_fep_fall_loop_platform
 ev_fep_fall_map_amb
 ev_fep_fall_noise
 ev_fep_fall_not_finish
+ev_fep_fall_passby_stop
 ev_fep_fall_pos_counter_down
 ev_fep_fall_pos_counter_up
 ev_fep_fall_psb_big
