@@ -63,6 +63,7 @@ wave-quench-cli.exe project ambient.bnk --wwise 2019.2 -o wwise-project
 - [Калькулятор ID и поиск имён](docs/fnv-names.md)
 - [Экспорт проекта Wwise](docs/project-format.md)
 - [Файлы Wwise](docs/wwise-files.md)
+- [Версии Wwise и поддержка игр](docs/wwise-versions.md)
 - [XOR-ключи (xorpad.bin)](docs/xorpad.md)
 - [Кодирование WEM](docs/wem-encoding.md)
 - [Прослушивание интерактивной музыки](docs/music-playback.md)

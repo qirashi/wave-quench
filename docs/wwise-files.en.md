@@ -28,7 +28,7 @@ A bank stores sound logic in sections.
 
 The game loads **`Init.bnk`** first. It contains buses, States, Game Parameters, Switch Groups, and plugins. The other banks depend on it for playback.
 
-The **bank format version** changes with Wwise releases. Examples include v135 for Wwise 2019.2, v140 for 2021.1, and v150 for 2023.1. Field layouts differ by version, and a game uses banks of its own format version.
+The **bank format version** changes with Wwise releases. Examples include v135 for Wwise 2019.2, v140 for 2021.1, and v150 for 2023.1. Field layouts differ by version, and a game uses banks of its own format version. [Wwise versions and game support table](wwise-versions.en.md).
 
 ### `.pck` file package
 

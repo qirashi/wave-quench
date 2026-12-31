@@ -63,6 +63,7 @@ Use a WEM ID from your bank in place of `123456`.
 - [ID calculator and name search](docs/fnv-names.en.md)
 - [Wwise project export](docs/project-format.en.md)
 - [Wwise files](docs/wwise-files.en.md)
+- [Wwise versions and game support](docs/wwise-versions.en.md)
 - [XOR keys (xorpad.bin)](docs/xorpad.en.md)
 - [WEM encoding](docs/wem-encoding.en.md)
 - [Interactive music preview](docs/music-playback.en.md)
