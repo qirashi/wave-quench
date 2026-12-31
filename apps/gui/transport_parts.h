@@ -6,15 +6,25 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 // The pieces of the transport (transport.h): its wave, level meter and
 // elided title, and the text helpers its files share.
 
+namespace wq::audio {
+class SoundSource;
+}
+
 namespace wq::gui {
 
 enum class VisualMode : int { Wave = 0, Spectrum = 1, Envelope = 2 };
+
+VisualMode visual_mode();
+void set_visual_mode(VisualMode mode);
 
 struct WaveData {
     std::vector<float> peaks_left;
@@ -23,6 +33,11 @@ struct WaveData {
     std::vector<float> spectrum;
     bool stereo = false;
 };
+
+// Computes stereo L/R peaks, smoothed peak-contour envelope, and averaged
+// spectrum on a worker thread; a sound that can't be made returns empty data.
+WaveData analyze_wave(const std::function<std::unique_ptr<wq::audio::SoundSource>()>& make, bool in_parts,
+                      std::stop_token stop);
 
 // "1:05.3": tenths matter, most sounds are short.
 QString time_text(double seconds);

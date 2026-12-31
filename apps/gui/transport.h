@@ -239,8 +239,4 @@ private:
 bool play_on_select();
 void set_play_on_select(bool on);
 
-// Visualization mode of the transport graph (wave, spectrum, envelope).
-VisualMode visual_mode();
-void set_visual_mode(VisualMode mode);
-
 }  // namespace wq::gui

@@ -631,6 +631,52 @@ add_library(wavequench_gui STATIC
 qt_add_executable(wavequench WIN32 apps/gui/main.cpp)
 target_link_libraries(wavequench PRIVATE wavequench_gui)
 set_target_properties(wavequench PROPERTIES OUTPUT_NAME wave-quench)
+
+qt_add_executable(wavequench_player WIN32
+    apps/player/audio_playback.cpp
+    apps/player/audio_playback.h
+    apps/player/file_associations.cpp
+    apps/player/file_associations.h
+    apps/player/format_icons.h
+    apps/player/main.cpp
+    apps/player/player_window.cpp
+    apps/player/player_window.h
+    apps/player/single_instance.cpp
+    apps/player/single_instance.h
+)
+target_link_libraries(wavequench_player PRIVATE wavequench_gui)
+set_target_properties(wavequench_player PROPERTIES OUTPUT_NAME wave-quench-player)
+target_include_directories(wavequench_player PRIVATE "${WAVEQUENCH_GENERATED}")
+set(WAVEQUENCH_PLAYER_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/WaveQuenchPlayer.ico")
+set(WAVEQUENCH_FORMAT_ICONS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/formats")
+set(WAVEQUENCH_FORMAT_ICON_FILES
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/wem.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/wav.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/flac.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/ogg.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/mp3.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/opus.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/m4a.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/aac.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/wma.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/aiff.ico"
+    "${WAVEQUENCH_FORMAT_ICONS_DIR}/aif.ico"
+)
+if(WIN32)
+    set(WAVEQUENCH_FILE_DESCRIPTION "Wave Quench Player")
+    set(WAVEQUENCH_FILE_NAME "wave-quench-player")
+    set(player_rc "${WAVEQUENCH_GENERATED}/wavequench_player.rc")
+    configure_file(resources/player_version_info.rc.in "${player_rc}" @ONLY)
+    set_source_files_properties("${player_rc}" PROPERTIES
+        OBJECT_DEPENDS "${WAVEQUENCH_GENERATED}/version.h;${WAVEQUENCH_PLAYER_ICON};${WAVEQUENCH_FORMAT_ICON_FILES}")
+    target_sources(wavequench_player PRIVATE "${player_rc}")
+    target_link_libraries(wavequench_player PRIVATE advapi32 shell32 user32 ole32 uuid)
+endif()
+qt_add_resources(wavequench_player "player_assets"
+    PREFIX "/player"
+    BASE resources/icon
+    FILES "${WAVEQUENCH_PLAYER_ICON}" ${WAVEQUENCH_FORMAT_ICON_FILES})
+wavequench_add_codec_dlls(wavequench_player)
 target_include_directories(wavequench_gui PUBLIC apps/gui PRIVATE "${WAVEQUENCH_GENERATED}")
 target_link_libraries(wavequench_gui PUBLIC
     wavequench_core wavequench_audio wavequench_project wavequench_i18n wavequench_icons wavequench_build_options
@@ -685,7 +731,7 @@ if(WAVEQUENCH_BUILD_TESTS)
     endif()
 endif()
 
-install(TARGETS wavequench RUNTIME DESTINATION ".")
+install(TARGETS wavequench wavequench_player RUNTIME DESTINATION ".")
 if(WIN32)
     # The SVG plugins would bring Qt6Svg.dll along; the icons are PNG.
     set(qt_deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-compiler-runtime --no-system-dxc-compiler
