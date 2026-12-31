@@ -228,7 +228,7 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
                "#cardBody { background: transparent; border: none; }\n"
                "#cardBody #listBlock, #cardBody #textBlock { background: transparent; border: none;"
                " border-radius: 0px; }\n"
-               "QLabel#cardTitle { font-weight: 600; }\n"
+               "QLabel#cardTitle { font-weight: 600; padding-bottom: 2px; }\n"
                "#primaryButton { background: %5; border: 1px solid %6; border-radius: 6px; padding: 4px 12px;"
                " font-weight: 600; }\n"
                "#primaryButton:hover { background: %6; color: %7; }\n"

@@ -54,6 +54,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidgetItemIterator>
 
@@ -1348,7 +1349,42 @@ void check_layout() {
         require(!waveform->grab().isNull(), "waveform grab failed");
     }
     transport->set_visual_mode(VisualMode::Wave);
-    std::cout << "GUI accent preset and visualizer mode tests passed\n";
+
+    // Dock header height and vertical alignment checks.
+    auto* r_properties = r_center->findChild<QDockWidget*>(QStringLiteral("properties"));
+    auto* r_contents = r_center->findChild<QDockWidget*>(QStringLiteral("contents"));
+    auto* r_events = restored.findChild<QDockWidget*>(QStringLiteral("events"));
+    auto* r_search = restored.findChild<QDockWidget*>(QStringLiteral("search"));
+    auto* r_transport = restored.findChild<QDockWidget*>(QStringLiteral("transport"));
+    require(r_properties && r_contents && r_events && r_search && r_transport, "header test docks missing");
+    const QList<QDockWidget*> all_docks = {r_explorer, r_events, r_search,   r_properties,
+                                           r_contents, r_notes,  r_transport};
+    const int expected_head_height = r_explorer->titleBarWidget()->height();
+    for (auto* dock : all_docks) {
+        auto* head = dock->titleBarWidget();
+        auto* title = head ? head->findChild<QLabel*>(QStringLiteral("cardTitle")) : nullptr;
+        require(head && title, "dock header or title missing");
+        require(head->height() == expected_head_height, "dock header heights are not uniform");
+        if (title->fontMetrics().height() <= 18) {
+            require(head->height() < 26, "dock header height was not reduced");
+        }
+        QToolButton* close = nullptr;
+        for (auto* button : head->findChildren<QToolButton*>()) {
+            if (button->toolTip() == tx(Text::MainCloseBringItBackFromThe)) {
+                close = button;
+                break;
+            }
+        }
+        require(close != nullptr, "dock header close button missing");
+        require(close->size() == QSize(18, 18), "dock header close button size mismatch");
+        const int head_center = head->rect().center().y();
+        const int title_center = title->geometry().center().y();
+        const int close_center = close->geometry().center().y();
+        require(std::abs(close_center - head_center) <= 1, "dock close button not centered in header");
+        require(std::abs(close_center - title_center) <= 1, "dock close button not aligned with title");
+    }
+
+    std::cout << "GUI accent preset, visualizer mode and dock header tests passed\n";
 }
 
 }  // namespace

@@ -333,6 +333,7 @@ QToolButton* close_button(QDockWidget* dock) {
     auto* close = new QToolButton(dock);
     close->setIcon(icons::get(QStringLiteral("close-small")));
     close->setIconSize(QSize(12, 12));
+    close->setFixedSize(18, 18);
     close->setAutoRaise(true);
     localized(close, Text::MainCloseBringItBackFromThe, &QWidget::setToolTip);
     QObject::connect(close, &QToolButton::clicked, dock, &QDockWidget::close);

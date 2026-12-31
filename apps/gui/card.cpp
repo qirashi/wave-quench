@@ -22,12 +22,16 @@ namespace wq::gui {
 namespace {
 
 constexpr qreal kCardRadius = 8.0;
+constexpr int kCardHeadHeight = 24;
 
 class CardHead final : public QFrame {
 public:
     using QFrame::QFrame;
 
-    QSize sizeHint() const override { return {QFrame::sizeHint().width(), 26}; }
+    QSize sizeHint() const override {
+        const QSize base = QFrame::sizeHint();
+        return {base.width(), std::max(kCardHeadHeight, base.height())};
+    }
 };
 
 class CardBody final : public QFrame {
@@ -164,6 +168,7 @@ private:
 QLabel* card_title(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
     label->setObjectName(QStringLiteral("cardTitle"));
+    label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     return label;
 }
 
@@ -171,13 +176,13 @@ QFrame* card_head(const QList<QWidget*>& widgets, QWidget* parent) {
     auto* head = new CardHead(parent);
     head->setObjectName(QStringLiteral("cardHead"));
     auto* layout = new QHBoxLayout(head);
-    layout->setContentsMargins(10, 2, 4, 2);
+    layout->setContentsMargins(10, 1, 3, 1);
     layout->setSpacing(6);
     bool stretched = false;
     for (QWidget* widget : widgets) {
         if (widget) {
             const bool expanding = widget->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding;
-            layout->addWidget(widget, expanding ? 3 : 0);
+            layout->addWidget(widget, expanding ? 3 : 0, Qt::AlignVCenter);
             stretched = stretched || expanding;
         } else {
             layout->addStretch(1);

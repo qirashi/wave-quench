@@ -144,6 +144,8 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
 
     up_ = new QToolButton(this);
     up_->setIcon(icons::get(QStringLiteral("chevron-left")));
+    up_->setIconSize(QSize(12, 12));
+    up_->setFixedSize(18, 18);
     up_->setAutoRaise(true);
     localized(up_, Text::ContentsToParent, &QWidget::setToolTip);
     connect(up_, &QToolButton::clicked, this, &ContentsView::go_up);
@@ -176,6 +178,8 @@ ContentsView::ContentsView(Session& session, QWidget* parent) : QWidget(parent),
     graph_button_->setAutoRaise(true);
     graph_button_->setCheckable(true);
     graph_button_->setIcon(icons::get(QStringLiteral("tree")));
+    graph_button_->setIconSize(QSize(12, 12));
+    graph_button_->setFixedHeight(qMax(18, graph_button_->fontMetrics().height() + 2));
     localized(graph_button_, Text::ContentsGraph);
     graph_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     graph_button_->setChecked(settings().value(kGraphSetting, false).toBool());
