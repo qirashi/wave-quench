@@ -213,10 +213,10 @@ QString view_style(const QColor& window, bool dark) {
 // in them lie on the card itself. The transport's play button is round and
 // filled, the volume a thick bar.
 QString card_style(const QColor& window, bool dark, const QColor& accent) {
-    const QColor ground = dark ? window.darker(128) : window.darker(108);
-    const QColor head = dark ? window.lighter(112) : window.darker(103);
+    const QColor ground = card_ground(window, dark);
+    const QColor head = card_head_color(window, dark);
     const QColor border = block_border_color(window, dark);
-    const QColor line = dark ? window.lighter(125) : window.darker(110);
+    const QColor line = card_head_line(window, dark);
     const QColor accent_pressed = accent.darker(115);
     const QColor dark_text(0x25, 0x25, 0x25);
     const QString tint =
@@ -225,8 +225,7 @@ QString card_style(const QColor& window, bool dark, const QColor& accent) {
                "QMainWindow#mainWindow, QMainWindow#centerWorkspace { background: %1; }\n"
                "#cardHead { background: %2; border: 1px solid %3; border-bottom: 1px solid %4;"
                " border-top-left-radius: 8px; border-top-right-radius: 8px; }\n"
-               "#cardBody { background: palette(window); border: 1px solid %3; border-top: none;"
-               " border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }\n"
+               "#cardBody { background: transparent; border: none; }\n"
                "#cardBody #listBlock, #cardBody #textBlock { background: transparent; border: none;"
                " border-radius: 0px; }\n"
                "QLabel#cardTitle { font-weight: 600; }\n"

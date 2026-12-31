@@ -71,6 +71,18 @@ constexpr int kTabHorizontalSpace = 26;
 constexpr int kTabPillInsetX = 2;
 constexpr int kTabPillInsetY = 3;
 constexpr int kTabScrollButtonWidth = 20;
+// Tabified dock widget tabs ("bottom edge" style joined to CardBody).
+constexpr int kDockTabTextPadding = 8;
+constexpr int kDockTabIconGap = 5;
+constexpr int kDockTabVerticalPadding = 8;
+constexpr qreal kDockTabOuterMargin = 1.0;
+constexpr qreal kDockTabCornerRadius = 6.0;
+constexpr qreal kDockTabFilletRadius = 5.0;
+constexpr qreal kDockTabEdgeThickness = 2.0;
+
+inline qreal dock_tab_fillet(int tab_width) {
+    return std::min<qreal>(kDockTabFilletRadius, std::max<qreal>(0.0, (tab_width - 24) / 4.0));
+}
 // A checked pill (a tab, a chip, a segment): the accent at this alpha.
 constexpr int kPillCheckedAlpha = 70;
 // The names of the tabs that are neither current nor hovered: their alpha.
@@ -135,5 +147,18 @@ FieldColors field_colors();
 // The outline of the rounded blocks: lists, groups and tool bars.
 inline QColor block_border_color(const QColor& window, bool dark) {
     return dark ? window.darker(139) : window.darker(118);
+}
+
+// Card workspace ground, header fill and header bottom divider.
+inline QColor card_ground(const QColor& window, bool dark) {
+    return dark ? window.darker(128) : window.darker(108);
+}
+
+inline QColor card_head_color(const QColor& window, bool dark) {
+    return dark ? window.lighter(112) : window.darker(103);
+}
+
+inline QColor card_head_line(const QColor& window, bool dark) {
+    return dark ? window.lighter(125) : window.darker(110);
 }
 }  // namespace wq::gui::style_parts

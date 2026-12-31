@@ -124,7 +124,7 @@ public:
         setWindowFlags(Qt::Widget);
         setObjectName(QStringLiteral("centerWorkspace"));
         setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
-        setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+        setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::South);
     }
 
     QMenu* createPopupMenu() override { return owner_->createPopupMenu(); }
@@ -1080,7 +1080,7 @@ void MainWindow::create_docks() {
     player_dock_ = add_dock(this, QStringLiteral("transport"), Text::MainPlayer, QStringLiteral("play"), player_);
 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
-    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::South);
     setCorner(Qt::TopLeftCorner, Qt::LeftDockWidgetArea);
     setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
@@ -1647,7 +1647,7 @@ void MainWindow::update_status() {
     for (std::size_t i = 0; i < workspace.banks().size(); ++i) {
         media += workspace.file_media({wq::FileKind::Bank, i}).size();
     }
-    status_->setText(workspace.empty() ? tx(Text::CommonOpenBanksPackagesOrTheGame)
+    status_->setText(workspace.empty() ? QString()
                                        : tx(Text::MainBanksPackagesEventsWemInBanks)
                                              .arg(workspace.banks().size())
                                              .arg(workspace.packages().size())

@@ -71,7 +71,7 @@ void ApplicationStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
         // QWindowsStyle, which asks for its panel and arrow here.
         case PE_PanelButtonTool:
             if (tab_scroll_bar(widget) != nullptr) {
-                draw_tab_scroll_panel(option, painter);
+                draw_tab_scroll_panel(option, painter, widget);
                 return;
             }
             if (qobject_cast<const QToolButton*>(widget) != nullptr) {
@@ -135,7 +135,15 @@ void ApplicationStyle::drawControl(ControlElement element, const QStyleOption* o
                                    const QWidget* widget) const {
     const auto* tab = qstyleoption_cast<const QStyleOptionTab*>(option);
     if (element == CE_TabBarTabShape && tab != nullptr && is_horizontal(tab->shape)) {
-        draw_tab(tab, painter);
+        if (is_dock_tab_bar(widget)) {
+            draw_dock_tab(tab, painter, widget);
+        } else {
+            draw_tab(tab, painter);
+        }
+        return;
+    }
+    if (element == CE_TabBarTabLabel && tab != nullptr && is_dock_tab_bar(widget) && is_horizontal(tab->shape)) {
+        draw_dock_tab_label(tab, painter, widget);
         return;
     }
     // The names of the tabs that are neither current nor hovered are faded.
@@ -189,9 +197,20 @@ QSize ApplicationStyle::sizeFromContents(ContentsType type, const QStyleOption* 
         }
         return QSize(width, height);
     }
-    // A tab is as high as the other pills, with room around its pill.
+    // Dock tabs sit flush under CardBody; inner tabs remain pills.
     if (const auto* tab = qstyleoption_cast<const QStyleOptionTab*>(option);
         type == CT_TabBarTab && tab != nullptr && is_horizontal(tab->shape)) {
+        if (is_dock_tab_bar(widget)) {
+            QFont bold_font = widget != nullptr ? widget->font() : QFont();
+            bold_font.setWeight(QFont::DemiBold);
+            const QFontMetrics bold_metrics(bold_font);
+            const bool has_icon = !tab->icon.isNull();
+            const int icon_width = has_icon ? tab->iconSize.width() + kDockTabIconGap : 0;
+            const int text_width = bold_metrics.size(Qt::TextShowMnemonic, tab->text).width();
+            const int width = icon_width + text_width + 2 * (kDockTabTextPadding + qRound(kDockTabFilletRadius));
+            const int height = std::max(tab->fontMetrics.height(), kPillIconSize) + kDockTabVerticalPadding;
+            return QSize(width, height);
+        }
         size.setHeight(pill_height(tab->fontMetrics) + 2 * kTabPillInsetY);
     }
     return size;
@@ -263,12 +282,15 @@ int ApplicationStyle::pixelMetric(PixelMetric metric, const QStyleOption* option
     if (metric == PM_MenuVMargin && qobject_cast<const QComboBox*>(widget) != nullptr) {
         return kComboListVerticalMargin;
     }
-    // Fusion lowers the names of the tabs that aren't current; the pill tells them apart instead.
+    // Fusion lowers the names of the tabs that aren't current; the pill/top edge tells them apart instead.
     if (metric == PM_TabBarTabShiftVertical || metric == PM_TabBarTabShiftHorizontal) {
         return 0;
     }
-    // Room for the pill around the name.
-    if (metric == PM_TabBarTabHSpace) {
+    if (metric == PM_TabBarTabOverlap && is_dock_tab_bar(widget)) {
+        return 0;
+    }
+    // Room for the pill around the name; dock tabs compute exact width in sizeFromContents.
+    if (metric == PM_TabBarTabHSpace && !is_dock_tab_bar(widget)) {
         return kTabHorizontalSpace;
     }
     if (metric == PM_TabBarScrollButtonWidth) {

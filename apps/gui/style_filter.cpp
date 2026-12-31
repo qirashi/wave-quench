@@ -30,11 +30,15 @@
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QGraphicsView>
 #include <QLayout>
+#include <QMainWindow>
 #include <QMenu>
+#include <QPointer>
 #include <QScreen>
 #include <QScrollBar>
+#include <QTabBar>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -50,6 +54,19 @@
 #endif
 
 namespace wq::gui::style_parts {
+namespace {
+void update_dock_bodies(QMainWindow* host) {
+    if (!host) {
+        return;
+    }
+    for (auto* dock : host->findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (QWidget* body = dock->widget(); body != nullptr && body->isVisible()) {
+            body->update();
+        }
+    }
+}
+}  // namespace
+
 #ifdef __linux__
 namespace {
 const auto kWindowOutlineName = QStringLiteral("windowOutline");
@@ -114,10 +131,31 @@ bool StyleFilter::eventFilter(QObject* object, QEvent* event) {
                     fit_combo_popup(combo_box, list);
                 }
             }
+            if (auto* bar = qobject_cast<QTabBar*>(object); bar != nullptr) {
+                if (auto* host = qobject_cast<QMainWindow*>(bar->parentWidget())) {
+                    update_dock_bodies(host);
+                }
+            }
+            break;
+        case QEvent::Hide:
+            if (auto* bar = qobject_cast<QTabBar*>(object); bar != nullptr) {
+                if (auto* host = qobject_cast<QMainWindow*>(bar->parentWidget())) {
+                    update_dock_bodies(host);
+                }
+            }
             break;
         case QEvent::Polish:
             if (auto* bar = qobject_cast<QScrollBar*>(object)) {
                 OverlayScrollBar::attach(bar);
+            }
+            if (auto* bar = qobject_cast<QTabBar*>(object); bar != nullptr) {
+                if (auto* host = qobject_cast<QMainWindow*>(bar->parentWidget());
+                    host != nullptr && !bar->property("wqDockTabSync").toBool()) {
+                    bar->setProperty("wqDockTabSync", true);
+                    const QPointer<QMainWindow> safe_host(host);
+                    connect(bar, &QTabBar::currentChanged, bar, [safe_host](int) { update_dock_bodies(safe_host); });
+                    connect(bar, &QTabBar::tabMoved, bar, [safe_host](int, int) { update_dock_bodies(safe_host); });
+                }
             }
             // A style sheet radius rounds only what's painted inside the
             // rectangular window of a menu, so the window is made

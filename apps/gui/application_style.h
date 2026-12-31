@@ -76,9 +76,12 @@ private:
     void draw_list_item_panel(const QStyleOptionViewItem* item, QPainter* painter, const QWidget* widget) const;
     static void draw_combo_item(const QStyleOptionMenuItem* menu_item, QPainter* painter, const QWidget* widget);
     static bool is_horizontal(QTabBar::Shape shape);
+    static bool is_dock_tab_bar(const QWidget* widget);
     void draw_tab(const QStyleOptionTab* tab, QPainter* painter) const;
+    static void draw_dock_tab(const QStyleOptionTab* tab, QPainter* painter, const QWidget* widget);
+    static void draw_dock_tab_label(const QStyleOptionTab* tab, QPainter* painter, const QWidget* widget);
     static const QTabBar* tab_scroll_bar(const QWidget* widget);
-    static void draw_tab_scroll_panel(const QStyleOption* option, QPainter* painter);
+    static void draw_tab_scroll_panel(const QStyleOption* option, QPainter* painter, const QWidget* widget);
     static void draw_tab_scroll_arrow(const QStyleOption* option, QPainter* painter, bool left);
     void draw_overlay_scroll_bar(const QStyleOptionSlider* option, QPainter* painter, const QWidget* widget) const;
 };
