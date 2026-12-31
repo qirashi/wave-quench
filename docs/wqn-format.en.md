@@ -88,7 +88,7 @@ In the CLI, use `--wqn <file.wqn>`. Repeat the option to load more databases.
 | --- | --- |
 | `wwnames.wqn` | General Wwise dictionary from [wwiser](https://github.com/bnnm/wwiser/releases/tag/v20241210) |
 | `blitz_events.wqn`, `blitz_common.wqn` | Events and common names for Tanks Blitz and WoT Blitz |
-| `blitz_media_sfx.wqn` | Tanks Blitz — 4,284 source WAV paths marked SFX across seven reports from versions 9.5–26.6 |
+| `blitz_media_sfx.wqn` | Tanks Blitz and WoT Blitz — 4,422 source WAV paths marked SFX across reports from versions 9.5–26.6 and WoT Blitz |
 | `wot_events.wqn`, `wot_common.wqn` | Events and common names for World of Tanks and Mir Tankov |
 | `wot_media_sfx.wqn` | World of Tanks — 23,509 source WAV paths marked SFX in the version 2.0 report |
 | `languages.wqn` | Voice-over language names |

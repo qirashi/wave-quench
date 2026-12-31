@@ -14,6 +14,8 @@ SWITCH_int_collision_hit
   hit_heavy
 SWITCH_int_collision_downfall_hit
   hit_mid
+  hit_light
+  hit_heavy
 SWITCH_int_eng_accel
   accel_on
   accel_off
@@ -21,17 +23,29 @@ SWITCH_int_eng_start_idle
   start_idle_on
   start_idle_off
 SWITCH_int_eng_turning_accel_short
+  accel_on
+  accel_off
 SWITCH_int_eng_deccel
   decel_off
   decel_on
 SWITCH_int_eng_turning_decel_short
+  decel_off
+  decel_on
 SWITCH_int_eng_stop
   stop_off
   stop_on
 SWITCH_int_eng_damaged_accel
+  accel_on
+  accel_off
 SWITCH_int_eng_turning_decel_long
+  decel_off
+  decel_on
 SWITCH_int_eng_repaired_accel
+  accel_on
+  accel_off
 SWITCH_int_eng_furious_accel
+  accel_on
+  accel_off
 SWITCH_int_eng_gear
   gear_off
   gear_on
@@ -39,12 +53,20 @@ SWITCH_int_trk_lt_start
   trk_start_on
   trk_start_off
 SWITCH_int_trk_ht_start
+  trk_start_on
+  trk_start_off
 SWITCH_int_trk_traktor_stop
   trk_stop_on
   trk_stop_off
 SWITCH_int_trk_ht_stop
+  trk_stop_on
+  trk_stop_off
 SWITCH_int_trk_lt_stop
+  trk_stop_on
+  trk_stop_off
 SWITCH_int_trk_tractor_start
+  trk_start_on
+  trk_start_off
 SWITCH_buskshot_size
   buskshot_size_01
   buskshot_size_02
@@ -422,3 +444,10 @@ event_season_4_2024_music
 event_season_3_2024_music
 ev_ny_2026_chest
 ev_clb_mus
+event_ny_2027
+event_ny_2027_chest
+event_ny_2027_music
+event_ny_br_2027
+maps_06_rudniki
+music_maps_canal
+music_maps_rudniki

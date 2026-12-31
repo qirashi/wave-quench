@@ -1,6 +1,6 @@
-# Tanks Blitz, SoundbanksInfo.json (9.5, 11.0, 11.6, 12.0, 12.2.0.14, 12.6.0.16, 26.6.0.15), Language="SFX".
+# Tanks Blitz (9.5, 11.0, 11.6, 12.0, 12.2.0.14, 12.6.0.16, 26.6.0.15) и WoT Blitz, SoundbanksInfo.json, Language="SFX".
 @version  2
-@name     Tanks Blitz
+@name     Tanks Blitz + WoT Blitz
 @title    Исходные пути WAV для медиа SFX
 @title:en Source WAV paths for SFX media
 
@@ -12,17 +12,21 @@
 868398 Explosions/expl_tanks/expl_far_tail_05.wav
 1125452 Hits/hit_far/hit_far_03.wav
 1319363 Engines/uk/ht/m60a3_lowrpm_02.wav
+1705745 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_07.wav
 2052318 UI_basic/Battle_UI/Base_Capture/sirene_01.wav
 2572125 Objects/Fence/Metal_fence_forged/metal_fence_forged_06.wav
 2778679 Engines/uk/st/valen_deccel_02.wav
 3166636 Engines/usa/st/m4a1_stop_01.wav
 3627243 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_medium_02.wav
+3798274 Hangar/Hangar_Platoon/hng_pltn_amb_work_10.wav
 3842574 Ambient/Maps_amb/Map_09_savanna/insects_04.wav
+3896023 Events/Halloween_2025/blitz_ev_hng_hlw_2025_howl_01.wav
 4148453 Engines/uk/tractor/m5_start_01.wav
 4151511 Weapon/10_shot_tailings/shot_tail_large_06.wav
 4507347 Events/NY_2026/recorder/NY_2026_tape_voc_09.wav
 4615743 Engines/ussr/st/basic_pack/accel_short_06_basic.wav
 4744647 Music/Music_Hangar/SFX/blitz_music_hng_main_sfx_14.wav
+4902382 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_06.wav
 4905435 Ambient/Maps_amb/Map_11_plant/amb_plant_fire_big.wav
 5004267 Tracks/loops/t08_start_06.wav
 5157477 Hits/surface_hits/hits/surface_hits_fougasse_large_hard.wav
@@ -43,7 +47,9 @@
 9174168 Hits_new/HC/pierce/small/blitz_hit_int_hc_pierce_small_02.wav
 9564794 Hits/surface_hits/hits/surface_hits_medium_hard_01.wav
 9620132 Tracks/loops/bt7_speed2.wav
+9763488 Events/NC_2026/tent_wind_05.wav
 9808175 UI_basic/Tutorial_2021/Tutorial_2021_UI_QHi/tut_ui_hang_achiev_new.wav
+9908837 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_04.wav
 9944288 Hangar/Hangar_1_0/AMB/Normal/Work_fx/hammer_armor_05.wav
 10150855 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_large_01.wav
 10438041 Tracks/loops/bt7_stop4.wav
@@ -51,6 +57,7 @@
 10860670 Engines/ussr/lt/bt7_midrpm_01.wav
 11698737 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_large_01.wav
 12209599 Hits_new/Pc_npc/Large/HC_large/HC_large_no_pierce/blitz_hit_ext_hc_no_pierce_lerge_3p_02.wav
+12286056 Events/WD_collab_2025/blitz_amb_hng_wd_25_insect_02.wav
 12978062 Objects_basic/Treefall_basic/Treefall_creak_basic/treefall_creak_03_basic.wav
 13280575 Events/Birthday_2025_hangar_party/amb/tir/hng_25_tir_shot_01.wav
 13569739 Engines/usa/st/m4a1_highrpm_01.wav
@@ -89,6 +96,7 @@
 20904165 Music/Music_Maps_Prebattle/load_screen_new/Ellada.wav
 21147306 Music/Music_Hangar/waiting_screen/perc.wav
 21208054 Customization/Skin_Customization/cust_skin_machine_gun.wav
+21460182 Events/NC_2026/blitz_ev_nc_hng_music_01_bpm_100_ver_05.wav
 21697182 Ambient/Maps_amb/Map_17_karelia/crickets_03.wav
 22010122 Engines/ussr/lt/bt7_stop_01.wav
 22016111 Objects/Haystack/hay_stack_02.wav
@@ -97,6 +105,7 @@
 22921351 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_medium_03.wav
 23159609 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_huge_03.wav
 23587769 Weapons_new/Wpn_arcade/02_Small/Mid/blitz_wpn_ext_small_mid_02.wav
+23882991 Hangar/Hangar_Platoon/hng_pltn_amb_voices_04.wav
 24264366 Engines/usa/ht/jackson_lowrpm_02.wav
 24734954 Tracks/loops/bt7_speed4.wav
 24776664 Hits/Hit_armor/tank_hits/ap/ap_hits_ricochet/ap_ricochet_main_03.wav
@@ -118,6 +127,7 @@
 29073002 Events/Halloween_2024_hangar/hgr_fire_burn_loop_01.wav
 29979574 Events/NY_2026/music/ny_04/04_inter_hoir_01.wav
 30132810 Hangar/Tape_news/tape_first_news/tape_news_short_07.wav
+30142199 Hangar/Hangar_Platoon/amb_ghust_07.wav
 30377823 Hits_new/HE/not_pirce/small/blitz_hit_int_he_no_pierce_small_02.wav
 30444112 Ambient/Maps_amb/Map_04_medvedkovo/magpie_02.wav
 30526989 Hits_new/HC/not_pirce/medium/blitz_hit_int_hc_no_pierce_medium_03.wav
@@ -179,6 +189,7 @@
 44301766 Engines/ussr/tractor/t38_accel_02.wav
 44435816 Ambient/General_obj/birds/goldfinch/goldfinch_03.wav
 44713915 Ambient/Maps_amb/Map_28_rock/rock_frog_04.wav
+44780105 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_03.wav
 45021374 Customization/Skin_Customization/skin_SY_101_kachalka/Skin_SY_101_anim_03.wav
 45130724 UI/Battle_UI/ui_battle_quick_commands_select_old.wav
 45284781 Hits_new/HE/not_pirce/small/blitz_hit_int_he_no_pierce_small_03.wav
@@ -192,6 +203,7 @@
 47352716 Events/NY_2026/music/ny_03/03_orch_mel_01.wav
 47414372 Music/Music_Maps_Prebattle/load_screen_new/Zhem_gorod.wav
 47446722 Engines/ussr/tractor/t38_midrpm_02.wav
+47740925 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_variation_02.wav
 48223346 Hits_new/AP/pierce/small/blitz_hit_int_ap_pierce_small_02.wav
 48518486 Hits_new/Pc_npc/Small/HC_small/HC_small_no_pierce/blitz_hit_ext_hc_no_pierce_small_3p_04.wav
 49171831 Hits/surface_hits/surface/surface_hits_water_fall_01.wav
@@ -219,6 +231,7 @@
 53323853 Ambient/General/thunder/amb_thunder_far_02.wav
 53429822 Engines/usa/tractor/priest_deccel_04.wav
 53439756 Ability/Rocket engine/rocket_engine_work_mid.wav
+53820491 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_01.wav
 53831142 Hits_new/Pc_npc/Small/AP_small/AP_small_no_pierce/blitz_hit_ext_ap_no_pierce_small_3p_01.wav
 54008911 Explosions/expl_tanks_2_0/tank_expl_mid_03.wav
 54204316 Hits/inside/hit_inside_not_pierce_03_basic.wav
@@ -241,6 +254,7 @@
 56903630 Hits_new/Pc_npc/Large/AP_large/AP_large_pierce/blitz_hit_ext_ap_pierce_large_3p_03.wav
 56953293 Loginscreen/Loginscreen_2021/login_drone_drums_loop_03.wav
 57009162 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_main_04.wav
+57015708 Events/NC_2026/tent_wind_10.wav
 57414169 Events/NY_2026/ambience/telephone_01.wav
 57468021 Events/Halloween_2022/hlwn_2022_hangar/blitz_event_hng_hlwn_2022_drone_loop_01.wav
 57588210 Hits_new/HC/pierce/large/blitz_hit_int_hc_pierce_large_03.wav
@@ -257,7 +271,9 @@
 60731024 Ambient/Generic_amb/Water/objects_waterfall_big.wav
 61091693 Tracks/roughness/roughness_light_tank.wav
 61466230 Hits_new/Pc_npc/Huge/HC_huge/HC_huge_pierce/blitz_hit_ext_hc_pierce_huge_3p_02.wav
+61845570 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_09.wav
 61888507 Hits/hit_far/hit_far_02.wav
+61932954 Events/Halloween_2022/hlwn_2022_hangar/blitz_event_hng_hlwn_2022_drone_loop_01.wav
 62078129 Engines/ussr/ht/kv85_start_01.wav
 62169881 Hangar/Tape_news/tape_first_news/tape_news_short_09.wav
 62452768 Ambient_basic/Map_15_ordeal/voice_ordeal_04.wav
@@ -319,6 +335,7 @@
 77234893 Weapons_new/Wpn_arcade/04_Main/Close/blitz_wpn_ext_main_close_05.wav
 77703192 Weapons_new/Wpn_sniper/04_Main/internal/blitz_wpn_int_main_01.wav
 77760154 Hits/surface_hits/hits/surface_hits_huge_soft_01.wav
+77763501 Hangar/Hangar_Platoon/hng_pltn_amb_trees_03.wav
 77891284 Hits_new/Ricochet/ricochet_medium/blitz_hits_int_ricochet_medium_02.wav
 78161718 UI/Tank Rank/rank_fire_whoosh_01.wav
 78200314 Tracks/loops/t44_25kmh.wav
@@ -334,8 +351,10 @@
 81869009 Hits/inside/hit_inside_not_pierce_03.wav
 82065361 Ambient/Maps_amb/Map_17_karelia/cannonade_06.wav
 82639881 Hangar/Hangar_2_0/hgr_amb_bird_03.wav
+82684850 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_08.wav
 82820740 Objects_basic/Lamppost_metal_down_basic/metal_lamppost_down_03_basic.wav
 83425051 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_medium_02.wav
+83486492 Hangar/Hangar_Platoon/hng_pltn_amb_door.wav
 83496626 UI/Battle_Royale/br_zone_closed_signal_01.wav
 84064902 Ability/Halloween_2021/Healer/Boss_mode_2021_heal_shield_off_02.wav
 84099098 Hangar/Hangar_1_0/AMB/Simple/Boxes/hangar_prem_v2_box_02.wav
@@ -440,6 +459,7 @@
 107406650 Ambient/Maps_amb/Map_04_medvedkovo/winter_trees.wav
 107639169 Events/NY_2021/NY_hangar_2021/AMB_tent/AMB_people_party_08.wav
 107679997 Hangar/Hangar_2_0/hgr_amb_sparks_01.wav
+107861872 Events/NC_2026/spaseship_close_02.wav
 108219665 Ambient/General_obj/birds/amb_bird_north_10.wav
 108263165 Tracks/loops/t05_40_01.wav
 108391700 Engines/de/lt/pz4_highrpm_01.wav
@@ -463,6 +483,7 @@
 111119507 UI/Buttons/opn_map_full_bomb.wav
 111684152 Engines/uk/lt/m3a1_midrpm_02.wav
 111900330 Hits/surface_hits/hits/surface_hits_fougasse_small_soft.wav
+111905329 Events/NC_2026/tent_wind_08.wav
 111955838 Engines/ussr/tractor/t38_highrpm_02.wav
 112349091 Engines/uk/tractor/m5_midrpm_04.wav
 112741334 Tracks/loops/t05_stop_01.wav
@@ -502,6 +523,7 @@
 122187181 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_small_02.wav
 122664444 Ambient/General/wind/amb_wind_sea_north_01.wav
 122692614 Engines/usa/lt/sherman_mid_rpm_loop_03.wav
+122802395 Hangar/Hangar_Platoon/amb_ghust_08.wav
 123775117 Objects_basic/Metal_construction_basic/metal_construction_02_basic.wav
 123862650 Engines/de/st/lt38_turning_02.wav
 124285373 Events/Seasons_2023/jukebox/blitz_ev_ssn_2023_jukebox_stop.wav
@@ -573,6 +595,7 @@
 143296760 UI/Buttons/opn_map_slot.wav
 143440004 Hits_new/HE/not_pirce/medium/blitz_hit_int_he_no_pierce_medium_03.wav
 143513576 Tracks/loops/t05_60_01.wav
+143643021 Events/Seasons_3_2024/stage_01/blitz_amb_ssn3_st1_tent.wav
 143992841 Music/Music_Maps_Prebattle/load_screen_new/Japan.wav
 144005098 Ambient/Generic_amb/Nature/Birds/sparrow_far_01.wav
 144363131 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_pierce/hc_armor_pierce_huge_03.wav
@@ -616,8 +639,10 @@
 151597608 Objects_basic/Metal_barrel_basic/metal_barrel_01_basic.wav
 151639099 Events/NY_2021/NY_hangar_2021/AMB_Snow_small/snow_01.wav
 151778131 Weapons_new/Wpn_sniper/08_Main_shotgun/MB_shot_sniper_cls_dual_01.wav
+152204166 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_08.wav
 152212193 UI/Rewards/Roulette/ui_roulette_select.wav
 152478112 Engines/usa/tractor/priest_stop_01.wav
+152566400 Events/NC_2026/amb_wind_desert_sand_metal_07.wav
 152767939 Events/Halloween_2023_hangar/night_bird/hgr_hlwn_2023_amb_night_bird_06.wav
 152848108 Engines/usa/ht/jackson_midrpm_04.wav
 152975033 Engines/ussr/lt/t38_deccel_01_lt.wav
@@ -636,6 +661,7 @@
 156470639 Music/Music_Maps_Prebattle/load_screen_new/Kastilya.wav
 156625265 Tracks/loops/bt7_speed6.wav
 156650441 Objects_basic/Wood_pillar_basic/Woodpillar_creak_basic/pole_creak_01_basic.wav
+156663755 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_07.wav
 156866860 Hangar/Hangar_2_0/counter_glitch_07.wav
 156970833 Engines/other/electric/electric_midrpm_01.wav
 157180658 Engines/de/tractor/hetzer_accel_04.wav
@@ -683,11 +709,13 @@
 167490628 Objects/Linen/Linen/linen_02.wav
 167691892 Hangar/Hangar_2_0/tape_drums_01.wav
 167782990 Hits/Hit_armor/tank_hits/hc/hc_hits_critical/hc_critical_hit_small_01.wav
+168010860 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_08.wav
 168089186 Ambient/General_obj/birds/chaffinch/chaffinch_04.wav
 168116157 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_large_03.wav
 168141338 Music/Music_Hangar/A/pads/blitz_music_hng_main_a_pads_01.wav
 168213928 Hits/surface_hits/surface/surface_hits_metal_fall_03_basic.wav
 168603786 Ambient/Maps_amb/Map_24_milbase/seagull_06.wav
+168748745 Events/WD_collab_2025/blitz_amb_hng_wd_25_insect_01.wav
 169635817 Hangar/Hangar_2_0/hgr_amb_bird_07.wav
 169924828 Hits/surface_hits/surface/surface_hits_stone_fall_02.wav
 169939278 Hangar/Hangar_2_0/weather/woodcock/hgr_amb_woodcock_05.wav
@@ -715,6 +743,7 @@
 175499135 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_medium_01.wav
 175842908 Engines/uk/st/valen_midrpm_02.wav
 175916554 Engines/usa/tractor/priest_idle_03.wav
+176074417 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_02.wav
 176191577 Weapons_new/Wpn_arcade/04_Main/Mid/blitz_wpn_ext_main_mid_01.wav
 176630385 Engines/de/tractor/hetzer_deccel_04.wav
 176974408 UI_basic/Buttons/box_not_prize.wav
@@ -724,9 +753,11 @@
 177542249 Engines/uk/lt/m3a1_start_01.wav
 177739158 Ambient/Maps_amb/Map_21_mountain/eagle_01.wav
 177841400 Music/Music_Hangar/B/piano/blitz_music_hng_main_b_piano_02.wav
+177922713 Hangar/Hangar_Platoon/gn_pltn_amb_turret_loop.wav
 178376489 Weapons_new/Wpn_sniper/01_Auto/internal/blitz_wpn_int_auto_01.wav
 178420334 Hangar/Hangar_2_0/hgr_amb_ammo_box_metal_04.wav
 178653048 Hits_new/Crit_module_destruction_3P/medium/blitz_hit_ext_hc_medium_mdl_dstr_3p_01.wav
+179012210 Hangar/Garage_gear/snowmobile/dog_03.wav
 179862644 Music/Music_Hangar/A/brass/blitz_music_hng_main_a_brass_03.wav
 180147616 Hits_new/HC/not_pirce/small/blitz_hit_ext_hc_no_pierce_small_02.wav
 180526440 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_main_02.wav
@@ -751,6 +782,7 @@
 183923291 UI/Battle_Results/result_ui_econom_item_3.wav
 184268191 Hangar/Tape_news/tape_first_news/tape_news_short_06.wav
 184310773 Engines/uk/lt/m3a1_idle_04.wav
+184345038 Hangar/Hangar_Platoon/hng_pltn_amb_work_03.wav
 184604470 Objects_basic/Metal_barrel_basic/metal_barrel_01_basic.wav
 184645835 Engines/usa/tractor/priest_accel_04.wav
 184728455 UI/Buttons/enter_02.wav
@@ -828,6 +860,7 @@
 204989143 Ambient/Maps_amb/Map_01_mars/amb_mars_voc_radio_01.wav
 205696376 Engines/other/electric/electric_accel_01.wav
 206164334 Music/Music_Hangar/SFX/blitz_music_hng_main_sfx_18.wav
+206320880 Hangar/Hangar_Platoon/hng_pltn_amb_main.wav
 206346892 Music/Music_Hangar/SFX/blitz_music_hng_main_sfx_03.wav
 206862973 UI/Battle_Results/result_chart_header.wav
 207271872 Hangar/Hangar_2_0/weather/owl/hgr_amb_owl_twitter_03.wav
@@ -845,6 +878,7 @@
 208821773 Events/NY_2025/ny_2025_amb.wav
 209300131 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_large_03.wav
 209621210 Hangar/Hangar_2_0/hgr_amb_bird_06.wav
+209819617 Hangar/Hangar_Platoon/amb_ghust_10.wav
 210097226 Tracks/loops/t08_start_03.wav
 210097443 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_huge_02.wav
 210211305 Hits_new/Pc_npc/Small/HC_small/HC_small_pierce/blitz_hit_ext_hc_pierce_small_3p_04.wav
@@ -869,6 +903,7 @@
 216014255 Engines/damaged/engine_damaged_02_basic.wav
 216101565 Events/Birthday_2025_hangar_party/amb/hng_25_amb_birds_long_02.wav
 216392191 Engines/other/electric/electric_idle_01.wav
+216873117 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_04.wav
 217194341 Engines/de/tractor/hetzer_deccel_01.wav
 218104929 Events/Halloween_2022/hlwn_2022_hangar/thunder/blitz_event_hng_hlwn_2022_thunder_03.wav
 218507326 Ambient/Maps_amb/Map_17_karelia/birds_karelia_10.wav
@@ -880,6 +915,7 @@
 220797362 Explosions/expl_tanks_2_0/tank_expl_bk_02.wav
 220893060 Ambient/Maps_amb/Map_02_desert_train/train_bell_01.wav
 221396250 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_pierce/hc_armor_pierce_medium_04.wav
+221705663 Hangar/Hangar_Platoon/amb_ghust_04_stereo.wav
 221914453 Hits_new/Crit_module_destruction_3P/huge/blitz_hit_ext_he_huge_mdl_dstr_3p_01.wav
 222779655 Objects_basic/Wood_pillar_basic/Woodpillar_creak_basic/pole_creak_03_basic.wav
 223036976 Hits/Hit_armor/tank_hits/ap/ap_hits_ricochet/ap_ricochet_medium_01.wav
@@ -906,6 +942,7 @@
 227843239 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_main_04.wav
 228273525 Hangar/Hangar_24/hng_amb_hall_reverb_02.wav
 228311881 Ambient/General_obj/house/amb_obj_house_interior_07.wav
+228415755 Events/NC_2026/blitz_ev_nc_hng_music_02_bpm_100_ver_05.wav
 228425777 Ability/Halloween_2021/Killer/Boss_mode_2021_killer_hit_01.wav
 229441249 Ambient/Maps_amb/Map_17_karelia/wind_gust_02.wav
 229486073 Ambient/Generic_amb/Nature/Birds/seagull_01.wav
@@ -929,6 +966,7 @@
 232753178 Ambient/Maps_amb/Map_16_holland_hl/16_hl_amb_mill_expl.wav
 232775953 Weapons_new/Wpn_sniper/05_Large/internal/blitz_wpn_int_large_close_01.wav
 233106843 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_not_pierce/ap_armor_not_pierce_medium_02.wav
+233356657 Events/NC_2026/hawk_02.wav
 233363110 Events/Halloween_2024_hangar/hell_hngr_24_riser_04.wav
 233800645 Engines/ussr/tractor/t38_lowrpm_01.wav
 233827330 Collision/collision_surface/water_splash_heavy_02.wav
@@ -948,6 +986,7 @@
 237745925 Ambient/General/wood/wooden_box/wooden_box_dest_low_impact_01.wav
 238014938 Hits_new/Pc_npc/Huge/HE_huge/HE_hugee_pierce/blitz_hit_ext_he_pierce_huge_3p_02.wav
 238022268 Objects_basic/Wood_box_basic/wood_box_mid_02_basic.wav
+238404757 Events/NY_2022/UI_ny_chest_sphere/ny_2022_chestball_open.wav
 238568301 Tracks/loops/t05_stop_07.wav
 238745988 Tracks/transmission/dev_06_basic.wav
 238754358 Events/Birthday_2025_hangar_party/amb/hng_25_amb_sea_bird_03.wav
@@ -1066,6 +1105,7 @@
 264535576 Objects/Wood/Pole_laying/pole_laying_05.wav
 265529444 Events/NY_2026/ambience/kitchen/kitchen_03.wav
 266088626 Ambient/General/explosion/amb_expl_big_cls_03.wav
+266144725 Events/WD_collab_2025/blitz_amb_hng_wd_25_insect_03.wav
 266207609 Events/NY_2025/ny_2025_fireworks_far_03.wav
 266590978 Ambient/General_maps/20_cyber/amb_crowd_cheer_03.wav
 267007714 Engines/usa/ht/jackson_accel_05.wav
@@ -1145,6 +1185,7 @@
 285247800 Engines/de/lt/pz4_accel_short_02.wav
 285321718 UI/Battle_Results/result_ui_personal_medal_main_1.wav
 285778182 Engines/de/ht/pz4_highrpm_02.wav
+286324337 Hangar/Hangar_Platoon/hng_pltn_amb_insects_03.wav
 286781421 Events/Halloween_2025_hangar/hg_amb_eggs.wav
 286961715 Events/NY_2026/ambience/doors/doors_04.wav
 286967185 Hits/surface_hits/hits/surface_hits_fougasse_large_hard.wav
@@ -1169,6 +1210,7 @@
 292388219 Hits/Hit_armor/tank_hits/ap/ap_hits_critical/ap_critical_hit_large_01.wav
 292415841 Ambient_basic/Map_06_rudniki/expl_small_01.wav
 292456485 Tracks/loops/t08_stop_03.wav
+292503617 Hangar/Hangar_Platoon/amb_ghust_11.wav
 292567715 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_main_04.wav
 292667714 Ambient/Maps_amb/Map_13_pliego/water lapping stone.wav
 292687628 Music/Music_Maps_Prebattle/load_screen_new/Chinese.wav
@@ -1230,6 +1272,7 @@
 305018162 Engines/ussr/lt/bt7_midrpm_04.wav
 305165276 Ambient/Maps_amb/Map_04_medvedkovo/winter_crow_01.wav
 305881001 Hangar/Hangar_24/hng_amb_ins_hydraulic_02.wav
+306159475 Hangar/Hangar_Platoon/amb_ghust_01_stereo.wav
 306313522 Hits_new/HC/pierce/small/blitz_hit_ext_hc_pierce_small_04.wav
 306483338 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_large_02.wav
 306728046 Hits_new/HE/not_pirce/large/blitz_hit_int_he_no_pierce_large_01.wav
@@ -1253,6 +1296,7 @@
 311112709 Tracks/loops/t05_stop_03.wav
 311268105 Engines/usa/lt/sherman_accel_short_01.wav
 311322452 Ambient/General/wind/amb_wind_north_01.wav
+311412979 Events/NC_2026/tent_wind_03.wav
 311421628 Objects_basic/Treefall_basic/Treefall_down_basic/treefall_down_02_basic.wav
 312099383 Hits_new/HC/not_pirce/large/blitz_hit_ext_hc_no_pierce_large_02.wav
 312125701 Tracks/loops/bt7_speed2.wav
@@ -1260,6 +1304,7 @@
 312535614 Engines/sniper_mode_fx/sniper_mode_high_tone.wav
 313147950 Weapons_new/Wpn_arcade/01_Auto/Far/blitz_wpn_ext_auto_far_01.wav
 313236388 Hits/surface_hits/surface/surface_hits_metal_fall_03.wav
+313609181 Events/Halloween_2018/ev_halloween_2018_debris_03.wav
 315059861 Hits_new/HE/not_pirce/huge/blitz_hit_ext_he_no_pierce_huge_03.wav
 315220599 Loginscreen/Loginscreen_2021/login_drone_music_loop_01.wav
 315224221 Ambient/Maps_amb/Map_12_malinovka/crow_07.wav
@@ -1283,6 +1328,8 @@
 318880769 Engines/usa/lt/sherman_accel_long_05.wav
 319153687 Engines/uk/ht/m60a3_accel_05.wav
 319188036 Engines/uk/ht/m60a3_start_01.wav
+319339134 UI/Fx/shine_result_1.wav
+319418573 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_02.wav
 319870674 Objects_basic/Tent_basic/tent_02_basic.wav
 320073281 Hits_new/Crit_module_destruction_3P/huge/blitz_hit_ext_he_huge_mdl_dstr_3p_03.wav
 320167979 Events/NY_2024/ny_2024_music_drone_02.wav
@@ -1293,6 +1340,7 @@
 321472235 Tracks/loops/t05_stop_08_basic.wav
 321758426 Hits/surface_hits/surface/surface_hits_sand_fall_03.wav
 321847367 Hits_new/Crit_module_destruction_1P/small/blitz_hit_ext_ap_small_mdl_dstr_01.wav
+321857893 Events/NC_2026/tent_wind_09.wav
 322190344 Ability/Halloween_2021/Healer/Boss_mode_2021_heal_shield_loop_02.wav
 322370113 Objects/Fence/Wood_fence_light/fence_light_wood_04.wav
 322477359 Tracks/loops/bt7_speed5.wav
@@ -1323,6 +1371,7 @@
 328741226 Hangar/Hangar_2_0/sfx/besoboy/cust_besoboy_voc_01.wav
 328847234 Weapons_new/Wpn_arcade/07_Huge_extra/Close/blitz_wpn_ext_huge_extra_close_02.wav
 329090115 Objects/Wood/Wood_door/plant_door_glass_crash_01.wav
+329128327 Events/NC_2026/hawk_03.wav
 329143664 Hits_new/HC/not_pirce/small/blitz_hit_int_hc_no_pierce_small_02.wav
 329660275 UI_basic/Buttons/bz_out.wav
 329691017 Tracks/roughness/roughness_heavy_tank.wav
@@ -1333,9 +1382,11 @@
 331132672 Tracks/surfaces/tanks_treads_surfaces_water_moving.wav
 331415356 Ambient/Generic_amb/Nature/Birds/seagull_far_01.wav
 331663515 Hits/surface_hits/hits/surface_hits_large_soft_02.wav
+331664644 Events/NC_2026/rocks_02_01.wav
 331777633 Ambient/Maps_amb/Map_25_canyon/canyon_eagles_03.wav
 331916806 Ambient/Combat_atmosphere/Weapons/Automatic/automatic_01.wav
 332055054 Music/Music_Hangar/A/melody/blitz_music_hng_main_a_ melody_01_brass_full_5bar.wav
+332369315 Events/NC_2026/rocks_02_04.wav
 333047118 Music/Music_Hangar/A/melody/blitz_music_hng_main_a_ melody_03_brass_2bar.wav
 333455736 Hits_new/Pc_npc/Medium/HE_medium/HE_medium_no_pierce/blitz_hit_ext_he_no_pierce_medium_3p_01.wav
 333615208 Engines/usa/lt/sherman_accel_long_07.wav
@@ -1410,6 +1461,7 @@
 351917921 Objects_basic/Treefall_basic/Treefall_down_basic/treefall_down_04_basic.wav
 351959858 Hits_new/Pc_npc/Huge/AP_huge/AP_huge_ricochet/blitz_hit_ext_ap_ricochet_huge_3p_01.wav
 352008221 Hits/surface_hits/surface/surface_hits_snow_fall_03.wav
+352123741 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_01.wav
 352501990 Ambient/Maps_amb/Map_16_holland_hl/16_hl_amb_airship_expl_small_04.wav
 352573324 Engines/other/electric/electric_highrpm_01.wav
 353384356 Engines/de/tractor/hetzer_midrpm_01.wav
@@ -1448,6 +1500,7 @@
 362865392 Engines/usa/lt/sherman_start_01.wav
 363218848 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_not_pierce/ap_armor_not_pierce_medium_02.wav
 363320160 Ambient/General/wood/firewood/wood_firewood_low_impact_03.wav
+363345630 Events/NC_2026/tent_wind_06.wav
 363625849 Objects/Metal/Metal_construction/metal_callbox_01.wav
 364797382 Ambient/General/objects/fence/beam/fence_beam_high_impact_02.wav
 365067810 Engines/uk/tractor/m5_highrpm_01.wav
@@ -1473,6 +1526,7 @@
 368381616 Tracks/transmission/dev_06_basic.wav
 368411695 Events/NY_2026/ambience/confetti/confetti_x_mas_tree_02.wav
 368486186 Engines/usa/tractor/priest_accel_04.wav
+368546625 Hangar/Hangar_Platoon/hng_pltn_amb_turret_attack_02.wav
 368580868 Ambient/General/metal/barrel_small/obj_dest_metal_barrel_sml_03.wav
 368679979 Music/Music_Maps_Prebattle/load_screen_new/Molendejk.wav
 368770795 Weapons_new/Wpn_arcade/04_Main/Close/blitz_wpn_ext_main_close_01.wav
@@ -1587,6 +1641,7 @@
 397470077 Engines/uk/lt/m3a1_midrpm_04.wav
 397504695 Objects_basic/Treefall_basic/Treefall_creak_basic/treefall_creak_03_basic.wav
 397532285 Objects_basic/Wood_pillar_basic/Woodpillar_down_basic/pole_falling_04_basic.wav
+398049573 Events/NC_2026/hawk_04.wav
 398758803 Music/Music_Maps_Prebattle/load_screen_new/Lagoon.wav
 399320646 Events/Birthday_2025_hangar_party/amb/tir/hng_25_tir_voc_04.wav
 399558028 Ambient/General_obj/house/amb_obj_house_interior_03.wav
@@ -1607,6 +1662,7 @@
 402392542 Engines/usa/tractor/priest_highrpm_03.wav
 402877348 Engines/furious/basic_pack/accel_short_11_basic.wav
 403388529 Objects_basic/Boards_basic/toilet_04_basic.wav
+403498715 Events/NC_2026/amb_wind_desert_sand_metal_05.wav
 403845334 Objects/Fence/Metal_fence_forged/metal_fence_forged_04.wav
 404679645 UI/Battle_Results/result_ui_personal_epic_medal_6.wav
 404838615 Hits_new/Crit_module_destruction_3P/huge/blitz_hit_ext_ap_huge_mdl_dstr_3p_02.wav
@@ -1616,6 +1672,7 @@
 405702088 Objects_basic/Treefall_basic/Treefall_down_basic/treefall_down_06_basic.wav
 405756172 Ambient/Maps_amb/Map_16_holland_hl/Blitz_map_16_holland_amb_alarm.wav
 406086438 Hangar/Hangar_1_0/AMB/Normal/Repair_fx/hangar_FX_11.wav
+406190383 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_05.wav
 406255585 Events/Halloween_2025_hangar/amb_crane/hlw_hg_amb_crane_creacks.wav
 406295331 Engines/ussr/lt/bt7_lowrpm_01.wav
 406391937 Ambient/Maps_amb/Map_06_rudniki/crickets_03.wav
@@ -1629,8 +1686,10 @@
 408491558 Hits_new/HC/pierce/medium/blitz_hit_ext_hc_pierce_medium_02.wav
 408575413 Engines/de/ht/pz4_midrpm_04.wav
 409487076 Objects/Wood/Wood_door/plant_door_crash_01.wav
+409788237 Weapons_new/Wpn_shot_layer/Last_shot/blitz_shell_shot_last_01.wav
 409861804 Ambient/Maps_amb/Map_33_neptune/plane_crash_flight.wav
 410042550 Engines/usa/st/m4a1_lowrpm_01.wav
+410824661 Events/NC_2026/amb_wind_desert_sand_metal_02.wav
 410943083 Engines/usa/lt/sherman_deccel_long_04.wav
 411261894 Weapons_new/Wpn_arcade/07_Huge_extra/Far/blitz_wpn_ext_huge_extra_far_03.wav
 411418108 Hangar/Hangar_2_0/weather/owl/hgr_amb_owl_b_02.wav
@@ -1647,7 +1706,9 @@
 416284921 Ambient/Maps_amb/Map_19_himmelsdorf/wind_winter_01.wav
 417035452 Music/Music_Hangar/waiting_screen/snare_roll.wav
 417254042 Events/Halloween_2025_hangar_music/hell_25_drone_bass_05.wav
+417451980 Hangar/Garage_gear/snowmobile/dog_02.wav
 417553648 Objects_basic/Boards_basic/toilet_03_basic.wav
+417728132 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_03.wav
 417806784 Explosions/expl_tanks_2_0/tank_expl_bk_tone_01.wav
 418318550 Music/Music_Hangar/B/bass/blitz_music_hng_main_b_bass_02.wav
 418330932 Engines/other/electric/electric_highrpm_01.wav
@@ -1672,6 +1733,7 @@
 423084196 Ambient/Maps_amb/Map_14_port/Dog_02.wav
 423186273 Tracks/loops/bt7_speed6.wav
 423315975 Ambient/Generic_amb/Wind/wind_desert.wav
+423339021 Hangar/Hangar_Platoon/amb_ghust_12.wav
 423392098 Hits_new/AP/not_pierce/small/bliz_hit_int_ap_no_pierce_small_04.wav
 423615879 Hits_new/HC/pierce/huge/blitz_hit_ext_hc_pierce_huge_01.wav
 423852655 Hits_new/Hiss_HC/int_1p_hiss_hc_01.wav
@@ -1912,6 +1974,7 @@
 481869615 Hits/Hit_armor/tank_hits/he/he_hits_critical/he_critical_hit_huge_01.wav
 482127920 Hits_new/Pc_npc/Huge/HC_huge/HC_huge_pierce/blitz_hit_ext_hc_pierce_huge_3p_03.wav
 482244274 Hangar/Tape_news/tape_news_jingle.wav
+482414194 Events/Halloween_2025/blitz_ev_hng_hlw_2025_howl_03.wav
 482809843 Objects/Fence/Stone_wood/fence_stone_wood_02.wav
 483586670 Hangar/Hangar_2_0/weather/golden_eagle/hgr_amb_golden_eagle_03.wav
 483667574 Engines/uk/st/valen_stop_01.wav
@@ -1962,6 +2025,7 @@
 494412740 Weapons_new/Wpn_sniper/08_Main_shotgun/MB_shot_sniper_01.wav
 494768143 Music/Music_Hangar/SFX/blitz_music_hng_main_sfx_26.wav
 494968675 Hits_new/Ricochet/ricochet_small/blitz_hits_int_ricochet_small_04.wav
+494974662 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_bark_01.wav
 495174345 Hits_new/HC/pierce/small/blitz_hit_ext_hc_pierce_small_02.wav
 495313416 Ambient/General/ice/amb_ice_crack_2D_02.wav
 495778595 UI/Buttons/component_install_01.wav
@@ -2035,7 +2099,9 @@
 510643129 Engines/uk/tractor/m5_midrpm_01.wav
 510835495 Weapon/10_shot_tailings/shot_tail_large_04.wav
 511390327 Events/Halloween_2024_hangar/Oligarkh/Oligarkh_novgorod_01.wav
+511404542 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_idle_02.wav
 511629513 Engines/usa/tractor/priest_idle_03.wav
+511835233 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_bark_03.wav
 512183735 Engines/ussr/lt/bt7_accel_03.wav
 512516034 Collision/collision_surface/water_splash_heavy_03.wav
 512807589 UI/Battle_Results/Result_flat line_1.wav
@@ -2060,6 +2126,7 @@
 517428806 Tracks/loops/t05_start_02_basic.wav
 517660463 Events/NY_2026/music/ny_04/04_celesta_01.wav
 517721313 Ambient/Maps_amb/Map_19_himmelsdorf/plane_03.wav
+517807999 Events/NC_2026/rocks_02_02.wav
 517853626 Hangar/Hangar_2_0/hgr_amb_tape_recorder_on.wav
 517855926 Ambient/General_obj/planes/plane_cls_var_01.wav
 518027713 Music/Music_Hangar/SFX/blitz_music_hng_main_sfx_13.wav
@@ -2090,6 +2157,7 @@
 523604715 Objects_basic/Boards_basic/toilet_06_basic.wav
 523665111 Hits/inside/hit_inside_not_pierce_02_basic.wav
 524024837 Hits/surface_hits/surface/surface_hits_wood_fall_02.wav
+524368395 Hangar/Hangar_Platoon/hng_pltn_amb_trees_04.wav
 524420297 Engines/uk/tractor/m5_idle_02.wav
 524515552 Explosions/expl_tanks/expl_far_start_04.wav
 524944642 Music/Music_Hangar/A/melody/blitz_music_hng_main_a_ melody_03_brass.wav
@@ -2121,6 +2189,7 @@
 530108961 Engines/uk/tractor/m5_deccel_04.wav
 530984918 Hits_new/AP/not_pierce/medium/blitz_hit_int_ap_no_pierce_medium_01.wav
 531169508 Tracks/transmission/dev_06.wav
+532224721 Events/Halloween_2018/ev_halloween_2018_debris_02.wav
 532239962 Engines/de/tractor/hetzer_accel_03.wav
 532361166 Engines/de/st/lt38_stop.wav
 532508453 Tracks/loops/t08_20_01.wav
@@ -2130,6 +2199,8 @@
 533315718 Ambient/General/wood/tree/tree_down/amb_tree_down_01.wav
 533332128 UI_basic/Battle_UI/Base_Capture/capture_tick_04.wav
 533349950 Ambient/General_obj/birds/goldfinch/goldfinch_02.wav
+533595690 Hangar/Garage_gear/snowmobile/blitz_hangar_gg_snowmobile_init.wav
+533787730 Events/Halloween_2018/ev_halloween_2018_debris_04.wav
 534242999 Hangar/Hangar_2_0/tape_bass_01.wav
 534345349 Engines/ussr/st/High_RPM_Loop_3s.wav
 534396114 Objects/Fence/Stone/stone_crash_mid_05.wav
@@ -2145,6 +2216,7 @@
 535922163 Music/Music_Hangar/A/brass/blitz_music_hng_main_a_brass_01_01_2bar_and_6bar.wav
 536124080 Hangar/Hangar_2_0/hgr_amb_car_03.wav
 536344792 Hangar/Hangar_Tutorial_2021/Planes_rudniki/plane_03.wav
+536596239 Hangar/Hangar_Platoon/hng_pltn_amb_car.wav
 536850100 Hangar/Hangar_2_0/sfx/besoboy/cust_besoboy_voc_03.wav
 536901880 Hits_new/Hiss_HC/int_1p_hiss_hc_04.wav
 536902810 Objects/Glass/obj_glass_md_02.wav
@@ -2183,6 +2255,7 @@
 544969057 Engines/ussr/ht/kv85_deccel_01.wav
 545871532 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_huge_02.wav
 546037820 Engines/ussr/lt/bt7_lowrpm_02.wav
+547126010 Events/Halloween_2018/ev_halloween_2018_debris_01.wav
 547904361 Ambient/General/wood/wooden_box/wooden_box_dest_high_impact_01.wav
 548206396 Music/Music_Hangar/A/melody/blitz_music_hng_main_a_ melody_01_x2_woods_3bar.wav
 548319644 Hangar/Hangar_1_0/AMB/Simple/Hammer/hammer_01.wav
@@ -2262,9 +2335,11 @@
 563970030 Ability/Movable screens/Other_LV/other_armor_LV_90_cls.wav
 564387729 Tracks/loops/t05_stop_01_basic.wav
 564473327 UI_basic/Chat/chat_squad.wav
+564589701 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_02.wav
 564738563 Engines/usa/st/m4a1_midrpm_05.wav
 564819713 Hits_new/Pc_npc/Huge/AP_huge/AP_huge_pierce/blitz_hit_ext_ap_pierce_huge_3p_01.wav
 564935749 Music/Music_Maps_Prebattle/load_screen_new/Golden_Valley.wav
+565052588 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_10.wav
 565566157 Hangar/Hangar_2_0/sfx/gc_carriage_theater/gc_carriage_theater_01.wav
 565731446 Engines/ussr/st/deccel_short_01.wav
 565812554 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_not_pierce/ap_armor_not_pierce_huge_02.wav
@@ -2329,10 +2404,12 @@
 578917606 Hits_new/Crit_module_destruction_3P/large/blitz_hit_ext_he_large_mdl_dstr_3p_02.wav
 579115239 Engines/uk/lt/m3a1_highrpm_03.wav
 579387637 Engines/usa/st/m4a1_accel_05.wav
+579898789 Events/WD_collab_2025/blitz_amb_hng_wd_25_insect_04.wav
 580106203 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_large_01.wav
 580282288 Weapons_new/Wpn_sniper/06_Huge/internal/blitz_wpn_int_huge_01.wav
 580282760 Explosions/expl_tanks/expl_mid_start_05.wav
 580515357 Weapons_new/Wpn_sniper/06_Huge/shell/blitz_wpn_int_huge_shells_01.wav
+580828157 Events/NC_2026/tent_wind_04.wav
 581205386 Collision/collision_tanks/tanks_tanks_physics_common_tank_light_hit_01.wav
 581517816 Engines/usa/ht/jackson_start_03.wav
 581615432 UI_basic/Battle_UI/howitzer_load_03_1P5.wav
@@ -2366,6 +2443,7 @@
 588361769 Ambient/Maps_amb/Map_04_medvedkovo/big_plane.wav
 588905782 Hangar/Tape_news/tape_first_news/tape_news_short_08.wav
 589116144 Ambient/General/objects/haystack/haystack_dest_low_impact_01.wav
+589528435 Events/NC_2026/tent_wind_07.wav
 589843484 Hits_new/AP/not_pierce/medium/blitz_hit_ext_ap_no_pierce_medium_01.wav
 590432692 Hits/Hit_armor/tank_hits/ap/ap_hits_critical/ap_critical_hit_small_02.wav
 590622498 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_small_04.wav
@@ -2426,6 +2504,7 @@
 604926873 Events/Halloween_2024_hangar/hgr_church_2024_02.wav
 604951697 Hangar/Hangar_1_0/AMB/Normal/Work_fx/work_11.wav
 605043069 Hangar/Hangar_2_0/hgr_amb_dron.wav
+605051963 Hangar/Garage_gear/snowmobile/dog_01.wav
 605269390 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_pierce/hc_armor_pierce_large_01.wav
 605803908 Engines/de/st/lt38_accel_short_04.wav
 605828056 Hangar/Hangar_2_0/hgr_amb_tape_recorder_loop.wav
@@ -2433,6 +2512,7 @@
 606783937 Hangar/Hangar_2_0/sfx/wolf/wolf_hng_anim_sneaking.wav
 607227519 Hits_new/Ricochet/ricochet_small/blitz_hits_ext_ricochet_small_05.wav
 608013456 Ambient/General_obj/planes/plane_cls_02.wav
+608437913 Events/NC_2026/amb_wind_desert_sand_metal_03.wav
 609068735 Ambient/Maps_amb/Map_14_port/ship_horn_far_03.wav
 609107855 UI_basic/Buttons/premialization_on.wav
 609308954 Hits_new/Pc_npc/Large/HC_large/HC_large_pierce/blitz_hit_ext_hc_pierce_large_3p_01.wav
@@ -2479,6 +2559,7 @@
 619932350 Hangar/Hangar_24/hng_amb_hall_drone_02.wav
 620139355 Events/NY_2026/ambience/snowman/snowman_anim_0.wav
 620270114 Engines/de/lt/pz4_deccel_short_02.wav
+620286081 Events/NC_2026/tent_wind_01.wav
 620309740 Engines/usa/ht/jackson_highrpm_03.wav
 620579992 Ambient/General/objects/haystack/haystack_dest_low_impact_03.wav
 620789491 Events/NY_2026/recorder/NY_2026_tape_voc_04.wav
@@ -2493,6 +2574,7 @@
 622761062 Objects_basic/Car_corps_basic/car_corps_04_basic.wav
 623384227 Hangar/Hangar_2_0/tape_synth_01.wav
 623417919 Hits_new/Crit_module_destruction_1P/large/blitz_hit_ext_he_large_mdl_dstr_01.wav
+623491715 Hangar/Hangar_Platoon/hng_pltn_amb_insects_02.wav
 623719381 Objects/Metal/Metal_construction/metal_fence_02.wav
 623954103 Ambient/General/explosion/amb_expl_big_cls_01.wav
 623975398 Hits_new/Pc_npc/Medium/HE_medium/HE_medium_no_pierce/blitz_hit_ext_he_no_pierce_medium_3p_03.wav
@@ -2566,6 +2648,7 @@
 638836617 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_huge_02.wav
 639502027 Tracks/loops/t08_stop_01.wav
 639540065 Ambient/General_obj/birds/amb_bird_north_06.wav
+639725310 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_variation_01.wav
 639844320 Hits_new/Pc_npc/Small/HE_small/HE_small_pierce/blitz_hit_ext_he_pierce_small_3p_01.wav
 640213568 Music/Music_Maps_Prebattle/load_screen_new/Desert_sand.wav
 640588194 Events/NY_2022/UI_ny_chest_sphere/ny_2022_chestball_open.wav
@@ -2638,6 +2721,7 @@
 658504812 Ambient/Generic_amb/Nature/Birds/seagull_01.wav
 658958586 Engines/ussr/st/accel_short_01.wav
 659005896 Engines/other/electric/electric_lowrpm_02.wav
+659307080 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_bark_02.wav
 659513253 Events/May_9_2024/ev_9may_2024_wind_gust_03.wav
 659558008 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_large_02.wav
 659693901 Ambient/General/wood/wood_barrel/obj_dstr_wood_barrel_02.wav
@@ -2721,6 +2805,7 @@
 680084169 Engines/uk/ht/m60a3_stop_01.wav
 680258289 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_main_01.wav
 680464329 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_huge_01.wav
+680478081 Hangar/Hangar_Platoon/hng_pltn_amb_work_01.wav
 680869761 Events/Halloween_2025_hangar/amb_crane/hlw_hg_amb_crane_2.wav
 680939415 Hangar/Hangar_2_0/hgr_amb_tape_recorder_on.wav
 680945491 UI_basic/Chat/chat_all.wav
@@ -2767,6 +2852,7 @@
 690222942 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_large_01.wav
 690422613 Events/NY_2026/ambience/main_door_open.wav
 690981906 UI_basic/Battle_UI/drowning_alarm/ui_water_death_sniper.wav
+691122292 Hangar/Hangar_Platoon/hng_pltn_amb_voices_03.wav
 691354654 Ambient/Maps_amb/Map_24_milbase/ship_gun_fire_03.wav
 691706959 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_pierce/hc_armor_pierce_large_03.wav
 691843778 Engines/ussr/lt/bt7_highrpm_01.wav
@@ -2812,6 +2898,7 @@
 702066378 Tracks/loops/t08_stop_02.wav
 702611292 Ambient/General/explosion/amb_expl_big_mid_02.wav
 702867186 Engines/de/tractor/hetzer_midrpm_01.wav
+702956854 Hangar/Hangar_2_0/room_corner/blitz_ev_hng_ssn_03_obj_tmnt_start_01.wav
 702964517 Ambient/Maps_amb/Map_04_medvedkovo/winter_crow_03.wav
 703776464 Engines/uk/lt/m3a1_deccel_07.wav
 703881351 Hits/hit_far/hit_far_06_basic.wav
@@ -2835,6 +2922,7 @@
 710624553 Hits_new/Pc_npc/Large/AP_large/AP_large_no_pierce/blitz_hit_ext_ap_no_pierce_large_3p_03.wav
 710889513 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_medium_01.wav
 711059939 Engines/de/st/lt38_turning_02.wav
+711234674 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_09.wav
 711788635 Engines/de/lt/pz4_midrpm_02.wav
 712033318 Ambient/Maps_amb/Map_09_savanna/insects_02.wav
 712246548 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_medium_02.wav
@@ -2846,6 +2934,8 @@
 713781443 Events/Halloween_2025_hangar/hg_spider_big_2.wav
 713872546 Events/NY_2026/recorder/NY_2026_tape_voc_01.wav
 714163136 Engines/de/tractor/hetzer_deccel_05.wav
+714194826 Events/NC_2026/amb_wind_desert_sand_metal_06.wav
+715007811 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_03.wav
 715465646 Ambient/Maps_amb/Map_21_mountain/big_barrel_stress_02.wav
 715539265 Objects/Wood/Wood_door/plant_door_crash_02.wav
 715852224 Tracks/loops/t44_25kmh.wav
@@ -2916,6 +3006,7 @@
 731329698 Engines/uk/lt/m3a1_deccel_02.wav
 731380709 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_medium_02.wav
 731602334 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_small_04.wav
+731692954 Hangar/Garage_gear/snowmobile/dog_03.wav
 731732932 Hangar/Hangar_2_0/hgr_amb_tape_recorder_off.wav
 731791987 Hangar/Hangar_Tutorial_2021/Planes_rudniki/plane_05.wav
 732260715 Engines/uk/tractor/m5_idle_04.wav
@@ -2929,6 +3020,7 @@
 733399567 Weapons_new/Wpn_sniper/05_Large/internal/wpn_int_large_close_dual_01.wav
 733504619 Ambient/Maps_amb/Map_12_malinovka/mill_spinning.wav
 733846720 Ability/Movable screens/armor_oth28_sturmfeur_2.wav
+733971107 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_07.wav
 734160033 Hits/surface_hits/surface/surface_hits_sand_fall_01.wav
 734816534 Events/Halloween_2024_hangar/Oligarkh/Oligarkh_novgorod_01.wav
 734858929 Hangar/Hangar_Tutorial_2021/Engines/m4a1_start_01_hangar.wav
@@ -3032,8 +3124,10 @@
 759331716 Events/NY_2022/fireworks_part_01.wav
 759831652 Events/Halloween_2025_hangar/amb_crane/hlw_hg_amb_crane_4.wav
 759844751 Weapons_new/Wpn_arcade/07_Huge_extra/Close/blitz_wpn_ext_huge_extra_close_05.wav
+760196949 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_11.wav
 760348499 Explosions/expl_tanks/expl_far_start_06.wav
 760602842 Ambient/General/objects/fence/stone/fence_stone_low_impact_03.wav
+760808561 Hangar/Hangar_Platoon/hng_pltn_amb_trees_05.wav
 760831259 Weapons_new/Wpn_arcade/07_Huge_extra/Close/blitz_wpn_ext_huge_extra_close_03.wav
 760852806 Hits_new/HE/not_pirce/medium/blitz_hit_ext_he_no_pierce_medium_01.wav
 761004108 Ability/Halloween_2019/Ability Berserk/hll_abl_berserk_loop_01.wav
@@ -3080,6 +3174,7 @@
 770295210 Hits_new/Pc_npc/Medium/AP_medium/AP_medium_no_pierce/blitz_hit_ext_ap_no_pierce_medium_3p_05.wav
 770619679 Tracks/loops/t44_10kmh.wav
 770700369 Events/NY_2025/ny_2025_fireworks_far_01.wav
+770771476 Events/NC_2026/tent_wind_11.wav
 771565292 Engines/de/lt/pz4_accel_long_01.wav
 772047731 Hits_new/AP/not_pierce/small/blitz_hits_ext_ap_no_pierce_small_03.wav
 772062170 Engines/de/ht/pz4_lowrpm_02.wav
@@ -3149,6 +3244,7 @@
 784682633 Events/Birthday_2025_hangar_party/music/hg_25_music_03.wav
 785736273 Hits_new/Pc_npc/Medium/HC_medium/HC_medium_no_pierce/blitz_hit_ext_hc_no_pierce_medium_3p_01.wav
 786166881 Engines/uk/ht/m60a3_accel_03.wav
+786430289 Hangar/Garage_gear/snowmobile/dog_03.wav
 786495906 Ambient/General_obj/birds/sparrow/sparrow_far_03.wav
 786561277 Ambient/Maps_amb/Map_09_savanna/drums_03.wav
 786582630 Engines/uk/tractor/m5_highrpm_02.wav
@@ -3167,6 +3263,7 @@
 791260249 Ambient/Maps_amb/Map_09_savanna/sand_shot_08.wav
 791826930 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_main_01.wav
 792017186 Hits_new/Pc_npc/Medium/AP_medium/AP_medium_ricochet/blitz_hit_ext_ap_ricochet_medium_3p_02.wav
+792028483 Hangar/Hangar_Platoon/hng_pltn_amb_voices_01.wav
 792132083 Music/Music_Hangar/A/melody/blitz_music_hng_main_a_ melody_02_woods_3bar.wav
 792147049 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_huge_01.wav
 792357382 Events/Halloween_2023_hangar/night_bird/hgr_hlwn_2023_amb_night_bird_04.wav
@@ -3179,6 +3276,7 @@
 794777268 Weapons_new/Wpn_sniper/01_Auto/shell/blitz_wpn_int_auto_shells_01.wav
 794952137 Hits_new/Pc_npc/Small/HE_small/HE_small_pierce/blitz_hit_ext_he_pierce_small_3p_05.wav
 794977065 Ambient/Generic_amb/Wind/wind_main_04.wav
+795245818 Hangar/Hangar_Platoon/hng_pltn_amb_work_05.wav
 795442300 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_medium_05.wav
 795526669 Engines/usa/ht/jackson_midrpm_05.wav
 796459259 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_main_02.wav
@@ -3187,6 +3285,8 @@
 797184855 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_medium_03.wav
 797571596 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_large_02.wav
 797585338 Events/NY_2021/NY_hangar_2021/AMB_house/House Stuff/AMB_kettlery_01.wav
+797744867 Events/NC_2026/amb_wind_desert_sand_metal_09.wav
+797842087 Events/NC_2026/blitz_ev_nc_hng_music_04_bpm_109_ver_03.wav
 798009360 Weapons_new/Wpn_arcade/03_Mid/Close/blitz_wpn_ext_mid_close_01.wav
 798180474 Hits_new/Hiss_HC/int_1p_hiss_hc_05.wav
 798326406 Weapons_new/Wpn_sniper/04_Main/shell/blitz_wpn_int_main_shells_01.wav
@@ -3198,6 +3298,7 @@
 800301412 Ambient/Maps_amb/Map_14_port/Horse_04.wav
 800389249 Weapons_new/Wpn_arcade/05_Large/Close/blitz_wpn_ext_large_close_03.wav
 800403975 Objects/Linen/Linen/linen_03.wav
+800455537 Events/NC_2026/rocks_02_03.wav
 800674789 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_not_pierce/ap_armor_not_pierce_main_04.wav
 801463452 Engines/uk/ht/m60a3_higrpm_02.wav
 801627646 UI_basic/Battle_UI/Base_Capture/capture_tick_03.wav
@@ -3254,6 +3355,7 @@
 817242381 Engines/de/lt/pz4_start.wav
 817766767 Hangar/Hangar_2_0/hgr_amb_manhole_close_03.wav
 817875893 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_small_01.wav
+817995783 Hangar/Hangar_Platoon/hng_pltn_amb_trees_02.wav
 818168960 UI/Battle_Results/result_ui_skip_medal.wav
 818210500 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_huge_03.wav
 819039661 Engines/ussr/st/Low_RPM_Loop_3s.wav
@@ -3261,6 +3363,7 @@
 819457379 Weapons_new/Wpn_sniper/06_Huge/internal/blitz_wpn_int_huge_02.wav
 819856917 Ambient/General_obj/planes/plane_mchg_mid_01.wav
 819876040 Engines/uk/ht/m60a3_higrpm_03.wav
+819890897 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_01.wav
 820318207 Hits_new/HE/pierce/medium/blitz_hit_ext_he_pierce_medium_02.wav
 820354071 Hangar/Tape_news/tape_first_news/tape_news_short_07.wav
 820762339 Engines/ussr/tractor/t38_highrpm_02.wav
@@ -3285,6 +3388,7 @@
 825982429 Events/NY_2026/music/ny_00/00_inter_viola_01.wav
 826275714 Music/Music_Hangar/waiting_screen/kick_reverce.wav
 826606143 Engines/usa/ht/jackson_midrpm_03.wav
+826894977 Hits_new/Crit_alarm/blitz_hit_crit_hvy_alarm_09_eq.wav
 827010535 Hits_new/Pc_npc/Huge/AP_huge/AP_huge_no_pierce/blitz_hit_ext_ap_no_pierce_huge_3p_03.wav
 827413625 Ambient/Maps_amb/Map_13_pliego/castanets_02.wav
 827627903 Ambient/Maps_amb/Map_04_medvedkovo/magpie_04.wav
@@ -3298,6 +3402,7 @@
 830683625 Music/Music_Hangar/A/bass/blitz_music_hng_main_a_bass_04_01.wav
 830793555 Ambient/Maps_amb/Map_21_mountain/aircraft_05.wav
 830824398 Ambient/Generic_amb/Nature/Birds/exotic_birds/objects_exotic_birds_4.wav
+831246721 Events/NC_2026/tent_wind_02.wav
 831638816 Ambient/Combat_atmosphere/Weapons/Automatic/automatic_short_10.wav
 831830539 Events/NY_2021/NY_hangar_2021/AMB_tent/Add_excitement/AMB_people_excitement_05.wav
 832040686 Hangar/Hangar_2_0/weather/hgr_amb_soft_rain.wav
@@ -3326,6 +3431,7 @@
 837209487 Engines/ussr/lt/bt7_highrpm_02.wav
 837220156 Hits_new/HE/not_pirce/medium/blitz_hit_ext_he_no_pierce_medium_05.wav
 837248689 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_main_03.wav
+837775865 Hangar/Hangar_Platoon/amb_ghust_05_stereo.wav
 838150852 Hangar/Hangar_2_0/weather/crows/hgr_amb_crows_07.wav
 838177641 Hangar/Tape_news/tape_first_news/tape_news_short_06.wav
 838417596 Ambient/Generic_amb/Water/Drops/amb_obj_drop_02.wav
@@ -3348,6 +3454,7 @@
 842156305 Events/NY_2025/music/ny_2025_music_01.wav
 842685213 UI_basic/Tutorial_2021/Tutorial_2021_Duplicated/tut_2021_ambient_wo_explosions.wav
 843967064 UI_basic/Buttons/start_battle.wav
+843996065 Weapons_new/Wpn_shot_layer/Penultimate_shot/blitz_notif_shell_penult_01.wav
 844395979 Events/NY_2021/NY_hangar_2021/Train/train_idle.wav
 844598157 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_small_05.wav
 845113839 UI/Gifts/ui_gift_open_02.wav
@@ -3398,8 +3505,10 @@
 853954516 Ability/Gun_cooling/hot_pt_shot_burst_01.wav
 854092518 Engines/uk/ht/m60a3_lowrpm_01.wav
 854125463 Events/Birthday_2025_hangar_party/amb/tir/hng_25_tir_voc_02.wav
+854189781 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_05.wav
 854348519 Hangar/Hangar_24/hng_amb_ins_box_metal_02.wav
 854358542 Engines/uk/st/valen_idle_01.wav
+854424759 Events/NC_2026/amb_wind_desert_sand_metal_04.wav
 855467213 Hits_new/Ricochet/ricochet_small/blitz_hits_int_ricochet_small_01.wav
 856421558 Hangar/Hangar_1_0/AMB/Normal/Work_fx/hammer_armor_03.wav
 856515512 Engines/ussr/tractor/t38_lowrpm_01.wav
@@ -3409,7 +3518,9 @@
 857273910 Ambient/General/metal/barbed_wire/barbed_wire_dest_02.wav
 857665430 Ability/Gun_cooling/hot_pt_shot_metal_01.wav
 858246900 Ambient/General_obj/metal/amb_metal_creack_hi_03.wav
+858622873 Events/NC_2026/blitz_ev_nc_hng_music_03_bpm_67_ver_04.wav
 858771809 Weapons_new/Wpn_arcade/06_Huge/Close/blitz_wpn_ext_huge_close_01.wav
+859284455 Events/NC_2026/amb_wind_desert_sand_metal_08.wav
 859796293 Ambient/Maps_amb/Map_19_himmelsdorf/oneshot_01.wav
 859797238 Engines/usa/lt/sherman_deccel_short_01.wav
 859887488 Engines/ussr/lt/bt7_midrpm_04.wav
@@ -3436,6 +3547,7 @@
 865368038 Weapons_new/Wpn_sniper/02_Small/internal/blitz_wpn_int_small_04.wav
 865502103 Hangar/Hangar_1_0/AMB/Normal/Electric_fx/electric_01_reverb.wav
 865635694 Hits_new/AP/pierce/large/blitz_hits_ext_pierce_large_01.wav
+865714825 Events/NC_2026/spaseship_close_01.wav
 865859817 Ambient/Maps_amb/Map_01_mars/amb_big_computer.wav
 866053890 Hits_new/Ricochet/ricochet_large/blitz_hits_ext_ricochet_large_05.wav
 866128080 Engines/ussr/ht/kv85_midrpm_01.wav
@@ -3492,6 +3604,7 @@
 875494290 Hits_new/Pc_npc/Small/HE_small/HE_small_pierce/blitz_hit_ext_he_pierce_small_3p_02.wav
 875503020 UI/Buttons/module_install_01.wav
 875899984 Ambient/Maps_amb/Map_19_himmelsdorf/amb_himm_pvo_cls_01.wav
+876406383 Events/NC_2026/hawk_01.wav
 876515218 Ability/Halloween_2018/perk_moonwalk.wav
 876599816 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_huge_03.wav
 877291457 Ambient/Generic_amb/Nature/Birds/exotic_birds/birds_jungle_04.wav
@@ -3510,12 +3623,14 @@
 879896132 Hits/Hit_armor/tank_hits/he/he_hits_armor_not_pierce/he_armor_not_pierce_huge_03.wav
 879924615 Tracks/loops/t08_05_01.wav
 880048728 UI_basic/Tutorial_2021/Tutorial_2021_Login_Screen/tut_login_camera_fly_whoosh.wav
+880141929 Hangar/Hangar_Platoon/hng_pltn_amb_work_02.wav
 880180844 Tracks/loops/t08_start_05.wav
 880509864 Engines/de/ht/pz4_accel_02.wav
 880580630 Engines/ussr/lt/bt7_deccel_01.wav
 880656379 Hits_new/Hiss_HC/int_1p_hiss_hc_02.wav
 881016673 UI/Battle_Results/result_whoosh/post_battle_defeat.wav
 881261795 Tracks/transmission/dev_07.wav
+881302395 Events/NC_2026/amb_wind_desert_sand_metal_01.wav
 882733464 Hits_new/Crit_module_destruction_1P/large/blitz_hit_ext_ap_large_mdl_dstr_03.wav
 883092326 Hits_new/AP/not_pierce/large/blitz_hits_ext_ap_no_pierce_large_03.wav
 883113522 Hits_new/Pc_npc/Small/HC_small/HC_small_no_pierce/blitz_hit_ext_hc_no_pierce_small_3p_05.wav
@@ -3538,6 +3653,7 @@
 887680834 Hits_new/Crit_module_destruction_3P/huge/blitz_hit_ext_hc_huge_mdl_dstr_3p_02.wav
 887913728 Engines/usa/st/m4a1_idle_02.wav
 887942393 Weapons_new/Wpn_sniper/05_Large/internal/wpn_int_large_close_dual_02.wav
+888037191 Hangar/Garage_gear/snowmobile/blitz_snowmobile_touch.wav
 888128841 Events/NY_2021/NY_hangar_2021/AMB_house/House Stuff/AMB_kettlery_03.wav
 888515836 Explosions/expl_tanks_2_0/tank_expl_mid_body_01.wav
 889417605 Hangar/Hangar_2_0/weather/hgr_amb_crickets.wav
@@ -3560,6 +3676,7 @@
 892550130 Events/Halloween_2024_hangar/Oligarkh/Konetz cut versions 01.wav
 892558320 Engines/ussr/tractor/t38_lowrpm_02.wav
 892567242 Ambient_basic/Map_15_ordeal/voice_ordeal_02.wav
+892682246 Hangar/Hangar_Platoon/amb_ghust_06_stereo.wav
 892860500 Hits_new/AP/pierce/small/blitz_hit_ext_ap_pierce_small_07.wav
 893097001 Tracks/surfaces/ht/tanks_treads_heavy_tank_moving_normal_hard_surface.wav
 893115485 Objects/Wood/Pole_laying/pole_laying_01.wav
@@ -3570,12 +3687,14 @@
 893760025 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_pierce/ap_armor_pierce_main_01.wav
 895057887 Ability/Rocket engine/npc_rocket_engine_work.wav
 895243916 UI/Gifts/ui_gift_open_01.wav
+895280077 Hangar/Hangar_Platoon/hng_pltn_amb_insects_01.wav
 895375928 Ambient/Maps_amb/Map_11_plant/amb_conveyor_loop.wav
 895573224 Music/Music_Hangar/A/brass/blitz_music_hng_main_a_brass_02.wav
 896366873 Customization/Skin_Customization/Skin_GB32_Tortoise/Skin_GB32_Tortoise_cake.wav
 896904802 Events/NY_2026/ambience/fireworks/fireworks_add_03.wav
 896924177 Ambient/Maps_amb/Map_05_amigosville/sawmill_01.wav
 897304885 Ambient/Maps_amb/Map_16_holland_hl/Blitz_map_16_holland_amb_bomb_expl_tail_01.wav
+897589202 Hangar/Hangar_Platoon/hng_pltn_amb_trees_01.wav
 897640674 Hits/Hit_armor/tank_hits/he/he_hits_armor_pierce/he_armor_pierce_small_05.wav
 897647378 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_huge_01.wav
 897655270 Hits_new/AP/pierce/small/blitz_hit_ext_ap_pierce_small_05.wav
@@ -3615,6 +3734,7 @@
 904057973 Hits_new/AP/pierce/small/blitz_hit_int_ap_pierce_small_06.wav
 904072391 Ambient/General_obj/birds/amb_bird_north_04.wav
 904220465 Hits/Hit_armor/tank_hits/ap/ap_hits_ricochet/ap_ricochet_small_01.wav
+904281335 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_05.wav
 904299789 Events/Halloween_2023_hangar/night_bird/hgr_hlwn_2023_amb_night_bird_05.wav
 904688001 Ambient/Maps_amb/Map_42_glacier/amb_glacier_combat_01.wav
 905191245 Events/Birthday_2025_hangar_party/amb/tir/hng_25_tir_rolling_loop.wav
@@ -3637,6 +3757,7 @@
 910428077 Hangar/Hangar_2_0/counter_glitch_04.wav
 911072670 Hits/surface_hits/surface/surface_hits_ground_fall_01_basic.wav
 911120839 Hangar/Hangar_1_0/AMB/Normal/Work_fx/hammer_armor_02.wav
+911588897 Events/Halloween_2025/blitz_ev_hng_hlw_2025_howl_04.wav
 911781003 Ambient/Generic_amb/Objects/Bell/big_bell_02.wav
 912160684 Ambient/Maps_amb/Map_04_medvedkovo/winter_crow_05.wav
 912231142 Events/NY_2026/music/ny_02/02_perc_jazz_drums.wav
@@ -3795,6 +3916,7 @@
 949977391 Hits/Hit_armor/tank_hits/ap/ap_hits_ricochet/ap_ricochet_main_02.wav
 950246278 Events/NY_2026/ambience/snowman/snowman_anim_5.wav
 950423189 Engines/de/tractor/hetzer_lowrpm_03.wav
+950488181 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_idle_01.wav
 950724108 Weapons_new/Wpn_arcade/02_Small/Mid/blitz_wpn_ext_small_mid_03.wav
 951147058 Ambient/Maps_amb/Map_33_neptune/zenitka_shot_02.wav
 951489794 UI/Battle_Royale/BRUI_ability_bar.wav
@@ -3805,6 +3927,7 @@
 953161219 Hangar/Hangar_2_0/weather/owl/hgr_amb_owl_twitter_06.wav
 953544128 Ambient/Maps_amb/Map_19_himmelsdorf/amb_himm_pvo_far_02.wav
 953804350 Ability/Rocket engine/rocket_engine_start_03.wav
+953847429 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_09.wav
 954945201 Objects_basic/Treefall_basic/Treefall_creak_basic/treefall_creak_01_basic.wav
 955128120 Engines/damaged/engine_damaged_04.wav
 955161572 Engines/ussr/tractor/t38_highrpm_04.wav
@@ -3849,6 +3972,7 @@
 963932786 Objects/Fence/Wood_fence_common/wood_fence_common_01.wav
 964027401 Engines/de/tractor/hetzer_deccel_01.wav
 964110115 Weapons_new/Wpn_arcade/05_Large/Mid/blitz_wpn_ext_large_mid_02.wav
+964208035 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_loop.wav
 964253346 Ambient/Maps_amb/Map_14_port/Horse_03.wav
 964375485 Hits_new/Pc_npc/Medium/HE_medium/HE_medium_pierce/blitz_hit_ext_he_pierce_medium_3p_02.wav
 964510590 Tracks/loops/bt7_speed4.wav
@@ -3898,6 +4022,7 @@
 974834520 Hits_new/HC/pierce/large/blitz_hit_int_hc_pierce_large_02.wav
 975213897 Hits_new/AP/not_pierce/large/blitz_hit_int_ap_no_pierce_large_04.wav
 975488037 Events/NY_2026/music/ny_02/02_snow_crash_01.wav
+975560672 Hangar/Hangar_Platoon/hng_pltn_amb_work_04.wav
 975764839 Ambient/Combat_atmosphere/Planes/plane_03.wav
 976370947 Events/NY_2026/music/ny_04/04_crotales_01.wav
 976446988 Weapons_new/Wpn_arcade/07_Huge_extra/Mid/blitz_wpn_ext_huge_extra_mid_03.wav
@@ -3931,6 +4056,7 @@
 982855829 Hits/Hit_armor/tank_hits/apcr/apcr_hits_ricochet/apcr_ricochet_huge_01.wav
 983146419 Hits_new/Pc_npc/Medium/AP_medium/AP_medium_ricochet/blitz_hit_ext_ap_ricochet_medium_3p_05.wav
 984931406 Ability/Gun_cooling/hot_pt_shot_metal_02.wav
+985105822 NY_2026/ev_ny_2026_chest_low_layer.wav
 985389908 Ambient/General_obj/planes/plane_far_var_02.wav
 985468923 Ambient/General/explosion/amb_expl_big_cls_dirt_02.wav
 985533267 Hits/Hit_armor/tank_hits/ap/ap_hits_armor_not_pierce/ap_armor_not_pierce_medium_01.wav
@@ -3949,6 +4075,7 @@
 988216654 Engines/de/ht/pz4_start_01.wav
 988584668 Hangar/Hangar_24/hng_amb_ins_air_burst_02.wav
 988608808 Ambient/Generic_amb/Nature/Birds/seagull_far_02.wav
+988632377 Events/Halloween_2022/hlwn_2022_hangar/sand/blitz_event_hng_hlwn_2022_sand_06.wav
 989396657 UI_basic/Buttons/hint_02.wav
 989524067 Hits/Hit_armor/tank_hits/apcr/apcr_hits_armor_not_pierce/apcr_armor_not_pierce_medium_04.wav
 989560371 Engines/usa/tractor/priest_accel_03.wav
@@ -3982,11 +4109,13 @@
 994429208 Events/NY_2026/music/ny_03/03_inter_harp_01.wav
 994615544 Ambient/Generic_amb/Nature/Plants/tree_rustle_01.wav
 994865786 Events/NY_2026/ambience/snowman/snowman_anim_3.wav
+995087964 Hangar/Hangar_Platoon/amb_ghust_02_stereo.wav
 995108528 Engines/uk/st/valen_deccel_05.wav
 995162382 Hits_new/Pc_npc/Medium/AP_medium/AP_medium_pierce/blitz_hit_ext_ap_pierce_medium_3p_02.wav
 995349200 Ambient/Maps_amb/Map_14_port/Horse_02.wav
 995530974 Hits_new/HC/not_pirce/huge/blitz_hit_int_hc_no_pierce_huge_03.wav
 995846578 Engines/uk/lt/m3a1_highrpm_03.wav
+995978772 Hangar/Hangar_Platoon/hng_pltn_amb_turret_attack_01.wav
 995996625 UI/Battle_Pass/ui_gliss.wav
 996032280 Engines/de/st/lt38_mid_rpm_loop_02.wav
 996089462 Events/NY_2021/NY_hangar_2021/Train/train_stop.wav
@@ -4007,11 +4136,13 @@
 1000257529 Weapons_new/Wpn_arcade/02_Small/Close/blitz_wpn_ext_small_close_05.wav
 1000483228 UI/Battle_Results/result_chart_list_end.wav
 1000576665 Tracks/loops/t05_stop_06.wav
+1000990378 Hangar/Hangar_Platoon/hng_pltn_amb_voices_02.wav
 1001151537 Ambient/General/wood/burned_tree/burned_tree_dest_low_impact_01.wav
 1001294849 Engines/ussr/tractor/t38_highrpm_01.wav
 1001444033 Engines/usa/ht/jackson_stop_01.wav
 1001798328 Ambient/Maps_amb/Map_19_himmelsdorf/automatic_05.wav
 1002322898 Engines/ussr/tractor/t38_highrpm_01.wav
+1002441204 Hangar/Hangar_2_0/dog/blitz_ev_hng_ssn_02_st_03_amb_dog_idle_03.wav
 1002521286 UI/Buttons/dice_spin.wav
 1002722727 UI/Buttons/enter_01.wav
 1003074414 Engines/uk/st/valen_accel_05.wav
@@ -4042,6 +4173,7 @@
 1009216132 Events/NY_2021/NY_hangar_2021/AMB_house/Amb_people/amb_people_dinner_05.wav
 1010001552 Ability/Halloween_2019/Ability Berserk/hll_abl_berserk_02.wav
 1010246952 Hits_new/HE/pierce/medium/blitz_hit_int_he_pierce_medium_03.wav
+1010422923 Events/NC_2026/spaseship_close_03.wav
 1010474676 Weapons_new/Wpn_arcade/04_Main/Mid/blitz_wpn_ext_main_mid_03.wav
 1010513755 Ambient/General/wood/firewood/wood_firewood_low_impact_01.wav
 1010816382 Hits_new/AP/pierce/large/blitz_hit_int_ap_pierce_large_04.wav
@@ -4051,6 +4183,7 @@
 1011548066 Engines/other/electric/electric_midrpm_03.wav
 1012699371 Weapons_new/Wpn_arcade/01_Auto/Close/blitz_wpn_ext_auto_close_01.wav
 1012793615 Explosions/expl_tanks_2_0/tank_expl_close_01.wav
+1013026116 Hangar/Hangar_Platoon/hng_pltn_amb_trees_06.wav
 1013584802 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_not_pierce/hc_armor_not_pierce_main_04.wav
 1013656101 Explosions/expl_tanks/expl_close_02.wav
 1013676239 Objects/Glass/obj_glass_big_02.wav
@@ -4071,6 +4204,7 @@
 1016955349 Ambient/General_obj/fire/amb_fire_big_loop_01.wav
 1016955411 Music/Music_Hangar/waiting_screen/whoosh_hit.wav
 1016971224 Music/Music_Resultscreen/Victory.wav
+1017793753 Hangar/Hangar_Platoon/hng_pltn_amb_birds_01_04.wav
 1018164880 Engines/usa/lt/sherman_accel_long_06.wav
 1018365975 Hits/Hit_armor/tank_hits/hc/hc_hits_armor_pierce/hc_armor_pierce_small_05.wav
 1018664778 Hits_new/Pc_npc/Huge/HC_huge/HC_huge_no_pierce/blitz_hit_ext_hc_no_pierce_huge_3p_01.wav
@@ -4099,6 +4233,7 @@
 1028080777 Engines/de/tractor/hetzer_lowrpm_03.wav
 1028152694 Engines/uk/st/valen_accel_03.wav
 1029596468 Hits_new/Crit_module_destruction_3P/small/blitz_hit_ext_hc_small_mdl_dstr_3p_03.wav
+1029743741 Hangar/Hangar_Platoon/amb_ghust_09.wav
 1029765977 Objects_basic/Treefall_basic/Treefall_creak_basic/treefall_creak_01_basic.wav
 1029813265 Ambient/Maps_amb/Map_21_mountain/aircraft_04.wav
 1029876412 Ambient/Maps_amb/Map_24_milbase/ship_gun_fire_01.wav
@@ -4153,6 +4288,7 @@
 1044075927 Customization/Skin_Customization/R177_ISU_152K_BL10/skin_R177_ISU_152K_BL10_disassemble.wav
 1044199552 Engines/uk/lt/m3a1_accel_12.wav
 1044241236 Hangar/Hangar_2_0/walkie_talkie_01.wav
+1044525440 Hangar/Hangar_Platoon/amb_ghust_03_stereo.wav
 1044883003 Hangar/Hangar_2_0/hgr_amb_ammo_box_metal_01.wav
 1045227384 Hits_new/Pc_npc/Small/HE_small/HE_small_pierce/blitz_hit_ext_he_pierce_small_3p_03.wav
 1045624476 Hits/surface_hits/hits/surface_hits_fougasse_main_soft.wav
@@ -4189,6 +4325,7 @@
 1050323496 Hits/surface_hits/surface/surface_hits_sand_fall_01.wav
 1050406565 Tracks/loops/t05_start_02_basic.wav
 1050525261 Engines/de/st/lt38_mid_rpm_loop_02.wav
+1050760786 Hangar/Hangar_2_0/room_corner/blitz_ev_hng_ssn_03_obj_tmnt_touch_01.wav
 1050891486 Hits_new/HE/not_pirce/huge/blitz_hit_ext_he_no_pierce_huge_01.wav
 1050918356 Ability/Halloween_2018/perk_hunters_mark.wav
 1050918806 Ambient/Maps_amb/Map_09_savanna/wind_main_01.wav
@@ -4232,6 +4369,7 @@
 1060548456 Engines/uk/tractor/m5_midrpm_02.wav
 1061184059 UI_basic/Tutorial_2021/Tutorial_2021_UI_QLow/tut_ui_hang_progress_light.wav
 1061189511 Hits_new/Crit_module_destruction_3P/small/blitz_hit_ext_he_small_mdl_dstr_3p_01.wav
+1061235693 Hangar/Hangar_Platoon/hng_pltn_amb_birds_02_06.wav
 1061634611 Collision/collision_tanks/tanks_tanks_physics_common_tank_light_hit_10.wav
 1061673024 Ambient/Maps_amb/Map_28_rock/rock_birds_04.wav
 1062226412 Objects/Fence/Metal_fence/metal_fence_06.wav
