@@ -191,6 +191,12 @@ enum class Text : std::uint16_t {
     MainPreferences,
     PreferencesNavigation,
     PreferencesBreadcrumbs,
+    PreferencesAccent,
+    PreferencesAccentIris,
+    PreferencesAccentMint,
+    PreferencesAccentCoral,
+    PreferencesAccentBlue,
+    PreferencesVisualMode,
     MainSoundConverter,
     MainSystem,
     MainTheOpenBanksAndPackagesAs,
@@ -784,6 +790,10 @@ enum class Text : std::uint16_t {
 
     // Transport
     TransportClickToGoToThePlace,
+    TransportVisualWave,
+    TransportVisualSpectrum,
+    TransportVisualEnvelope,
+    TransportVisualSpectrumTip,
     TransportGroupDefault,
     TransportGroupState,
     TransportGroupStateTip,

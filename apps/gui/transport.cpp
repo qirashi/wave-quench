@@ -10,16 +10,19 @@
 #include "style.h"
 
 #include "audio/decoder.h"
+#include "audio/spectrum.h"
 #include "core/parallel.h"
 #include "icons/icons.h"
 
-#include <QHBoxLayout>
-#include <QGridLayout>
 #include <QButtonGroup>
+#include <QEvent>
 #include <QFrame>
-#include <QResizeEvent>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QResizeEvent>
+#include <QSettings>
 #include <QShortcut>
 #include <QSlider>
 #include <QTimer>
@@ -28,6 +31,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <functional>
@@ -38,6 +42,7 @@ namespace wq::gui {
 namespace {
 
 const QString kFollowKey = QStringLiteral("transport/playOnSelect");
+const QString kVisualModeKey = QStringLiteral("transport/visualMode");
 constexpr int kWaveBuckets = 200;
 constexpr int kMeterMs = 40;
 
@@ -45,22 +50,78 @@ constexpr std::size_t kWaveParts = 8;  // of a mix, made at once on several core
 
 using SoundMaker = std::function<std::unique_ptr<wq::audio::SoundSource>()>;
 
-// The loudest sample in each of the buckets [first, end) of the wave.
-void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end, std::vector<float>& peaks,
-               std::stop_token stop) {
+VisualMode load_visual_mode() {
+    const QString value = settings().value(kVisualModeKey).toString();
+    if (value == QLatin1StringView("spectrum")) {
+        return VisualMode::Spectrum;
+    }
+    if (value == QLatin1StringView("envelope")) {
+        return VisualMode::Envelope;
+    }
+    return VisualMode::Wave;
+}
+
+void save_visual_mode(VisualMode mode) {
+    const QString value = mode == VisualMode::Spectrum   ? QStringLiteral("spectrum")
+                          : mode == VisualMode::Envelope ? QStringLiteral("envelope")
+                                                         : QStringLiteral("wave");
+    settings().setValue(kVisualModeKey, value);
+}
+
+struct PartAnalysis {
+    std::array<float, wq::audio::kSpectrumBands> spectrum_sum{};
+    int fft_count = 0;
+};
+
+// Analyzes buckets [first, end) of the sound: left/right peak amplitude and
+// averaged FFT spectrum windows.
+void analyze_part(wq::audio::SoundSource& sound, std::size_t first, std::size_t end, std::vector<float>& peaks_left,
+                  std::vector<float>& peaks_right, std::size_t max_windows, PartAnalysis& part, std::stop_token stop) {
     const auto& format = sound.format();
+    if (format.channels <= 0) {
+        return;
+    }
     const auto total = std::max<std::int64_t>(format.samples, 1);
-    const auto buckets = static_cast<std::int64_t>(peaks.size());
+    const auto buckets = static_cast<std::int64_t>(peaks_left.size());
     const auto frame_of = [&](std::size_t bucket) {
         return (static_cast<std::int64_t>(bucket) * total + buckets - 1) / buckets;
     };
-    std::int64_t frame = frame_of(first);
+    const std::int64_t start_frame = frame_of(first);
+    std::int64_t frame = start_frame;
     const std::int64_t last = frame_of(end);
+    const std::int64_t span = std::max<std::int64_t>(last - start_frame, 1);
     if (frame > 0) {
         sound.seek(frame);
     }
+
     const auto channels = static_cast<std::size_t>(format.channels);
+    const float inv_channels = channels > 0 ? 1.0f / static_cast<float>(channels) : 1.0f;
     std::vector<float> buffer(4096 * channels);
+
+    const std::size_t fft_size = wq::audio::kSpectrumFftSize;
+    std::array<float, wq::audio::kSpectrumFftSize> fft_buf{};
+    std::size_t fft_fill = 0;
+    const auto window_target = static_cast<std::size_t>(std::max<std::size_t>(
+        1,
+        std::min<std::size_t>(max_windows, static_cast<std::size_t>(span / static_cast<std::int64_t>(fft_size)) + 1)));
+    const std::int64_t window_step = std::max<std::int64_t>(1, span / static_cast<std::int64_t>(window_target));
+    std::int64_t next_window = start_frame;
+    bool capturing = false;
+
+    const auto flush_fft = [&] {
+        if (fft_fill == 0) {
+            return;
+        }
+        const auto bands =
+            wq::audio::compute_spectrum(std::span<const float>(fft_buf).first(fft_fill), format.sample_rate);
+        for (std::size_t b = 0; b < wq::audio::kSpectrumBands; ++b) {
+            part.spectrum_sum[b] += bands[b];
+        }
+        ++part.fft_count;
+        fft_fill = 0;
+        capturing = false;
+    };
+
     while (frame < last && !stop.stop_requested()) {
         const auto want = static_cast<std::size_t>(std::min<std::int64_t>(4096, last - frame));
         const auto frames = sound.read(std::span(buffer).first(want * channels));
@@ -68,23 +129,54 @@ void add_peaks(wq::audio::SoundSource& sound, std::size_t first, std::size_t end
             break;
         }
         for (std::size_t i = 0; i < frames; ++i, ++frame) {
-            const auto bucket = std::clamp<std::int64_t>(frame * buckets / total, static_cast<std::int64_t>(first),
-                                                         static_cast<std::int64_t>(end) - 1);
-            auto& peak = peaks[static_cast<std::size_t>(bucket)];
+            const auto bucket = static_cast<std::size_t>(std::clamp<std::int64_t>(
+                frame * buckets / total, static_cast<std::int64_t>(first), static_cast<std::int64_t>(end) - 1));
+            float& peak_l = peaks_left[bucket];
+            float& peak_r = peaks_right[bucket];
+            float mono = 0.0f;
             for (std::size_t c = 0; c < channels; ++c) {
-                peak = std::max(peak, std::abs(buffer[i * channels + c]));
+                const float sample = buffer[i * channels + c];
+                const float abs_sample = std::abs(sample);
+                if (channels == 1 || c % 2 == 0) {
+                    peak_l = std::max(peak_l, abs_sample);
+                } else {
+                    peak_r = std::max(peak_r, abs_sample);
+                }
+                mono += sample;
+            }
+            if (channels == 1) {
+                peak_r = peak_l;
+            }
+            mono *= inv_channels;
+
+            if (!capturing && static_cast<std::size_t>(part.fft_count) < window_target && frame >= next_window) {
+                capturing = true;
+                fft_fill = 0;
+                next_window += window_step;
+            }
+            if (capturing) {
+                fft_buf[fft_fill++] = mono;
+                if (fft_fill == fft_size) {
+                    flush_fft();
+                }
             }
         }
     }
+
+    if (!stop.stop_requested() && capturing && fft_fill > 0) {
+        flush_fft();
+    }
 }
 
-// The loudest sample of each part of the sound, 0..1. On a worker thread; a
-// sound that can't be made has no wave (playing it reports why). A mix is
-// made in parts at once: it seeks without decoding.
-std::vector<float> wave_peaks(const SoundMaker& make, bool in_parts, std::stop_token stop) {
-    std::vector<float> peaks(kWaveBuckets, 0.0f);
+// Computes stereo L/R peaks, smoothed peak-contour envelope, and averaged
+// spectrum on a worker thread; a sound that can't be made returns empty data.
+WaveData analyze_wave(const SoundMaker& make, bool in_parts, std::stop_token stop) {
+    WaveData result;
+    std::vector<float> peaks_left(kWaveBuckets, 0.0f);
+    std::vector<float> peaks_right(kWaveBuckets, 0.0f);
     try {
         const std::size_t parts = in_parts ? kWaveParts : 1;
+        const std::size_t max_windows = parts == 1 ? 32 : 8;
         std::vector<std::unique_ptr<wq::audio::SoundSource>> sounds;
         for (std::size_t part = 0; part < parts; ++part) {
             if (stop.stop_requested()) {
@@ -96,19 +188,49 @@ std::vector<float> wave_peaks(const SoundMaker& make, bool in_parts, std::stop_t
             }
             sounds.push_back(std::move(sound));
         }
+        result.stereo = sounds.front()->format().channels > 1;
+        std::vector<PartAnalysis> part_results(parts);
         wq::parallel_for(
             parts,
             [&](std::size_t part) {
-                add_peaks(*sounds[part], part * kWaveBuckets / parts, (part + 1) * kWaveBuckets / parts, peaks, stop);
+                analyze_part(*sounds[part], part * kWaveBuckets / parts, (part + 1) * kWaveBuckets / parts, peaks_left,
+                             peaks_right, max_windows, part_results[part], stop);
             },
             stop);
+        if (stop.stop_requested()) {
+            return {};
+        }
+
+        std::vector<float> combined(kWaveBuckets, 0.0f);
+        for (std::size_t b = 0; b < kWaveBuckets; ++b) {
+            combined[b] = std::max(peaks_left[b], peaks_right[b]);
+        }
+        result.peaks_left = std::move(peaks_left);
+        result.peaks_right = std::move(peaks_right);
+        result.envelope = wq::audio::smooth_envelope(wq::audio::smooth_envelope(combined));
+
+        std::array<float, wq::audio::kSpectrumBands> spectrum_sum{};
+        int total_ffts = 0;
+        for (const auto& part : part_results) {
+            total_ffts += part.fft_count;
+            for (std::size_t b = 0; b < wq::audio::kSpectrumBands; ++b) {
+                spectrum_sum[b] += part.spectrum_sum[b];
+            }
+        }
+        if (total_ffts > 0) {
+            const float inv_count = 1.0f / static_cast<float>(total_ffts);
+            result.spectrum.resize(wq::audio::kSpectrumBands);
+            for (std::size_t b = 0; b < wq::audio::kSpectrumBands; ++b) {
+                result.spectrum[b] = spectrum_sum[b] * inv_count;
+            }
+        }
     } catch (const std::exception&) {
         return {};
     }
     if (stop.stop_requested()) {
         return {};
     }
-    return peaks;
+    return result;
 }
 
 }  // namespace
@@ -119,6 +241,15 @@ bool play_on_select() {
 
 void set_play_on_select(bool on) {
     settings().setValue(kFollowKey, on);
+}
+
+VisualMode visual_mode() {
+    return load_visual_mode();
+}
+
+void set_visual_mode(VisualMode mode) {
+    save_visual_mode(mode);
+    settings().sync();
 }
 
 Transport::Transport(Session& session, Playback& playback, QWidget* parent)
@@ -147,7 +278,9 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     update_summary();
 
     wave_ = new Waveform(this);
-    wave_->setMinimumHeight(44);
+    wave_->setMinimumHeight(52);
+    wave_->set_mode(load_visual_mode());
+    connect(wave_, &Waveform::mode_changed, this, [](VisualMode mode) { wq::gui::set_visual_mode(mode); });
     time_ = new QLabel(this);
     time_->setObjectName(QStringLiteral("muted"));
     time_->setFont(mono_font());
@@ -163,7 +296,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     };
     stop_ = tool(QStringLiteral("stop"), tx(Text::TransportStop), 16);
     play_ = tool(QStringLiteral("play"), tx(Text::TransportPlayFromTheStart), 20);
-    play_->setIcon(icons::get(QStringLiteral("play"), QColor(Qt::white)));
+    play_->setIcon(icons::get(QStringLiteral("play"), play_icon_color()));
     make_round(play_, QStringLiteral("playButton"), 46);
     make_round(stop_, QStringLiteral("roundButton"), 34);
     auto* follow = tool(QStringLiteral("play-on-select"), tx(Text::TransportPlayOnSelect), 16);
@@ -273,7 +406,7 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
     layout_->setRowStretch(1, 1);
     layout_->setColumnStretch(0, 1);
 
-    wave_watcher_ = new QFutureWatcher<std::vector<float>>(this);
+    wave_watcher_ = new QFutureWatcher<WaveData>(this);
     meter_timer_ = new QTimer(this);
     meter_timer_->setInterval(kMeterMs);
     meter_timer_->start();
@@ -296,11 +429,11 @@ Transport::Transport(Session& session, Playback& playback, QWidget* parent)
             play_at(fraction * choice_->length.value_or(0.0));
         }
     });
-    connect(wave_watcher_, &QFutureWatcher<std::vector<float>>::finished, this, [this] {
+    connect(wave_watcher_, &QFutureWatcher<WaveData>::finished, this, [this] {
         if (wave_pending_) {
             load_wave(true);
         } else if (choice_ && choice_->playable && chosen().key == wave_key_) {
-            wave_->set_peaks(wave_watcher_->result());
+            wave_->set_data(wave_watcher_->result());
         }
         update_working();
     });
@@ -347,6 +480,18 @@ void Transport::layout_filters() {
         filter_layout_->addWidget(buttons[i], i / columns, i % columns);
     }
     filter_track_->updateGeometry();
+}
+
+void Transport::set_visual_mode(VisualMode mode) {
+    wq::gui::set_visual_mode(mode);
+    wave_->set_mode(mode);
+}
+
+void Transport::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        update_state();
+    }
 }
 
 void Transport::resizeEvent(QResizeEvent* event) {
@@ -428,7 +573,7 @@ void Transport::rebuild(const wwiser::Object* replacement) {
     title_->set_full_text(tx(Text::CommonNothingSelected));
     update_summary();
     cancel_wave();
-    wave_->set_peaks({});
+    wave_->set_data({});
     update_state();
 }
 
@@ -542,7 +687,7 @@ void Transport::load_wave(bool keep) {
     const bool wait = keep && choice_->playable && wave_watcher_->isRunning();
     cancel_wave();
     if (!keep || !choice_->playable) {
-        wave_->set_peaks({});
+        wave_->set_data({});
     }
     if (!choice_->playable) {
         return;
@@ -558,15 +703,15 @@ void Transport::load_wave(bool keep) {
         if (sound.make) {
             wave_key_ = sound.key;
             wave_watcher_->setFuture(QtConcurrent::run(
-                [make = sound.make, stop] { return wave_peaks([&] { return make(stop); }, true, stop); }));
+                [make = sound.make, stop] { return analyze_wave([&] { return make(stop); }, true, stop); }));
             return;
         }
         // The bytes of an open file are read here.
         auto bytes = std::make_shared<std::vector<std::uint8_t>>(sound.bytes());
         wave_key_ = sound.key;
         wave_watcher_->setFuture(QtConcurrent::run([bytes, name = sound.name.toStdString(), stop] {
-            return wave_peaks([&] { return std::make_unique<wq::audio::Decoder>(std::move(*bytes), name); }, false,
-                              stop);
+            return analyze_wave([&] { return std::make_unique<wq::audio::Decoder>(std::move(*bytes), name); }, false,
+                                stop);
         }));
     } catch (const std::exception& e) {
         cancel_wave();
@@ -580,15 +725,19 @@ void Transport::cancel_wave() {
     wave_pending_ = false;
 }
 
+QColor Transport::play_icon_color() const {
+    return palette().color(QPalette::Accent).lightnessF() > 0.6 ? QColor(0x25, 0x25, 0x25) : QColor(Qt::white);
+}
+
 void Transport::update_state() {
     const bool has = choice_.has_value() && choice_->playable;
     play_->setEnabled(has);
     const bool playing = current() && !playback_.paused();
-    play_->setIcon(icons::get(playing ? QStringLiteral("pause") : QStringLiteral("play"), QColor(Qt::white)));
+    play_->setIcon(icons::get(playing ? QStringLiteral("pause") : QStringLiteral("play"), play_icon_color()));
     play_->setIconSize(playing ? QSize(16, 16) : QSize(20, 20));
     play_->setToolTip(tx(current() ? Text::TransportPause : Text::TransportPlayFromTheStart));
     stop_->setEnabled(playback_.active());
-    wave_->setEnabled(has);
+    wave_->set_playable(has);
     const bool comparable = has && choice_->original.has_value();
     replacement_->setEnabled(comparable);
     original_->setEnabled(comparable);
@@ -616,6 +765,15 @@ void Transport::update_position(double seconds) {
 void Transport::update_levels() {
     const auto peaks = playback_.take_peaks();
     meter_->push(peaks.left, peaks.right);
+    if (wave_->mode() == VisualMode::Spectrum) {
+        if (current() && !playback_.paused()) {
+            if (const auto spectrum = playback_.take_spectrum()) {
+                wave_->push_live_spectrum(*spectrum);
+            }
+        } else {
+            wave_->decay_live_spectrum();
+        }
+    }
 }
 
 }  // namespace wq::gui

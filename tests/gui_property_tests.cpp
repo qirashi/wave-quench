@@ -18,12 +18,15 @@
 #include "qt_text.h"
 #include "session.h"
 #include "style.h"
+#include "transport.h"
+#include "transport_parts.h"
 #include "value_table.h"
 #include "welcome_page.h"
 #include "xorpad_bases_dialog.h"
 #include "xorpad_store.h"
 #include "xorpad_updater.h"
 
+#include "audio/spectrum.h"
 #include "core/effects.h"
 #include "core/field_path.h"
 #include "core/media_names.h"
@@ -47,6 +50,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSslSocket>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -55,11 +59,13 @@
 
 #include <wwiser/fnv.h>
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <numbers>
 #include <stdexcept>
 
 using namespace wq::gui;
@@ -1244,6 +1250,105 @@ void check_layout() {
     require(std::abs(r_center->width() - (rw_center + 400)) <= 2, "restored Center column did not absorb grow");
 
     std::cout << "GUI 3-zone CenterWorkspace dock layout tests passed\n";
+
+    // Accent preset checks (dark & light themes) and system accent restore.
+    const struct AccentCase {
+        const char* name;
+        QColor dark;
+        QColor light;
+    } cases[] = {
+        {"iris", QColor(0x9D, 0x94, 0xFF), QColor(0x61, 0x49, 0xCD)},
+        {"mint", QColor(0x58, 0xD9, 0xC1), QColor(0x00, 0x79, 0x64)},
+        {"coral", QColor(0xFF, 0x99, 0x7C), QColor(0xB9, 0x3C, 0x1B)},
+        {"blue", QColor(0x65, 0xA6, 0xFF), QColor(0x21, 0x65, 0xCB)},
+    };
+    set_theme(QStringLiteral("dark"));
+    for (const auto& item : cases) {
+        set_accent(QString::fromLatin1(item.name));
+        require(QApplication::palette().color(QPalette::Accent) == item.dark, "dark preset accent mismatch");
+    }
+    set_theme(QStringLiteral("light"));
+    for (const auto& item : cases) {
+        set_accent(QString::fromLatin1(item.name));
+        require(QApplication::palette().color(QPalette::Accent) == item.light, "light preset accent mismatch");
+    }
+    set_accent(QString());
+    require(accent().isEmpty(), "system accent setting not cleared");
+    require(QApplication::palette().color(QPalette::Accent) == accent_color({}, false),
+            "system accent restore mismatch");
+    set_theme(QStringLiteral("dark"));
+    apply_color_scheme(true, false);
+    QApplication::processEvents();
+
+    // Spectrum DSP checks.
+    std::array<float, wq::audio::kSpectrumFftSize> silence{};
+    const auto silent_bands = wq::audio::compute_spectrum(silence, 48000);
+    for (const float band : silent_bands) {
+        require(band == 0.0f, "silence spectrum must be zero");
+    }
+    std::array<float, wq::audio::kSpectrumFftSize> sine{};
+    for (std::size_t i = 0; i < sine.size(); ++i) {
+        sine[i] = std::sin(2.0f * std::numbers::pi_v<float> * 1000.0f * static_cast<float>(i) / 48000.0f);
+    }
+    const auto sine_bands = wq::audio::compute_spectrum(sine, 48000);
+    float peak_band = 0.0f;
+    std::size_t peak_index = 0;
+    for (std::size_t i = 0; i < sine_bands.size(); ++i) {
+        require(sine_bands[i] >= 0.0f && sine_bands[i] <= 1.0f, "spectrum band out of range");
+        if (sine_bands[i] > peak_band) {
+            peak_band = sine_bands[i];
+            peak_index = i;
+        }
+    }
+    require(peak_band > 0.5f && peak_index > 15 && peak_index < 50, "1 kHz sine spectrum peak misplaced");
+
+    // Transport visualization mode checks: no tabs, settings API, context menu, and paint in all 3 modes.
+    auto* transport = restored.findChild<Transport*>();
+    auto* waveform = restored.findChild<Waveform*>();
+    require(transport && waveform, "transport or waveform missing");
+    for (auto* bar : transport->findChildren<QTabBar*>()) {
+        require(!(bar->count() == 3 && bar->tabText(0) == tx(Text::TransportVisualWave)),
+                "visualizer tab bar must not exist in Transport");
+    }
+
+    transport->set_visual_mode(VisualMode::Spectrum);
+    require(waveform->mode() == VisualMode::Spectrum && visual_mode() == VisualMode::Spectrum,
+            "switching to Spectrum mode failed");
+    transport->set_visual_mode(VisualMode::Envelope);
+    require(waveform->mode() == VisualMode::Envelope && visual_mode() == VisualMode::Envelope,
+            "switching to Envelope mode failed");
+    transport->set_visual_mode(VisualMode::Wave);
+    require(waveform->mode() == VisualMode::Wave && visual_mode() == VisualMode::Wave,
+            "switching back to Wave mode failed");
+
+    // Right-click context menu switches visualization mode and updates persisted setting.
+    choose(*waveform, waveform->rect().center(), Text::TransportVisualSpectrum);
+    require(waveform->mode() == VisualMode::Spectrum && visual_mode() == VisualMode::Spectrum,
+            "context menu did not switch to Spectrum mode");
+    choose(*waveform, waveform->rect().center(), Text::TransportVisualEnvelope);
+    require(waveform->mode() == VisualMode::Envelope && visual_mode() == VisualMode::Envelope,
+            "context menu did not switch to Envelope mode");
+    choose(*waveform, waveform->rect().center(), Text::TransportVisualWave);
+    require(waveform->mode() == VisualMode::Wave && visual_mode() == VisualMode::Wave,
+            "context menu did not switch back to Wave mode");
+
+    // Verify rendering with stereo WaveData in all 3 modes.
+    WaveData sample;
+    sample.stereo = true;
+    sample.peaks_left.assign(64, 0.6f);
+    sample.peaks_right.assign(64, 0.3f);
+    sample.envelope.assign(64, 0.5f);
+    sample.spectrum.assign(wq::audio::kSpectrumBands, 0.4f);
+    waveform->set_data(std::move(sample));
+    waveform->set_playable(true);
+    waveform->set_progress(0.5);
+    for (const VisualMode mode : {VisualMode::Wave, VisualMode::Spectrum, VisualMode::Envelope}) {
+        transport->set_visual_mode(mode);
+        QApplication::processEvents();
+        require(!waveform->grab().isNull(), "waveform grab failed");
+    }
+    transport->set_visual_mode(VisualMode::Wave);
+    std::cout << "GUI accent preset and visualizer mode tests passed\n";
 }
 
 }  // namespace
@@ -1271,6 +1376,7 @@ int main(int argc, char** argv) {
     QTimer::singleShot(0, &app, [&] {
         try {
             if (layout) {
+                QApplication::setQuitOnLastWindowClosed(false);
                 check_layout();
                 app.exit(0);
                 return;

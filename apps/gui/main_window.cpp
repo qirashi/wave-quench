@@ -27,6 +27,7 @@
 #include "style.h"
 #include "title_bar.h"
 #include "transport.h"
+#include "transport_parts.h"
 #include "version_compare_dialog.h"
 #include "welcome_page.h"
 #include "xorpad_bases_dialog.h"
@@ -66,6 +67,8 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScopedValueRollback>
@@ -73,6 +76,7 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QStyleOptionComboBox>
 #include <QTabBar>
 #include <QTextEdit>
@@ -436,6 +440,22 @@ protected:
 private:
     const QIcon icon_ = icons::get(QStringLiteral("language"));
 };
+
+QIcon swatch_icon(const QColor& color) {
+    constexpr int kSize = 12;
+    constexpr int kScale = 2;
+    QPixmap pixmap(kSize * kScale, kSize * kScale);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(kScale);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QColor border = color.lightnessF() > 0.55 ? color.darker(135) : color.lighter(135);
+    border.setAlpha(180);
+    painter.setPen(QPen(border, 1.0));
+    painter.setBrush(color);
+    painter.drawEllipse(QRectF(1.0, 1.0, kSize - 2.0, kSize - 2.0));
+    return QIcon(pixmap);
+}
 
 }  // namespace
 
@@ -805,6 +825,26 @@ void MainWindow::show_preferences() {
     add_localized_item(*themes, Text::MainLight, QStringLiteral("light"));
     themes->setCurrentIndex(qMax(0, themes->findData(theme())));
     add_localized_row(*appearance, Text::MainTheme, themes);
+    auto* accents = new QComboBox(&dialog);
+    accents->setIconSize(QSize(12, 12));
+    add_localized_item(*accents, Text::MainSystem, QString());
+    add_localized_item(*accents, Text::PreferencesAccentIris, QStringLiteral("iris"));
+    add_localized_item(*accents, Text::PreferencesAccentMint, QStringLiteral("mint"));
+    add_localized_item(*accents, Text::PreferencesAccentCoral, QStringLiteral("coral"));
+    add_localized_item(*accents, Text::PreferencesAccentBlue, QStringLiteral("blue"));
+    accents->setCurrentIndex(qMax(0, accents->findData(accent())));
+    const auto update_accent_icons = [themes, accents] {
+        const auto selected_theme = themes->currentData().toString();
+        const bool preview_dark = selected_theme == QLatin1StringView("dark") ||
+                                  (selected_theme != QLatin1StringView("light") &&
+                                   QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+        for (int i = 0; i < accents->count(); ++i) {
+            accents->setItemIcon(i, swatch_icon(accent_color(accents->itemData(i).toString(), preview_dark)));
+        }
+    };
+    update_accent_icons();
+    connect(themes, &QComboBox::currentIndexChanged, &dialog, update_accent_icons);
+    add_localized_row(*appearance, Text::PreferencesAccent, accents);
     auto* languages = new QComboBox(&dialog);
     add_localized_item(*languages, Text::MainSystem, QString());
     for (const Language item : wq::i18n::kLanguages) {
@@ -819,14 +859,23 @@ void MainWindow::show_preferences() {
     breadcrumbs->setChecked(breadcrumbs_visible());
     options->addWidget(breadcrumbs);
     layout->addWidget(navigation);
+    auto* player_group = localized(new QGroupBox(&dialog), Text::MainPlayer, &QGroupBox::setTitle);
+    auto* player_form = new QFormLayout(player_group);
+    auto* visuals = new QComboBox(player_group);
+    add_localized_item(*visuals, Text::TransportVisualWave, static_cast<int>(VisualMode::Wave));
+    add_localized_item(*visuals, Text::TransportVisualSpectrum, static_cast<int>(VisualMode::Spectrum));
+    add_localized_item(*visuals, Text::TransportVisualEnvelope, static_cast<int>(VisualMode::Envelope));
+    visuals->setCurrentIndex(qMax(0, visuals->findData(static_cast<int>(visual_mode()))));
+    add_localized_row(*player_form, Text::PreferencesVisualMode, visuals);
+    layout->addWidget(player_group);
     layout->addStretch();
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Apply | QDialogButtonBox::Cancel, &dialog);
 
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
-    dialog.resize(440, 210);
+    dialog.resize(440, 315);
     connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog,
-            [this, breadcrumbs, themes, languages] {
+            [this, breadcrumbs, themes, accents, visuals, languages] {
                 const bool show_breadcrumbs = breadcrumbs->isChecked();
                 if (show_breadcrumbs != breadcrumbs_visible()) {
                     settings().setValue(kBreadcrumbsKey, show_breadcrumbs);
@@ -836,6 +885,14 @@ void MainWindow::show_preferences() {
                 const auto selected_theme = themes->currentData().toString();
                 if (selected_theme != theme()) {
                     set_theme(selected_theme);
+                }
+                const auto selected_accent = accents->currentData().toString();
+                if (selected_accent != accent()) {
+                    set_accent(selected_accent);
+                }
+                const auto selected_visual = static_cast<VisualMode>(visuals->currentData().toInt());
+                if (selected_visual != visual_mode()) {
+                    player_->set_visual_mode(selected_visual);
                 }
                 change_language(languages->currentData().toString());
             });
@@ -1763,6 +1820,22 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     for (auto* dialog : findChildren<QDialog*>(QStringLiteral("versionCompareDialog"), Qt::FindDirectChildrenOnly))
         dialog->reject();
     event->accept();
+}
+
+QIcon swatch_icon(const QColor& color) {
+    constexpr int kSize = 12;
+    constexpr int kScale = 2;
+    QPixmap pixmap(kSize * kScale, kSize * kScale);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(kScale);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QColor border = color.lightnessF() > 0.55 ? color.darker(135) : color.lighter(135);
+    border.setAlpha(180);
+    painter.setPen(QPen(border, 1.0));
+    painter.setBrush(color);
+    painter.drawEllipse(QRectF(1.0, 1.0, kSize - 2.0, kSize - 2.0));
+    return QIcon(pixmap);
 }
 
 }  // namespace wq::gui

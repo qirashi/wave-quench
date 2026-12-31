@@ -321,6 +321,8 @@ add_library(wavequench_audio STATIC
     src/audio/sound_source.h
     src/audio/sound_format.cpp
     src/audio/sound_format.h
+    src/audio/spectrum.cpp
+    src/audio/spectrum.h
     src/audio/vorbis_encoder.cpp
     src/audio/vorbis_encoder.h
     src/audio/wav_file.cpp

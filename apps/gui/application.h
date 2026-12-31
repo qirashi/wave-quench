@@ -25,6 +25,11 @@ QSettings& settings();
 QString theme();
 void set_theme(const QString& theme);
 
+// The accent color preset: "iris", "mint", "coral", "blue", or empty for the
+// system accent, followed as it changes. A change takes effect at once.
+QString accent();
+void set_accent(const QString& accent);
+
 // The interface language setting: a code of src/i18n/language.h ("ru", "en")
 // or empty for the system's (gui_text.h).
 QString language();

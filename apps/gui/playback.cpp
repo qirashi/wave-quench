@@ -266,6 +266,18 @@ wq::audio::Player::Peaks Playback::take_peaks() {
     return {peaks.left * level, peaks.right * level};
 }
 
+std::optional<std::array<float, wq::audio::kSpectrumBands>> Playback::take_spectrum() const {
+    if (!playing()) {
+        return std::nullopt;
+    }
+    std::array<float, wq::audio::kSpectrumFftSize> samples{};
+    int sample_rate = 0;
+    if (!player_.copy_recent_samples(samples, sample_rate)) {
+        return std::nullopt;
+    }
+    return wq::audio::compute_spectrum(samples, sample_rate);
+}
+
 void Playback::tick() {
     if (player_.finished()) {
         stop();

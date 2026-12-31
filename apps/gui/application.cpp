@@ -25,6 +25,7 @@ namespace wq::gui {
 namespace {
 
 const QString kThemeKey = QStringLiteral("ui/theme");
+const QString kAccentKey = QStringLiteral("ui/accent");
 const QString kLanguageKey = QStringLiteral("ui/language");
 const QString kAppName = QStringLiteral("Wave Quench");
 // The folder and the file of the settings.
@@ -59,11 +60,11 @@ void request_color_scheme(const QString& chosen) {
                                                                                          : Qt::ColorScheme::Unknown);
 }
 
-void apply_preferred_color_scheme(const QString& chosen) {
-    const bool dark =
-        chosen == QLatin1StringView("dark") ||
-        (chosen != QLatin1StringView("light") && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
-    apply_color_scheme(dark, true);
+void apply_preferred_color_scheme(const QString& chosen_theme, const QString& chosen_accent) {
+    const bool dark = chosen_theme == QLatin1StringView("dark") ||
+                      (chosen_theme != QLatin1StringView("light") &&
+                       QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    apply_color_scheme(dark, true, chosen_accent);
 }
 
 // Ours are in src/i18n; Qt's own texts (standard buttons, menus of text
@@ -109,9 +110,9 @@ void initialize_application(QApplication& app) {
     // Qt may tell of the request only later, so it isn't asked what's chosen. It
     // resets the palette when the scheme changes, so ours goes back on afterwards.
     request_color_scheme(theme());
-    apply_preferred_color_scheme(theme());
+    apply_preferred_color_scheme(theme(), accent());
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app,
-                     [] { QTimer::singleShot(0, qApp, [] { apply_preferred_color_scheme(theme()); }); });
+                     [] { QTimer::singleShot(0, qApp, [] { apply_preferred_color_scheme(theme(), accent()); }); });
 
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/icon/WaveQuench.ico")));
 }
@@ -129,7 +130,17 @@ void set_theme(const QString& theme) {
     settings().setValue(kThemeKey, theme);
     settings().sync();
     request_color_scheme(theme);
-    apply_preferred_color_scheme(theme);
+    apply_preferred_color_scheme(theme, accent());
+}
+
+QString accent() {
+    return settings().value(kAccentKey).toString();
+}
+
+void set_accent(const QString& accent) {
+    settings().setValue(kAccentKey, accent);
+    settings().sync();
+    apply_preferred_color_scheme(theme(), accent);
 }
 
 QString language() {

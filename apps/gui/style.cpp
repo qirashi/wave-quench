@@ -78,6 +78,22 @@ std::array<QColor, 7> accent_shades(const QColor& accent) {
             accent.darker(120),  accent.darker(145),  accent.darker(175)};
 }
 
+std::optional<QColor> preset_accent(QStringView name, bool dark) {
+    if (name == QLatin1StringView("iris")) {
+        return dark ? QColor(0x9D, 0x94, 0xFF) : QColor(0x61, 0x49, 0xCD);
+    }
+    if (name == QLatin1StringView("mint")) {
+        return dark ? QColor(0x58, 0xD9, 0xC1) : QColor(0x00, 0x79, 0x64);
+    }
+    if (name == QLatin1StringView("coral")) {
+        return dark ? QColor(0xFF, 0x99, 0x7C) : QColor(0xB9, 0x3C, 0x1B);
+    }
+    if (name == QLatin1StringView("blue")) {
+        return dark ? QColor(0x65, 0xA6, 0xFF) : QColor(0x21, 0x65, 0xCB);
+    }
+    return std::nullopt;
+}
+
 #ifdef _WIN32
 // Windows' accent color in the shades it uses itself, from light to dark:
 // Light3, Light2, Light1, the accent, Dark1, Dark2, Dark3.
@@ -118,7 +134,10 @@ public:
         pending_ = true;
         QTimer::singleShot(0, qApp, [this] {
             pending_ = false;
-            apply_color_scheme(theme().dark, theme().system_accent);
+            if (!theme().system_accent) {
+                return;
+            }
+            apply_color_scheme(theme().dark, true);
         });
         return false;
     }
@@ -209,9 +228,18 @@ void install_style(QApplication& app) {
 #endif
 }
 
-void apply_color_scheme(bool dark, bool system_accent) {
+QColor accent_color(QStringView accent_name, bool dark) {
+    if (const auto preset = preset_accent(accent_name, dark)) {
+        return *preset;
+    }
+    if (const auto shades = system_accent_shades()) {
+        return dark ? (*shades)[2] : (*shades)[3];
+    }
+    return QColor(0x3B, 0x82, 0xF6);
+}
+
+void apply_color_scheme(bool dark, bool system_accent, QStringView accent_name) {
     theme().dark = dark;
-    theme().system_accent = system_accent;
 
     const QColor window = dark ? QColor(0x2B, 0x2B, 0x2B) : QColor(0xF0, 0xF0, 0xF0);
     const QColor menu = dark ? window.darker(115) : window.lighter(104);
@@ -219,12 +247,19 @@ void apply_color_scheme(bool dark, bool system_accent) {
     const QColor menu_selected = dark ? window.lighter(125) : window.darker(108);
     const QColor menu_separator = dark ? window.lighter(130) : window.darker(112);
 
-    // Use the system accent for selections, checked buttons and progress when available.
+    // Named preset overrides the system accent; otherwise follow Windows when requested.
     QColor highlight = dark ? QColor(0x37, 0x63, 0xAD) : QColor(0x88, 0xBB, 0xFF);
-    theme().accent = QColor(0x3b, 0x82, 0xf6);
-    if (const auto shades = system_accent ? system_accent_shades() : std::nullopt) {
-        highlight = dark ? (*shades)[3] : (*shades)[0];
-        theme().accent = dark ? (*shades)[2] : (*shades)[3];
+    if (const auto preset = preset_accent(accent_name, dark)) {
+        theme().system_accent = false;
+        theme().accent = *preset;
+        highlight = mix(window, *preset, dark ? 125 : 75);
+    } else {
+        theme().system_accent = system_accent;
+        theme().accent = QColor(0x3B, 0x82, 0xF6);
+        if (const auto shades = system_accent ? system_accent_shades() : std::nullopt) {
+            highlight = dark ? (*shades)[3] : (*shades)[0];
+            theme().accent = dark ? (*shades)[2] : (*shades)[3];
+        }
     }
 
     theme().combo_list = menu.lighter(110);

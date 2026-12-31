@@ -51,6 +51,8 @@ class ElidedLabel;
 class LevelMeter;
 class Session;
 class Waveform;
+enum class VisualMode : int;
+struct WaveData;
 
 class Transport final : public QWidget {
     Q_OBJECT
@@ -87,11 +89,13 @@ public:
     void refresh_properties(const BankReparse& banks);
     // A sound or its wave is being made on a worker thread.
     bool working() const noexcept { return working_; }
+    void set_visual_mode(VisualMode mode);
 
 signals:
     void working_changed(bool working);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
@@ -194,6 +198,7 @@ private:
     QLabel* actions_icon_ = nullptr;
     QLabel* actions_count_ = nullptr;
     void update_summary();
+    QColor play_icon_color() const;
     Waveform* wave_ = nullptr;
     QLabel* time_ = nullptr;
     QToolButton* stop_ = nullptr;
@@ -217,7 +222,7 @@ private:
     QToolButton* original_ = nullptr;
     LevelMeter* meter_ = nullptr;
     QTimer* meter_timer_ = nullptr;
-    QFutureWatcher<std::vector<float>>* wave_watcher_ = nullptr;
+    QFutureWatcher<WaveData>* wave_watcher_ = nullptr;
     QString wave_key_;
     std::stop_source wave_stop_;
     bool wave_pending_ = false;  // repicks of the same event wait for the canceled wave
@@ -233,5 +238,9 @@ private:
 // Whether a sound chosen in a list starts playing.
 bool play_on_select();
 void set_play_on_select(bool on);
+
+// Visualization mode of the transport graph (wave, spectrum, envelope).
+VisualMode visual_mode();
+void set_visual_mode(VisualMode mode);
 
 }  // namespace wq::gui

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/player.h"
+#include "audio/spectrum.h"
 
 #include <QElapsedTimer>
 #include <QFutureWatcher>
@@ -8,6 +9,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -76,6 +78,9 @@ public:
 
     // Peaks of the left and right channels since the last call, as heard.
     wq::audio::Player::Peaks take_peaks();
+
+    // Frequency spectrum of the currently playing output audio.
+    std::optional<std::array<float, wq::audio::kSpectrumBands>> take_spectrum() const;
 
 signals:
     void state_changed();  // started, paused, resumed or stopped

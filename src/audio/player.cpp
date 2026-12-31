@@ -1,8 +1,10 @@
 #include "audio/player.h"
+#include "audio/spectrum.h"
 
 #include <miniaudio.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <exception>
@@ -24,6 +26,10 @@ struct Player::Device {
     std::atomic<std::int64_t> position = 0;
     std::atomic<float> peak_left = 0.0f;
     std::atomic<float> peak_right = 0.0f;
+    std::mutex scope_mutex;
+    std::array<float, kSpectrumFftSize> scope{};
+    std::size_t scope_pos = 0;
+    bool scope_valid = false;
 
     explicit Device(std::unique_ptr<SoundSource> source)
         : sound(std::move(source)), position(sound ? sound->position() : 0) {}
@@ -56,6 +62,29 @@ struct Player::Device {
         }
         std::fill(out.begin() + static_cast<std::ptrdiff_t>(written), out.end(), 0.0f);
         self.keep_peaks(out.first(written), device->playback.channels);
+        self.keep_scope(out, device->playback.channels);
+    }
+
+    void keep_scope(std::span<const float> samples, ma_uint32 channels) noexcept {
+        if (channels == 0 || samples.empty()) {
+            return;
+        }
+        const std::unique_lock lock(scope_mutex, std::try_to_lock);
+        if (!lock.owns_lock()) {
+            return;
+        }
+        const std::size_t frames = samples.size() / channels;
+        const float inv_channels = 1.0f / static_cast<float>(channels);
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            float mono = 0.0f;
+            const std::size_t base = frame * channels;
+            for (ma_uint32 ch = 0; ch < channels; ++ch) {
+                mono += samples[base + ch];
+            }
+            scope[scope_pos] = mono * inv_channels;
+            scope_pos = (scope_pos + 1) % kSpectrumFftSize;
+        }
+        scope_valid = true;
     }
 
     void keep_peaks(std::span<const float> samples, ma_uint32 channels) {
@@ -83,7 +112,7 @@ struct Player::Device {
 Player::Player() = default;
 Player::~Player() = default;
 
-void Player::play(std::unique_ptr<SoundSource> sound) {
+void Player::open_device(std::unique_ptr<SoundSource> sound, bool start_paused) {
     device_.reset();
     const auto& format = sound->format();
     auto device = std::make_unique<Device>(std::move(sound));
@@ -99,10 +128,16 @@ void Player::play(std::unique_ptr<SoundSource> sound) {
     }
     device->initialized = true;
     ma_device_set_master_volume(&device->device, volume_);
-    if (const ma_result result = ma_device_start(&device->device); result != MA_SUCCESS) {
+    if (start_paused) {
+        device->paused = true;
+    } else if (const ma_result result = ma_device_start(&device->device); result != MA_SUCCESS) {
         throw std::runtime_error(std::string("the sound device doesn't start: ") + ma_result_description(result));
     }
     device_ = std::move(device);
+}
+
+void Player::play(std::unique_ptr<SoundSource> sound) {
+    open_device(std::move(sound), false);
 }
 
 void Player::replace(std::unique_ptr<SoundSource> sound) {
@@ -113,8 +148,7 @@ void Player::replace(std::unique_ptr<SoundSource> sound) {
         if (device_) {  // the same time at another rate
             sound->seek(position() * format.sample_rate / static_cast<std::int64_t>(device_->device.sampleRate));
         }
-        play(std::move(sound));
-        set_paused(paused);
+        open_device(std::move(sound), paused);
         return;
     }
     std::unique_ptr<SoundSource> old;  // let go after the lock
@@ -174,6 +208,23 @@ Player::Peaks Player::take_peaks() noexcept {
         return {};
     }
     return {device_->peak_left.exchange(0.0f), device_->peak_right.exchange(0.0f)};
+}
+
+bool Player::copy_recent_samples(std::span<float> out, int& sample_rate) const noexcept {
+    if (!device_ || out.empty()) {
+        return false;
+    }
+    const std::lock_guard lock(device_->scope_mutex);
+    if (!device_->scope_valid) {
+        return false;
+    }
+    const std::size_t count = std::min(out.size(), kSpectrumFftSize);
+    const std::size_t start = (device_->scope_pos + kSpectrumFftSize - count) % kSpectrumFftSize;
+    for (std::size_t i = 0; i < count; ++i) {
+        out[i] = device_->scope[(start + i) % kSpectrumFftSize];
+    }
+    sample_rate = static_cast<int>(device_->device.sampleRate);
+    return true;
 }
 
 void Player::seek(std::int64_t frame) {

@@ -27,6 +27,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QStringView>
 
 class QApplication;
 class QWidget;
@@ -41,9 +42,11 @@ namespace wq::gui {
 void install_style(QApplication& app);
 
 // Applies the palette and style sheet of the dark ("Dark Modern") or the light
-// theme. `system_accent` takes the selection and accent colors from Windows
+// theme. `accent_name` selects a named preset ("iris", "mint", "coral", "blue");
+// when empty, `system_accent` takes the selection and accent colors from Windows
 // (and follows them when they change) instead of our blue.
-void apply_color_scheme(bool dark, bool system_accent);
+void apply_color_scheme(bool dark, bool system_accent, QStringView accent_name = {});
+QColor accent_color(QStringView accent_name, bool dark);
 
 // Colors of the marks in the views, in a shade for the scheme in use.
 namespace colors {

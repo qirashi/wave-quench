@@ -46,8 +46,13 @@ public:
     };
     Peaks take_peaks() noexcept;
 
+    // Copies the most recent mono samples (oldest to newest) from the output
+    // ring buffer for live spectrum analysis. Returns false if unavailable.
+    bool copy_recent_samples(std::span<float> out, int& sample_rate) const noexcept;
+
 private:
     struct Device;
+    void open_device(std::unique_ptr<SoundSource> sound, bool start_paused);
     std::unique_ptr<Device> device_;
     float volume_ = 1.0f;
 };
