@@ -57,17 +57,42 @@ void print_dropped(std::span<const wwiser::DroppedReference> dropped) {
 // removed from it.
 int variant(wq::Workspace& workspace, const Options& options) {
     if (options.output.empty() || !options.container ||
-        (options.add.empty() && options.remove.empty() && options.weights.empty())) {
+        (options.add.empty() && options.remove.empty() && options.weights.empty() && options.move_children.empty() &&
+         options.move_switches.empty())) {
         return usage();
     }
+    const bool need_sound_container =
+        !options.add.empty() || !options.remove.empty() || !options.weights.empty() || !options.move_switches.empty();
     const auto container = [&]() -> const wwiser::Object& {
         const auto* object = workspace.hierarchy().object(*options.container);
-        if (!object || !wq::takes_sounds(*object)) {
-            throw wwiser::Error(
-                std::format("{} isn't a loaded Random/Sequence, Switch or Blend container", *options.container));
+        const bool valid = object && (need_sound_container ? wq::takes_sounds(*object) : wq::takes_children(*object));
+        if (!valid) {
+            throw wwiser::Error(std::format("{} isn't a loaded {} container", *options.container,
+                                            need_sound_container ? "Random/Sequence, Switch or Blend"
+                                                                 : "Random/Sequence, Switch, Blend or Actor-Mixer"));
         }
         return *object;
     };
+    if (!options.move_switches.empty() && wq::container_kind(container()) != wq::ContainerKind::Switch) {
+        throw wwiser::Error(std::format("{} isn't a Switch container", *options.container));
+    }
+    for (const auto child_id : options.move_children) {
+        const auto* child = workspace.hierarchy().object(child_id);
+        if (!child) {
+            throw wwiser::Error(std::format("{} isn't loaded", child_id));
+        }
+        workspace.move_child(*child, container(), options.switch_id);
+        std::cout << std::format("moved {} into {}\n", child_id, *options.container);
+    }
+    for (const auto& move : options.move_switches) {
+        const auto* child = workspace.hierarchy().object(move.child);
+        if (!child) {
+            throw wwiser::Error(std::format("{} isn't loaded", move.child));
+        }
+        workspace.move_switch_child(container(), *child, move.from, move.to);
+        std::cout << std::format("moved {} in {} from switch {} to {}\n", move.child, *options.container, move.from,
+                                 move.to);
+    }
     for (const auto& sound : options.add) {
         const auto* like = wq::variant_template(container());
         if (!like) {

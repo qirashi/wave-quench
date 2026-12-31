@@ -4,6 +4,9 @@
 #include "core/linked_files.h"
 #include "core/loader.h"
 #include "core/mod_project.h"
+#include "core/name_bases.h"
+#include "core/strings.h"
+#include "core/xorpad_apply.h"
 #include "i18n/texts.h"
 
 #include <wwiser/parser.h>
@@ -60,7 +63,134 @@ std::vector<wq::InputFile> chosen_inputs(const Options& options, std::vector<wq:
     return inputs;
 }
 
+void silent_log(wwiser::LogLevel, std::string_view) {}
+
+void append_failures(std::vector<wq::LoadFailure>* target, const wq::LoadBatch& batch) {
+    if (!target) {
+        return;
+    }
+    target->insert(target->end(), batch.failures.begin(), batch.failures.end());
+}
+
+std::pair<std::vector<wq::InputFile>, std::vector<wq::PackedBankInput>> collect_failed_xorpad_inputs(
+    const wq::LoadBatch& batch, std::span<const wq::PackedBankInput> packed) {
+    std::vector<wq::InputFile> failed_files;
+    std::vector<wq::PackedBankInput> failed_packed;
+    for (const auto& failure : batch.failures) {
+        if (!failure.needs_xorpad) {
+            continue;
+        }
+        if (!failure.packed) {
+            failed_files.push_back(failure.input);
+            continue;
+        }
+        const auto& slot = *failure.packed;
+        const auto input = std::ranges::find_if(packed, [&](const wq::PackedBankInput& bank) {
+            return bank.slot.package == slot.package && bank.slot.id == slot.id && bank.slot.language == slot.language;
+        });
+        if (input != packed.end()) {
+            failed_packed.push_back(*input);
+        }
+    }
+    return {std::move(failed_files), std::move(failed_packed)};
+}
+
+std::string format_xorpad_names(std::span<const BundledXorpad> entries) {
+    std::string names;
+    for (const auto& entry : entries) {
+        names += (names.empty() ? "" : ", ") + entry.name;
+    }
+    return names;
+}
+
 }  // namespace
+
+std::vector<std::filesystem::path> resolve_name_bases(const Options& options) {
+    std::vector<std::filesystem::path> result;
+    std::unordered_set<std::string> seen;
+    const auto add = [&](const std::filesystem::path& path) {
+        if (seen.insert(wq::file_key(path)).second) {
+            result.push_back(path);
+        }
+    };
+    for (const auto& base : options.name_bases) {
+        add(base);
+    }
+    if (options.bundled_wqn) {
+        const auto dir = options.program_folder / "WaveQuench" / "names";
+        const auto bundled = wq::find_name_bases(dir);
+        if (bundled.empty()) {
+            std::cerr << std::format("warning: no bundled name bases found in {}\n", path_to_utf8(dir));
+        } else {
+            for (const auto& base : bundled) {
+                add(base);
+            }
+        }
+    }
+    return result;
+}
+
+std::vector<BundledXorpad> bundled_xorpads(const std::filesystem::path& program_folder) {
+    std::vector<BundledXorpad> entries;
+    const auto dir = program_folder / "WaveQuench" / "xorpads";
+    std::error_code error;
+    if (!std::filesystem::is_directory(dir, error)) {
+        return entries;
+    }
+    for (std::filesystem::directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, error),
+         end;
+         !error && it != end; it.increment(error)) {
+        std::error_code entry_error;
+        if (it->is_symlink(entry_error) || !it->is_directory(entry_error)) {
+            continue;
+        }
+        const auto key_file = it->path() / "xorpad.bin";
+        if (!std::filesystem::is_regular_file(key_file, entry_error)) {
+            continue;
+        }
+        const auto size = std::filesystem::file_size(key_file, entry_error);
+        if (entry_error || size == 0) {
+            continue;
+        }
+        entries.push_back({path_to_utf8(it->path().filename()), key_file});
+    }
+    std::ranges::sort(entries, [](const BundledXorpad& a, const BundledXorpad& b) {
+        return wq::lowercase(a.name) < wq::lowercase(b.name);
+    });
+    return entries;
+}
+
+std::filesystem::path resolve_xorpad_by_name(const std::filesystem::path& program_folder, std::string_view query) {
+    const auto entries = bundled_xorpads(program_folder);
+    if (entries.empty()) {
+        throw std::runtime_error(
+            std::format("no bundled xorpads found in {}", path_to_utf8(program_folder / "WaveQuench" / "xorpads")));
+    }
+    const auto needle = wq::lowercase(query);
+    for (const auto& entry : entries) {
+        if (wq::lowercase(entry.name) == needle) {
+            return entry.file;
+        }
+    }
+    std::vector<const BundledXorpad*> matches;
+    for (const auto& entry : entries) {
+        if (wq::lowercase(entry.name).find(needle) != std::string::npos) {
+            matches.push_back(&entry);
+        }
+    }
+    if (matches.size() == 1) {
+        return matches.front()->file;
+    }
+    if (matches.empty()) {
+        throw std::runtime_error(
+            std::format("no bundled xorpad matching '{}'; available: {}", query, format_xorpad_names(entries)));
+    }
+    std::string matched;
+    for (const auto* entry : matches) {
+        matched += (matched.empty() ? "" : ", ") + entry->name;
+    }
+    throw std::runtime_error(std::format("multiple bundled xorpads match '{}': {}", query, matched));
+}
 
 void print_log(wwiser::LogLevel level, std::string_view message) {
     if (level >= wwiser::LogLevel::Warning) {
@@ -75,13 +205,16 @@ void use_names(wq::Workspace& workspace, const wq::NameSet& names) {
 
 // The files next to the new banks with their streamed .wem: opened with
 // --linked, else named in a note.
-void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, bool open) {
+void open_linked(wq::Workspace& workspace, std::span<const std::size_t> banks, bool open,
+                 std::vector<wq::LoadFailure>* load_failures) {
     const auto linked = wq::find_linked_files(workspace, banks, print_log);
     if (linked.empty()) {
         return;
     }
     if (open) {
-        workspace.add(wq::load_inputs(linked.inputs(), print_log, workspace.bank_options()));
+        auto batch = wq::load_inputs(linked.inputs(), print_log, workspace.bank_options());
+        append_failures(load_failures, batch);
+        workspace.add(std::move(batch));
         return;
     }
     std::string files = file_list(linked.packages);
@@ -127,10 +260,12 @@ wq::EventIndex event_index(const std::filesystem::path& folder) {
     return index;
 }
 
-wq::Workspace open_workspace(const Options& options) {
+wq::Workspace open_workspace(const Options& options, std::vector<wq::LoadFailure>* load_failures) {
     wq::Workspace workspace(print_log);
     if (!options.xorpad.empty()) {
         workspace.set_xorpad(read_xorpad(options.xorpad));
+    } else if (!options.xorpad_name.empty()) {
+        workspace.set_xorpad(read_xorpad(resolve_xorpad_by_name(options.program_folder, options.xorpad_name)));
     } else {
         std::unordered_set<std::string> checked;
         for (const auto& path : options.inputs) {
@@ -150,19 +285,23 @@ wq::Workspace open_workspace(const Options& options) {
     }
     std::vector<wq::PackedBankRef> packed_refs;
     const auto inputs = chosen_inputs(options, packed_refs);
-    auto banks = workspace.add(load_with_xorpad(workspace, options, inputs));
+    auto initial_batch = load_with_xorpad(workspace, options, inputs);
+    append_failures(load_failures, initial_batch);
+    auto banks = workspace.add(std::move(initial_batch));
     if (const auto packed = wq::packed_inputs(workspace, packed_refs); !packed.empty()) {
         const auto before = workspace.banks().size();
-        workspace.add(load_with_xorpad(workspace, options, {}, packed));
+        auto packed_batch = load_with_xorpad(workspace, options, {}, packed);
+        append_failures(load_failures, packed_batch);
+        workspace.add(std::move(packed_batch));
         for (auto i = before; i < workspace.banks().size(); ++i) {
             banks.push_back(i);
         }
     }
-    open_linked(workspace, banks, options.linked);
+    open_linked(workspace, banks, options.linked, load_failures);
 
     wq::NameSources sources;
     sources.lists.push_back(options.program_folder / "wwnames.txt");
-    sources.bases = options.name_bases;
+    sources.bases = resolve_name_bases(options);
     sources.package_folders = workspace.package_folders();
     auto names = wq::load_names(workspace.roots(), sources, print_log);
     use_names(workspace, names);
@@ -176,7 +315,9 @@ wq::Workspace open_workspace(const Options& options) {
         }
         if (!packed.empty()) {
             const auto before = workspace.banks().size();
-            workspace.add(load_with_xorpad(workspace, options, {}, packed));
+            auto packed_batch = load_with_xorpad(workspace, options, {}, packed);
+            append_failures(load_failures, packed_batch);
+            workspace.add(std::move(packed_batch));
             const auto roots = workspace.roots();
             wq::add_names(names, std::span(roots).subspan(before), sources, print_log);
             use_names(workspace, names);
@@ -203,26 +344,38 @@ wq::LoadBatch load_with_xorpad(wq::Workspace& workspace, const Options& options,
                               : wq::load_packed_banks(packed, print_log, workspace.bank_options());
     };
     auto batch = load();
-    if (!options.recover_xorpad || !std::ranges::any_of(batch.failures, &wq::LoadFailure::needs_xorpad)) {
+    if ((!options.bundled_xorpad && !options.recover_xorpad) ||
+        !std::ranges::any_of(batch.failures, &wq::LoadFailure::needs_xorpad)) {
         return batch;
     }
-    std::vector<wq::InputFile> failed_files;
-    std::vector<wq::PackedBankInput> failed_packed;
-    for (const auto& failure : batch.failures) {
-        if (!failure.needs_xorpad) {
-            continue;
+    const auto [failed_files, failed_packed] = collect_failed_xorpad_inputs(batch, packed);
+    if (options.bundled_xorpad && !workspace.has_xorpad()) {
+        const auto entries = bundled_xorpads(options.program_folder);
+        for (const auto& entry : entries) {
+            std::vector<std::uint8_t> key;
+            try {
+                key = wq::read_bytes(entry.file);
+            } catch (const std::exception&) {
+                continue;
+            }
+            if (wq::validate_xorpad(key) != wq::XorpadKeyError::None) {
+                continue;
+            }
+            wwiser::ParseOptions test_options{.xorpad = key, .search_xorpad = false};
+            const auto test_batch = packed.empty() ? wq::load_inputs(failed_files, silent_log, test_options)
+                                                   : wq::load_packed_banks(failed_packed, silent_log, test_options);
+            const bool matched_all =
+                !test_batch.banks.empty() && !std::ranges::any_of(test_batch.failures, &wq::LoadFailure::needs_xorpad);
+            if (matched_all) {
+                std::cerr << std::format("using bundled xorpad: {}\n", entry.name);
+                workspace.set_xorpad(std::move(key), false);
+                return load();
+            }
         }
-        if (!failure.packed) {
-            failed_files.push_back(failure.input);
-            continue;
-        }
-        const auto& slot = *failure.packed;
-        const auto input = std::ranges::find_if(packed, [&](const wq::PackedBankInput& bank) {
-            return bank.slot.package == slot.package && bank.slot.id == slot.id && bank.slot.language == slot.language;
-        });
-        if (input != packed.end()) {
-            failed_packed.push_back(*input);
-        }
+        std::cerr << "no bundled xorpad matched the encrypted bank headers\n";
+    }
+    if (!options.recover_xorpad) {
+        return batch;
     }
     auto candidates = wq::recover_xorpad(failed_files, failed_packed, options.bank_version);
     if (candidates.empty()) {

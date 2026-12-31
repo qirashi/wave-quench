@@ -13,11 +13,15 @@ These XOR masks are built into distributed Wwise Authoring and Wwise SDK builds,
 - **XOR key bases.** Bundled keys live in `WaveQuench/xorpads/<game>/xorpad.bin` next to the executable. Under **Settings → XOR key bases** you can check for updates from GitHub and add your own `xorpad.bin` files.
 - **Auto-lookup.** When you open a sound folder, Wave Quench looks for `xorpad.bin` in the selected folder and one level up.
 - **Key picker, `.wqmod`, and export.** When encrypted banks need a key, the GUI lets you choose from the library, open a file, or run recovery. The key is stored in the session and in `.wqmod` (see [`.wqmod` format](wqmod-format.en.md)), and can be saved to disk via **File → Export xorpad.bin…**.
-- **CLI.** Pass a known key with `--xorpad <file>` or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, restrict the search with `--bank-version <number>` (the GUI shows a version picker).
+- **CLI.** Pass a known key with `--xorpad <file>`, pick a bundled key by name with `--xorpad-name <name>`, try bundled keys automatically with `--bundled-xorpad`, or request recovery with `--recover-xorpad`. If multiple bank versions pass validation, restrict the search with `--bank-version <number>` (the GUI shows a version picker).
 
 ```bat
 wave-quench-cli.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
+wave-quench-cli.exe dump "game-audio" --bundled-xorpad -o banks.xml
+wave-quench-cli.exe dump "game-audio" --xorpad-name "World of Tanks" -o banks.xml
 wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
+wave-quench-cli.exe xorpad --list
+wave-quench-cli.exe xorpad "game-audio" --recover -o xorpad.bin
 ```
 
 ## Applying a key to banks

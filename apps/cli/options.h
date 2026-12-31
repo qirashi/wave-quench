@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/changes.h"
+#include "core/object_search.h"
 #include "core/xorpad_apply.h"
 
 #include <cstdint>
@@ -31,25 +32,42 @@ struct Options {
     std::filesystem::path output;
     std::filesystem::path wem;
     std::filesystem::path xorpad;
+    std::string xorpad_name;      // --xorpad-name <text>
+    bool bundled_xorpad = false;  // --bundled-xorpad
     bool recover_xorpad = false;
-    std::optional<std::uint32_t> bank_version;  // restrict recovery to this BKHD version
-    std::optional<wq::HeaderMode> bank_header;  // --bank-header keep|encrypt|plain
+    std::optional<std::uint32_t> bank_version;      // restrict recovery to this BKHD version
+    std::optional<wq::HeaderMode> bank_header;      // --bank-header keep|encrypt|plain
     std::optional<wq::XorpadAction> xorpad_action;  // xorpad: --encrypt / --decrypt (default Encrypt)
+    bool xorpad_recover = false;                    // xorpad: --recover
     bool backup = false;                            // xorpad: --backup (.bak before in-place edits)
-    std::filesystem::path folder;  // replace: sounds matched by their names
-    bool every_wem = false;        // replace --folder: a name of several .wem replaces all
+    std::filesystem::path folder;                   // replace: sounds matched by their names
+    bool every_wem = false;                         // replace --folder: a name of several .wem replaces all
     std::optional<std::int64_t> id;
+    // search
+    std::optional<wq::SearchKind> search_kind;
+    std::string search_target;
+    bool search_inherited = false;
+    std::optional<wq::Compare> search_compare;
+    std::optional<std::string> search_value;
     // variant: the container, sounds to add and ids of sounds to remove
     std::optional<std::int64_t> container;
     std::vector<std::filesystem::path> add;
     std::vector<std::int64_t> remove;
     std::vector<std::int64_t> remove_unused_media;
     std::vector<std::pair<std::int64_t, double>> weights;  // sound id, weight as Wwise shows it
+    std::vector<std::int64_t> move_children;
+    struct SwitchMove {
+        std::int64_t child = 0;
+        std::int64_t from = 0;
+        std::int64_t to = 0;
+    };
+    std::vector<SwitchMove> move_switches;
     std::optional<std::int64_t> switch_id;
     bool stream = false;
     bool drop_references = false;
     std::filesystem::path program_folder;
     std::vector<std::filesystem::path> name_bases;  // --wqn
+    bool bundled_wqn = false;                       // --bundled-wqn
     bool packed_banks = false;                      // the banks kept only in the packages too
     bool linked = false;                            // the files with the streamed .wem of the banks too
     bool other_banks = false;                       // replace: the banks next to them with the .wem too
@@ -64,6 +82,8 @@ struct Options {
     bool extract_originals = false;                 // project: write only the WAV files
     std::filesystem::path save_project;             // --save-project: the changes as a mod project too
     // extract and convert
+    std::vector<std::int64_t> extract_ids;
+    std::vector<std::int64_t> extract_objects;
     std::string format;  // "wem" or a sound format
     bool names = false;
     bool media = false;

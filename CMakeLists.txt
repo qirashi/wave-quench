@@ -395,6 +395,7 @@ target_link_libraries(wavequench_project
 add_executable(wavequench_cli
     apps/cli/commands.h
     apps/cli/apply.cpp
+    apps/cli/check.cpp
     apps/cli/common.cpp
     apps/cli/common.h
     apps/cli/convert.cpp
@@ -412,7 +413,9 @@ add_executable(wavequench_cli
     apps/cli/options.h
     apps/cli/properties.cpp
     apps/cli/project.cpp
+    apps/cli/refs.cpp
     apps/cli/replace.cpp
+    apps/cli/search.cpp
     apps/cli/variant.cpp
     apps/cli/wav.cpp
     apps/cli/xorpad.cpp
@@ -425,15 +428,18 @@ wavequench_add_version_info(wavequench_cli "Wave Quench - sound banks from the c
 wavequench_add_codec_dlls(wavequench_cli)
 install(TARGETS wavequench_cli RUNTIME DESTINATION ".")
 
-# Ship the bundled name bases next to the executables, in the build folder too.
+# Ship the bundled name bases and xorpads next to the executables, in the build folder too.
 set(WAVEQUENCH_NAMES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/names")
+set(WAVEQUENCH_XORPADS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/xorpads")
 set(WAVEQUENCH_RETIRED_NAME_BASES tb_events.wqn wotb_events.wqn wot_languages.wqn)
 function(wavequench_add_data target)
     set(names_dir "$<TARGET_FILE_DIR:${target}>/WaveQuench/names")
+    set(xorpads_dir "$<TARGET_FILE_DIR:${target}>/WaveQuench/xorpads")
     set(retired_bases ${WAVEQUENCH_RETIRED_NAME_BASES})
     list(TRANSFORM retired_bases PREPEND "${names_dir}/")
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_NAMES_DIR}" "${names_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_XORPADS_DIR}" "${xorpads_dir}"
         COMMAND "${CMAKE_COMMAND}" -E rm -f ${retired_bases}
         VERBATIM)
 endfunction()
@@ -442,6 +448,8 @@ if(WAVEQUENCH_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 install(DIRECTORY "${WAVEQUENCH_NAMES_DIR}/" DESTINATION "WaveQuench/names" FILES_MATCHING PATTERN "*.wqn")
+install(DIRECTORY "${WAVEQUENCH_XORPADS_DIR}/" DESTINATION "WaveQuench/xorpads"
+    FILES_MATCHING PATTERN "xorpad.bin")
 foreach(retired_base IN LISTS WAVEQUENCH_RETIRED_NAME_BASES)
     install(CODE "file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/WaveQuench/names/${retired_base}\")")
 endforeach()
@@ -630,12 +638,6 @@ target_compile_definitions(wavequench_gui PUBLIC
 wavequench_add_version_info(wavequench "Wave Quench")
 wavequench_add_codec_dlls(wavequench)
 wavequench_add_data(wavequench)
-set(WAVEQUENCH_XORPADS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/xorpads")
-add_custom_command(TARGET wavequench POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WAVEQUENCH_XORPADS_DIR}" "$<TARGET_FILE_DIR:wavequench>/WaveQuench/xorpads"
-    VERBATIM)
-install(DIRECTORY "${WAVEQUENCH_XORPADS_DIR}/" DESTINATION "WaveQuench/xorpads"
-    FILES_MATCHING PATTERN "xorpad.bin")
 if(WIN32)
     # open_dialogs.cpp: the system open window (IFileOpenDialog).
     target_link_libraries(wavequench_gui PRIVATE ole32 shell32 uuid Qt6::GuiPrivate)

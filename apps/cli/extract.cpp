@@ -5,12 +5,14 @@
 
 #include "audio/media_export.h"
 
+#include <wwiser/errors.h>
 #include <wwiser/parser.h>
 
 #include <filesystem>
 #include <format>
 #include <iostream>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 namespace wq::cli {
@@ -57,6 +59,51 @@ int export_sounds(const wq::Workspace& workspace, const Options& options) {
     return print_export_report(report, 0, options.output);
 }
 
+int export_selected(const wq::Workspace& workspace, const Options& options) {
+    std::vector<std::int64_t> ids;
+    std::unordered_set<std::int64_t> seen;
+    const auto add_id = [&](std::int64_t id) {
+        if (seen.insert(id).second) {
+            ids.push_back(id);
+        }
+    };
+    for (const auto id : options.extract_ids) {
+        add_id(id);
+    }
+    for (const auto object_id : options.extract_objects) {
+        const auto* object = workspace.hierarchy().object(object_id);
+        if (!object) {
+            throw wwiser::Error(std::format("object {} isn't loaded", object_id));
+        }
+        const auto media = workspace.hierarchy().media(*object);
+        if (media.empty()) {
+            std::cerr << std::format("warning: object {} plays no media\n", object_id);
+            continue;
+        }
+        for (const auto& source : media) {
+            add_id(source.source_id);
+        }
+    }
+    if (ids.empty()) {
+        std::cerr << "no matching media\n";
+        return 1;
+    }
+    for (const auto id : ids) {
+        if (!workspace.preferred_copy(id)) {
+            std::cerr << std::format("error: {}.wem isn't in the loaded files\n", id);
+        }
+    }
+    wq::audio::MediaExportOptions export_options;
+    export_options.folder = options.output;
+    export_options.encode = encode_settings(options);
+    export_options.naming = options.names ? wq::audio::MediaNaming::Readable : wq::audio::MediaNaming::Id;
+    export_options.source_subfolders = options.source_paths;
+    const auto report =
+        wq::audio::export_media(workspace, wq::audio::id_media_jobs(ids), export_options, console_progress());
+    const int status = print_export_report(report, 0, options.output);
+    return (status == 0 && report.missing == 0) ? 0 : 1;
+}
+
 // The .wem each bank keeps, in a folder named after the bank. Of a streamed
 // .wem the bank keeps only the start: the whole file is taken from an open
 // .pck or .wem instead.
@@ -76,6 +123,9 @@ std::vector<wq::audio::MediaJob> kept_media_jobs(const wq::Workspace& workspace)
 int extract(const wq::Workspace& workspace, const Options& options) {
     if (options.output.empty()) {
         return usage();
+    }
+    if (!options.extract_ids.empty() || !options.extract_objects.empty()) {
+        return export_selected(workspace, options);
     }
     if (!options.format.empty() || options.names || options.source_paths) {
         return export_sounds(workspace, options);

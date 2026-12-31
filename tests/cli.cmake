@@ -363,3 +363,210 @@ run(0 apply "${cli_rel_dir}/full.wqmod" -o "${cli_rel_dir}/second")
 if(NOT EXISTS "${cli_rel_dir}/second/ru/TestBank.bnk")
     message(FATAL_ERROR "apply lost subfolder structure (missing second/ru/TestBank.bnk)")
 endif()
+
+# New CLI features: search, refs, check, bundled libraries, xorpad recover/list,
+# selective extract, property --range, and variant --move / --move-switch.
+set(cli_new_dir "${WORK}/cli-new")
+file(REMOVE_RECURSE "${cli_new_dir}")
+file(MAKE_DIRECTORY "${cli_new_dir}")
+
+# 1. search
+run(1 search "${bank}" --loop)
+if(NOT output MATCHES "0 found")
+    message(FATAL_ERROR "Expected no looping objects in unedited TestBank.bnk: ${output}")
+endif()
+run(0 search "${WORK}/edited/TestBank.bnk" --loop)
+if(NOT output MATCHES "Sound 10002")
+    message(FATAL_ERROR "Expected Sound 10002 from search --loop: ${output}")
+endif()
+run(0 search "${bank}" --storage bank)
+if(NOT output MATCHES "Sound 10002" OR NOT output MATCHES "30001[.]wem")
+    message(FATAL_ERROR "Expected Sound 10002 and 30001.wem from search --storage bank: ${output}")
+endif()
+run(1 search "${bank}" --storage streamed)
+run(0 search "${WORK}/edited/TestBank.bnk" --property Loop --eq 3)
+if(NOT output MATCHES "Sound 10002")
+    message(FATAL_ERROR "Expected Sound 10002 from search --property Loop --eq 3: ${output}")
+endif()
+run(1 search "${bank}" --property Volume --gt 10)
+run(1 search "${bank}" --property UnknownProp --any)
+run(0 search "${FIXTURE}/Init.bnk" "${bank}" --bus "Master Audio Bus" --inherited)
+run(1 search "${bank}" --bus "NoSuchBus")
+
+# 2. refs & check
+run(0 refs "${bank}" --id 10002)
+if(NOT output MATCHES "ActionPlay 40001" OR NOT output MATCHES "idExt")
+    message(FATAL_ERROR "Expected ActionPlay 40001 idExt reference to 10002: ${output}")
+endif()
+run(0 refs "${bank}" --id 30001)
+if(NOT output MATCHES "Sound 10002" OR NOT output MATCHES "30001[.]wem")
+    message(FATAL_ERROR "Expected Sound 10002 reference and media copy for 30001: ${output}")
+endif()
+run(1 refs "${bank}" --id 999999999)
+run(0 check "${bank}")
+if(NOT output MATCHES "0 errors, 0 warnings")
+    message(FATAL_ERROR "Expected clean check for TestBank.bnk: ${output}")
+endif()
+
+# 3. xorpad --list, --xorpad-name, --bundled-xorpad, --recover, and --bundled-wqn
+run(0 xorpad --list)
+if(NOT output MATCHES "Limbo Demo" OR NOT output MATCHES "World of Tanks")
+    message(FATAL_ERROR "Expected bundled xorpads in xorpad --list: ${output}")
+endif()
+set(xor_rec_dir "${cli_new_dir}/xor-rec")
+file(MAKE_DIRECTORY "${xor_rec_dir}/in")
+file(COPY_FILE "${FIXTURE}/Init.bnk" "${xor_rec_dir}/in/Init.bnk")
+file(COPY_FILE "${bank}" "${xor_rec_dir}/in/TestBank.bnk")
+run(0 xorpad "${xor_rec_dir}/in" --xorpad-name "Limbo" --encrypt -o "${xor_rec_dir}/enc")
+run(1 info "${xor_rec_dir}/enc/TestBank.bnk")
+run(2 check "${xor_rec_dir}/enc/TestBank.bnk")
+run(0 info "${xor_rec_dir}/enc" --bundled-xorpad)
+run(1 xorpad "${xor_rec_dir}/enc" --recover -o "${xor_rec_dir}/recovered.bin")
+if(NOT error MATCHES "multiple plausible bank versions")
+    message(FATAL_ERROR "Expected multiple plausible bank versions error: ${error}")
+endif()
+run(0 xorpad "${xor_rec_dir}/enc" --recover --bank-version 135 -o "${xor_rec_dir}/recovered.bin")
+run(0 info "${xor_rec_dir}/enc/TestBank.bnk" --xorpad "${xor_rec_dir}/recovered.bin")
+file(READ "${xor_rec_dir}/recovered.bin" recovered_hex HEX)
+cmake_path(GET CLI PARENT_PATH cli_dir)
+file(READ "${cli_dir}/WaveQuench/xorpads/Limbo Demo/xorpad.bin" limbo_hex HEX)
+if(NOT recovered_hex STREQUAL limbo_hex)
+    message(FATAL_ERROR "Recovered xorpad differs from Limbo Demo key")
+endif()
+
+run(0 fnv SFX)
+string(REGEX MATCH "[0-9]+" sfx_id "${output}")
+run(0 fnv --id "${sfx_id}" --bundled-wqn --bases-only)
+if(NOT output MATCHES "SFX")
+    message(FATAL_ERROR "Expected --bundled-wqn to resolve SFX: ${output}")
+endif()
+
+# 4. selective extract
+set(sel_ext_dir "${cli_new_dir}/extract")
+run(0 extract "${bank}" --id 30001 -o "${sel_ext_dir}/wem")
+if(NOT EXISTS "${sel_ext_dir}/wem/30001.wem")
+    message(FATAL_ERROR "Expected selective extract to write 30001.wem")
+endif()
+run(0 extract "${bank}" --id 30001 --format wav -o "${sel_ext_dir}/wav")
+if(NOT EXISTS "${sel_ext_dir}/wav/30001.wav")
+    message(FATAL_ERROR "Expected selective extract to write 30001.wav")
+endif()
+run(0 extract "${bank}" --object 1772825051 --format wav -o "${sel_ext_dir}/obj")
+if(NOT EXISTS "${sel_ext_dir}/obj/30001.wav")
+    message(FATAL_ERROR "Expected selective extract by event object to write 30001.wav")
+endif()
+run(1 extract "${bank}" --id 999999 -o "${sel_ext_dir}/missing")
+
+# 5. property --range
+set(range_dir "${cli_new_dir}/range")
+run(0 property "${bank}" --id 10002 --range Volume=-2.5:2.5 -o "${range_dir}/added"
+    --save-project "${range_dir}/range.wqmod")
+run(0 property "${range_dir}/added/TestBank.bnk" --id 10002 --get Volume)
+if(NOT output MATCHES "range=-2[.]5[.][.]2[.]5")
+    message(FATAL_ERROR "Expected Volume range=-2.5..2.5 after add: ${output}")
+endif()
+run(0 apply "${range_dir}/range.wqmod" -o "${range_dir}/reapplied")
+run(0 property "${range_dir}/reapplied/TestBank.bnk" --id 10002 --get Volume)
+if(NOT output MATCHES "range=-2[.]5[.][.]2[.]5")
+    message(FATAL_ERROR "Expected Volume range=-2.5..2.5 after apply: ${output}")
+endif()
+run(0 property "${range_dir}/added/TestBank.bnk" --id 10002 --range Volume=-1:1 -o "${range_dir}/updated")
+run(0 property "${range_dir}/updated/TestBank.bnk" --id 10002 --get Volume)
+if(NOT output MATCHES "range=-1([.]0)?[.][.]1([.]0)?")
+    message(FATAL_ERROR "Expected Volume range=-1..1 after update: ${output}")
+endif()
+run(1 property "${bank}" --id 10002 --range Volume=2:3 --dry-run)
+run(1 property "${bank}" --id 10002 --range Loop=-1:1 --dry-run)
+
+# 6. variant --move and --move-switch on a synthetic v135 bank
+set(var_dir "${cli_new_dir}/variant")
+file(MAKE_DIRECTORY "${var_dir}")
+set(syn_bank "${var_dir}/switch_random.bnk")
+if(WIN32)
+    execute_process(COMMAND powershell -NoProfile -Command
+        "$ErrorActionPreference='Stop';"
+        "function New-Buf { [IO.MemoryStream]::new() };"
+        "function U8($s,$v){ $s.WriteByte([byte]$v) };"
+        "function U16($s,$v){ $b=[BitConverter]::GetBytes([uint16]$v); $s.Write($b,0,2) };"
+        "function U32($s,$v){ $b=[BitConverter]::GetBytes([uint32]$v); $s.Write($b,0,4) };"
+        "function F32($s,$v){ $b=[BitConverter]::GetBytes([float]$v); $s.Write($b,0,4) };"
+        "function Raw($s,$b){ $s.Write($b,0,$b.Length) };"
+        "function Tag($s,$t){ $b=[Text.Encoding]::ASCII.GetBytes($t); $s.Write($b,0,4) };"
+        "function Chunk($s,$t,$c){ $b=$c.ToArray(); Tag $s $t; U32 $s $b.Length; Raw $s $b };"
+        "function SoundBody($id,$mid,$parentId,$sz){ $d=New-Buf; U32 $d $id; U32 $d 0x00040001; U8 $d 0; U32 $d $mid; U32 $d $sz; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U32 $d 0; U32 $d $parentId; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U32 $d 0; U8 $d 0; U8 $d 0; U16 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U16 $d 0; $d.ToArray() };"
+        "function BaseParams($id){ $d=New-Buf; U32 $d $id; U8 $d 0; U8 $d 0; U8 $d 0; U32 $d 0; U32 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U32 $d 0; U8 $d 0; U8 $d 0; U16 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U16 $d 0; $d.ToArray() };"
+        "function AddObj($h,$t,$b){ U8 $h $t; U32 $h $b.Length; Raw $h $b };"
+        "function AddRan($h,$id,$cs){ $d=New-Buf; Raw $d (BaseParams $id); U16 $d 0; U16 $d 0; U16 $d 0; F32 $d 0; F32 $d 0; F32 $d 0; U16 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U8 $d 0; U32 $d $cs.Length; foreach($c in $cs){ U32 $d $c }; U16 $d $cs.Length; foreach($c in $cs){ U32 $d $c; U32 $d 50000 }; AddObj $h 5 $d.ToArray() };"
+        "function AddSw($h,$id,$c1,$c2){ $d=New-Buf; Raw $d (BaseParams $id); U8 $d 0; U32 $d 777; U32 $d 111; U8 $d 0; U32 $d 2; U32 $d $c1; U32 $d $c2; U32 $d 2; U32 $d 111; U32 $d 2; U32 $d $c1; U32 $d $c2; U32 $d 222; U32 $d 0; U32 $d 2; U32 $d $c1; U8 $d 0; U8 $d 0; F32 $d 0; F32 $d 0; U32 $d $c2; U8 $d 0; U8 $d 0; F32 $d 0; F32 $d 0; AddObj $h 6 $d.ToArray() };"
+        "$wem=New-Object byte[] 16; for($i=0;$i -lt 16;$i++){ $wem[$i]=0x11 };"
+        "$didx=New-Buf; $data=New-Buf; foreach($id in 5001,5002,5003,5004,5005){ U32 $didx $id; U32 $didx $data.Length; U32 $didx $wem.Length; Raw $data $wem };"
+        "$hirc=New-Buf; U32 $hirc 8;"
+        "AddObj $hirc 2 (SoundBody 4001 5001 3001 16);"
+        "AddObj $hirc 2 (SoundBody 4002 5002 3001 16);"
+        "AddObj $hirc 2 (SoundBody 4003 5003 3002 16);"
+        "AddObj $hirc 2 (SoundBody 4004 5004 3003 16);"
+        "AddObj $hirc 2 (SoundBody 4005 5005 3002 16);"
+        "AddRan $hirc 3001 @(4001,4002); AddSw $hirc 3002 4003 4005; AddRan $hirc 3003 @(4004);"
+        "$bkhd=New-Buf; U32 $bkhd 135; U32 $bkhd 1234; U32 $bkhd 0; U32 $bkhd 0; U32 $bkhd 0;"
+        "$bank=New-Buf; Chunk $bank 'BKHD' $bkhd; Chunk $bank 'DIDX' $didx; Chunk $bank 'DATA' $data; Chunk $bank 'HIRC' $hirc;"
+        "[IO.File]::WriteAllBytes('${syn_bank}', $bank.ToArray())"
+        COMMAND_ERROR_IS_FATAL ANY)
+else()
+    execute_process(COMMAND python3 -c "
+import struct, sys
+p = struct.pack
+def sbody(id, mid, pid, sz):
+    return p('<IIBIBBBBBIIB', id, 0x00040001, 0, mid, sz, 0, 0, 0, 0, 0, pid, 0) + b'\x00\x00\x00\x00' + p('<I',0) + b'\x00\x00' + p('<H',0) + b'\x00\x00\x00\x00' + p('<H',0)
+def bparams(id):
+    return p('<IBBBII', id, 0, 0, 0, 0, 0) + b'\x00\x00\x00\x00\x00' + p('<I',0) + b'\x00\x00' + p('<H',0) + b'\x00\x00\x00\x00' + p('<H',0)
+def obj(t, body): return p('<BI', t, len(body)) + body
+def ran(id, cs):
+    b = bparams(id) + p('<HHHfffHBBBBI', 0,0,0,0,0,0,0,0,0,0,0,len(cs))
+    for c in cs: b += p('<I', c)
+    b += p('<H', len(cs))
+    for c in cs: b += p('<II', c, 50000)
+    return obj(5, b)
+def sw(id, c1, c2):
+    b = bparams(id) + p('<BIIBI', 0, 777, 111, 0, 2) + p('<III', c1, c2, 2)
+    b += p('<IIII', 111, 2, c1, c2) + p('<III', 222, 0, 2)
+    b += p('<IBBff', c1, 0, 0, 0.0, 0.0) + p('<IBBff', c2, 0, 0, 0.0, 0.0)
+    return obj(6, b)
+def chunk(tag, data): return tag + p('<I', len(data)) + data
+wem = b'\x11'*16
+didx = data = b''
+for mid in (5001,5002,5003,5004,5005):
+    didx += p('<III', mid, len(data), len(wem))
+    data += wem
+hirc = p('<I', 8) + obj(2, sbody(4001,5001,3001,16)) + obj(2, sbody(4002,5002,3001,16)) + obj(2, sbody(4003,5003,3002,16)) + obj(2, sbody(4004,5004,3003,16)) + obj(2, sbody(4005,5005,3002,16)) + ran(3001, [4001,4002]) + sw(3002, 4003, 4005) + ran(3003, [4004])
+bkhd = p('<IIIII', 135, 1234, 0, 0, 0)
+open(sys.argv[1], 'wb').write(chunk(b'BKHD', bkhd) + chunk(b'DIDX', didx) + chunk(b'DATA', data) + chunk(b'HIRC', hirc))
+" "${syn_bank}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+run(0 variant "${syn_bank}" --container 3003 --move 4001 -o "${var_dir}/moved"
+    --save-project "${var_dir}/moved.wqmod")
+run(0 refs "${var_dir}/moved/switch_random.bnk" --id 4001)
+if(NOT output MATCHES "RanSeqCntr 3003" OR output MATCHES "RanSeqCntr 3001")
+    message(FATAL_ERROR "Expected 4001 moved from 3001 to 3003: ${output}")
+endif()
+run(0 apply "${var_dir}/moved.wqmod" -o "${var_dir}/moved_apply")
+run(0 refs "${var_dir}/moved_apply/switch_random.bnk" --id 4001)
+if(NOT output MATCHES "RanSeqCntr 3003" OR output MATCHES "RanSeqCntr 3001")
+    message(FATAL_ERROR "Expected applied move from 3001 to 3003: ${output}")
+endif()
+
+run(0 variant "${syn_bank}" --container 3002 --move-switch 4003=111:222 -o "${var_dir}/sw"
+    --save-project "${var_dir}/sw.wqmod")
+run(0 dump "${var_dir}/sw/switch_random.bnk" -o "${var_dir}/sw.xml")
+file(READ "${var_dir}/sw.xml" sw_xml)
+string(FIND "${sw_xml}" "value=\"222\"" sw222_pos)
+if(sw222_pos LESS 0)
+    message(FATAL_ERROR "Expected switch 222 in dumped XML")
+endif()
+string(SUBSTRING "${sw_xml}" "${sw222_pos}" -1 sw222_tail)
+if(NOT sw222_tail MATCHES "4003")
+    message(FATAL_ERROR "Expected switch 222 to contain 4003 in dumped XML")
+endif()
+run(0 apply "${var_dir}/sw.wqmod" -o "${var_dir}/sw_apply")
+run(0 info "${var_dir}/sw_apply/switch_random.bnk")

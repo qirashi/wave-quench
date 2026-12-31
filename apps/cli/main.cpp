@@ -15,6 +15,30 @@ namespace wq::cli {
 
 namespace {
 
+std::filesystem::path executable_folder(const std::filesystem::path& argv0) {
+#ifdef _WIN32
+    std::wstring buffer(260, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (length == 0) {
+            break;
+        }
+        if (length < buffer.size()) {
+            buffer.resize(length);
+            return std::filesystem::path(buffer).parent_path();
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+#elif defined(__linux__)
+    std::error_code error;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error && !exe.empty()) {
+        return exe.parent_path();
+    }
+#endif
+    return argv0.parent_path();
+}
+
 int run(Options& options) {
     if (options.command == "fnv") {
         return fnv(options);
@@ -28,17 +52,20 @@ int run(Options& options) {
     if (options.command == "find") {
         return find(options);
     }
+    if (options.command == "check") {
+        return check(options);
+    }
     if (options.command == "merge-report-names") {
         return merge_report_names(options);
     }
     if (options.command == "apply") {
         return apply(options);
     }
-    if (options.command != "info" && options.command != "events" && options.command != "extract" &&
-        options.command != "replace" && options.command != "variant" && options.command != "encode" &&
-        options.command != "dump" && options.command != "wav" && options.command != "project" &&
-        options.command != "check-streamed" && options.command != "property" &&
-        options.command != "rtpc" && options.command != "state") {
+    if (options.command != "info" && options.command != "events" && options.command != "search" &&
+        options.command != "refs" && options.command != "extract" && options.command != "replace" &&
+        options.command != "variant" && options.command != "encode" && options.command != "dump" &&
+        options.command != "wav" && options.command != "project" && options.command != "check-streamed" &&
+        options.command != "property" && options.command != "rtpc" && options.command != "state") {
         return usage();
     }
     auto workspace = open_workspace(options);
@@ -57,6 +84,12 @@ int run(Options& options) {
     }
     if (options.command == "events") {
         return events(workspace);
+    }
+    if (options.command == "search") {
+        return search(workspace, options);
+    }
+    if (options.command == "refs") {
+        return refs(workspace, options);
     }
     if (options.command == "extract") {
         return extract(workspace, options);
@@ -97,7 +130,7 @@ int main(int argc, char** argv) {
     if (!options) {
         return usage();
     }
-    options->program_folder = std::filesystem::path(argv[0]).parent_path();
+    options->program_folder = wq::cli::executable_folder(argv[0]);
     try {
         return run(*options);
     } catch (const std::exception& e) {

@@ -69,6 +69,8 @@ int apply(const Options& options) {
     wq::Workspace workspace(print_log);
     if (!options.xorpad.empty()) {
         workspace.set_xorpad(read_xorpad(options.xorpad));
+    } else if (!options.xorpad_name.empty()) {
+        workspace.set_xorpad(read_xorpad(resolve_xorpad_by_name(options.program_folder, options.xorpad_name)));
     } else if (!project.xorpad.empty()) {
         workspace.set_xorpad(project.xorpad, project.xorpad_recovered);
     } else {

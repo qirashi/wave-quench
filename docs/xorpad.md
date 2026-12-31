@@ -13,11 +13,15 @@
 - **Базы XOR-ключей.** Готовые ключи лежат в `WaveQuench/xorpads/<игра>/xorpad.bin` рядом с программой. В меню **Настройки → Базы XOR-ключей** можно проверить обновления с GitHub и добавить собственные файлы `xorpad.bin`.
 - **Автопоиск.** При открытии папки со звуком Wave Quench ищет `xorpad.bin` в выбранной папке и на уровень выше.
 - **Выбор ключа, `.wqmod` и экспорт.** Если при открытии файлов требуется ключ, GUI предлагает выбрать его из базы, указать файл или запустить подбор. Ключ сохраняется в сессии и в файле `.wqmod` (см. [формат `.wqmod`](wqmod-format.md)); при необходимости его можно выгрузить на диск через **Файл → Экспорт xorpad.bin…**.
-- **CLI.** Передайте известный ключ через `--xorpad <файл>` или запросите подбор через `--recover-xorpad`. Если подходят несколько версий банка, ограничьте перебор флагом `--bank-version <номер>` (в GUI версию можно выбрать в диалоге).
+- **CLI.** Передайте известный ключ через `--xorpad <файл>`, выберите ключ из встроенной базы через `--xorpad-name <имя>`, включите перебор встроенной базы через `--bundled-xorpad` или запросите подбор через `--recover-xorpad`. Если подходят несколько версий банка, ограничьте перебор флагом `--bank-version <номер>` (в GUI версию можно выбрать в диалоге).
 
 ```bat
 wave-quench-cli.exe dump "game-audio" --xorpad xorpad.bin -o banks.xml
+wave-quench-cli.exe dump "game-audio" --bundled-xorpad -o banks.xml
+wave-quench-cli.exe dump "game-audio" --xorpad-name "World of Tanks" -o banks.xml
 wave-quench-cli.exe dump "game-audio" --recover-xorpad -o banks.xml
+wave-quench-cli.exe xorpad --list
+wave-quench-cli.exe xorpad "game-audio" --recover -o xorpad.bin
 ```
 
 ## Применение ключа к банкам

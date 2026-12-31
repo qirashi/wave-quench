@@ -11,6 +11,9 @@ namespace wq::cli {
 int properties(wq::Workspace& workspace, const Options& options);
 int info(const wq::Workspace& workspace);
 int events(const wq::Workspace& workspace);
+int search(const wq::Workspace& workspace, const Options& options);
+int check(const Options& options);
+int refs(const wq::Workspace& workspace, const Options& options);
 int check_streamed(const wq::Workspace& workspace);
 int merge_report_names(const Options& options);
 int find(const Options& options);
