@@ -103,7 +103,7 @@ QString format_info_text(const wq::audio::StreamFormat& format) {
         parts << wq::gui::qs(format.codec);
     }
     if (format.sample_rate > 0) {
-        parts << QStringLiteral("%1 %2").arg(format.sample_rate).arg(tx(Text::CommonHz));
+        parts << tx(Text::CommonHz).arg(format.sample_rate);
     }
     if (format.channels > 0) {
         parts << tx(Text::PlayerChannels).arg(format.channels);
