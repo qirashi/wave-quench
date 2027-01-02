@@ -81,7 +81,7 @@ has_system_qt6() {
 qt_args=()
 tests=OFF
 test_targets=(wavequench_cli wavequench_audio_tests wavequench_event_tests wavequench_action_tests
-    wavequench_workspace_tests wavequench_project_tests wwiser_tests)
+    wavequench_workspace_tests wavequench_project_tests wavequench_utility_tests wwiser_tests)
 case "$target" in
     tests)
         tests=ON

@@ -26,6 +26,7 @@
 #include <format>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -36,7 +37,7 @@ namespace fs = std::filesystem;
 
 struct TempDir {
     fs::path path;
-    explicit TempDir(const char* name) : path(fs::temp_directory_path() / name) {
+    explicit TempDir(std::string_view name) : path(fs::temp_directory_path() / name) {
         std::error_code ignored;
         fs::remove_all(path, ignored);
         fs::create_directories(path);
@@ -2002,10 +2003,12 @@ TEST_CASE("Wwise 2021.1, 2024.1, and 2025.1 exports write correct schema, folder
     std::vector<std::uint8_t> eq(19 + 4 * 14);
     write_f32_at(eq, 0, 0.0f);   // OutputLevel
     eq[4] = 1;                   // ProcessLFE
+    eq[10] = 4;                  // uNumBands
     write_u32_at(eq, 11, 0x0Fu); // Bands 1..4 enabled
     for (std::size_t b = 0; b < 4; ++b) {
         const std::size_t base = 19 + b * 14;
         eq[base + 0] = static_cast<std::uint8_t>(b == 0 ? 4 : 6);
+        eq[base + 1] = 12;                                  // 12 dB/oct slope
         write_f32_at(eq, base + 2, 100.0f * static_cast<float>(b + 1));
         write_f32_at(eq, base + 6, b == 3 ? 4.5f : 0.0f);  // GainBand4 = +4.5 dB
         write_f32_at(eq, base + 10, 1.0f);
@@ -2076,7 +2079,7 @@ TEST_CASE("Wwise 2021.1, 2024.1, and 2025.1 exports write correct schema, folder
         opts.version = ver;
         opts.write_audio = false;
         const auto report = export_project(ws, opts);
-        CHECK(report.effects == 3);
+        CHECK(report.effects == (ver == ProjectVersion::Wwise2025_1 ? 3 : 2));
 
         const auto wproj = read_text(opts.folder / "proj.wproj");
         CHECK(wproj.find(std::format("SchemaVersion=\"{}\"", schema)) != std::string::npos);

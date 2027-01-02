@@ -516,11 +516,11 @@ if(WIN32)
         "[IO.File]::WriteAllBytes('${syn_bank}', $bank.ToArray())"
         COMMAND_ERROR_IS_FATAL ANY)
 else()
-    execute_process(COMMAND python3 -c "
+    execute_process(COMMAND python3 -c [=[
 import struct, sys
 p = struct.pack
 def sbody(id, mid, pid, sz):
-    return p('<IIBIBBBBBIIB', id, 0x00040001, 0, mid, sz, 0, 0, 0, 0, 0, pid, 0) + b'\x00\x00\x00\x00' + p('<I',0) + b'\x00\x00' + p('<H',0) + b'\x00\x00\x00\x00' + p('<H',0)
+    return p('<IIBIIBBBBIIB', id, 0x00040001, 0, mid, sz, 0, 0, 0, 0, 0, pid, 0) + b'\x00\x00\x00\x00' + p('<I',0) + b'\x00\x00' + p('<H',0) + b'\x00\x00\x00\x00' + p('<H',0)
 def bparams(id):
     return p('<IBBBII', id, 0, 0, 0, 0, 0) + b'\x00\x00\x00\x00\x00' + p('<I',0) + b'\x00\x00' + p('<H',0) + b'\x00\x00\x00\x00' + p('<H',0)
 def obj(t, body): return p('<BI', t, len(body)) + body
@@ -544,7 +544,7 @@ for mid in (5001,5002,5003,5004,5005):
 hirc = p('<I', 8) + obj(2, sbody(4001,5001,3001,16)) + obj(2, sbody(4002,5002,3001,16)) + obj(2, sbody(4003,5003,3002,16)) + obj(2, sbody(4004,5004,3003,16)) + obj(2, sbody(4005,5005,3002,16)) + ran(3001, [4001,4002]) + sw(3002, 4003, 4005) + ran(3003, [4004])
 bkhd = p('<IIIII', 135, 1234, 0, 0, 0)
 open(sys.argv[1], 'wb').write(chunk(b'BKHD', bkhd) + chunk(b'DIDX', didx) + chunk(b'DATA', data) + chunk(b'HIRC', hirc))
-" "${syn_bank}"
+]=] "${syn_bank}"
         COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
