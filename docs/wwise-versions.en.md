@@ -6,15 +6,16 @@ Check a bank version with `wave-quench-cli.exe info <file.bnk>` or the `BKHD` he
 
 ## Verified versions
 
-- **✅ 2019.2 (`v135`)** — full support + `.wproj` export (World of Tanks Blitz / Tanks Blitz).
+- **✅ 2019.2 (`v135`)** — full support + `.wproj` export (World of Tanks Blitz / Tanks Blitz; also verified on `2019.2.15`-generated banks).
 - **✅ 2023.1 (`v150`)** — full support + `.wproj` export (World of Tanks, requires `xorpad.bin`).
-- **🟡 2021.1 (`v140`)** — reading, playback, round-trip writing, and replacement verified (Atomic Heart, The Callisto Protocol); in-game launch and Wwise 2021.1 builds unverified.
+- **✅ 2021.1 (`v140`), 2022.1 (`v145`), 2024.1 (`v154`), 2025.1 (`v172`), 2026.1 (`v176`)** — verified on Wwise-generated banks (parsing, `check`, `.wem` replacement, export to `2019.2`/`2023.1`, and bank regeneration in Wwise; `v140` also verified on Atomic Heart and The Callisto Protocol; in-game launch unverified).
+- **🟡 2009.3 (`v46`)** — verified on the full Steam release of **Limbo** (3 unencrypted banks, 19,468 objects, 1,503 events, 1,793 embedded and 16 loose streamed `.ogg`/`.wav` RIFF/WAVE files; exported `2019.2`/`2023.1` projects load without errors; distinct from encrypted *Limbo Demo* `v144`).
 
 ## Version table
 
 | Wwise branch | Bank version | Example games | Confidence | Wave Quench support |
 | :--- | :--- | :--- | :--- | :--- |
-| **2007.3–2012.2** | `26`–`72` | Xbox 360 / PS3 era releases | 🟡 Medium | 🟡 Parser (`<=25` unsupported) |
+| **2007.3–2012.2** | `26`–`72` | **Limbo** (Steam, `v46`, unencrypted), Xbox 360 / PS3 era releases | 🟢 `v46` / 🟡 rest | 🟡 `v46` verified (read, extract, replace, export); rest — parser (`<=25` unsupported) |
 | **2013.1–2013.2** | `88`, `89` | *Payday 2* (classic banks) | 🟠 Check `.bnk` | 🟡 Parser |
 | **2014.1–2015.1** | `112`, `113` | *League of Legends* (`2014.1.6`), *The Witcher 3* (2015), *The Order: 1886* | 🟡/🟠 Mixed | 🟡 Parser |
 | **2016.1** | `118` | 2016–2017 releases (UE4 / Unity) | 🟠 Check `.bnk` | 🟡 Parser |
@@ -24,11 +25,12 @@ Check a bank version with `wave-quench-cli.exe info <file.bnk>` or the `BKHD` he
 | **2018.1** | `132` | *Watch Dogs: Legion* (`v132`), *Sekiro* | 🟡 Medium | 🟡 Parser |
 | **2019.1** | `134` | *Anno 1800*, *Elden Ring* (`134`/`135`) | 🟡 Medium | 🟡 Parser |
 | **✅ 2019.2** | **`135`** *(+ `136`)* | **WoT Blitz / Tanks Blitz** (`v135`), **MSFS 2020**, **Cyberpunk 2077**, **DOOM Eternal**, *Total War*, *Elden Ring* | 🟢 High | **✅ Verified + export** (`v136` unverified) |
-| **🟡 2021.1** | **`140`**, `141` | **Atomic Heart** (`v140`), **The Callisto Protocol** (`v140`), **Starfield**, **Monster Hunter Rise**, **RE4 Remake**, **Helldivers 2**, **Satisfactory** (UE4), **PAYDAY 3** (`2021.1.13`) | 🟢/🟡 Mixed | 🟡 Partial (`v140`); some features gated to `v135`/`v150` |
-| **2022.1** | `144`, `145` | **Limbo Demo** (`v144`), **MSFS 2024**, **Baldur's Gate 3**, **DOOM Eternal idStudio**, *Satisfactory* | 🟢/🟡 Mixed | 🟡 Parser + partial plugin layouts |
+| **✅ 2021.1** | **`140`**, `141` | **Atomic Heart** (`v140`), **The Callisto Protocol** (`v140`), **Starfield**, **Monster Hunter Rise**, **RE4 Remake**, **Helldivers 2**, **Satisfactory** (UE4), **PAYDAY 3** (`2021.1.13`) | 🟢 High | **✅ Verified** (`v140`: real and generated banks, export; `v141` — `uFilterBehavior`/`Reflect` boundary) |
+| **✅ 2022.1** | `144`, **`145`** | **Limbo Demo** (`v144`, with `xorpad.bin`), **MSFS 2024**, **Baldur's Gate 3**, **DOOM Eternal idStudio**, *Satisfactory* | 🟢 High | **✅ Verified** (`v145`: parsing, replacement, export, `FutzBox` split `<=145`/`>=146`) |
 | **✅ 2023.1** | **`150`** | **World of Tanks** (`v150`), **The Witcher 3 REDkit**, **PAYDAY 3** (`2023.1.15`), **Risk of Rain 2** | 🟢 High | **✅ Verified + export** |
-| **2024.1** | `152`, `154` | **S.T.A.L.K.E.R. 2**, **Star Citizen** (`v154`), *Space Marine 2* (`2023.1`/`2024.x`) | 🟢/🟡 Mixed | 🟡 Parser (`>v150` edits unverified) |
-| **2025.1** | `160`, `168`, `169`, `171`, `172` | 2025–2026 releases | 🟠 Check `.bnk` | 🟡 Parser up to `v172` (new structures unverified) |
+| **✅ 2024.1** | `152`, **`154`** | **S.T.A.L.K.E.R. 2**, **Star Citizen** (`v154`), *Space Marine 2* (`2023.1`/`2024.x`) | 🟢 High | **✅ Verified** (`v154`: parsing, `.wem` replacement, export) |
+| **✅ 2025.1** | `160`, `168`, `169`, `171`, **`172`** | 2025+ releases | 🟢 format / 🟠 games | **✅ Verified** (`v172`: `EQ`/`Meter`/`Compressor`/`Expander`, 24 Attenuation curves, `ContinueAcrossSwitch`, strips 2025-only controls on export) |
+| **✅ 2026.1** | **`176`** | 2026+ releases | 🟢 format / 🟠 games | **✅ Verified** (`v176`: 16-byte `DIDX`, `CAkMusicTrack` without `iLookAheadTime`, 40-byte `Meter` with `Gain` stripped on export) |
 
 **Total War (custom versions):** `0x8000007A`→`122`, `0x8000007E`→`126`, `0x80000081`→`129`, `0x80000087`→`135`, `0x80000088`→`136` — mapped automatically (🟡 parser).
 

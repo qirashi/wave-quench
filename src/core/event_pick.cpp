@@ -53,7 +53,12 @@ bool highpass_param(std::string_view name) {
 }
 
 bool has_voice_filters(std::uint32_t bank_version) {
-    return bank_version == 135 || bank_version == 150;
+    return bank_version >= 135;
+}
+
+bool maximum_filter(const GameValues& game, std::uint32_t version) {
+    // STMG first carries uFilterBehavior after v140.
+    return version > 140 && game.maximum_filter_accumulation.value_or(false);
 }
 
 void accumulate_filter(double& amount, double contribution, bool maximum) {
@@ -736,7 +741,7 @@ void Picker::apply_props(const wwiser::Object& sound, Voice& voice) {
          child = object, object = hierarchy_.parent(*object), ++levels) {
         const auto version = object->root().version();
         const bool voice_filters = has_voice_filters(version);
-        const bool maximum = version == 150 && game_.maximum_filter_accumulation.value_or(false);
+        const bool maximum = maximum_filter(game_, version);
         const NodeView base = node_base(*object);
         apply_rtpcs(read_rtpcs(base.object("InitialRTPC")), voice, version);
         if (voice_filters && child && object->name() == "CAkLayerCntr") {
@@ -832,7 +837,8 @@ void Picker::apply_bus_eq(const wwiser::Object& bus, Voice& voice) {
             continue;
         }
         // The layout lists five fields per band, then OutputLevel and ProcessLFE.
-        for (std::size_t band = 0; band < 3; ++band) {
+        const std::size_t bands = (values->size() - 2) / 5;
+        for (std::size_t band = 0; band < bands; ++band) {
             const auto fields = std::span(*values).subspan(band * 5, 5);
             const double type = fields[0].value;
             const double gain = fields[1].value;
@@ -847,7 +853,7 @@ void Picker::apply_bus_eq(const wwiser::Object& bus, Voice& voice) {
                 }
             }
         }
-        if (const double output = (*values)[15].value; std::isfinite(output)) {
+        if (const double output = (*values)[values->size() - 2].value; std::isfinite(output)) {
             voice.volume_db += std::clamp(output, -24.0, 24.0);
         }
     }
@@ -897,8 +903,7 @@ void Picker::apply_rtpcs(std::span<const Rtpc> rtpcs, Voice& voice, std::uint32_
         } else if (rtpc.accumulation_name == "Multiply") {
             existing->second *= value;
         } else if (rtpc.accumulation_name == "Maximum" ||
-                   (rtpc.curve.bank_version == 150 && rtpc.accumulation_name == "Filter" &&
-                    game_.maximum_filter_accumulation.value_or(false))) {
+                   (rtpc.accumulation_name == "Filter" && maximum_filter(game_, rtpc.curve.bank_version))) {
             existing->second = std::max(existing->second, value);
         } else if (rtpc.accumulation_name == "Boolean") {
             existing->second = existing->second != 0 || value != 0;
@@ -908,7 +913,7 @@ void Picker::apply_rtpcs(std::span<const Rtpc> rtpcs, Voice& voice, std::uint32_
         }
     }
     const bool filters = bus || has_voice_filters(bank_version);
-    const bool maximum = !bus && bank_version == 150 && game_.maximum_filter_accumulation.value_or(false);
+    const bool maximum = !bus && maximum_filter(game_, bank_version);
     for (const auto& [param, value] : contributions) {
         if (gain(param)) {
             voice.volume_db += value;
@@ -1123,7 +1128,7 @@ void read_game_settings(std::span<const wwiser::Root* const> banks, GameValues& 
         if (!settings) {
             continue;
         }
-        if (!game.maximum_filter_accumulation && bank->version() == 150) {
+        if (!game.maximum_filter_accumulation) {
             game.maximum_filter_accumulation = read_maximum_filter_accumulation(settings);
         }
         for (const NodeView& item : settings.list("pRTPCMgr").items()) {

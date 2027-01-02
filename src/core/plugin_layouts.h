@@ -12,8 +12,9 @@
 // CAkFxCustom) or a source plugin (the CAkFxCustom of a sound) stores in a
 // bank, the project property of every value and how the property editor
 // shows it (labels, groups, ranges and named values from the plugin's
-// description in the authoring tool 2019.2.14). Values are stored as they
-// are, in a fixed order. Shared by the project export, the property editor
+// description in the authoring tools 2019.2–2026.1). Legacy layouts store
+// values sequentially; newer layouts may bind explicit byte offsets or bitfields.
+// Shared by the project export, the property editor
 // and, later, by playback.
 
 namespace wq {
@@ -46,6 +47,9 @@ struct PluginParam {
     std::string_view group;  // where it shows it; empty: no group
     ValueSpec edit;
     bool modern_only = false;  // absent from the Wwise 2019.2 authoring schema
+    // Non-sequential layouts can bind a logical property to a byte offset or a bit of a word.
+    int byte_offset = -1;
+    int bit = -1;
 };
 
 std::size_t encoding_size(ParamEncoding encoding) noexcept;
@@ -64,10 +68,12 @@ inline constexpr std::int64_t kPluginEffect = 3;
 
 // How the parameter block is laid out.
 enum class LayoutSource : std::uint8_t {
-    Built,    // fixed-size block with a known property layout
-    Prefix,   // fixed parameter prefix followed by plugin-owned variable-length data
+    Built,         // fixed-size block with a known property layout
+    Prefix,        // fixed parameter prefix followed by plugin-owned variable-length data
     MatrixReverb,  // 29-byte prefix plus 4/8/12/16 custom delay floats when enabled
-    Unknown,  // the plugin is known by name only: its properties keep their defaults
+    ParametricEQ,  // variable band count and packed enable flags
+    Meter,         // mode and scope share one field in the parsed bank
+    Unknown,       // the plugin is known by name only: its properties keep their defaults
 };
 
 struct PluginLayout {

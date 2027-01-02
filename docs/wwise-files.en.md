@@ -28,7 +28,7 @@ A bank stores sound logic in sections.
 
 The game loads **`Init.bnk`** first. It contains buses, States, Game Parameters, Switch Groups, and plugins. The other banks depend on it for playback.
 
-The **bank format version** changes with Wwise releases. Examples include v135 for Wwise 2019.2, v140 for 2021.1, and v150 for 2023.1. Field layouts differ by version, and a game uses banks of its own format version. [Wwise versions and game support table](wwise-versions.en.md).
+The **bank format version** changes with Wwise releases. Examples include v46 for Wwise 2009.3, v135 for 2019.2, v140 for 2021.1, v150 for 2023.1, v172 for 2025.1, and v176 for 2026.1. Field layouts differ by version, and a game uses banks of its own format version. [Wwise versions and game support table](wwise-versions.en.md).
 
 ### `.pck` file package
 
@@ -99,7 +99,7 @@ Lists the plugins used by the project. Wave Quench looks for the report next to 
 A source in a bank stores a `.wem` ID and its storage method. This determines what a mod needs to replace.
 
 1. **Embedded media.** The whole file is in the bank's `DATA`. This is common for short sounds. Replace the bank.
-2. **Streamed media.** The WEM is in a `.pck` or a loose `<id>.wem` beside the banks. This is common for long sounds and music. Replace the package or loose WEM.
+2. **Streamed media.** The WEM is in a `.pck` or a loose `<id>.wem` beside the banks. This is common for long sounds and music. Replace the package or loose WEM. Legacy Wwise games (`<= v88`, such as Steam *Limbo* `v46`) store loose streamed RIFF/WAVE files as `<id>.ogg` or `<id>.wav`, which linked-file discovery (`--linked`) picks up automatically.
 3. **Streamed media with prefetch.** The beginning is in the bank, and the complete WEM is in the package or loose file. Playback uses the beginning while the stream loads.
 
 For prefetch, update both copies. The bytes in the bank must match the beginning of the replacement stream exactly for the length stored in the bank. Replacing only the stream can leave the old intro, produce a click, or silence playback.

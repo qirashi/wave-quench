@@ -43,7 +43,7 @@ When **Use WAV paths from the JSON report** is enabled (CLI `--source-paths`), W
 
 ## Effects
 
-Effect assignments and supported settings carry over to the project. Wave Quench recovers the [Convolution Reverb impulse response](convolution-reverb.en.md) when plugin media is available. SoundSeed Air Wind and Woosh sources carry over parameters, automation curves, deflectors, and paths. Check the report for omitted parameters and plugins.
+Effect assignments and supported settings carry over to the project. Plugins from newer banks (`2025.1` / `2026.1`) carry over all properties supported by the chosen `2019.2` or `2023.1` target schema while omitting newer-only controls and their RTPCs. Wave Quench recovers the [Convolution Reverb impulse response](convolution-reverb.en.md) when plugin media is available. SoundSeed Air Wind and Woosh sources carry over parameters, automation curves, deflectors, and paths. Check the report for omitted parameters and plugins.
 
 ## Encrypting generated banks (xorpad)
 

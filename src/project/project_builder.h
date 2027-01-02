@@ -71,6 +71,7 @@ bool is_music_type(std::string_view type);
 // Max distance of an attenuation: the largest X of its curves (initial values
 // of the CAkAttenuation); 0 if it has no points.
 double attenuation_radius(const NodeView& attenuation_initial);
+std::vector<ObsOccCurve> environment_curves(const NodeView& initial);
 
 // Name and place of an object in the project, known before it is built.
 struct Identity {
@@ -350,6 +351,7 @@ private:
     std::vector<const wwiser::Object*> attenuations_;
     std::vector<const wwiser::Object*> devices_;
     std::unordered_map<std::int64_t, Effect> effects_;  // ShareSets and custom effects by id
+    std::unordered_map<std::int64_t, std::vector<PluginValue>> effect_values_;
     std::vector<std::int64_t> sharesets_;               // in bank order
     std::vector<Modulator> modulators_;
     std::map<std::int64_t, SyncGroup> state_groups_;

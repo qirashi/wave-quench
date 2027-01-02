@@ -732,7 +732,7 @@ constexpr auto insert_params(const PluginParam (&base)[Count], const PluginParam
 constexpr PluginParam kMeterInfiniteHold[] = {
     {"InfiniteHold", ParamKind::Bool, ParamEncoding::U8, 0.0f, 9, "", "Dynamics", flag(), true},
 };
-// The v150 Meter inserts InfiniteHold before the mode, scope and output ID.
+// The v144+ Meter inserts InfiniteHold before the mode, scope and output ID.
 constexpr auto kMeter2023 = insert_params<5>(kMeter, kMeterInfiniteHold);
 
 constexpr Choice kDistortionIntensityModeChoices[] = {{0, "Orig"}, {1, "Tuned"}};
@@ -753,7 +753,7 @@ constexpr auto kMcDspFutzBox2023 = [] {
     return result;
 }();
 
-// All examined v150 Convolution blocks end in 2. Transfer the known properties
+// All examined v145+ Convolution blocks end in 2. Transfer the known properties
 // and recover the IR format from its media header.
 constexpr std::uint8_t kConvolution2023Trailer[] = {2};
 
@@ -1035,8 +1035,8 @@ constexpr PluginParam kSoundSeedWoosh[] = {
     {"GainOffsetAutomate", ParamKind::Bool, ParamEncoding::U8, 0.0f, 28, "Gain Offset Automate", "Gain Offset", flag()},
 };
 
-// Wwise Reflect v2019.2: 56-byte fixed prefix, followed by variable-length
-// attenuation/filter curves. Confirmed against an authoring-generated v135 bank.
+// Wwise Reflect v2019.2–2021.1 (<= v141): 56-byte fixed prefix, followed by variable-length
+// attenuation/filter curves. v145+ uses a 64-byte prefix.
 constexpr Choice kReflectSmoothingChoices[] = {{0, "IIR"}, {1, "FIR"}};
 constexpr Choice kReflectThresholdChoices[] = {{0, "Continuous"}, {1, "Step"}};
 constexpr Choice kReflectOutputChoices[] = {
@@ -1070,14 +1070,117 @@ constexpr PluginParam kReflect2019[] = {
      choice(kReflectOutputChoices)},
 };
 
+// The 2025 bank stores EQ controls in a header followed by one to eight band records.
+// Keep the logical order used by playback, independent of the order on disk.
+constexpr std::size_t kEqHeader = 19;
+constexpr std::size_t kEqBandBytes = 14;
+constexpr std::size_t kEqControls = 5;
+constexpr std::size_t kMaxBands = 8;
+
+struct EqBand {
+    std::string_view group;
+    std::array<std::string_view, kEqControls> names;
+    float frequency;
+};
+
+constexpr std::array<EqBand, kMaxBands> kBands{{
+    {"Band 1", {"FilterTypeBand1", "GainBand1", "FrequencyBand1", "QFactorBand1", "OnOffBand1"}, 60},
+    {"Band 2", {"FilterTypeBand2", "GainBand2", "FrequencyBand2", "QFactorBand2", "OnOffBand2"}, 90},
+    {"Band 3", {"FilterTypeBand3", "GainBand3", "FrequencyBand3", "QFactorBand3", "OnOffBand3"}, 300},
+    {"Band 4", {"FilterTypeBand4", "GainBand4", "FrequencyBand4", "QFactorBand4", "OnOffBand4"}, 600},
+    {"Band 5", {"FilterTypeBand5", "GainBand5", "FrequencyBand5", "QFactorBand5", "OnOffBand5"}, 900},
+    {"Band 6", {"FilterTypeBand6", "GainBand6", "FrequencyBand6", "QFactorBand6", "OnOffBand6"}, 3000},
+    {"Band 7", {"FilterTypeBand7", "GainBand7", "FrequencyBand7", "QFactorBand7", "OnOffBand7"}, 6000},
+    {"Band 8", {"FilterTypeBand8", "GainBand8", "FrequencyBand8", "QFactorBand8", "OnOffBand8"}, 9000},
+}};
+
+constexpr auto kEq2025 = [] {
+    std::array<PluginParam, kMaxBands * kEqControls + 2> params{};
+    // Filter type, gain, frequency, Q and enable. The last is one bit in the header.
+    constexpr std::array ids{1, 3, 2, 4, 0};
+    constexpr std::array offsets{0, 6, 2, 10};
+    for (std::size_t i = 0; i < kBands.size(); ++i) {
+        auto band = std::span(params).subspan(i * kEqControls, kEqControls);
+        for (std::size_t j = 0; j < band.size(); ++j) {
+            auto& param = band[j];
+            param = kParametricEQ[j];
+            param.name = kBands[i].names[j];
+            param.group = kBands[i].group;
+            param.label = {};
+            param.rtpc_id = static_cast<std::int16_t>(100 * (i + 1) + ids[j]);
+            if (j < offsets.size()) {
+                param.byte_offset = static_cast<int>(kEqHeader + i * kEqBandBytes + offsets[j]);
+            }
+        }
+        band[0].encoding = ParamEncoding::U8;
+        band[0].default_value = i == 0 ? 4.0f : 6.0f;
+        band[2].default_value = kBands[i].frequency;
+        band[3].edit = number(0.025, 100);
+        band[4].default_value = i < 2 ? 1.0f : 0.0f;
+        band[4].encoding = ParamEncoding::U32;
+        band[4].byte_offset = 11;
+        band[4].bit = static_cast<int>(i);
+    }
+    auto& output = params[params.size() - 2];
+    output = kParametricEQ[15];
+    output.rtpc_id = 0;
+    output.byte_offset = 0;
+    auto& lfe = params.back();
+    lfe = kParametricEQ[16];
+    lfe.rtpc_id = 1;
+    lfe.byte_offset = 4;
+    return params;
+}();
+
+constexpr auto kMeter2025 = [] {
+    auto params = kMeter2023;
+    // Byte offsets and AudioEnginePropertyIDs in the serialized AkMeterFX block.
+    constexpr std::array ids{101, 103, 104, 105, 102, 4, 0, 1, 3, -1};
+    constexpr std::array offsets{12, 20, 24, 28, 16, 7, 0, 1, 6, 8};
+    static_assert(ids.size() == params.size() && offsets.size() == params.size());
+    for (std::size_t i = 0; i < params.size(); ++i) {
+        params[i].rtpc_id = static_cast<std::int16_t>(ids[i]);
+        params[i].byte_offset = offsets[i];
+    }
+    return params;
+}();
+
+// Wwise 2026.1 (v176) inserts fInputGain at offset 8 and appends fGain (id 106) at offset 36 (40 bytes).
+constexpr auto kMeter2026 = [] {
+    std::array<PluginParam, kMeter2025.size() + 1> params{};
+    constexpr std::array offsets{16, 24, 28, 32, 20, 7, 0, 1, 6, 12};
+    static_assert(offsets.size() == kMeter2025.size());
+    for (std::size_t i = 0; i < kMeter2025.size(); ++i) {
+        params[i] = kMeter2025[i];
+        params[i].byte_offset = offsets[i];
+    }
+    params.back() = {"Gain",        ParamKind::Real,          ParamEncoding::F32,
+                     0.0f,          106,                      "Gain Offset",
+                     "Output Game Parameter", number(-100, 100), true,
+                     36,            -1};
+    return params;
+}();
+
+constexpr PluginParam kCompressorChannelLinkPercentage[] = {
+    {"ChannelLinkPercentage", ParamKind::Real, ParamEncoding::F32, 0.0f, 9, "Channel Link Percentage", "",
+     number(0, 100), true},
+};
+// Wwise 2025 inserts ChannelLinkPercentage before ProcessLFE and ChannelLink, then appends
+// bSidechainGlobalScope (u8) and uSidechainId (u32) for a 31-byte block (26 bytes is also accepted).
+constexpr auto kCompressor2025 = insert_params<5>(kCompressor, kCompressorChannelLinkPercentage);
+constexpr auto kExpander2025 = insert_params<5>(kExpander, kCompressorChannelLinkPercentage);
+
 constexpr std::int64_t kMcDsp = 256;
 constexpr std::int64_t kIZotope = 259;
 
 constexpr PluginLayout kPlugins[] = {
-    {{105, 0, kPluginEffect}, "Wwise Parametric EQ", kParametricEQ},
+    {{105, 0, kPluginEffect}, "Wwise Parametric EQ", kParametricEQ, LayoutSource::Built, {}, 0, 168},
+    {{105, 0, kPluginEffect}, "Wwise Parametric EQ", kEq2025, LayoutSource::ParametricEQ, {}, 171, 0},
     {{106, 0, kPluginEffect}, "Wwise Delay", kDelay},
-    {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor},
-    {{109, 0, kPluginEffect}, "Wwise Expander", kExpander},
+    {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor, LayoutSource::Built, {}, 0, 160},
+    {{108, 0, kPluginEffect}, "Wwise Compressor", kCompressor2025, LayoutSource::Prefix, {}, 168, 0},
+    {{109, 0, kPluginEffect}, "Wwise Expander", kExpander, LayoutSource::Built, {}, 0, 160},
+    {{109, 0, kPluginEffect}, "Wwise Expander", kExpander2025, LayoutSource::Prefix, {}, 168, 0},
     {{110, 0, kPluginEffect}, "Wwise Peak Limiter", kPeakLimiter},
     {{115, 0, kPluginEffect}, "Wwise Matrix Reverb", kMatrixReverb, LayoutSource::MatrixReverb},
     {{118, 0, kPluginEffect}, "Wwise RoomVerb", kRoomVerb},
@@ -1092,16 +1195,18 @@ constexpr PluginLayout kPlugins[] = {
      145,
      0},
     {{129, 0, kPluginEffect}, "Wwise Meter", kMeter, LayoutSource::Built, {}, 0, 143},
-    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2023, LayoutSource::Built, {}, 144, 0},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2023, LayoutSource::Built, {}, 144, 171},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2025, LayoutSource::Meter, {}, 172, 175},
+    {{129, 0, kPluginEffect}, "Wwise Meter", kMeter2026, LayoutSource::Meter, {}, 176, 0},
     {{131, 0, kPluginEffect}, "Wwise Tremolo", kTremolo},
     {{135, 0, kPluginEffect}, "Wwise Stereo Delay", kStereoDelay},
     {{136, 0, kPluginEffect}, "Wwise Pitch Shifter", kPitchShifter},
     {{138, 0, kPluginEffect}, "Wwise Harmonizer", kHarmonizer},
     {{139, 0, kPluginEffect}, "Wwise Gain", kGain},
-    {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix, {}, 0, 149},
+    {{171, 0, kPluginEffect}, "Wwise Reflect", kReflect2019, LayoutSource::Prefix, {}, 0, 141},
     {{103, kMcDsp, kPluginEffect}, "McDSP ML1", kMcDspMl1},
-    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox, LayoutSource::Built, {}, 0, 144},
-    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox2023, LayoutSource::Built, {}, 145, 0},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox, LayoutSource::Built, {}, 0, 145},
+    {{110, kMcDsp, kPluginEffect}, "McDSP FutzBox", kMcDspFutzBox2023, LayoutSource::Built, {}, 146, 0},
     {{9, kIZotope, kPluginEffect}, "iZotope Trash Multiband Distortion", kTrashMultibandDistortion},
     {{100, 0, kPluginSource}, "Wwise Sine", kSine},
     {{101, 0, kPluginSource}, "Wwise Silence", kSilence},
@@ -1171,6 +1276,12 @@ const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size, st
     const auto matches = [&](const PluginLayout& plugin) {
         return matches_id(plugin) && matches_version(plugin, bank_version);
     };
+    const auto versioned = std::ranges::find_if(kPlugins, matches);
+    if (bank_version != 0 && versioned != std::end(kPlugins) &&
+        (versioned->source == LayoutSource::ParametricEQ || versioned->source == LayoutSource::Meter)) {
+        // Never reinterpret a malformed modern block as an older fixed layout.
+        return &*versioned;
+    }
     if (block_size != 0) {
         const auto exact = std::ranges::find_if(
             kPlugins, [&](const PluginLayout& plugin) { return matches(plugin) && params_size(plugin) == block_size; });
@@ -1178,17 +1289,23 @@ const PluginLayout* plugin_layout(std::int64_t fx_id, std::size_t block_size, st
             return &*exact;
         }
         const auto exact_any_version = std::ranges::find_if(kPlugins, [&](const PluginLayout& plugin) {
-            return matches_id(plugin) && params_size(plugin) == block_size;
+            return matches_id(plugin) && plugin.source != LayoutSource::ParametricEQ &&
+                   plugin.source != LayoutSource::Meter && params_size(plugin) == block_size;
         });
         if (exact_any_version != std::end(kPlugins)) {
             return &*exact_any_version;
         }
     }
-    const auto found = std::ranges::find_if(kPlugins, matches);
-    return found == std::end(kPlugins) ? nullptr : &*found;
+    return versioned == std::end(kPlugins) ? nullptr : &*versioned;
 }
 
 std::size_t params_size(const PluginLayout& plugin) noexcept {
+    if (plugin.source == LayoutSource::ParametricEQ) {
+        return kEqHeader + kEqBandBytes;
+    }
+    if (plugin.source == LayoutSource::Meter) {
+        return plugin.min_version >= 176 ? 40 : 32;
+    }
     std::size_t size = plugin.trailer.size();
     for (const PluginParam& param : plugin.params) {
         size += encoding_size(param.encoding);
@@ -1203,8 +1320,8 @@ const PluginParam* param_by_rtpc_id(const PluginLayout& plugin, std::int64_t rtp
     return found == plugin.params.end() ? nullptr : &*found;
 }
 
-// Wwise Reflect v135 stores a fixed 56-byte prefix followed by eight curves.
-// The v150 plugin has different parameter IDs and a different binary prefix;
+// Wwise Reflect (<= v141) stores a fixed 56-byte prefix followed by eight curves.
+// v145+ has different parameter IDs and a 64-byte binary prefix;
 // verify the complete curve signature before presenting editable 2019 fields.
 bool reflect_2019_block(std::span<const std::uint8_t> block) {
     return reflect_curves(block).has_value();
@@ -1217,6 +1334,33 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
     if (plugin.source == LayoutSource::Unknown || block.size() < fixed_size) {
         return params;
     }
+    if (plugin.source == LayoutSource::ParametricEQ) {
+        const std::size_t count = block[10];
+        if (count == 0 || count > kMaxBands || block.size() != kEqHeader + count * kEqBandBytes ||
+            read_value(ParamEncoding::U32, block.subspan(11), big_endian) >= (1u << count) ||
+            read_value(ParamEncoding::U32, block.subspan(5), big_endian) != 0 ||
+            read_value(ParamEncoding::U32, block.subspan(15), big_endian) != 0) {
+            return {};  // Sidechains and dynamic bands require additional parameters.
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto band = block.subspan(kEqHeader + i * kEqBandBytes);
+            if (band[0] > 6 || band[1] != 12) {
+                return {};  // Unsupported filter type or slope.
+            }
+            for (const auto& param : plugin.params.subspan(i * kEqControls, kEqControls)) {
+                params.push_back(&param);
+            }
+        }
+        for (const auto& param : plugin.params.last(2)) {
+            params.push_back(&param);
+        }
+        return params;
+    }
+    if (plugin.source == LayoutSource::Meter &&
+        (block[0] > 1 || block[1] > 1 || read_value(ParamEncoding::U32, block.subspan(2), big_endian) != 0 ||
+         (fixed_size == 40 && read_value(ParamEncoding::U32, block.subspan(8), big_endian) != 0))) {
+        return {};  // Custom mixdown and non-zero InputGain are not supported.
+    }
     if (plugin.source == LayoutSource::Prefix && plugin.id.number == 171 && plugin.id.company == 0 &&
         (big_endian || !reflect_2019_block(block))) {
         return {};
@@ -1227,6 +1371,14 @@ std::vector<const PluginParam*> block_params(const PluginLayout& plugin, std::sp
         }
         if (plugin.id.number == 120 && !parse_soundseed_woosh(block, big_endian).has_value()) {
             return {};
+        }
+    }
+    if (plugin.source == LayoutSource::Prefix && plugin.id.company == 0 && plugin.id.type == kPluginEffect &&
+        (plugin.id.number == 108 || plugin.id.number == 109)) {
+        if (block.size() != fixed_size &&
+            (block.size() != fixed_size + 5 || block[fixed_size] > 1 ||
+             read_value(ParamEncoding::U32, block.subspan(fixed_size + 1), big_endian) != 0)) {
+            return {};  // Sidechains require a SidechainMix reference.
         }
     }
     std::size_t expected_size = fixed_size;
@@ -1273,7 +1425,14 @@ std::optional<std::vector<PluginValue>> decode_params(const PluginLayout& plugin
     std::vector<PluginValue> values;
     std::size_t offset = 0;
     for (const PluginParam* param : params) {
-        values.push_back({param, read_value(param->encoding, block.subspan(offset), big_endian)});
+        if (param->byte_offset >= 0) {
+            offset = static_cast<std::size_t>(param->byte_offset);
+        }
+        double value = read_value(param->encoding, block.subspan(offset), big_endian);
+        if (param->bit >= 0) {
+            value = (static_cast<std::uint32_t>(value) >> param->bit) & 1u;
+        }
+        values.push_back({param, value});
         offset += encoding_size(param->encoding);
     }
     return values;

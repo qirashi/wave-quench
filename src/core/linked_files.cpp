@@ -9,14 +9,18 @@
 #include <wwiser/parser.h>
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 
 namespace wq {
@@ -57,6 +61,7 @@ struct Search {
     std::filesystem::path folder;
     std::filesystem::path base;  // the folder its first bank was opened from
     Ids missing;
+    bool legacy_media = false;  // banks <= v88 may store streamed RIFF/WAVE as <id>.ogg or <id>.wav
 };
 
 // The folder of each bank and the one above, by file_key: in a stable order.
@@ -69,9 +74,11 @@ std::map<std::string, Search> searches(const Workspace& workspace, std::span<con
             continue;
         }
         const auto folder = bank.input.file.parent_path();
+        const bool legacy = bank.root->version() <= 88;
         for (const auto& dir : {folder, folder.parent_path()}) {
-            auto& search = found.try_emplace(file_key(dir), Search{dir, bank.input.base, {}}).first->second;
+            auto& search = found.try_emplace(file_key(dir), Search{dir, bank.input.base, {}, false}).first->second;
             search.missing.insert(missing.begin(), missing.end());
+            search.legacy_media |= legacy;
         }
     }
     return found;
@@ -88,6 +95,32 @@ std::filesystem::path base_for(const std::filesystem::path& file, const std::fil
 bool is_file(const std::filesystem::path& file) {
     std::error_code error;
     return std::filesystem::is_regular_file(file, error);
+}
+
+bool is_riff_wave(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::array<char, 12> header{};
+    if (!in.read(header.data(), static_cast<std::streamsize>(header.size()))) {
+        return false;
+    }
+    return std::string_view(header.data(), 4) == "RIFF" && std::string_view(header.data() + 8, 4) == "WAVE";
+}
+
+std::optional<std::filesystem::path> find_media_file(const Search& search, std::int64_t id) {
+    const auto wem = search.folder / std::format("{}.wem", id);
+    if (is_file(wem)) {
+        return wem;
+    }
+    if (!search.legacy_media) {
+        return std::nullopt;
+    }
+    for (const std::string_view ext : {".ogg", ".wav"}) {
+        const auto candidate = search.folder / std::format("{}{}", id, ext);
+        if (is_file(candidate) && is_riff_wave(candidate)) {
+            return candidate;
+        }
+    }
+    return std::nullopt;
 }
 
 // The files of a kind in a folder (not below it), sorted.
@@ -139,9 +172,12 @@ public:
 
     void find_media(const Search& search) {
         for (const std::int64_t id : search.missing) {
-            const auto file = search.folder / std::format("{}.wem", id);
-            if (!found_.contains(id) && is_file(file) && open_.insert(file_key(file)).second) {
-                links_.media.push_back({file, base_for(file, search.base), FileKind::Media});
+            if (found_.contains(id)) {
+                continue;
+            }
+            const auto file = find_media_file(search, id);
+            if (file && open_.insert(file_key(*file)).second) {
+                links_.media.push_back({*file, base_for(*file, search.base), FileKind::Media});
                 found_.insert(id);
             }
         }

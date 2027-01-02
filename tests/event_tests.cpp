@@ -1,6 +1,7 @@
 #include "core/event_pick.h"
 #include "core/bank_view.h"
 #include "core/music.h"
+#include "core/music_sync.h"
 #include "core/rtpc.h"
 #include "core/states.h"
 
@@ -356,5 +357,29 @@ TEST_CASE("read_obs_occ_curves propagates bank_version on v135 and v150 ENVS chu
         for (const auto& c : curves) {
             CHECK(c.curve.bank_version == version);
         }
+    }
+}
+
+TEST_CASE("next_sync_ms respects beat_value for bank versions 135 and above") {
+    using Catch::Approx;
+    MusicSegmentInfo segment;
+    segment.duration_ms = 3000;
+    segment.cues = {{entry_cue_id(), 0, ""}, {exit_cue_id(), 3000, ""}};
+
+    auto next_beat = [&](std::uint32_t bank_version) {
+        MusicMeter meter;
+        meter.tempo = 120;
+        meter.beats_per_bar = 6;
+        meter.beat_value = 8;
+        meter.bank_version = bank_version;
+        return next_sync_ms(segment, meter, static_cast<std::int64_t>(MusicSync::NextBeat), 0, 1);
+    };
+
+    REQUIRE(next_beat(0).has_value());
+    CHECK(*next_beat(0) == Approx(500.0));
+    for (const std::uint32_t ver : {135u, 145u, 154u, 172u}) {
+        const auto beat = next_beat(ver);
+        REQUIRE(beat.has_value());
+        CHECK(*beat == Approx(250.0));
     }
 }

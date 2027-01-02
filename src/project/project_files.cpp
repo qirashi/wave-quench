@@ -121,7 +121,14 @@ ObsOccCurve default_obs_occ(ObsOccInput input, ObsOccOutput output) {
 ObsOccCurve obs_occ_curve(std::span<const ObsOccCurve> curves, ObsOccInput input, ObsOccOutput output) {
     const auto found = std::ranges::find_if(
         curves, [&](const ObsOccCurve& curve) { return curve.input == input && curve.output == output; });
-    return found != curves.end() ? *found : default_obs_occ(input, output);
+    if (found != curves.end() && !found->curve.points.empty()) {
+        return *found;
+    }
+    auto fallback = default_obs_occ(input, output);
+    if (found != curves.end()) {
+        fallback.enabled = false;
+    }
+    return fallback;
 }
 
 // The obstruction/occlusion curves every project has (the authoring tool refuses a

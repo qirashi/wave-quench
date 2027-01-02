@@ -245,6 +245,7 @@ constexpr PropertyInfo kTable[] = {
         .range(0, 100)
         .project("OutputBusHighpass", Int16)
         .linked(),
+    prop("OutputBusHSF", Routing).range(-200, 200),
     prop("GameAuxSendVolume", Routing)
         .label(Text::ParamsGameAuxSendVolume)
         .range(-200, 200)
@@ -252,6 +253,7 @@ constexpr PropertyInfo kTable[] = {
         .linked(),
     prop("GameAuxSendLPF", Routing).range(0, 100).project("GameAuxSendLPF", Int16).linked(),
     prop("GameAuxSendHPF", Routing).range(0, 100).project("GameAuxSendHPF", Int16).linked(),
+    prop("GameAuxSendHSF", Routing).range(-200, 200),
     flag("bOverrideUserAuxSends", Routing).label(Text::ParamsOwnAuxSends),
     flag("bHasAux", Routing).label(Text::ParamsHasAux),
     field("auxID", Routing).label(Text::ParamsAuxSend).aux_bus().repeated(),
@@ -287,6 +289,7 @@ constexpr PropertyInfo kTable[] = {
     prop("AttenuationID", Positioning)
         .label(Text::CommonAttenuation)
         .integer(),  // the export refers to the attenuation
+    prop("AttenuationDistanceScaling", Positioning).fallback(1).range(0.01, 100),
     prop("CenterPCT", Positioning)
         .label(Text::PropsCenter)
         .defaults(0, 100)

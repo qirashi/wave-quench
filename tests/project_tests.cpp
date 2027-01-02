@@ -1601,3 +1601,291 @@ TEST_CASE("SoundSeed Air Wind and Woosh export parameters, curves, deflectors, a
         CHECK(empty_xml.find("<PluginInnerObjectList>") == std::string::npos);
     }
 }
+
+TEST_CASE("project export handles Wwise 2025 ContinueAcrossSwitch and strips 2025-only plugin properties and RTPCs") {
+    auto write_rtpc = [](BankBuilder& out, std::uint32_t game_param_id, std::uint32_t param_id,
+                         std::uint32_t curve_id) {
+        out.u32(game_param_id).u8(0).u8(0);  // RTPCID, rtpcType, rtpcAccum
+        append_var(out, param_id);
+        out.u32(curve_id).u8(0).u16(2);  // eScaling, 2 points
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        out.u32(4);
+        append_f32(out, 100.0f);
+        append_f32(out, 1.0f);
+        out.u32(4);
+    };
+
+    auto make_fx_shareset = [&](std::uint32_t id, std::uint32_t fx_id, const std::vector<std::uint8_t>& params,
+                                const std::vector<std::pair<std::uint32_t, std::uint32_t>>& rtpcs) {
+        BankBuilder fx;
+        fx.u32(id).u32(fx_id).u32(static_cast<std::uint32_t>(params.size()));
+        append_bytes(fx, params);
+        fx.u8(0);  // uNumBankData
+        fx.u16(static_cast<std::uint16_t>(rtpcs.size()));
+        std::uint32_t curve_id = 9000 + id * 10;
+        for (const auto& [gp_id, param_id] : rtpcs) {
+            write_rtpc(fx, gp_id, param_id, curve_id++);
+        }
+        append_var(fx, 0);  // StateChunk groups
+        append_var(fx, 0);  // StateChunk states
+        fx.u16(0);          // numValues
+        return fx;
+    };
+
+    auto write_node_base = [](BankBuilder& out, std::uint32_t parent) {
+        out.u8(0).u8(0).u8(0).u8(0).u32(0).u32(parent).u8(0);  // fx, metadata, override, parent, priority
+        out.u8(0).u8(0);                                        // empty property bundles
+        out.u8(0);                                              // positioning
+        out.u8(0).u32(0);                                       // aux
+        out.u8(0).u8(0).u16(0).u8(0).u8(0);                     // advanced
+        append_var(out, 0);                                     // StateChunk groups
+        append_var(out, 0);                                     // StateChunk states
+        out.u16(0);                                             // InitialRTPC
+    };
+
+    auto write_f32_at = [](std::vector<std::uint8_t>& buf, std::size_t off, float val) {
+        const auto bits = std::bit_cast<std::uint32_t>(val);
+        for (std::size_t i = 0; i < 4; ++i) {
+            buf[off + i] = static_cast<std::uint8_t>(bits >> (i * 8));
+        }
+    };
+
+    // 31-byte Wwise 2025 Compressor with ChannelLinkPercentage=25, LFE=0, Link=1, scope=1, sidechain=0.
+    std::vector<std::uint8_t> comp(31);
+    write_f32_at(comp, 0, -12.0f);
+    write_f32_at(comp, 4, 4.0f);
+    write_f32_at(comp, 20, 25.0f);
+    comp[24] = 0;
+    comp[25] = 1;
+    comp[26] = 1;
+
+    // 3-band Wwise 2025 Parametric EQ (19 + 3*14 = 61 bytes).
+    std::vector<std::uint8_t> eq(19 + 3 * 14);
+    eq[10] = 3;
+    eq[11] = 0x07;
+    for (std::size_t i = 0; i < 3; ++i) {
+        eq[19 + i * 14] = 6;
+        eq[20 + i * 14] = 12;
+    }
+
+    const auto gp_id = wwiser::fnv::hash("GP_Test");
+    const auto comp_fx = make_fx_shareset(501, (108u << 16) | 3u, comp, {{gp_id, 0}, {gp_id, 9}});
+    const auto eq_fx = make_fx_shareset(502, (105u << 16) | 3u, eq, {{gp_id, 303}, {gp_id, 403}});
+
+    const auto sw_group = wwiser::fnv::hash("SW_Test");
+    const auto sw_val = wwiser::fnv::hash("SW_On");
+    BankBuilder snd;
+    snd.u32(101).u32(0x00040001).u8(0).u32(201).u32(0).u32(0).u8(0);  // v172: cacheID + uInMemoryMediaSize
+    write_node_base(snd, 102);
+
+    BankBuilder sw;
+    sw.u32(102);
+    write_node_base(sw, 0);
+    sw.u8(0).u32(sw_group).u32(sw_val).u8(0);  // eGroupType=Switch
+    sw.u32(1).u32(101);                        // children
+    sw.u32(1).u32(sw_val).u32(1).u32(101);     // SwitchList: SW_On -> [101]
+    sw.u32(1).u32(101).u8(0x02).u32(0).u32(0); // rParams: bContinueAcrossSwitch = 1
+
+    auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& obj) {
+        hirc.u8(type).u32(static_cast<std::uint32_t>(obj.data().size()));
+        append_bytes(hirc, obj.data());
+    };
+    BankBuilder hirc;
+    hirc.u32(4);
+    add_obj(hirc, 0x10, comp_fx);
+    add_obj(hirc, 0x10, eq_fx);
+    add_obj(hirc, 0x02, snd);
+    add_obj(hirc, 0x06, sw);
+
+    BankBuilder bkhd;
+    bkhd.u32(172).u32(7777).u32(0).u32(0).u32(0);
+    bkhd.u32(0).u32(0).u32(0).u32(0).u32(0);  // dwSoundBankType + abyBankHash
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+
+    for (const ProjectVersion proj_ver : {ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1}) {
+        TempDir dir(proj_ver == ProjectVersion::Wwise2019_2 ? "wq_2025_export_2019" : "wq_2025_export_2023");
+        const auto bnk = dir.path / "v172_test.bnk";
+        write_raw(bnk, bank.data());
+
+        Workspace ws;
+        const InputFile input{bnk, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        opts.version = proj_ver;
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+        CHECK(report.effects == 2);
+
+        const auto mixer_wwu = read_text(opts.folder / "Actor-Mixer Hierarchy" / "v172_test.wwu");
+        CHECK(mixer_wwu.find("<Property Name=\"ContinuePlay\" Type=\"bool\" Value=\"True\"/>") != std::string::npos);
+
+        const auto effects_wwu = read_text(opts.folder / "Effects" / "Default Work Unit.wwu");
+        CHECK(effects_wwu.find("ChannelLinkPercentage") == std::string::npos);
+        CHECK(effects_wwu.find("GainBand4") == std::string::npos);
+        CHECK(effects_wwu.find("<Property Name=\"ProcessLFE\" Type=\"bool\" Value=\"False\"/>") != std::string::npos);
+        if (proj_ver == ProjectVersion::Wwise2019_2) {
+            CHECK(effects_wwu.find("<Property Name=\"Threshold\" Type=\"Real32\" Value=\"-12\">") != std::string::npos);
+            CHECK(effects_wwu.find("<Property Name=\"GainBand3\" Type=\"Real32\">") != std::string::npos);
+        } else {
+            CHECK(effects_wwu.find("<Property Name=\"PropertyName\" Type=\"string\" Value=\"Threshold\"/>") !=
+                  std::string::npos);
+            CHECK(effects_wwu.find("<Property Name=\"PropertyName\" Type=\"string\" Value=\"GainBand3\"/>") !=
+                  std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("project export strips Wwise 2026 Meter Gain property and RTPC while keeping shared fields") {
+    auto write_rtpc = [](BankBuilder& out, std::uint32_t game_param_id, std::uint32_t param_id,
+                         std::uint32_t curve_id) {
+        out.u32(game_param_id).u8(0).u8(0);  // RTPCID, rtpcType, rtpcAccum
+        append_var(out, param_id);
+        out.u32(curve_id).u8(0).u16(2);  // eScaling, 2 points
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        out.u32(4);
+        append_f32(out, 100.0f);
+        append_f32(out, 1.0f);
+        out.u32(4);
+    };
+
+    auto write_u32_at = [](std::vector<std::uint8_t>& buf, std::size_t off, std::uint32_t val) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            buf[off + i] = static_cast<std::uint8_t>(val >> (i * 8));
+        }
+    };
+    auto write_f32_at = [&](std::vector<std::uint8_t>& buf, std::size_t off, float val) {
+        write_u32_at(buf, off, std::bit_cast<std::uint32_t>(val));
+    };
+
+    const auto gp_id = wwiser::fnv::hash("GP_MeterOut");
+    std::vector<std::uint8_t> meter(40);
+    meter[0] = 1;  // MeterMode = RMS
+    meter[1] = 0;  // MeterScope = Global
+    write_u32_at(meter, 12, gp_id);
+    write_f32_at(meter, 16, 0.1f);    // AttackTime
+    write_f32_at(meter, 20, 0.2f);    // Hold
+    write_f32_at(meter, 24, 0.35f);   // ReleaseTime
+    write_f32_at(meter, 28, -48.0f);  // Min
+    write_f32_at(meter, 32, 0.0f);    // Max
+    write_f32_at(meter, 36, -6.0f);   // Gain (2026-only)
+
+    BankBuilder fx;
+    fx.u32(601).u32((129u << 16) | 3u).u32(static_cast<std::uint32_t>(meter.size()));
+    append_bytes(fx, meter);
+    fx.u8(0);  // uNumBankData
+    fx.u16(2);
+    write_rtpc(fx, gp_id, 103, 9101);  // ReleaseTime (kept)
+    write_rtpc(fx, gp_id, 106, 9102);  // Gain (stripped)
+    append_var(fx, 0);
+    append_var(fx, 0);
+    fx.u16(0);
+
+    BankBuilder hirc;
+    hirc.u32(1);
+    hirc.u8(0x10).u32(static_cast<std::uint32_t>(fx.data().size()));
+    append_bytes(hirc, fx.data());
+
+    BankBuilder bkhd;
+    bkhd.u32(176).u32(8888).u32(0).u32(0).u32(0);
+    bkhd.u32(30).zeros(16);
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+
+    for (const ProjectVersion proj_ver : {ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1}) {
+        TempDir dir(proj_ver == ProjectVersion::Wwise2019_2 ? "wq_2026_meter_2019" : "wq_2026_meter_2023");
+        const auto bnk = dir.path / "v176_meter.bnk";
+        write_raw(bnk, bank.data());
+
+        Workspace ws;
+        const InputFile input{bnk, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        opts.version = proj_ver;
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+        CHECK(report.effects == 1);
+
+        const auto effects_wwu = read_text(opts.folder / "Effects" / "Default Work Unit.wwu");
+        CHECK(effects_wwu.find("<Property Name=\"MeterMode\" Type=\"int32\" Value=\"1\"/>") != std::string::npos);
+        CHECK(effects_wwu.find("<GameParameter Name=") != std::string::npos);
+        CHECK(effects_wwu.find("Name=\"Gain\"") == std::string::npos);
+        CHECK(effects_wwu.find("Value=\"Gain\"") == std::string::npos);
+        if (proj_ver == ProjectVersion::Wwise2019_2) {
+            CHECK(effects_wwu.find("<Property Name=\"ReleaseTime\" Type=\"Real32\" Value=\"0.35\">") !=
+                  std::string::npos);
+        } else {
+            CHECK(effects_wwu.find("<Property Name=\"PropertyName\" Type=\"string\" Value=\"ReleaseTime\"/>") !=
+                  std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("project export reads v46 StateGroup real transitions and omits empty TransitionList") {
+    auto write_custom_state = [](BankBuilder& out, std::uint32_t state_id) {
+        out.u32(state_id);  // ulStateType
+        out.u32(1);         // eHircType = State (v<=48)
+        out.u32(24);        // dwSectionSize
+        out.u32(state_id);  // ulStateID
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        append_f32(out, 0.0f);
+        out.u8(2).u8(2).u8(2).u8(2);
+    };
+
+    BankBuilder stmg;
+    append_f32(stmg, -96.3f);  // fVolumeThreshold
+    stmg.u32(2);               // ulNumStateGroups
+
+    // Group 1: 1 custom state + 1 real transition (500 ms).
+    stmg.u32(1001).u32(250);
+    stmg.u32(1);
+    write_custom_state(stmg, 2001);
+    stmg.u32(1);
+    stmg.u32(2001).u32(2002).u32(500);
+
+    // Group 2: 1 custom state + 0 real transitions (must NOT emit empty <TransitionList/>).
+    stmg.u32(1002).u32(100);
+    stmg.u32(1);
+    write_custom_state(stmg, 2003);
+    stmg.u32(0);
+
+    stmg.u32(0);  // ulNumSwitchGroups
+    stmg.u32(0);  // ulNumParams
+
+    BankBuilder bkhd;
+    bkhd.u32(46).u32(wwiser::fnv::hash("Init")).u32(0).u32(0);
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("STMG", stmg);
+
+    for (const ProjectVersion proj_ver : {ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1}) {
+        TempDir dir(proj_ver == ProjectVersion::Wwise2019_2 ? "wq_v46_states_2019" : "wq_v46_states_2023");
+        const auto bnk = dir.path / "Init.bnk";
+        write_raw(bnk, bank.data());
+
+        Workspace ws;
+        const InputFile input{bnk, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+        REQUIRE(ws.banks()[0].root->error_count() == 0);
+
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        opts.version = proj_ver;
+        opts.write_audio = false;
+        export_project(ws, opts);
+
+        const auto states_wwu = read_text(opts.folder / "States" / "Default Work Unit.wwu");
+        CHECK(states_wwu.find("<TransitionList/>") == std::string::npos);
+        CHECK(states_wwu.find("<TransitionList>") != std::string::npos);
+        CHECK(states_wwu.find("<Time>0.5</Time>") != std::string::npos);
+        CHECK(states_wwu.find("2001") != std::string::npos);
+        CHECK(states_wwu.find("2002") != std::string::npos);
+    }
+}

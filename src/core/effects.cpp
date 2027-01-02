@@ -140,6 +140,28 @@ PluginFields plugin_fields(const wwiser::Object& fx) {
     if (table.empty()) {
         return result;
     }
+    if (table.front()->byte_offset >= 0) {
+        // Only expose individually addressable fields. A bit mask or a combined
+        // mode/scope word must never be replaced by the value of one control.
+        if (fields.empty()) {
+            return result;
+        }
+        const auto start = fields.front()->offset();
+        for (const auto* param : table) {
+            if (param->bit >= 0) {
+                continue;
+            }
+            const auto offset = start + static_cast<std::size_t>(param->byte_offset);
+            const auto found = std::ranges::find_if(fields, [&](const auto* field) {
+                return field->offset() == offset && field->size() == encoding_size(param->encoding) &&
+                       field->type() != wwiser::FieldType::Gap;
+            });
+            if (found != fields.end()) {
+                result.fields.push_back({param, *found, std::nullopt});
+            }
+        }
+        return result;
+    }
     if (fields.size() == 1 && fields.front()->type() == wwiser::FieldType::Gap) {
         result.fields = block_values(table, *fields.front());
         return result;
@@ -221,8 +243,8 @@ std::unique_ptr<wwiser::Root> with_matrix_reverb(const wwiser::Object& fx, std::
 std::unique_ptr<wwiser::Root> with_reflect_curve(const wwiser::Object& fx, std::uint16_t curve,
                                                  std::span<const ReflectPoint> points) {
     const auto id = wwiser::Hierarchy::id(fx);
-    if (!id || !effect_layout(fx) || fx.root().version() != 135 || fx.root().big_endian()) {
-        throw wwiser::Error("the object has no supported Reflect v135 block");
+    if (!id || !effect_layout(fx) || fx.root().version() > 141 || fx.root().big_endian()) {
+        throw wwiser::Error("the object has no supported Reflect block");
     }
     const auto effect = read_effect(fx);
     if (effect.fx_id != kReflect) {

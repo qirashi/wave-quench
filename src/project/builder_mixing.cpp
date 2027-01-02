@@ -51,6 +51,14 @@ constexpr std::array kCurveSlots = {
 };
 constexpr std::size_t kDistanceCurveSlots = 7;
 
+// Wwise 2025 inserts High Shelf after HPF in the distance and four environmental groups.
+std::int64_t curve_index(const NodeView& initial, std::size_t slot) {
+    constexpr std::array<std::size_t, kCurveSlots.size()> slots2025{0,  1,  2,  3,  4,  6,  7,  8,  9, 10,
+                                                                    12, 13, 14, 16, 17, 18, 20, 21, 22};
+    const auto source = initial.node()->root().version() > 154 ? slots2025[slot] : slot;
+    return initial.integer_or(std::format("curveToUse[{}]", source), slot < kDistanceCurveSlots ? -1 : -2);
+}
+
 std::string_view conversion_name(std::int64_t codec) {
     switch (codec) {
         case 1: return "PCM";
@@ -100,7 +108,18 @@ void ProjectBuilder::assign_mixing_identities() {
     // with the same id as the bank's master, both end up in Init.bnk.
     // It finds it by the GUID every project gives it (Factory Assets refer to it).
     const std::string master_name = "Master Audio Bus";
-    const std::int64_t master_id = wwiser::fnv::hash(master_name);
+    std::int64_t master_id = wwiser::fnv::hash(master_name);
+    // Wwise 2025 renamed the factory bus but kept its GUID. Keep the source ID for
+    // reference lookup and give the older authoring tool its expected name and GUID.
+    const std::int64_t main_id = wwiser::fnv::hash("Main Audio Bus");
+    if (std::ranges::find(missing_busses_, master_id) == missing_busses_.end() &&
+        std::ranges::none_of(busses_, [&](const auto* bus) { return id_of(*bus) == master_id; }) &&
+        std::ranges::any_of(busses_, [&](const auto* bus) {
+            return bus->root().version() > 154 && bus->name() == "CAkBus" && id_of(*bus) == main_id &&
+                   initial_values(*bus).integer_or("OverrideBusId", -1) == 0;
+        })) {
+        master_id = main_id;
+    }
     const Guid master_guid = Guid::parse("{1514A4D8-1DA6-412A-A17E-75CA0C2149F3}").value_or(Guid::from_key("bus:master"));
     auto bus_name = [&](std::int64_t id) { return id == master_id ? master_name : hashed_name(id); };
     auto bus_guid = [&](std::int64_t id) { return id == master_id ? master_guid : Guid::from_key(std::format("bus:{}", id)); };
@@ -216,6 +235,25 @@ std::optional<ObjectRef> ProjectBuilder::bus_ref(std::int64_t id) const {
     return it == busses_ids_.end() ? std::nullopt : std::optional(it->second.ref());
 }
 
+// New ENVS chunks refer to a CAkAttenuation instead of storing the project curves inline.
+std::vector<ObsOccCurve> environment_curves(const NodeView& initial) {
+    std::vector<ObsOccCurve> result;
+    const auto curves = initial.list("curves").items();
+    std::size_t slot = kDistanceCurveSlots;
+    for (auto input : {ObsOccInput::Obstruction, ObsOccInput::Occlusion}) {
+        for (auto output : {ObsOccOutput::Volume, ObsOccOutput::Lowpass, ObsOccOutput::Highpass}) {
+            const auto index = curve_index(initial, slot++);
+            ObsOccCurve entry{input, output, false, {}};
+            if (index >= 0 && static_cast<std::size_t>(index) < curves.size()) {
+                entry.curve = read_curve(curves[static_cast<std::size_t>(index)]);
+                entry.enabled = !entry.curve.points.empty();
+            }
+            result.push_back(std::move(entry));
+        }
+    }
+    return result;
+}
+
 double attenuation_radius(const NodeView& attenuation_initial) {
     if (!attenuation_initial) {
         return 0;
@@ -227,9 +265,9 @@ double attenuation_radius(const NodeView& attenuation_initial) {
             radius = std::max(radius, point.number_or("From", 0));
         }
     };
-    if (attenuation_initial.node()->root().version() == 150) {
+    if (attenuation_initial.node()->root().version() > 141) {
         for (std::size_t slot = 0; slot < kDistanceCurveSlots; ++slot) {
-            const auto index = attenuation_initial.integer_or(std::format("curveToUse[{}]", slot), -1);
+            const auto index = curve_index(attenuation_initial, slot);
             if (index >= 0 && static_cast<std::size_t>(index) < curves.size()) {
                 include_curve(curves[static_cast<std::size_t>(index)]);
             }
@@ -466,7 +504,7 @@ void ProjectBuilder::build_attenuations() {
         ProjectObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
         const NodeView initial = initial_values(*attenuation);
         const bool modern = options_.version == ProjectVersion::Wwise2023_1;
-        const bool extended = attenuation->root().version() == 150;
+        const bool extended = attenuation->root().version() > 141;
         if (modern && extended && initial.integer_or("bIsHeightSpreadEnabled", 0) != 0) {
             out.set("HeightSpreadEnable", PropType::Bool, true);
         }
@@ -493,9 +531,7 @@ void ProjectBuilder::build_attenuations() {
         for (std::size_t slot = 0; slot < slots; ++slot) {
             const CurveSlot& info = kCurveSlots[slot];
             const bool environmental = slot >= kDistanceCurveSlots;
-            const auto index = environmental && !extended
-                                   ? -2
-                                   : initial.integer_or(std::format("curveToUse[{}]", slot), environmental ? -2 : -1);
+            const auto index = environmental && !extended ? -2 : curve_index(initial, slot);
             XmlElement& usage = usages.add(std::string(info.usage)).add("CurveUsageInfo");
             usage.attr("Platform", "Linked");
             if (environmental && index == -2) {
@@ -518,8 +554,8 @@ void ProjectBuilder::build_attenuations() {
 void ProjectBuilder::build_acoustic_textures() {
     std::unordered_set<std::int64_t> seen;
     for (const wwiser::Root* bank : workspace_.roots()) {
-        if (bank->version() != 135 && bank->version() != 150) {
-            continue;
+        if (bank->version() <= 122) {
+            continue;  // Earlier textures store EQ bands instead of absorption coefficients.
         }
         const auto settings = NodeView(bank).object("GlobalSettingsChunk");
         for (const NodeView& texture : settings.list("acousticTextures").items()) {
@@ -558,20 +594,21 @@ void ProjectBuilder::build_game_syncs() {
                 out.add_child(ProjectObject("State", state.name, state.id));
             }
         }
-        if (!group.transitions.empty()) {
-            XmlElement& list = out.section("TransitionList");
-            for (const SyncGroup::Transition& transition : group.transitions) {
-                const auto from = state_ref(id, transition.from);
-                const auto to = state_ref(id, transition.to);
-                if (!from || !to) {
-                    continue;
-                }
-                XmlElement& item = list.add("Transition");
-                item.add(object_ref({from->name, from->id, std::nullopt}, "StartState"));
-                item.add(object_ref({to->name, to->id, std::nullopt}, "EndState"));
-                item.add("Time").text(real_text(transition.seconds));
-                item.add("IsShared").text("false");
+        XmlElement* list = nullptr;
+        for (const SyncGroup::Transition& transition : group.transitions) {
+            const auto from = state_ref(id, transition.from);
+            const auto to = state_ref(id, transition.to);
+            if (!from || !to) {
+                continue;
             }
+            if (!list) {
+                list = &out.section("TransitionList");
+            }
+            XmlElement& item = list->add("Transition");
+            item.add(object_ref({from->name, from->id, std::nullopt}, "StartState"));
+            item.add(object_ref({to->name, to->id, std::nullopt}, "EndState"));
+            item.add("Time").text(real_text(transition.seconds));
+            item.add("IsShared").text("false");
         }
         auto& unit = report_work_unit(kStates, kDefault, id, identity.name);
         add_report_object(unit, id, std::move(out));

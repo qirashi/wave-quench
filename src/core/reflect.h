@@ -35,7 +35,7 @@ struct ReflectCurve {
 
 std::optional<std::vector<ReflectCurve>> reflect_curves(std::span<const std::uint8_t> block);
 
-// Replaces one curve table entry in a little-endian v135 parameter block.
+// Replaces one curve table entry in a little-endian Reflect (<= v141) parameter block.
 std::vector<std::uint8_t> replace_reflect_curve(std::span<const std::uint8_t> block, std::uint16_t id,
                                                 std::span<const ReflectPoint> points);
 

@@ -168,6 +168,13 @@ void ProjectBuilder::collect_object(const wwiser::Object& obj) {
         return;
     }
     if (type == "CAkAttenuation") {
+        const auto environment = NodeView(&obj.root()).object("EnvSettingsChunk").integer_or("attenuationID", -1);
+        if (environment > 0 && environment == id_of(obj)) {
+            if (model_.obs_occ_curves.empty()) {
+                model_.obs_occ_curves = environment_curves(initial);
+            }
+            return;
+        }
         attenuations_.push_back(&obj);
         collect_rtpcs(initial.object("InitialRTPC"));
         return;
@@ -207,12 +214,23 @@ void ProjectBuilder::collect_global_settings(const wwiser::Root& bank) {
     for (const NodeView& item : settings.list("StateGroups").items()) {
         SyncGroup& group = state_group(item.integer_or("ulStateGroupID", 0));
         group.default_transition = item.number_or("DefaultTransitionTime", 0) / 1000.0;
-        for (const NodeView& transition : item.list("mapTransitions").items()) {
-            const auto from = transition.integer_or("StateFrom", 0);
-            const auto to = transition.integer_or("StateTo", 0);
-            group.add_value(from);
-            group.add_value(to);
-            group.transitions.push_back({from, to, transition.number_or("TransitionTime", 0) / 1000.0});
+        // Banks <= v52 have two "mapTransitions" lists: custom states first, then real transitions.
+        if (item.node()) {
+            for (const wwiser::Node* child : item.node()->children()) {
+                if (child->kind() != wwiser::NodeKind::List || child->name() != "mapTransitions") {
+                    continue;
+                }
+                for (const NodeView& transition : NodeView(child).items()) {
+                    const auto from = transition.integer("StateFrom");
+                    const auto to = transition.integer("StateTo");
+                    if (!from || !to) {
+                        continue;
+                    }
+                    group.add_value(*from);
+                    group.add_value(*to);
+                    group.transitions.push_back({*from, *to, transition.number_or("TransitionTime", 0) / 1000.0});
+                }
+            }
         }
     }
     for (SwitchOnParameter& on_parameter : read_switch_parameters(settings)) {

@@ -76,10 +76,28 @@ std::string_view fade_curve(CurveShape shape) noexcept {
     return "FadeLinear";
 }
 
-bool exportable(const Effect& effect) {
-    const PluginLayout* plugin = effect_layout(effect);
-    return plugin != nullptr && decode_params(*plugin, effect.params, effect.big_endian).has_value() &&
-           (effect.fx_id != kReflect || reflect_curves(effect.params).has_value());
+// Older projects have three fixed EQ bands. Compare against the target defaults,
+// and explicitly disable bands that did not exist in the source.
+std::optional<std::vector<PluginValue>> project_values(const PluginLayout& plugin, const Effect& effect,
+                                                       ProjectVersion version) {
+    auto values = decode_params(plugin, effect.params, effect.big_endian);
+    if (!values || plugin.source != LayoutSource::ParametricEQ) {
+        return values;
+    }
+    const auto* target = plugin_layout(effect.fx_id, 0, version == ProjectVersion::Wwise2023_1 ? 150 : 135);
+    if (!target || values->size() > target->params.size()) {
+        return std::nullopt;
+    }
+    std::vector<PluginValue> converted;
+    for (const auto& param : target->params) {
+        const auto match = std::ranges::find(*values, param.name, [](const auto& value) { return value.param->name; });
+        if (match != values->end()) {
+            converted.push_back({&param, match->value});
+        } else if (param.name.starts_with("OnOffBand")) {
+            converted.push_back({&param, 0});
+        }
+    }
+    return converted;
 }
 
 }  // namespace
@@ -101,11 +119,13 @@ void ProjectBuilder::collect_effect(const wwiser::Object& fx) {
     collect_state_chunk(base.object("StateChunk"));
     // The Meter writes a game parameter: it must exist in the project.
     if (const PluginLayout* plugin = effect_layout(effect)) {
-        for (const PluginValue& value :
-             decode_params(*plugin, effect.params, effect.big_endian).value_or(std::vector<PluginValue>{})) {
-            if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
-                game_param(static_cast<std::int64_t>(value.value));
+        if (auto values = project_values(*plugin, effect, options_.version)) {
+            for (const PluginValue& value : *values) {
+                if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
+                    game_param(static_cast<std::int64_t>(value.value));
+                }
             }
+            effect_values_.emplace(effect.id, std::move(*values));
         }
     }
     if (effect.shareset) {
@@ -121,7 +141,8 @@ void ProjectBuilder::assign_effect_identities() {
     const Guid effects_unit = work_unit_id(kEffects, kDefaultWorkUnit);
     NameScope effect_scope;
     for (const std::int64_t id : sharesets_) {
-        if (exportable(effects_.at(id))) {
+        const auto& effect = effects_.at(id);
+        if (effect_values_.contains(id) && (effect.fx_id != kReflect || reflect_curves(effect.params))) {
             effect_ids_[id] = {effect_scope.take(hashed_name(id), id), Guid::from_key(std::format("effect:{}", id)),
                                effects_unit};
         }
@@ -166,9 +187,9 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
     const Effect& effect = it->second;
     const PluginLayout* plugin = effect_layout(effect);
-    const auto values = plugin ? decode_params(*plugin, effect.params, effect.big_endian) : std::nullopt;
+    const auto found = effect_values_.find(id);
     const auto reflect = effect.fx_id == kReflect ? reflect_curves(effect.params) : std::nullopt;
-    if (!values || (effect.fx_id == kReflect && !reflect)) {
+    if (!plugin || found == effect_values_.end() || (effect.fx_id == kReflect && !reflect)) {
         note(Text::ExportPluginEffectsUnknown, plugin_label(effect.fx_id));
         return std::nullopt;
     }
@@ -192,7 +213,7 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     out.attr("CompanyID", std::to_string(plugin->id.company));
     out.attr("PluginID", std::to_string(plugin->id.number));
     out.attr("PluginType", std::to_string(kPluginEffect));
-    apply_plugin_values(effect, *plugin, *values, out);  // StateInfo comes before PluginData
+    apply_plugin_values(effect, *plugin, found->second, out);  // StateInfo comes before PluginData
     if (reflect) {
         XmlElement& list = out.section("PluginData").add("ReflectData").add("CurveList");
         list.attr("Version", "4");
@@ -209,7 +230,7 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
 
     std::optional<std::int64_t> output_param;
-    for (const PluginValue& value : *values) {
+    for (const PluginValue& value : found->second) {
         if (value.param->kind == ParamKind::GameParameter && value.value != 0) {
             output_param = static_cast<std::int64_t>(value.value);
         }
@@ -319,17 +340,26 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
 void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
                                          const std::vector<PluginValue>& values, ProjectObject& out) {
     const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    // Filter out 2025/2026-only plugin properties and RTPCs absent from the target 2019.2/2023.1 schema.
+    const PluginLayout* target =
+        plugin.min_version > 150 ? plugin_layout(effect.fx_id, 0, modern ? 150 : 135) : nullptr;
+    const auto in_target = [target](std::string_view name) {
+        return !target || std::ranges::any_of(target->params, [&](const PluginParam& item) {
+                   return item.name == name;
+               });
+    };
     for (const PluginValue& value : values) {
         const PluginParam& param = *value.param;
-        if (param.kind != ParamKind::GameParameter && (modern || !param.modern_only) && !is_default(value)) {
+        if (param.kind != ParamKind::GameParameter && (modern || !param.modern_only) && in_target(param.name) &&
+            !is_default(value)) {
             const PropType type = plugin_prop_type(param.kind);
             out.set(std::string(param.name), type, typed_value(type, value.value));
         }
     }
     // RTPCs and states name the plugin's properties by their own ids.
-    const PropertyResolver resolve = [&plugin, modern](std::int64_t rtpc_id, std::string_view) {
+    const PropertyResolver resolve = [&plugin, modern, in_target](std::int64_t rtpc_id, std::string_view) {
         const PluginParam* param = param_by_rtpc_id(plugin, rtpc_id);
-        return param && (modern || !param->modern_only)
+        return param && (modern || !param->modern_only) && in_target(param->name)
                    ? std::optional(
                          ParameterProperty{std::string(param->name), plugin_prop_type(param->kind), false, false})
                    : std::nullopt;

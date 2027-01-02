@@ -112,7 +112,7 @@ double curve_ratio(CurveShape shape, double t) {
 
 namespace {
 
-// Verified against the v135 and v150 sound engines.
+// Verified against the v135, v145, v150, v154 and v172 sound engines (SCurve clamps at 1.0 from v145+).
 double curve_ratio_wwise(CurveShape shape, double t, std::uint32_t bank_version) {
     if (t <= 0 || t >= 1) {
         return curve_ratio(shape, t);

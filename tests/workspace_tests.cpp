@@ -5,6 +5,7 @@
 #include "core/loader.h"
 #include "core/mod_project.h"
 #include "core/plugin_layouts.h"
+#include "core/property_table.h"
 #include "core/reflect.h"
 #include "core/soundseed_air.h"
 #include "core/variants.h"
@@ -616,6 +617,157 @@ TEST_CASE("Reflect v135 +200 dB round-trips and block_params validates Reflect l
     CHECK(block_params(*layout, too_many, false).empty());
 }
 
+TEST_CASE("Wwise 2025 EQ exposes the active band records and their own RTPC ids") {
+    constexpr auto fx = (105 << 16) | kPluginEffect;
+    const auto* eq = plugin_layout(fx, 61, 172);
+    REQUIRE(eq);
+    REQUIRE(param_by_rtpc_id(*eq, 303));
+    CHECK(param_by_rtpc_id(*eq, 303)->name == "GainBand3");
+    CHECK(param_by_rtpc_id(*eq, 11) == nullptr);
+    REQUIRE(param_by_rtpc_id(*eq, 104));
+    REQUIRE(param_by_rtpc_id(*eq, 104)->edit.range.has_value());
+    CHECK(param_by_rtpc_id(*eq, 104)->edit.range->min == 0.025);
+    for (unsigned count : {1u, 2u, 3u, 8u}) {
+        std::vector<std::uint8_t> block(19 + count * 14);
+        block[10] = static_cast<std::uint8_t>(count);
+        block[11] = static_cast<std::uint8_t>(1u << (count - 1));
+        for (unsigned i = 0; i < count; ++i) {
+            block[19 + i * 14] = 6;
+            block[20 + i * 14] = 12;
+        }
+        block[27] = 0x40;
+        block[28] = 0x40;  // gain = 3.0f
+        const auto values = decode_params(*eq, block);
+        REQUIRE(values);
+        REQUIRE(values->size() == count * 5 + 2);
+        CHECK(values->at(1).value == 3.0);
+        CHECK(values->at(4).value == (count == 1 ? 1 : 0));
+        CHECK(values->at(count * 5 - 1).value == 1);
+        CHECK(values->at(count * 5 - 1).param->rtpc_id == static_cast<int>(100 * count));
+        CHECK(values->at(count * 5).param->name == "OutputLevel");
+        block[15] = 1;
+        CHECK_FALSE(decode_params(*eq, block));
+        block[15] = 0;
+        block.pop_back();
+        CHECK_FALSE(decode_params(*eq, block));
+    }
+    const std::vector<std::uint8_t> old_block(56);
+    REQUIRE(plugin_layout(fx, 56, 154));
+    CHECK(decode_params(*plugin_layout(fx, 56, 154), old_block));
+    CHECK_FALSE(decode_params(*plugin_layout(fx, 56, 172), old_block));
+}
+
+TEST_CASE("Wwise 2025 Meter separates mode and scope and decodes the ballistic parameter order") {
+    constexpr auto fx = (129 << 16) | kPluginEffect;
+    const auto* meter = plugin_layout(fx, 32, 172);
+    REQUIRE(meter);
+    REQUIRE(params_size(*meter) == 32);
+    std::vector<std::uint8_t> block(32);
+    block[0] = 1;
+    block[6] = 1;
+    block[8] = 42;
+    block[18] = 0x80;
+    block[19] = 0x3f;
+    const auto values = decode_params(*meter, block);
+    REQUIRE(values);
+    for (const auto& item : *values) {
+        const auto id = item.param->rtpc_id;
+        if (id == -1) {
+            CHECK(item.value == 42);
+        } else {
+            CHECK(item.value == ((id == 0 || id == 3 || id == 102) ? 1 : 0));
+        }
+    }
+    REQUIRE(param_by_rtpc_id(*meter, 102));
+    CHECK(param_by_rtpc_id(*meter, 102)->name == "Hold");
+    block[2] = 1;
+    CHECK_FALSE(decode_params(*meter, block));
+    block.resize(28);
+    CHECK_FALSE(decode_params(*plugin_layout(fx, 28, 172), block));
+}
+
+TEST_CASE("Wwise 2025 Compressor and Expander decode 26- and 31-byte blocks and reject sidechains") {
+    auto write_f32 = [](std::vector<std::uint8_t>& out, std::size_t offset, float value) {
+        const auto bits = std::bit_cast<std::uint32_t>(value);
+        for (std::size_t i = 0; i < 4; ++i) {
+            out[offset + i] = static_cast<std::uint8_t>(bits >> (i * 8));
+        }
+    };
+    for (const std::int64_t plugin_num : {108, 109}) {
+        const auto fx = (plugin_num << 16) | kPluginEffect;
+        const auto* layout_31 = plugin_layout(fx, 31, 172);
+        const auto* layout_26 = plugin_layout(fx, 26, 172);
+        REQUIRE(layout_31 != nullptr);
+        REQUIRE(layout_26 != nullptr);
+        CHECK(layout_31 == layout_26);
+        CHECK(params_size(*layout_31) == 26);
+        REQUIRE(param_by_rtpc_id(*layout_31, 9));
+        CHECK(param_by_rtpc_id(*layout_31, 9)->name == "ChannelLinkPercentage");
+
+        auto make_block = [&](std::size_t size, std::uint8_t scope = 1) {
+            std::vector<std::uint8_t> block(size);
+            write_f32(block, 0, -12.0f);  // Threshold
+            write_f32(block, 4, 4.0f);    // Ratio
+            write_f32(block, 8, 0.25f);   // AttackTime
+            write_f32(block, 12, 0.5f);   // ReleaseTime
+            write_f32(block, 16, 2.0f);   // OutputGain
+            write_f32(block, 20, 25.0f);  // ChannelLinkPercentage
+            block[24] = 0;                // ProcessLFE
+            block[25] = 1;                // ChannelLink
+            if (size >= 27) {
+                block[26] = scope;
+            }
+            return block;
+        };
+
+        auto check_values = [&](const std::vector<std::uint8_t>& block) {
+            const auto values = decode_params(*layout_31, block);
+            REQUIRE(values.has_value());
+            REQUIRE(values->size() == 8);
+            CHECK(values->at(0).param->name == "Threshold");
+            CHECK(values->at(0).value == -12.0);
+            CHECK(values->at(1).param->name == "Ratio");
+            CHECK(values->at(1).value == 4.0);
+            CHECK(values->at(2).param->name == "AttackTime");
+            CHECK(values->at(2).value == 0.25);
+            CHECK(values->at(3).param->name == "ReleaseTime");
+            CHECK(values->at(3).value == 0.5);
+            CHECK(values->at(4).param->name == "OutputGain");
+            CHECK(values->at(4).value == 2.0);
+            CHECK(values->at(5).param->name == "ChannelLinkPercentage");
+            CHECK(values->at(5).param->rtpc_id == 9);
+            CHECK(values->at(5).value == 25.0);
+            CHECK(values->at(6).param->name == "ProcessLFE");
+            CHECK(values->at(6).value == 0.0);
+            CHECK(values->at(7).param->name == "ChannelLink");
+            CHECK(values->at(7).value == 1.0);
+        };
+
+        check_values(make_block(26));
+        check_values(make_block(31, 0));
+        check_values(make_block(31, 1));
+
+        auto with_sidechain = make_block(31, 1);
+        with_sidechain[27] = 1;  // non-zero uSidechainId
+        CHECK_FALSE(decode_params(*layout_31, with_sidechain));
+        CHECK_FALSE(decode_params(*layout_31, make_block(31, 2)));
+        CHECK_FALSE(decode_params(*layout_31, make_block(27)));
+        CHECK_FALSE(decode_params(*layout_31, make_block(32)));
+
+        const auto* legacy = plugin_layout(fx, 22, 154);
+        REQUIRE(legacy != nullptr);
+        CHECK(params_size(*legacy) == 22);
+        std::vector<std::uint8_t> old_block(22);
+        write_f32(old_block, 0, -18.0f);
+        old_block[20] = 1;
+        old_block[21] = 1;
+        const auto old_vals = decode_params(*legacy, old_block);
+        REQUIRE(old_vals.has_value());
+        REQUIRE(old_vals->size() == 7);
+        CHECK(old_vals->at(0).value == -18.0);
+    }
+}
+
 TEST_CASE("BlockValue, versioned plugin layouts, big-endian decode, and Matrix Reverb round-trip") {
     // Version-aware layout dispatch (v135 vs v150).
     constexpr std::int64_t kMeterFx = (129 << 16) | kPluginEffect;
@@ -645,10 +797,13 @@ TEST_CASE("BlockValue, versioned plugin layouts, big-endian decode, and Matrix R
     CHECK(conv_150->trailer.size() == 1);
 
     const auto* futz_135 = plugin_layout(kFutzFx, 0, 135);
+    const auto* futz_145 = plugin_layout(kFutzFx, 0, 145);
     const auto* futz_150 = plugin_layout(kFutzFx, 0, 150);
     REQUIRE(futz_135 != nullptr);
+    REQUIRE(futz_145 != nullptr);
     REQUIRE(futz_150 != nullptr);
-    CHECK(params_size(*futz_150) > params_size(*futz_135));
+    CHECK(params_size(*futz_145) == params_size(*futz_135));
+    CHECK(params_size(*futz_150) > params_size(*futz_145));
 
     // Big-endian Gain plugin block.
     constexpr std::int64_t kGainFx = (139 << 16) | kPluginEffect;
@@ -2388,4 +2543,213 @@ TEST_CASE("name_coverage counts unique CAkEvent and CAkDialogueEvent names separ
     CHECK(cov.named == 3);         // ev_named twice + dev_named once
     CHECK(cov.events_total == 3);  // unique: ev_named, ev_unnamed, dev_named
     CHECK(cov.events_named == 2);  // unique: ev_named, dev_named
+}
+
+TEST_CASE("Wwise 2026 Meter decodes 40-byte block, Reflect splits at v141, and 2025 properties exist") {
+    constexpr std::int64_t kMeterFx = (129 << 16) | kPluginEffect;
+    constexpr std::int64_t kReflectFx = (171 << 16) | kPluginEffect;
+
+    const auto* meter_2025 = plugin_layout(kMeterFx, 32, 172);
+    const auto* meter_2026 = plugin_layout(kMeterFx, 40, 176);
+    REQUIRE(meter_2025 != nullptr);
+    REQUIRE(meter_2026 != nullptr);
+    CHECK(params_size(*meter_2025) == 32);
+    CHECK(params_size(*meter_2026) == 40);
+
+    auto write_u32_at = [](std::vector<std::uint8_t>& buf, std::size_t off, std::uint32_t value) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            buf[off + i] = static_cast<std::uint8_t>(value >> (i * 8));
+        }
+    };
+    auto write_f32_at = [&](std::vector<std::uint8_t>& buf, std::size_t off, float value) {
+        write_u32_at(buf, off, std::bit_cast<std::uint32_t>(value));
+    };
+
+    std::vector<std::uint8_t> block(40);
+    block[0] = 1;  // MeterMode = RMS
+    block[1] = 0;  // MeterScope = Global
+    block[6] = 1;  // ApplyDownstreamVolume
+    block[7] = 1;  // InfiniteHold
+    write_u32_at(block, 12, 12345u);
+    write_f32_at(block, 16, 0.25f);   // AttackTime
+    write_f32_at(block, 20, 0.5f);    // Hold
+    write_f32_at(block, 24, 0.75f);   // ReleaseTime
+    write_f32_at(block, 28, -48.0f);  // Min
+    write_f32_at(block, 32, 6.0f);    // Max
+    write_f32_at(block, 36, -3.5f);   // Gain
+
+    const auto decoded = decode_params(*meter_2026, block, false);
+    REQUIRE(decoded.has_value());
+    REQUIRE(decoded->size() == 11);
+    auto find_param = [&](std::string_view name) -> const PluginValue* {
+        const auto it =
+            std::ranges::find_if(*decoded, [&](const PluginValue& item) { return item.param->name == name; });
+        return it == decoded->end() ? nullptr : &*it;
+    };
+    REQUIRE(find_param("MeterMode"));
+    CHECK(find_param("MeterMode")->value == 1.0);
+    REQUIRE(find_param("ApplyDownstreamVolume"));
+    CHECK(find_param("ApplyDownstreamVolume")->value == 1.0);
+    REQUIRE(find_param("InfiniteHold"));
+    CHECK(find_param("InfiniteHold")->value == 1.0);
+    const auto gp = std::ranges::find_if(
+        *decoded, [](const PluginValue& item) { return item.param->kind == ParamKind::GameParameter; });
+    REQUIRE(gp != decoded->end());
+    CHECK(gp->value == 12345.0);
+    REQUIRE(find_param("AttackTime"));
+    CHECK(find_param("AttackTime")->value == 0.25);
+    REQUIRE(find_param("Hold"));
+    CHECK(find_param("Hold")->value == 0.5);
+    REQUIRE(find_param("ReleaseTime"));
+    CHECK(find_param("ReleaseTime")->value == 0.75);
+    REQUIRE(find_param("Min"));
+    CHECK(find_param("Min")->value == -48.0);
+    REQUIRE(find_param("Max"));
+    CHECK(find_param("Max")->value == 6.0);
+    REQUIRE(find_param("Gain"));
+    CHECK(find_param("Gain")->param->rtpc_id == 106);
+    CHECK(find_param("Gain")->value == -3.5);
+
+    // Reject 32-byte block under v176, custom mixdown, and non-zero InputGain.
+    CHECK_FALSE(decode_params(*meter_2026, std::span(block).first(32), false).has_value());
+    auto bad_mixdown = block;
+    write_u32_at(bad_mixdown, 2, 1u);
+    CHECK_FALSE(decode_params(*meter_2026, bad_mixdown, false).has_value());
+    auto bad_input_gain = block;
+    write_f32_at(bad_input_gain, 8, 1.0f);
+    CHECK_FALSE(decode_params(*meter_2026, bad_input_gain, false).has_value());
+
+    // Reflect v2019 layout applies up to v141 only.
+    CHECK(plugin_layout(kReflectFx, 0, 140) != nullptr);
+    CHECK(plugin_layout(kReflectFx, 0, 141) != nullptr);
+    CHECK(plugin_layout(kReflectFx, 0, 145) == nullptr);
+
+    // Wwise 2025 display/edit properties (not exported).
+    const auto* out_hsf = property_info("OutputBusHSF");
+    REQUIRE(out_hsf != nullptr);
+    CHECK(out_hsf->group == ParamGroup::Routing);
+    CHECK(out_hsf->exported == PropExport::None);
+    REQUIRE(out_hsf->edit.range.has_value());
+    CHECK(out_hsf->edit.range->min == -200.0);
+    CHECK(out_hsf->edit.range->max == 200.0);
+
+    const auto* aux_hsf = property_info("GameAuxSendHSF");
+    REQUIRE(aux_hsf != nullptr);
+    CHECK(aux_hsf->group == ParamGroup::Routing);
+    CHECK(aux_hsf->exported == PropExport::None);
+    REQUIRE(aux_hsf->edit.range.has_value());
+    CHECK(aux_hsf->edit.range->min == -200.0);
+    CHECK(aux_hsf->edit.range->max == 200.0);
+
+    const auto* atten_scale = property_info("AttenuationDistanceScaling");
+    REQUIRE(atten_scale != nullptr);
+    CHECK(atten_scale->group == ParamGroup::Positioning);
+    CHECK(atten_scale->exported == PropExport::None);
+    CHECK(atten_scale->audio_default == 1.0);
+    REQUIRE(atten_scale->edit.range.has_value());
+    CHECK(atten_scale->edit.range->min == 0.01);
+    CHECK(atten_scale->edit.range->max == 100.0);
+}
+
+TEST_CASE("find_linked_files finds RIFF/WAVE .ogg and .wav loose media only for legacy banks") {
+    const auto make_v46_sound = [](std::uint32_t sound_id, std::uint32_t media_id) {
+        BankBuilder snd;
+        snd.u32(sound_id).u32(0x00040001).u32(1);  // ulID, Vorbis, StreamType=Streaming (v<=88)
+        snd.u32(48000).u32(0x04400003);             // AkAudioFormat
+        snd.u32(media_id).u32(media_id).u8(0);      // AkMediaInformation (sourceID, uFileID, uSourceBits)
+        snd.u8(0).u8(0).u32(0).u32(0);              // fx, OverrideBusId, DirectParentID
+        snd.u8(50).u8(0).u8(0).u8(0);               // priority
+        snd.zeros(12 * 4).u32(0);                   // Volume/LFE/Pitch/LPF (val/min/max) + ulStateGroupID
+        snd.u8(0);                                  // PositioningParams
+        snd.u8(0).u8(0).u16(0).u8(0).u8(0).u8(0);   // AdvSettingsParams
+        snd.u8(0).u16(0);                           // StateChunk
+        snd.u16(0);                                 // InitialRTPC
+        snd.u16(1).u16(0).u16(0);                   // Loop, LoopMod.min, LoopMod.max (v<=56)
+        return snd;
+    };
+
+    const auto make_v135_sound = [](std::uint32_t sound_id, std::uint32_t media_id) {
+        BankBuilder snd;
+        snd.u32(sound_id).u32(0x00040001).u8(2);  // ulID, Vorbis, StreamType=Streamed
+        snd.u32(media_id).u32(0).u8(0);           // sourceID, uInMemoryMediaSize, uSourceBits
+        snd.u8(0).u8(0).u8(0).u32(0).u32(0).u8(0);
+        snd.u8(0).u8(0).u8(0);
+        snd.u8(0).u32(0);
+        snd.u8(0).u8(0).u16(0).u8(0).u8(0);
+        snd.u8(0).u8(0).u16(0);
+        return snd;
+    };
+
+    TempDir dir("wq_legacy_linked_media");
+    const std::vector<std::uint8_t> riff_wave{'R', 'I', 'F', 'F', 4, 0, 0, 0, 'W', 'A', 'V', 'E'};
+    const std::vector<std::uint8_t> plain_ogg{'O', 'g', 'g', 'S', 0, 0, 0, 0, 0, 0, 0, 0};
+    write_raw(dir.path / "101.ogg", riff_wave);
+    write_raw(dir.path / "102.wav", riff_wave);
+    write_raw(dir.path / "103.ogg", plain_ogg);
+
+    // Legacy v46 bank referencing 101 (.ogg RIFF), 102 (.wav RIFF), and 103 (non-RIFF .ogg).
+    {
+        BankBuilder bkhd;
+        bkhd.u32(46).u32(1).u32(0).u32(0);
+        BankBuilder hirc;
+        hirc.u32(3);
+        for (const auto& [sid, mid] : std::array<std::pair<std::uint32_t, std::uint32_t>, 3>{{{1, 101}, {2, 102}, {3, 103}}}) {
+            const auto snd = make_v46_sound(sid, mid);
+            hirc.u32(0x02).u32(static_cast<std::uint32_t>(snd.data().size()));
+            for (const std::uint8_t b : snd.data()) {
+                hirc.u8(b);
+            }
+        }
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        const auto bank_path = dir.path / "legacy.bnk";
+        write_raw(bank_path, bank.data());
+
+        Workspace ws;
+        const InputFile input{bank_path, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+        REQUIRE(ws.banks()[0].root->error_count() == 0);
+
+        const std::size_t idx = 0;
+        const auto linked = find_linked_files(ws, std::span(&idx, 1), {});
+        CHECK(linked.missing == 3);
+        CHECK(linked.found == 2);
+        REQUIRE(linked.media.size() == 2);
+        std::vector<std::string> names;
+        for (const auto& item : linked.media) {
+            names.push_back(wwiser::path_to_utf8(item.file.filename()));
+        }
+        std::ranges::sort(names);
+        CHECK(names == std::vector<std::string>{"101.ogg", "102.wav"});
+    }
+
+    // Modern v135 bank ignores legacy .ogg/.wav files.
+    {
+        BankBuilder bkhd;
+        bkhd.u32(135).u32(2).u32(0).u32(16).u32(0);
+        BankBuilder hirc;
+        hirc.u32(2);
+        for (const auto& [sid, mid] : std::array<std::pair<std::uint32_t, std::uint32_t>, 2>{{{1, 101}, {2, 102}}}) {
+            const auto snd = make_v135_sound(sid, mid);
+            hirc.u8(0x02).u32(static_cast<std::uint32_t>(snd.data().size()));
+            for (const std::uint8_t b : snd.data()) {
+                hirc.u8(b);
+            }
+        }
+        BankBuilder bank;
+        bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+        const auto bank_path = dir.path / "modern.bnk";
+        write_raw(bank_path, bank.data());
+
+        Workspace ws;
+        const InputFile input{bank_path, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+        REQUIRE(ws.banks()[0].root->error_count() == 0);
+
+        const std::size_t idx = 0;
+        const auto linked = find_linked_files(ws, std::span(&idx, 1), {});
+        CHECK(linked.missing == 2);
+        CHECK(linked.found == 0);
+        CHECK(linked.media.empty());
+    }
 }

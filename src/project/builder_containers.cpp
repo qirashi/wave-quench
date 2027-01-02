@@ -137,7 +137,7 @@ void ProjectBuilder::apply_switch(std::int64_t id, const NodeView& initial, Proj
         if (first.integer_or("bIsFirstOnly", 0) != 0) {
             settings.push_back({"FirstOccurenceOnly", PropType::Bool, true});
         }
-        if (first.integer_or("bContinuePlayback", 0) != 0) {
+        if (first.integer_or("bContinuePlayback", first.integer_or("bContinueAcrossSwitch", 0)) != 0) {
             settings.push_back({"ContinuePlay", PropType::Bool, true});
         }
         // Bank: 0 play to end, 1 stop. Project: 0 stop (the default), 1 play to end.
