@@ -26,14 +26,16 @@ set "QT6_HOME_64=C:\Qt\6.12.1\msvc2022_64"
 
 From the repository root, run `build.cmd` and choose a mode. You can also run the corresponding command directly:
 
-| Menu | Command | Output folder under the repository root |
+Packaged builds are placed under `dist/` using the uniform layout `dist/<os>-<arch>-<variant>-<config>[-portable]/`:
+
+| Menu | Command | Output folder |
 | --- | --- | --- |
-| 0 / Enter | `build.cmd release` | `WaveQuench-Windows-Release/` |
-| 1 | `build.cmd debug` | `WaveQuench-Windows-Debug/` |
-| 2 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
-| 3 | `build.cmd release cli` or `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
-| 4 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
-| 5 | `build.cmd portable cli` | `WaveQuench-Windows-Release-Portable-CLI/` |
+| 0 / Enter | `build.cmd release` | `dist/windows-x64-gui-release/` |
+| 1 | `build.cmd debug` | `dist/windows-x64-gui-debug/` |
+| 2 | `build.cmd portable` | `dist/windows-x64-gui-release-portable/` |
+| 3 | `build.cmd release cli` or `build.cmd cli` | `dist/windows-x64-cli-release/` |
+| 4 | `build.cmd debug cli` | `dist/windows-x64-cli-debug/` |
+| 5 | `build.cmd portable cli` | `dist/windows-x64-cli-release-portable/` |
 
 Local builds update the output folder in place and use the installed MSVC runtime. The `portable` mode recreates the package folder and includes the runtime DLLs. Build caches are in `build/release/` and `build/debug/`. Removing the output folder only causes the package to be created again.
 
@@ -77,20 +79,20 @@ The script looks for Qt in `~/Qt/*/gcc_64` by default. Set `QT6_HOME_LINUX` if y
 
 ### Linux build commands and output folders
 
-| `build.cmd` menu | From Windows via WSL | From Linux | Output folder under the repository root |
+| `build.cmd` menu | From Windows via WSL | From Linux | Output folder |
 | --- | --- | --- | --- |
-| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
-| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
-| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `WaveQuench-Linux-Release-CLI/` |
-| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
+| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `dist/linux-x64-gui-release/` |
+| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `dist/linux-x64-gui-debug/` |
+| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `dist/linux-x64-cli-release/` |
+| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `dist/linux-x64-cli-debug/` |
 
 Running `bash build-linux.sh` without arguments opens the Linux build menu (Enter selects Release GUI).
 
 From the repository root on Linux:
 
 ```sh
-./WaveQuench-Linux-Release-CLI/wave-quench-cli --help
-./WaveQuench-Linux-Release/wave-quench
+./dist/linux-x64-cli-release/wave-quench-cli --help
+./dist/linux-x64-gui-release/wave-quench
 ```
 
 To launch from Windows, prefix the corresponding command with `wsl --`. The GUI package also includes `wave-quench-cli`.

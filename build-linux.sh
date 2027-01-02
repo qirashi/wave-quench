@@ -56,9 +56,14 @@ case "$mode" in
 esac
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) arch=$(uname -m) ;;
+esac
 # Keep the existing CLI cache and reuse its common objects for GUI and tests.
 build_dir="$source_dir/build/linux-$mode-cli"
-output_dir="$source_dir/WaveQuench-Linux-$config"
+output_dir="$source_dir/dist/linux-$arch-$target-$mode"
 find_qt_root() {
     local root=${QT6_HOME_LINUX:-}
     if [[ -z $root && -d $HOME/Qt ]]; then
@@ -94,7 +99,6 @@ case "$target" in
         ;;
     cli)
         gui=OFF
-        output_dir+="-CLI"
         ;;
     gui)
         gui=ON

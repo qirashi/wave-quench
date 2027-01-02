@@ -26,14 +26,16 @@ set "QT6_HOME_64=C:\Qt\6.12.1\msvc2022_64"
 
 В корне репозитория запустите `build.cmd` и выберите режим. Можно вызвать тот же режим напрямую:
 
-| Меню | Команда | Папка в корне репозитория |
+Готовые сборки складываются в папку `dist/` по единому шаблону `dist/<os>-<arch>-<variant>-<config>[-portable]/`:
+
+| Меню | Команда | Папка |
 | --- | --- | --- |
-| 0 / Enter | `build.cmd release` | `WaveQuench-Windows-Release/` |
-| 1 | `build.cmd debug` | `WaveQuench-Windows-Debug/` |
-| 2 | `build.cmd portable` | `WaveQuench-Windows-Release-Portable/` |
-| 3 | `build.cmd release cli` или `build.cmd cli` | `WaveQuench-Windows-Release-CLI/` |
-| 4 | `build.cmd debug cli` | `WaveQuench-Windows-Debug-CLI/` |
-| 5 | `build.cmd portable cli` | `WaveQuench-Windows-Release-Portable-CLI/` |
+| 0 / Enter | `build.cmd release` | `dist/windows-x64-gui-release/` |
+| 1 | `build.cmd debug` | `dist/windows-x64-gui-debug/` |
+| 2 | `build.cmd portable` | `dist/windows-x64-gui-release-portable/` |
+| 3 | `build.cmd release cli` или `build.cmd cli` | `dist/windows-x64-cli-release/` |
+| 4 | `build.cmd debug cli` | `dist/windows-x64-cli-debug/` |
+| 5 | `build.cmd portable cli` | `dist/windows-x64-cli-release-portable/` |
 
 Локальные режимы обновляют выходную папку на месте и используют установленную в системе среду MSVC. Режим `portable` пересоздаёт папку пакета и кладёт в неё библиотеки MSVC Runtime. Кэш компиляции находится в `build/release/` или `build/debug/`, поэтому удаление выходной папки само по себе приводит только к повторной упаковке.
 
@@ -77,20 +79,20 @@ sudo apt install git build-essential cmake ninja-build pkg-config \
 
 ### Команды и папки Linux
 
-| Меню `build.cmd` | Из Windows через WSL | Из Linux | Папка в корне репозитория |
+| Меню `build.cmd` | Из Windows через WSL | Из Linux | Папка |
 | --- | --- | --- | --- |
-| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `WaveQuench-Linux-Release/` |
-| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `WaveQuench-Linux-Debug/` |
-| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `WaveQuench-Linux-Release-CLI/` |
-| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `WaveQuench-Linux-Debug-CLI/` |
+| 6 | `build.cmd linux release gui` | `bash build-linux.sh release gui` | `dist/linux-x64-gui-release/` |
+| 7 | `build.cmd linux debug gui` | `bash build-linux.sh debug gui` | `dist/linux-x64-gui-debug/` |
+| 8 | `build.cmd linux` | `bash build-linux.sh release cli` | `dist/linux-x64-cli-release/` |
+| 9 | `build.cmd linux debug` | `bash build-linux.sh debug cli` | `dist/linux-x64-cli-debug/` |
 
 Запуск `bash build-linux.sh` без аргументов открывает меню сборки Linux (Enter выбирает Release GUI).
 
 Из корня репозитория в Linux:
 
 ```sh
-./WaveQuench-Linux-Release-CLI/wave-quench-cli --help
-./WaveQuench-Linux-Release/wave-quench
+./dist/linux-x64-cli-release/wave-quench-cli --help
+./dist/linux-x64-gui-release/wave-quench
 ```
 
 Для запуска из Windows добавьте `wsl --` перед той же командой. GUI-пакет также содержит `wave-quench-cli`.

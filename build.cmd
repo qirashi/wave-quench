@@ -47,11 +47,11 @@ rem Do not update the Windows binaries while they are running.
 powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; $running = @(Get-Process -Name 'wave-quench', 'wave-quench-player', 'wave-quench-cli' -ErrorAction SilentlyContinue); if ($running.Count) { foreach ($p in $running) { Write-Host ('[ERROR] Running: {0}.exe (PID {1}) {2}' -f $p.ProcessName, $p.Id, $p.Path) }; Write-Host '[ERROR] Close Wave Quench before continuing.'; exit 1 }; exit 0"
 if errorlevel 1 exit /b 1
 
-set "WQ_PACKAGE_NAME=WaveQuench-Windows-Release"
-if "%CONFIG%"=="debug" set "WQ_PACKAGE_NAME=WaveQuench-Windows-Debug"
-if "%PORTABLE%"=="ON" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-Portable"
-if "%GUI%"=="OFF" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-CLI"
-set "WQ_PACKAGE_OUTPUT=%~dp0%WQ_PACKAGE_NAME%"
+set "WQ_VARIANT=gui"
+if "%GUI%"=="OFF" set "WQ_VARIANT=cli"
+set "WQ_PACKAGE_NAME=windows-x64-%WQ_VARIANT%-%CONFIG%"
+if "%PORTABLE%"=="ON" set "WQ_PACKAGE_NAME=%WQ_PACKAGE_NAME%-portable"
+set "WQ_PACKAGE_OUTPUT=%~dp0dist\%WQ_PACKAGE_NAME%"
 
 if "%GUI%"=="ON" if not defined QT6_HOME_64 (
     echo [ERROR] QT6_HOME_64 is not set. Point it to the MSVC x64 Qt kit,

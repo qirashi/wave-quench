@@ -121,10 +121,10 @@ void PropertyEditor::show_media(const Target& target) {
     if (copies.empty()) {
         page->add_text(tx(Text::PropsNotFoundInTheOpenFiles), QStringLiteral("warning"));
     }
-    for (const auto& copy : copies) {
-        page->add_row(
-            qs(workspace.location_name(copy)),
-            copy.prefetch ? tx(Text::PropsStartOnly).arg(qs(wq::size_text(copy.size))) : qs(wq::size_text(copy.size)));
+    for (const auto& location : copies) {
+        page->add_row(qs(workspace.location_name(location)),
+                      location.prefetch ? tx(Text::PropsStartOnly).arg(qs(wq::size_text(location.size)))
+                                        : qs(wq::size_text(location.size)));
     }
     if (!owners.empty()) {
         page->add_section(tx(Text::PropsPlayedBy));

@@ -316,16 +316,16 @@ void XorpadBasesDialog::add_file() {
         return;
     }
 
-    QByteArray data;
+    QByteArray bytes;
     QString read_error;
-    if (!read_key_bytes(to_path(source), data, read_error) || data.isEmpty()) {
+    if (!read_key_bytes(to_path(source), bytes, read_error) || bytes.isEmpty()) {
         const QString msg = tx(Text::XorpadBasesNotCopied).arg(name);
         session_.log(wwiser::LogLevel::Error, msg);
         QMessageBox::warning(this, tx(Text::XorpadBasesTitle), msg);
         return;
     }
     QSaveFile out(target);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(data) != data.size() || !out.commit()) {
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(bytes) != bytes.size() || !out.commit()) {
         const QString msg = tx(Text::XorpadBasesNotCopied).arg(name);
         session_.log(wwiser::LogLevel::Error, msg);
         QMessageBox::warning(this, tx(Text::XorpadBasesTitle), msg);
