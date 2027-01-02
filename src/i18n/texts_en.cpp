@@ -64,15 +64,17 @@ constexpr Entry kEnglish[] = {
     // Application, About
     {Text::AppAbout, "About"},
     {Text::AppModdingSoundBanksBnkPck,
-     "Editing game sound banks and audio (.bnk, .pck, .wem).<br>Wave Quench is licensed under MIT.<br><br>"
+     "Sound mod editor for Wwise banks (.bnk), packages (.pck), and .wem audio: sound replacement and conversion, "
+     "editing properties, containers, and RTPC curves, version comparison, and interactive music preview.<br>"
+     "Banks: Wwise 2007–2026.1 (v26–v176). Wwise project export: 2019.2, 2021.1, 2023.1, 2024.1, 2025.1.<br>"
+     "Wave Quench is licensed under MIT.<br><br>"
      "Bank parser: <a href=\"https://github.com/qirashi/wwiserlib\">wwiserlib</a> %1, based on "
-     "<a href=\"https://github.com/bnnm/wwiser\">wwiser</a> by bnnm.<br>Audio: <a "
-     "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
-     "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>, FFmpeg, aoTuV, libogg, libopus, LAME, "
-     "miniz.<br>Icons: <a "
-     "href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>Qt %2 "
-     "(GNU LGPL v3). Licenses are "
-     "in the licenses folder."},
+     "<a href=\"https://github.com/bnnm/wwiser\">wwiser</a> by bnnm.<br>"
+     "Audio and archives: <a href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, "
+     "<a href=\"https://github.com/mackron/miniaudio\">miniaudio</a>, FFmpeg, aoTuV, libogg, libopus, LAME, "
+     "miniz.<br>"
+     "Icons: <a href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>"
+     "Qt %2 (GNU LGPL v3). Licenses are in the licenses folder."},
 
     {Text::WelcomeDropFiles, "Drop files or folders here"},
     {Text::WelcomeRecent, "Recent projects and folders"},

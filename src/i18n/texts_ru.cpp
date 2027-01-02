@@ -64,15 +64,17 @@ constexpr Entry kRussian[] = {
     // Application, About
     {Text::AppAbout, "О программе"},
     {Text::AppModdingSoundBanksBnkPck,
-     "Редактирование звуковых банков и аудио игр (.bnk, .pck, .wem).<br>Лицензия Wave Quench — MIT.<br><br>"
+     "Редактор звуковых модов для банков Wwise (.bnk), пакетов (.pck) и файлов .wem: замена и конвертация звука, "
+     "редактирование свойств, контейнеров и кривых RTPC, сравнение версий и прослушивание интерактивной музыки.<br>"
+     "Банки: Wwise 2007–2026.1 (v26–v176). Экспорт проектов Wwise: 2019.2, 2021.1, 2023.1, 2024.1, 2025.1.<br>"
+     "Лицензия Wave Quench — MIT.<br><br>"
      "Парсер банков: <a href=\"https://github.com/qirashi/wwiserlib\">wwiserlib</a> %1 на основе "
-     "<a href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>Звук: <a "
-     "href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, <a "
-     "href=\"https://github.com/mackron/miniaudio\">miniaudio</a>, FFmpeg, aoTuV, libogg, libopus, LAME, "
-     "miniz.<br>Иконки: <a "
-     "href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>Qt %2 "
-     "(GNU LGPL v3). Лицензии — в "
-     "папке licenses."},
+     "<a href=\"https://github.com/bnnm/wwiser\">wwiser</a> (bnnm).<br>"
+     "Звук и архивы: <a href=\"https://github.com/vgmstream/vgmstream\">vgmstream</a>, "
+     "<a href=\"https://github.com/mackron/miniaudio\">miniaudio</a>, FFmpeg, aoTuV, libogg, libopus, LAME, "
+     "miniz.<br>"
+     "Иконки: <a href=\"https://github.com/microsoft/vscode-codicons\">Codicons</a> (Microsoft, CC BY 4.0).<br>"
+     "Qt %2 (GNU LGPL v3). Лицензии — в папке licenses."},
 
     {Text::WelcomeDropFiles, "Перетащите сюда файлы или папки"},
     {Text::WelcomeRecent, "Недавние проекты и папки"},
