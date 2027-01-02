@@ -69,7 +69,7 @@ int usage() {
            "  " WAVEQUENCH_CLI_NAME
            " wav     <files...> --id <wem id> [-o <file.wav>]\n"
            "  " WAVEQUENCH_CLI_NAME
-           " project <files...> -o <folder> [--wwise 2019.2|2023.1] [--no-audio]\n"
+           " project <files...> -o <folder> [--wwise 2019.2|2021.1|2023.1|2024.1|2025.1] [--no-audio]\n"
            "                 [--originals <existing folder> | --source-paths] [--object-paths]\n"
            "  " WAVEQUENCH_CLI_NAME
            " project <files...> --extract-originals --originals <existing folder>\n"

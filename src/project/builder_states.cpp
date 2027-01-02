@@ -13,7 +13,7 @@ namespace wq::project {
 namespace {
 
 bool legacy_effect_slot(ProjectVersion version, std::string_view name) {
-    return version == ProjectVersion::Wwise2023_1 && name != "BypassEffect" && name.starts_with("BypassEffect");
+    return has_modern_schema(version) && name != "BypassEffect" && name.starts_with("BypassEffect");
 }
 
 }  // namespace
@@ -42,10 +42,17 @@ void ProjectBuilder::apply_states(const StateChunk& states, ProjectObject& out, 
             continue;
         }
         XmlElement& group_info = groups.add("StateGroupInfo");
-        if (group.sync_type != 0) {
+        if (!has_unified_schema(options_.version) && group.sync_type != 0) {
             group_info.attr("MusicSyncType", std::to_string(group.sync_type));
         }
         group_info.add(object_ref(*group_object, "StateGroupRef"));
+        if (has_unified_schema(options_.version) && group.sync_type != 0) {
+            XmlElement& sync = group_info.add("StateGroupInfo");
+            sync.attr("Name", "").attr("ID", Guid::from_key(std::format("state-group-info:{}:{}", out.id().text(),
+                                                                        group.group_id))
+                                                .text());
+            sync.add("PropertyList").add(property_xml({"MusicSyncType", PropType::Int16, group.sync_type}));
+        }
         for (const StateAssignment& state : group.states) {
             if (const auto state_object = state_ref(group.group_id, state.state_id)) {
                 XmlElement& item = custom.add("CustomState");

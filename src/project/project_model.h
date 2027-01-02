@@ -4,6 +4,7 @@
 #include "core/changes.h"
 #include "core/rtpc.h"
 #include "project/guid.h"
+#include "project/project_export.h"
 #include "project/project_object.h"
 
 #include <cstdint>
@@ -16,8 +17,8 @@
 
 namespace wq::project {
 
-// The fixed category folders of a 2019.2 project and the element
-// that holds the work unit in their .wwu files.
+// The fixed category folders of Wwise projects and the element that holds the
+// work unit in their .wwu files.
 struct Category {
     std::string_view folder;
     std::string_view section;
@@ -26,18 +27,23 @@ struct Category {
 inline constexpr Category kActorMixer{"Actor-Mixer Hierarchy", "AudioObjects"};
 inline constexpr Category kAttenuations{"Attenuations", "Attenuations"};
 inline constexpr Category kAudioDevices{"Audio Devices", "AudioDevices"};
+inline constexpr Category kBusses{"Busses", "Busses"};
+inline constexpr Category kContainers{"Containers", "Containers"};
 inline constexpr Category kControlSurfaces{"Control Surface Sessions", "ControlSurfaceSessions"};
 inline constexpr Category kConversions{"Conversion Settings", "Conversions"};
+inline constexpr Category kDevices{"Devices", "Devices"};
 inline constexpr Category kDynamicDialogue{"Dynamic Dialogue", "DynamicDialogue"};
 inline constexpr Category kEffects{"Effects", "Effects"};
 inline constexpr Category kEvents{"Events", "Events"};
 inline constexpr Category kGameParameters{"Game Parameters", "GameParameters"};
 inline constexpr Category kInteractiveMusic{"Interactive Music Hierarchy", "InteractiveMusic"};
 inline constexpr Category kMasterMixer{"Master-Mixer Hierarchy", "Busses"};
+inline constexpr Category kMetadata{"Metadata", "Metadatas"};
 inline constexpr Category kMixingSessions{"Mixing Sessions", "MixingSessions"};
 inline constexpr Category kModulators{"Modulators", "Modulators"};
 inline constexpr Category kPresets{"Presets", "Presets"};
 inline constexpr Category kQueries{"Queries", "Queries"};
+inline constexpr Category kSidechainMixes{"Sidechain Mixes", "SidechainMixes"};
 inline constexpr Category kSoundBanks{"SoundBanks", "SoundBanks"};
 inline constexpr Category kSoundcaster{"Soundcaster Sessions", "SoundcasterSessions"};
 inline constexpr Category kStates{"States", "States"};
@@ -50,6 +56,28 @@ inline constexpr Category kAllCategories[] = {
     kEvents, kGameParameters, kInteractiveMusic, kMasterMixer, kMixingSessions, kModulators, kPresets,
     kQueries, kSoundBanks, kSoundcaster, kStates, kSwitches, kTriggers, kVirtualAcoustics,
 };
+
+inline constexpr Category kUnifiedCategories[] = {
+    kAttenuations,   kBusses,          kContainers,    kControlSurfaces, kConversions, kDevices,
+    kDynamicDialogue, kEffects,        kEvents,        kGameParameters,  kMetadata,    kMixingSessions,
+    kModulators,     kPresets,         kQueries,       kSidechainMixes,  kSoundBanks,  kSoundcaster,
+    kStates,         kSwitches,        kTriggers,      kVirtualAcoustics,
+};
+
+constexpr const Category& audio_category(ProjectVersion version, bool music) noexcept {
+    if (has_unified_schema(version)) {
+        return kContainers;
+    }
+    return music ? kInteractiveMusic : kActorMixer;
+}
+
+constexpr const Category& busses_category(ProjectVersion version) noexcept {
+    return has_unified_schema(version) ? kBusses : kMasterMixer;
+}
+
+constexpr const Category& devices_category(ProjectVersion version) noexcept {
+    return has_unified_schema(version) ? kDevices : kAudioDevices;
+}
 
 inline constexpr std::string_view kDefaultWorkUnit = "Default Work Unit";
 

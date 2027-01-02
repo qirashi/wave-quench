@@ -3,7 +3,7 @@
 #include "core/files.h"
 #include "i18n/texts.h"
 #include "project/curves.h"
-#include "project/project_2023.h"
+#include "project/project_schema.h"
 
 #include <wwiser/parser.h>
 
@@ -18,7 +18,6 @@
 namespace wq::project {
 namespace {
 
-constexpr Category kMetadata{"Metadata", "Metadatas"};
 constexpr std::string_view kCopyStreamedCmd =
     "\"$(CopyStreamedFilesExePath)\" -info \"$(InfoFilePath)\" -outputpath \"$(SoundBankPath)\" -banks "
     "\"$(SoundBankListAsTextFile)\" -languages \"$(LanguageList)\"";
@@ -86,8 +85,93 @@ constexpr std::string_view kEncryptBanksScript =
     "}\n"
     "Write-Output \"Encrypted $encrypted SoundBank(s) ($already already encrypted)\"\n";
 
-const char* schema_version(ProjectVersion version) {
-    return version == ProjectVersion::Wwise2023_1 ? "119" : "97";
+struct VersionMeta {
+    const char* schema;
+    const char* wwise_version;
+    const char* build;
+    const char* created;
+};
+
+constexpr VersionMeta version_meta(ProjectVersion version) noexcept {
+    switch (version) {
+        case ProjectVersion::Wwise2019_2:
+            return {"97", "v2019.2.9", "7459", "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"};
+        case ProjectVersion::Wwise2021_1:
+            return {"103", "v2021.1.14", "8108",
+                    "Branch=wwise_v2021.1|Build=8108|VersionName=v2021.1.14|Config=Release"};
+        case ProjectVersion::Wwise2023_1:
+            return {"119", "v2023.1.4", "8496",
+                    "Branch=wwise_v2023.1|Build=8496|VersionName=v2023.1.4|Config=Release"};
+        case ProjectVersion::Wwise2024_1:
+            return {"123", "v2024.1.19", "9223",
+                    "Branch=wwise_v2024.1.19|Build=9223|VersionName=v2024.1.19|Config=Release"};
+        case ProjectVersion::Wwise2025_1:
+            return {"133", "v2025.1.13", "9318",
+                    "Branch=wwise_v2025.1.13|Build=9318|VersionName=v2025.1.13|Config=Release"};
+    }
+    return {"97", "v2019.2.9", "7459", "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"};
+}
+
+constexpr std::string_view kEnvironmentalCurvesName = "Project Environmental Curves";
+
+Guid environmental_curves_id() {
+    return Guid::from_key("attenuation:environmental-curves");
+}
+
+ObsOccCurve obs_occ_curve(std::span<const ObsOccCurve> curves, ObsOccInput input, ObsOccOutput output);
+
+ProjectObject environmental_curves_attenuation(std::span<const ObsOccCurve> curves) {
+    struct EnvCurveSlot {
+        std::string_view usage;
+        std::string_view name;
+        std::optional<std::pair<ObsOccInput, ObsOccOutput>> env;
+    };
+    constexpr std::array<EnvCurveSlot, 24> kSlots{{
+        {"VolumeDryUsage", "VolumeDry", std::nullopt},
+        {"VolumeWetGameUsage", "VolumeWetGame", std::nullopt},
+        {"VolumeWetUserUsage", "VolumeWetUser", std::nullopt},
+        {"LowPassFilterUsage", "LowPassFilter", std::nullopt},
+        {"HighPassFilterUsage", "HighPassFilter", std::nullopt},
+        {"DualShelfUsage", "DualShelf", std::nullopt},
+        {"SpreadUsage", "Spread", std::nullopt},
+        {"FocusUsage", "Focus", std::nullopt},
+        {"ObstructionVolumeUsage", "ObstructionVolume", std::pair{ObsOccInput::Obstruction, ObsOccOutput::Volume}},
+        {"ObstructionLPFUsage", "ObstructionLPF", std::pair{ObsOccInput::Obstruction, ObsOccOutput::Lowpass}},
+        {"ObstructionHPFUsage", "ObstructionHPF", std::pair{ObsOccInput::Obstruction, ObsOccOutput::Highpass}},
+        {"ObstructionDSFUsage", "ObstructionDSF", std::nullopt},
+        {"OcclusionVolumeUsage", "OcclusionVolume", std::pair{ObsOccInput::Occlusion, ObsOccOutput::Volume}},
+        {"OcclusionLPFUsage", "OcclusionLPF", std::pair{ObsOccInput::Occlusion, ObsOccOutput::Lowpass}},
+        {"OcclusionHPFUsage", "OcclusionHPF", std::pair{ObsOccInput::Occlusion, ObsOccOutput::Highpass}},
+        {"OcclusionDSFUsage", "OcclusionDSF", std::nullopt},
+        {"DiffractionVolumeUsage", "DiffractionVolume", std::nullopt},
+        {"DiffractionLPFUsage", "DiffractionLPF", std::nullopt},
+        {"DiffractionHPFUsage", "DiffractionHPF", std::nullopt},
+        {"DiffractionDSFUsage", "DiffractionDSF", std::nullopt},
+        {"TransmissionVolumeUsage", "TransmissionVolume", std::nullopt},
+        {"TransmissionLPFUsage", "TransmissionLPF", std::nullopt},
+        {"TransmissionHPFUsage", "TransmissionHPF", std::nullopt},
+        {"TransmissionDSFUsage", "TransmissionDSF", std::nullopt},
+    }};
+    ProjectObject out("Attenuation", std::string(kEnvironmentalCurvesName), environmental_curves_id());
+    XmlElement& usages = out.section("CurveUsageInfoList");
+    int index = 0;
+    for (const auto& slot : kSlots) {
+        XmlElement& info = usages.add(std::string(slot.usage)).add("CurveUsageInfo");
+        info.attr("Platform", "Linked");
+        if (!slot.env) {
+            info.attr("CurveToUse", "None");
+            continue;
+        }
+        const ObsOccCurve curve = obs_occ_curve(curves, slot.env->first, slot.env->second);
+        if (!curve.enabled) {
+            info.attr("CurveToUse", "None");
+            continue;
+        }
+        info.attr("CurveToUse", "Custom");
+        info.add(curve_xml(curve.curve, std::string(slot.name), curve_flags(curve.curve.scaling, false),
+                           Guid::from_key(std::format("obsocc:{}", index++))));
+    }
+    return out;
 }
 
 void write_text(const std::filesystem::path& file, const std::string& text, i18n::Language language) {
@@ -164,12 +248,14 @@ XmlElement environmental_settings(std::span<const ObsOccCurve> curves) {
 }  // namespace
 
 std::string project_document(const ProjectModel& model, ProjectVersion version) {
-    const bool modern = version == ProjectVersion::Wwise2023_1;
+    const VersionMeta meta = version_meta(version);
+    const bool modern = has_modern_schema(version);
+    const bool unified = has_unified_schema(version);
     XmlElement document("WwiseDocument");
     document.attr("Type", "Project")
-        .attr("SchemaVersion", schema_version(version))
-        .attr("WwiseVersion", modern ? "v2023.1.4" : "v2019.2.9")
-        .attr("WwiseBuild", modern ? "8496" : "7459");
+        .attr("SchemaVersion", meta.schema)
+        .attr("WwiseVersion", meta.wwise_version)
+        .attr("WwiseBuild", meta.build);
     XmlElement& project = document.add("ProjectInfo").add("Project");
     project.attr("Name", model.name).attr("ID", Guid::from_key("project:" + model.name).text());
 
@@ -214,9 +300,7 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
     properties.add(platform_string("SoundBankPostGenerateCustomCmdLines", post_cmd));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdDescription", ""));
     properties.add(platform_string("SoundBankPreGenerateCustomCmdLines", ""));
-    properties.add(string_property("WwiseVersionWhenCreated",
-                                   modern ? "Branch=wwise_v2023.1|Build=8496|VersionName=v2023.1.4|Config=Release"
-                                          : "Branch=wwise_v2019.2|Build=7459|VersionName=v2019.2.9|Config=Release"));
+    properties.add(string_property("WwiseVersionWhenCreated", meta.created));
 
     if (!model.originals.empty()) {
         project.add("MiscSettings")
@@ -224,7 +308,9 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
             .attr("Name", "Originals")
             .text(wwiser::path_to_utf8(model.originals));
     }
-    project.add(environmental_settings(model.obs_occ_curves));
+    if (!unified) {
+        project.add(environmental_settings(model.obs_occ_curves));
+    }
     project.add("DefaultConversion")
         .attr("Name", "Default Conversion Settings")
         .attr("ID", model.default_conversion.text());
@@ -238,10 +324,19 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
             .attr("ID", Guid::from_key(std::format("folder:{}", category.folder)).text())
             .attr("PersistMode", "Standalone");
     };
-    for (const Category& category : kAllCategories) {
-        add_folder(category);
-        if (modern && category.folder == kMasterMixer.folder) {
-            add_folder(kMetadata);
+    if (unified) {
+        for (const Category& category : kUnifiedCategories) {
+            add_folder(category);
+        }
+        project.add("EnvironmentalCurves")
+            .attr("Name", std::string(kEnvironmentalCurvesName))
+            .attr("ID", environmental_curves_id().text());
+    } else {
+        for (const Category& category : kAllCategories) {
+            add_folder(category);
+            if (has_metadata_category(version) && category.folder == kMasterMixer.folder) {
+                add_folder(kMetadata);
+            }
         }
     }
     return xml_document(document);
@@ -249,16 +344,14 @@ std::string project_document(const ProjectModel& model, ProjectVersion version) 
 
 std::string work_unit_document(const WorkUnit& unit, ProjectVersion version) {
     XmlElement document("WwiseDocument");
-    document.attr("Type", "WorkUnit").attr("ID", unit.id.text()).attr("SchemaVersion", schema_version(version));
+    document.attr("Type", "WorkUnit").attr("ID", unit.id.text()).attr("SchemaVersion", version_meta(version).schema);
     XmlElement& element = document.add(std::string(unit.category.section)).add("WorkUnit");
     element.attr("Name", unit.name).attr("ID", unit.id.text()).attr("PersistMode", "Standalone");
     if (!unit.objects.empty()) {
         XmlElement& children = element.add("ChildrenList");
         for (const ProjectObject& object : unit.objects) {
             auto xml = object.to_xml();
-            if (version == ProjectVersion::Wwise2023_1) {
-                write_2023_object(xml, unit.id.text());
-            }
+            adapt_object_schema(xml, unit.id.text(), version);
             children.add(std::move(xml));
         }
     }
@@ -285,11 +378,28 @@ void write_project_files(ProjectModel& model, const std::filesystem::path& folde
             model.work_units.push_back({category, name, work_unit_id(category, name), {}});
         }
     };
-    for (const Category& category : kAllCategories) {
-        add_default(category);
-    }
-    if (version == ProjectVersion::Wwise2023_1) {
-        add_default(kMetadata);
+    if (has_unified_schema(version)) {
+        for (const Category& category : kUnifiedCategories) {
+            add_default(category);
+        }
+        const auto atten_unit = std::ranges::find_if(model.work_units, [](const WorkUnit& unit) {
+            return unit.category.folder == kAttenuations.folder && unit.name == kDefaultWorkUnit;
+        });
+        if (atten_unit != model.work_units.end()) {
+            const Guid env_id = environmental_curves_id();
+            const bool exists = std::ranges::any_of(atten_unit->objects,
+                                                    [&](const ProjectObject& obj) { return obj.id() == env_id; });
+            if (!exists) {
+                atten_unit->objects.push_back(environmental_curves_attenuation(model.obs_occ_curves));
+            }
+        }
+    } else {
+        for (const Category& category : kAllCategories) {
+            add_default(category);
+        }
+        if (has_metadata_category(version)) {
+            add_default(kMetadata);
+        }
     }
     write_text(folder / wwiser::utf8_to_path(model.name + ".wproj"), project_document(model, version), language);
     if (!model.xorpad.empty()) {

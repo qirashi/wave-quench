@@ -7,7 +7,7 @@
 #include "core/soundseed_air.h"
 #include "core/states.h"
 #include "core/workspace.h"
-#include "project/project_2023.h"
+#include "project/project_schema.h"
 #include "project/project_export.h"
 #include "project/xml.h"
 
@@ -225,7 +225,7 @@ TEST_CASE("v146+ BypassFX slot decoding supports >4 slots and does not mislabel 
     CHECK(states.groups[0].states[0].values[2].param == "BypassFX5");
 }
 
-TEST_CASE("Wwise 2023.1 write_2023_object moves BypassEffect RTPCs/states into positional EffectSlots") {
+TEST_CASE("Wwise 2023.1 adapt_object_schema moves BypassEffect RTPCs/states into positional EffectSlots") {
     XmlElement sound("Sound");
     sound.attr("Name", "Test").attr("ID", "{11111111-1111-1111-1111-111111111111}");
 
@@ -270,7 +270,7 @@ TEST_CASE("Wwise 2023.1 write_2023_object moves BypassEffect RTPCs/states into p
         .attr("Type", "bool")
         .attr("Value", "True");
 
-    write_2023_object(sound, "{99999999-9999-9999-9999-999999999999}");
+    adapt_object_schema(sound, "{99999999-9999-9999-9999-999999999999}", ProjectVersion::Wwise2023_1);
     const std::string xml = xml_document(sound);
 
     // Exactly 6 positional EffectSlots (0..5), keeping slots 1, 3, 4 as empty placeholders.
@@ -346,7 +346,7 @@ TEST_CASE("Wwise 2023.1 write_2023_object moves BypassEffect RTPCs/states into p
     mpc.attr("Name", "MPC").attr("ID", "{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}");
     mpc.add("Playlist");
     mpc.add("TransitionList");
-    CHECK_NOTHROW(write_2023_object(mpc, "{99999999-9999-9999-9999-999999999999}"));
+    CHECK_NOTHROW(adapt_object_schema(mpc, "{99999999-9999-9999-9999-999999999999}", ProjectVersion::Wwise2023_1));
 }
 
 TEST_CASE("Wwise 2023.1 export converts music objects and EffectSlots end-to-end") {
@@ -1887,5 +1887,232 @@ TEST_CASE("project export reads v46 StateGroup real transitions and omits empty 
         CHECK(states_wwu.find("<Time>0.5</Time>") != std::string::npos);
         CHECK(states_wwu.find("2001") != std::string::npos);
         CHECK(states_wwu.find("2002") != std::string::npos);
+    }
+}
+
+TEST_CASE("project_versions lists all five supported native export targets") {
+    const auto versions = project_versions();
+    REQUIRE(versions.size() == 5);
+    CHECK(project_version("2019.2") == ProjectVersion::Wwise2019_2);
+    CHECK(project_version("2021.1") == ProjectVersion::Wwise2021_1);
+    CHECK(project_version("2023.1") == ProjectVersion::Wwise2023_1);
+    CHECK(project_version("2024.1") == ProjectVersion::Wwise2024_1);
+    CHECK(project_version("2025.1") == ProjectVersion::Wwise2025_1);
+    CHECK_FALSE(project_version("2026.1").has_value());
+    CHECK_FALSE(project_version("2022.1").has_value());
+}
+
+TEST_CASE("adapt_object_schema for 2021.1 moves Music lists into ObjectLists while keeping legacy sections") {
+    XmlElement segment("MusicSegment");
+    segment.attr("Name", "Seg").attr("ID", "{10000000-0000-4000-8000-000000000001}");
+    segment.add("PropertyList");
+    segment.add("StingerList")
+        .add("MusicStinger")
+        .attr("Name", "")
+        .attr("ID", "{10000000-0000-4000-8000-000000000002}");
+    segment.add("CueList").add("MusicCue").attr("Name", "Entry").attr("ID", "{10000000-0000-4000-8000-000000000003}");
+    adapt_object_schema(segment, "", ProjectVersion::Wwise2021_1);
+
+    const std::string xml = xml_document(segment);
+    CHECK(xml.find("<StingerList>") == std::string::npos);
+    CHECK(xml.find("<CueList>") == std::string::npos);
+    CHECK(xml.find("<ObjectList Name=\"Stingers\">") != std::string::npos);
+    CHECK(xml.find("<ObjectList Name=\"Cues\">") != std::string::npos);
+    CHECK(xml.find("<Local>") != std::string::npos);
+}
+
+TEST_CASE("adapt_object_schema for 2025.1 unwraps Local entries and wraps ObjectRef slots as PluginInnerObject") {
+    XmlElement msw("MusicSwitchContainer");
+    msw.attr("Name", "MSW").attr("ID", "{20000000-0000-4000-8000-000000000001}");
+    auto& lists = msw.add("ObjectLists");
+    lists.add("ObjectList")
+        .attr("Name", "Arguments")
+        .add("Reference")
+        .add("ObjectRef")
+        .attr("Name", "SG")
+        .attr("ID", "{20000000-0000-4000-8000-000000000010}");
+    auto& entry = lists.add("ObjectList")
+                      .attr("Name", "Entries")
+                      .add("Reference")
+                      .add("Local")
+                      .add("MultiSwitchEntry")
+                      .attr("Name", "")
+                      .attr("ID", "{20000000-0000-4000-8000-000000000002}");
+    entry.add("ObjectLists")
+        .add("ObjectList")
+        .attr("Name", "EntryPath")
+        .add("Reference")
+        .add("ObjectRef")
+        .attr("Name", "ST")
+        .attr("ID", "{20000000-0000-4000-8000-000000000011}");
+
+    XmlElement dlg("DialogueEvent");
+    dlg.attr("Name", "DLG").attr("ID", "{20000000-0000-4000-8000-000000000020}");
+    dlg.add("ObjectLists")
+        .add("ObjectList")
+        .attr("Name", "Arguments")
+        .add("Reference")
+        .add("ObjectRef")
+        .attr("Name", "SG")
+        .attr("ID", "{20000000-0000-4000-8000-000000000010}");
+
+    XmlElement rsc("RandomSequenceContainer");
+    rsc.attr("Name", "RSC").attr("ID", "{20000000-0000-4000-8000-000000000030}");
+    rsc.add("ObjectLists")
+        .add("ObjectList")
+        .attr("Name", "Playlist")
+        .add("Reference")
+        .add("ObjectRef")
+        .attr("Name", "S1")
+        .attr("ID", "{20000000-0000-4000-8000-000000000031}");
+
+    adapt_object_schema(msw, "", ProjectVersion::Wwise2025_1);
+    adapt_object_schema(dlg, "", ProjectVersion::Wwise2025_1);
+    adapt_object_schema(rsc, "", ProjectVersion::Wwise2025_1);
+
+    const std::string msw_xml = xml_document(msw);
+    CHECK(msw_xml.find("<Local>") == std::string::npos);
+    CHECK(msw_xml.find("PluginName=\"MusicArgumentsSlot\" CompanyID=\"0\" PluginID=\"89\"") != std::string::npos);
+    CHECK(msw_xml.find("PluginName=\"EntryPathSlot\" CompanyID=\"0\" PluginID=\"88\"") != std::string::npos);
+    CHECK(msw_xml.find("Name=\"EntryPathObject\"") != std::string::npos);
+
+    const std::string dlg_xml = xml_document(dlg);
+    CHECK(dlg_xml.find("PluginName=\"ArgumentsSlot\" CompanyID=\"0\" PluginID=\"87\"") != std::string::npos);
+
+    const std::string rsc_xml = xml_document(rsc);
+    CHECK(rsc_xml.find("PluginName=\"PlaylistSlot\" CompanyID=\"0\" PluginID=\"86\"") != std::string::npos);
+    CHECK(rsc_xml.find("Name=\"PlaylistObject\"") != std::string::npos);
+}
+
+TEST_CASE("Wwise 2021.1, 2024.1, and 2025.1 exports write correct schema, folders, and 2025 plugin data") {
+    auto write_f32_at = [](std::vector<std::uint8_t>& buf, std::size_t off, float val) {
+        const auto bits = std::bit_cast<std::uint32_t>(val);
+        for (std::size_t i = 0; i < 4; ++i) {
+            buf[off + i] = static_cast<std::uint8_t>(bits >> (i * 8));
+        }
+    };
+    auto write_u32_at = [](std::vector<std::uint8_t>& buf, std::size_t off, std::uint32_t val) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            buf[off + i] = static_cast<std::uint8_t>(val >> (i * 8));
+        }
+    };
+
+    const auto gp_id = wwiser::fnv::hash("GP_Meter25");
+    // 2025.1 4-band Parametric EQ: 19B header + 4 * 14B = 75B.
+    std::vector<std::uint8_t> eq(19 + 4 * 14);
+    write_f32_at(eq, 0, 0.0f);   // OutputLevel
+    eq[4] = 1;                   // ProcessLFE
+    write_u32_at(eq, 11, 0x0Fu); // Bands 1..4 enabled
+    for (std::size_t b = 0; b < 4; ++b) {
+        const std::size_t base = 19 + b * 14;
+        eq[base + 0] = static_cast<std::uint8_t>(b == 0 ? 4 : 6);
+        write_f32_at(eq, base + 2, 100.0f * static_cast<float>(b + 1));
+        write_f32_at(eq, base + 6, b == 3 ? 4.5f : 0.0f);  // GainBand4 = +4.5 dB
+        write_f32_at(eq, base + 10, 1.0f);
+    }
+
+    // 2025.1 Compressor: 31B with ChannelLinkPercentage = 55.
+    std::vector<std::uint8_t> comp(31);
+    write_f32_at(comp, 0, -10.0f);  // Threshold
+    write_f32_at(comp, 4, 4.0f);    // Ratio
+    write_f32_at(comp, 8, 0.01f);   // Attack
+    write_f32_at(comp, 12, 0.1f);   // Release
+    write_f32_at(comp, 16, 0.0f);   // OutputGain
+    write_f32_at(comp, 20, 55.0f);  // ChannelLinkPercentage
+    comp[24] = 1;                   // ProcessLFE
+    comp[25] = 0;                   // ChannelLink
+
+    // 2026.1 Meter (v176): 40B with Gain offset (-6 dB) that 2025.1 must filter out.
+    std::vector<std::uint8_t> meter(40);
+    meter[0] = 1;
+    write_u32_at(meter, 12, gp_id);
+    write_f32_at(meter, 24, 0.35f);
+    write_f32_at(meter, 28, -48.0f);
+    write_f32_at(meter, 36, -6.0f);
+
+    auto make_fx = [](std::uint32_t id, std::uint32_t fx_id, const std::vector<std::uint8_t>& block) {
+        BankBuilder fx;
+        fx.u32(id).u32(fx_id).u32(static_cast<std::uint32_t>(block.size()));
+        append_bytes(fx, block);
+        fx.u8(0).u16(0);
+        append_var(fx, 0);
+        append_var(fx, 0);
+        fx.u16(0);
+        return fx;
+    };
+    auto add_obj = [](BankBuilder& hirc, std::uint8_t type, const BankBuilder& obj) {
+        hirc.u8(type).u32(static_cast<std::uint32_t>(obj.data().size()));
+        append_bytes(hirc, obj.data());
+    };
+
+    BankBuilder hirc;
+    hirc.u32(3);
+    add_obj(hirc, 0x10, make_fx(701, (105u << 16) | 3u, eq));
+    add_obj(hirc, 0x10, make_fx(702, (108u << 16) | 3u, comp));
+    add_obj(hirc, 0x10, make_fx(703, (129u << 16) | 3u, meter));
+
+    BankBuilder bkhd;
+    bkhd.u32(176).u32(9999).u32(0).u32(0).u32(0);
+    bkhd.u32(30).zeros(16);
+    BankBuilder bank;
+    bank.chunk("BKHD", bkhd).chunk("HIRC", hirc);
+
+    const std::array targets{
+        std::pair{ProjectVersion::Wwise2021_1, std::string_view("103")},
+        std::pair{ProjectVersion::Wwise2024_1, std::string_view("123")},
+        std::pair{ProjectVersion::Wwise2025_1, std::string_view("133")},
+    };
+    for (const auto [ver, schema] : targets) {
+        TempDir dir(std::format("wq_export_{}", schema));
+        const auto bnk = dir.path / "v176_mix.bnk";
+        write_raw(bnk, bank.data());
+
+        Workspace ws;
+        const InputFile input{bnk, dir.path, FileKind::Bank, true};
+        ws.add(load_inputs(std::span(&input, 1), {}, {}));
+
+        ProjectExportOptions opts;
+        opts.folder = dir.path / "proj";
+        opts.version = ver;
+        opts.write_audio = false;
+        const auto report = export_project(ws, opts);
+        CHECK(report.effects == 3);
+
+        const auto wproj = read_text(opts.folder / "proj.wproj");
+        CHECK(wproj.find(std::format("SchemaVersion=\"{}\"", schema)) != std::string::npos);
+        CHECK(std::filesystem::exists(opts.folder / "Metadata" / "Default Work Unit.wwu"));
+
+        const auto effects = read_text(opts.folder / "Effects" / "Default Work Unit.wwu");
+        if (ver == ProjectVersion::Wwise2021_1) {
+            CHECK(wproj.find("Copy Streamed Files") != std::string::npos);
+            CHECK(wproj.find("<EnvironmentalSettings>") != std::string::npos);
+            CHECK(effects.find("ChannelLinkPercentage") == std::string::npos);
+            CHECK(effects.find("GainBand4") == std::string::npos);
+            CHECK(effects.find("<GameParameter Name=") != std::string::npos);
+        } else if (ver == ProjectVersion::Wwise2024_1) {
+            CHECK(wproj.find("Copy Streamed Files") == std::string::npos);
+            CHECK(wproj.find("<EnvironmentalSettings>") != std::string::npos);
+            CHECK(effects.find("ChannelLinkPercentage") == std::string::npos);
+            CHECK(effects.find("GainBand4") == std::string::npos);
+            CHECK(effects.find("<GameParameter Name=") != std::string::npos);
+        } else {
+            CHECK(wproj.find("Copy Streamed Files") == std::string::npos);
+            CHECK(wproj.find("<EnvironmentalSettings>") == std::string::npos);
+            CHECK(wproj.find("<EnvironmentalCurves Name=\"Project Environmental Curves\"") != std::string::npos);
+            CHECK(std::filesystem::exists(opts.folder / "Containers" / "Default Work Unit.wwu"));
+            CHECK(std::filesystem::exists(opts.folder / "Busses" / "Default Work Unit.wwu"));
+            CHECK(std::filesystem::exists(opts.folder / "Devices" / "Default Work Unit.wwu"));
+            CHECK(std::filesystem::exists(opts.folder / "Sidechain Mixes" / "Default Work Unit.wwu"));
+            const auto atten = read_text(opts.folder / "Attenuations" / "Default Work Unit.wwu");
+            CHECK(atten.find("Name=\"Project Environmental Curves\"") != std::string::npos);
+            CHECK(atten.find("<DualShelfUsage>") != std::string::npos);
+            CHECK(atten.find("<TransmissionDSFUsage>") != std::string::npos);
+            CHECK(effects.find("<Property Name=\"NumBands\" Type=\"int32\" Value=\"4\"/>") != std::string::npos);
+            CHECK(effects.find("<Property Name=\"GainBand4\" Type=\"Real32\" Value=\"4.5\"/>") != std::string::npos);
+            CHECK(effects.find("<Property Name=\"ChannelLinkPercentage\" Type=\"Real32\" Value=\"55\"/>") !=
+                  std::string::npos);
+            CHECK(effects.find("<Reference Name=\"GameParameter\">") != std::string::npos);
+            CHECK(effects.find("Name=\"Gain\"") == std::string::npos);
+        }
     }
 }

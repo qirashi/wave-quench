@@ -499,8 +499,26 @@ std::vector<std::string_view> ProjectBuilder::report_folders(const Category& cat
             parts.emplace_back(part.begin(), part.end());
         }
     }
-    if (parts.size() < 3 || lowercase(parts.front()) != lowercase(category.folder) ||
-        lowercase(parts.back()) != lowercase(name)) {
+    auto matches_category = [&](std::string_view root) {
+        const auto name = lowercase(root);
+        if (name == lowercase(category.folder)) {
+            return true;
+        }
+        if (category.folder == kContainers.folder) {
+            return name == lowercase(kActorMixer.folder) || name == lowercase(kInteractiveMusic.folder);
+        }
+        if (category.folder == kActorMixer.folder || category.folder == kInteractiveMusic.folder) {
+            return name == lowercase(kContainers.folder);
+        }
+        if (category.folder == kBusses.folder || category.folder == kMasterMixer.folder) {
+            return name == lowercase(kBusses.folder) || name == lowercase(kMasterMixer.folder);
+        }
+        if (category.folder == kDevices.folder || category.folder == kAudioDevices.folder) {
+            return name == lowercase(kDevices.folder) || name == lowercase(kAudioDevices.folder);
+        }
+        return false;
+    };
+    if (parts.size() < 3 || !matches_category(parts.front()) || lowercase(parts.back()) != lowercase(name)) {
         return {};
     }
     parts.erase(parts.begin());

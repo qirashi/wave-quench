@@ -349,7 +349,8 @@ void write_audio(const MediaReader& media, const ProjectModel& model, const std:
     }
 }
 
-constexpr std::array kVersions{ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2023_1};
+constexpr std::array kVersions{ProjectVersion::Wwise2019_2, ProjectVersion::Wwise2021_1, ProjectVersion::Wwise2023_1,
+                               ProjectVersion::Wwise2024_1, ProjectVersion::Wwise2025_1};
 
 std::vector<std::uint8_t> resolve_project_xorpad(const Workspace& workspace) {
     if (workspace.has_xorpad()) {
@@ -376,7 +377,10 @@ std::span<const ProjectVersion> project_versions() {
 std::string_view version_name(ProjectVersion version) {
     switch (version) {
         case ProjectVersion::Wwise2019_2: return "2019.2";
+        case ProjectVersion::Wwise2021_1: return "2021.1";
         case ProjectVersion::Wwise2023_1: return "2023.1";
+        case ProjectVersion::Wwise2024_1: return "2024.1";
+        case ProjectVersion::Wwise2025_1: return "2025.1";
     }
     return {};
 }

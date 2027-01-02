@@ -365,7 +365,7 @@ target_link_libraries(wavequench_audio
 # ---------------------------------------------------------------------------
 # wavequench_cli: the command-line tool.
 # ---------------------------------------------------------------------------
-# Export of the open banks to a 2019.2 project of the authoring tool (which isn't needed).
+# Export of the open banks to a Wwise project (without needing the authoring tool).
 add_library(wavequench_project STATIC
     src/project/builder.cpp
     src/project/builder_audio.cpp
@@ -384,14 +384,14 @@ add_library(wavequench_project STATIC
     src/project/guid.h
     src/project/project_builder.h
     src/project/project_export.cpp
-    src/project/project_2023.cpp
-    src/project/project_2023.h
     src/project/project_export.h
     src/project/project_files.cpp
     src/project/project_files.h
     src/project/project_model.h
     src/project/project_object.cpp
     src/project/project_object.h
+    src/project/project_schema.cpp
+    src/project/project_schema.h
     src/project/property_rules.cpp
     src/project/property_rules.h
     src/project/xml.cpp

@@ -76,28 +76,51 @@ std::string_view fade_curve(CurveShape shape) noexcept {
     return "FadeLinear";
 }
 
-// Older projects have three fixed EQ bands. Compare against the target defaults,
-// and explicitly disable bands that did not exist in the source.
+constexpr std::int64_t kParametricEq = (std::int64_t{105} << 16) | kPluginEffect;
+
+// Re-map Parametric EQ parameters to match the target project defaults:
+// older projects have three fixed bands; 2025.1+ supports 1..8 bands with different defaults.
 std::optional<std::vector<PluginValue>> project_values(const PluginLayout& plugin, const Effect& effect,
                                                        ProjectVersion version) {
     auto values = decode_params(plugin, effect.params, effect.big_endian);
-    if (!values || plugin.source != LayoutSource::ParametricEQ) {
+    if (!values || effect.fx_id != kParametricEq) {
         return values;
     }
-    const auto* target = plugin_layout(effect.fx_id, 0, version == ProjectVersion::Wwise2023_1 ? 150 : 135);
-    if (!target || values->size() > target->params.size()) {
-        return std::nullopt;
-    }
-    std::vector<PluginValue> converted;
-    for (const auto& param : target->params) {
-        const auto match = std::ranges::find(*values, param.name, [](const auto& value) { return value.param->name; });
-        if (match != values->end()) {
-            converted.push_back({&param, match->value});
-        } else if (param.name.starts_with("OnOffBand")) {
-            converted.push_back({&param, 0});
+    if (plugin.source == LayoutSource::ParametricEQ) {
+        if (has_unified_schema(version)) {
+            return values;
         }
+        const auto* target = plugin_layout(effect.fx_id, 0, target_bank_version(version));
+        if (!target || values->size() > target->params.size()) {
+            return std::nullopt;
+        }
+        std::vector<PluginValue> converted;
+        for (const auto& param : target->params) {
+            const auto match =
+                std::ranges::find(*values, param.name, [](const auto& value) { return value.param->name; });
+            if (match != values->end()) {
+                converted.push_back({&param, match->value});
+            } else if (param.name.starts_with("OnOffBand")) {
+                converted.push_back({&param, 0});
+            }
+        }
+        return converted;
     }
-    return converted;
+    if (has_unified_schema(version)) {
+        const auto* target = plugin_layout(effect.fx_id, 0, target_bank_version(version));
+        if (!target) {
+            return values;
+        }
+        std::vector<PluginValue> converted;
+        for (const auto& value : *values) {
+            const auto match = std::ranges::find(target->params, value.param->name, &PluginParam::name);
+            if (match != target->params.end()) {
+                converted.push_back({&(*match), value.value});
+            }
+        }
+        return converted;
+    }
+    return values;
 }
 
 }  // namespace
@@ -213,6 +236,12 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     out.attr("CompanyID", std::to_string(plugin->id.company));
     out.attr("PluginID", std::to_string(plugin->id.number));
     out.attr("PluginType", std::to_string(kPluginEffect));
+    if (has_unified_schema(options_.version) && plugin->source == LayoutSource::ParametricEQ && found->second.size() >= 2) {
+        const std::size_t bands = (found->second.size() - 2) / 5;
+        if (bands > 0 && bands != 3) {
+            out.set("NumBands", PropType::Int32, static_cast<std::int64_t>(bands));
+        }
+    }
     apply_plugin_values(effect, *plugin, found->second, out);  // StateInfo comes before PluginData
     if (reflect) {
         XmlElement& list = out.section("PluginData").add("ReflectData").add("CurveList");
@@ -237,7 +266,11 @@ std::optional<ProjectObject> ProjectBuilder::effect_object(std::int64_t id) {
     }
     if (output_param) {
         if (const std::optional<ObjectRef> param = game_param_ref(*output_param)) {
-            out.section("PluginData").add(object_ref({param->name, param->id, std::nullopt}, "GameParameter"));
+            if (has_unified_schema(options_.version)) {
+                out.reference("GameParameter", *param);
+            } else {
+                out.section("PluginData").add(object_ref({param->name, param->id, std::nullopt}, "GameParameter"));
+            }
         } else {
             note(Text::ExportMeterParameterNotFound);
         }
@@ -304,7 +337,7 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
         }
         if (response.convolution) {
             const auto [size, type] = *response.convolution;
-            if (options_.version == ProjectVersion::Wwise2019_2) {
+            if (!has_modern_schema(options_.version)) {
                 if (size >= 128 && size <= 4096) {
                     out.set("SoundEngineBlockSizeDefault", PropType::Int32, std::int64_t{size});
                 }
@@ -339,10 +372,11 @@ bool ProjectBuilder::add_convolution_source(const Effect& effect, ProjectObject&
 
 void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayout& plugin,
                                          const std::vector<PluginValue>& values, ProjectObject& out) {
-    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
-    // Filter out 2025/2026-only plugin properties and RTPCs absent from the target 2019.2/2023.1 schema.
+    const bool modern = has_modern_schema(options_.version);
+    const std::uint32_t target_version = target_bank_version(options_.version);
+    // Filter out plugin properties and RTPCs newer than the target Wwise project schema.
     const PluginLayout* target =
-        plugin.min_version > 150 ? plugin_layout(effect.fx_id, 0, modern ? 150 : 135) : nullptr;
+        plugin.min_version > target_version ? plugin_layout(effect.fx_id, 0, target_version) : nullptr;
     const auto in_target = [target](std::string_view name) {
         return !target || std::ranges::any_of(target->params, [&](const PluginParam& item) {
                    return item.name == name;
@@ -370,7 +404,7 @@ void ProjectBuilder::apply_plugin_values(const Effect& effect, const PluginLayou
 
 void ProjectBuilder::apply_effects(const NodeView& fx_params, ProjectObject& out, const Identity* bus) {
     const EffectChain chain = read_effect_chain(fx_params);
-    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    const bool modern = has_modern_schema(options_.version);
     for (const EffectSlot& slot : chain.effects) {
         if (!modern && slot.index >= 4) {
             continue;

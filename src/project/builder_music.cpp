@@ -272,7 +272,7 @@ void ProjectBuilder::apply_music(const wwiser::Object& obj, const NodeView& init
 // PlaySegmentAt keeps the bank's AkSyncType values.
 void ProjectBuilder::apply_stingers(const NodeView& initial, ProjectObject& out) {
     const std::vector<MusicStinger> stingers = read_music_stingers(music_node_params(initial));
-    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    const bool modern = has_modern_schema(options_.version);
     XmlElement* modern_stingers = nullptr;
     for (std::size_t i = 0; i < stingers.size(); ++i) {
         const MusicStinger& stinger = stingers[i];
@@ -539,7 +539,7 @@ std::optional<ProjectObject> ProjectBuilder::playlist_object(std::int64_t contai
         }
     }
     if (segment_ref) {
-        if (options_.version == ProjectVersion::Wwise2023_1) {
+        if (has_modern_schema(options_.version)) {
             out.reference("Segment", *segment_ref);
         } else {
             out.section("SegmentRef") = object_ref({segment_ref->name, segment_ref->id, std::nullopt}, "SegmentRef");
@@ -576,7 +576,7 @@ void ProjectBuilder::apply_decision_tree(const DecisionTree& tree, const TargetR
         }
         groups.push_back(*group);
     }
-    const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+    const bool modern = has_modern_schema(options_.version);
     XmlElement& arguments =
         modern ? out.section("ObjectLists").add("ObjectList").attr("Name", "Arguments") : out.section("ArgumentList");
     for (const ObjectRef& group : groups) {

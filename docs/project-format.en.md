@@ -2,7 +2,7 @@
 
 **English** | [Русский](project-format.md)
 
-Open the banks and packages that make up the project, including `Init.bnk` where available. To preserve event actions that point to another bank, open the bank containing their targets too. Choose **File → Export → Wwise project…**, select Wwise 2019.2 or Wwise 2023.1, and pick a new or empty destination folder.
+Open the banks and packages that make up the project, including `Init.bnk` where available. To preserve event actions that point to another bank, open the bank containing their targets too. Choose **File → Export → Wwise project…**, select Wwise `2019.2`, `2021.1`, `2023.1`, `2024.1`, or `2025.1`, and pick a new or empty destination folder.
 
 Wave Quench creates the project without a Wwise installation. Open it in Wwise to edit it or generate sound banks. The export report lists settings that could not be transferred. Generating banks may require licenses for the plugins used in the project.
 
@@ -43,7 +43,7 @@ When **Use WAV paths from the JSON report** is enabled (CLI `--source-paths`), W
 
 ## Effects
 
-Effect assignments and supported settings carry over to the project. Plugins from newer banks (`2025.1` / `2026.1`) carry over all properties supported by the chosen `2019.2` or `2023.1` target schema while omitting newer-only controls and their RTPCs. Wave Quench recovers the [Convolution Reverb impulse response](convolution-reverb.en.md) when plugin media is available. SoundSeed Air Wind and Woosh sources carry over parameters, automation curves, deflectors, and paths. Check the report for omitted parameters and plugins.
+Effect assignments and supported settings carry over to the project. Plugins from newer banks carry over all properties supported by the chosen target schema (`2019.2`–`2025.1`) while omitting newer-only controls and their RTPCs (for example, `2025.1` export keeps multi-band `Parametric EQ`, `ChannelLinkPercentage`, and 24 Attenuation curves with DSF, while dropping `2026.1` `Wwise Meter` `Gain`). Wave Quench recovers the [Convolution Reverb impulse response](convolution-reverb.en.md) when plugin media is available. SoundSeed Air Wind and Woosh sources carry over parameters, automation curves, deflectors, and paths. Check the report for omitted parameters and plugins.
 
 ## Encrypting generated banks (xorpad)
 

@@ -217,7 +217,7 @@ void ProjectBuilder::apply_media_settings(const wwiser::MediaRef& source, Projec
         set_flag(out, "IsNonCachable", true, true);
     }
     if (source.storage == wwiser::MediaStorage::Prefetch) {
-        set_flag(out, "IsZeroLantency", true, true);
+        set_flag(out, has_modern_schema(options_.version) ? "IsZeroLatency" : "IsZeroLantency", true, true);
         if (const auto ms = prefetch_ms(NodeView(source.source), source.source_id); ms && *ms != 100) {
             set_int(out, "PreFetchLength", PropType::Int16, *ms, true);
         }

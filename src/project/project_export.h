@@ -28,8 +28,38 @@ namespace wq::project {
 
 enum class ProjectVersion : std::uint8_t {
     Wwise2019_2,
+    Wwise2021_1,
     Wwise2023_1,
+    Wwise2024_1,
+    Wwise2025_1,
 };
+
+constexpr std::uint32_t target_bank_version(ProjectVersion version) noexcept {
+    switch (version) {
+        case ProjectVersion::Wwise2019_2: return 135;
+        case ProjectVersion::Wwise2021_1: return 140;
+        case ProjectVersion::Wwise2023_1: return 150;
+        case ProjectVersion::Wwise2024_1: return 154;
+        case ProjectVersion::Wwise2025_1: return 172;
+    }
+    return 135;
+}
+
+constexpr bool has_metadata_category(ProjectVersion version) noexcept {
+    return version >= ProjectVersion::Wwise2021_1;
+}
+
+constexpr bool has_music_object_lists(ProjectVersion version) noexcept {
+    return version >= ProjectVersion::Wwise2021_1;
+}
+
+constexpr bool has_modern_schema(ProjectVersion version) noexcept {
+    return version >= ProjectVersion::Wwise2023_1;
+}
+
+constexpr bool has_unified_schema(ProjectVersion version) noexcept {
+    return version >= ProjectVersion::Wwise2025_1;
+}
 
 std::span<const ProjectVersion> project_versions();
 std::string_view version_name(ProjectVersion version);  // "2019.2"

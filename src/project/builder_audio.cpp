@@ -21,7 +21,7 @@
 namespace wq::project {
 namespace {
 
-std::string_view project_type(std::string_view bank_type) {
+std::string_view project_type(std::string_view bank_type, ProjectVersion version) {
     if (bank_type == "CAkSound") return "Sound";
     if (bank_type == "CAkRanSeqCntr") return "RandomSequenceContainer";
     if (bank_type == "CAkSwitchCntr") return "SwitchContainer";
@@ -30,12 +30,12 @@ std::string_view project_type(std::string_view bank_type) {
     if (bank_type == "CAkMusicSegment") return "MusicSegment";
     if (bank_type == "CAkMusicRanSeqCntr") return "MusicPlaylistContainer";
     if (bank_type == "CAkMusicSwitchCntr") return "MusicSwitchContainer";
-    return "ActorMixer";
+    return has_unified_schema(version) ? "PropertyContainer" : "ActorMixer";
 }
 
-// Music lives in its own hierarchy.
-const Category& hierarchy_of(const wwiser::Object& obj) {
-    return is_music_type(obj.name()) ? kInteractiveMusic : kActorMixer;
+// Music lives in its own hierarchy before Wwise 2025.1; 2025.1+ unifies both under Containers.
+const Category& hierarchy_of(const wwiser::Object& obj, ProjectVersion version) {
+    return audio_category(version, is_music_type(obj.name()));
 }
 
 // One order that keeps the order of every list (a topological sort; ties in
@@ -189,7 +189,7 @@ void ProjectBuilder::assign_audio_identities() {
             continue;
         }
         const std::string bank = obj->root().bank_name();
-        const Category& category = hierarchy_of(*obj);
+        const Category& category = hierarchy_of(*obj, options_.version);
         assign(id, work_unit_id(category, bank), roots_by_unit[std::format("{}/{}", category.folder, bank)]);
     }
 
@@ -249,7 +249,8 @@ void ProjectBuilder::build_actor_mixer() {
     for (const wwiser::Object* obj : audio_objects_) {
         const std::int64_t id = id_of(*obj);
         if (!parent_.contains(id) && audio_.contains(id)) {
-            work_unit(hierarchy_of(*obj), obj->root().bank_name()).objects.push_back(audio_object(*obj, 0));
+            work_unit(hierarchy_of(*obj, options_.version), obj->root().bank_name())
+                .objects.push_back(audio_object(*obj, 0));
         }
     }
 }
@@ -259,7 +260,8 @@ ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth,
     const std::int64_t id = id_of(obj);
     const Identity& identity = audio_.at(id);
     const std::string_view type = obj.name();
-    ProjectObject out(std::string(project_type(type)), identity.name, identity.id, static_cast<std::uint32_t>(id));
+    ProjectObject out(std::string(project_type(type, options_.version)), identity.name, identity.id,
+                      static_cast<std::uint32_t>(id));
 
     const NodeView initial = initial_values(obj);
     const NodeView base = node_base(obj);
@@ -287,7 +289,7 @@ ProjectObject ProjectBuilder::audio_object(const wwiser::Object& obj, int depth,
     }
 
     std::optional<ObjectRef> output_bus;
-    if (options_.version == ProjectVersion::Wwise2023_1) {
+    if (has_modern_schema(options_.version)) {
         output_bus = bus_ref(base.integer_or("OverrideBusId", 0));
         if (!output_bus) {
             output_bus = inherited_bus;
@@ -408,6 +410,18 @@ void ProjectBuilder::apply_props(const NodeView& params, ProjectObject& out, Pro
         } else if (prop.name == "AttenuationID") {
             if (const auto ref = attenuation_ref(std::llround(prop.value))) {
                 out.reference("Attenuation", *ref);
+            }
+        } else if (prop.name == "AttenuationDistanceScaling" && options_.version >= ProjectVersion::Wwise2024_1) {
+            if (prop.value != 1) {
+                out.set("AttenuationDistanceScaling", PropType::Real32, prop.value, true);
+            }
+        } else if (prop.name == "OutputBusHSF" && has_unified_schema(options_.version)) {
+            if (prop.value != 0) {
+                set_real(out, "OutputBusDualshelf", prop.value, true);
+            }
+        } else if (prop.name == "GameAuxSendHSF" && has_unified_schema(options_.version)) {
+            if (prop.value != 0) {
+                set_real(out, "GameAuxSendDSF", prop.value, true);
             }
         } else if (prop.name == "HDRBusGameParam") {
             // Recover the ID from the raw bits of the union's float representation.

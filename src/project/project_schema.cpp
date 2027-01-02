@@ -1,4 +1,4 @@
-#include "project/project_2023.h"
+#include "project/project_schema.h"
 
 #include "project/project_object.h"
 
@@ -33,10 +33,11 @@ XmlElement& references(XmlElement& object) {
 XmlElement& object_list(XmlElement& object, std::string_view name) {
     auto lists = find_child(object, "ObjectLists");
     if (lists == object.children().end()) {
-        // Schema 119 declares the sections after ObjectLists separately for each object type.
-        constexpr std::array<std::string_view, 10> later_sections{
-            "ActiveSourceList", "BlendTrackAssocList", "BlendTrackList", "CurveUsageInfoList", "DuckingList",
-            "ExclusionList",    "GroupingInfo",        "LinkEventRef",   "PluginData",         "PluginInnerObjectList",
+        // Schemas 103 and 119 declare the sections after ObjectLists separately for each object type.
+        constexpr std::array<std::string_view, 13> later_sections{
+            "ActiveSourceList", "ArgumentList",   "BlendTrackAssocList", "BlendTrackList", "CurveUsageInfoList",
+            "DuckingList",      "EntryList",      "ExclusionList",       "GroupingInfo",   "LinkEventRef",
+            "Playlist",         "PluginData",     "PluginInnerObjectList",
         };
         const auto following = std::ranges::find_if(object.children(), [&](const XmlElement& child) {
             const std::string_view tag = child.name();
@@ -404,9 +405,93 @@ void write_music(XmlElement& object) {
     }
 }
 
-}  // namespace
+void move_music_object_lists(XmlElement& object) {
+    for (const auto& [tag, name] :
+         {std::pair{"SequenceList", "Sequences"}, {"ClipList", "Clips"}, {"CueList", "Cues"},
+          {"StingerList", "Stingers"}}) {
+        const auto old = find_child(object, tag);
+        if (old == object.children().end()) {
+            continue;
+        }
+        auto& list = object_list(object, name);
+        for (auto& item : old->children()) {
+            add_local(list, std::move(item));
+        }
+        object.children().erase(old);
+    }
+}
 
-void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
+struct SlotPlugin {
+    std::string_view name;
+    std::string_view plugin_id;
+    std::string_view ref_name;
+};
+
+std::optional<SlotPlugin> slot_plugin_for(std::string_view owner_type, std::string_view list_name) {
+    if (list_name == "Playlist") {
+        return SlotPlugin{"PlaylistSlot", "86", "PlaylistObject"};
+    }
+    if (list_name == "Arguments") {
+        return owner_type == "DialogueEvent" ? SlotPlugin{"ArgumentsSlot", "87", "Argument"}
+                                             : SlotPlugin{"MusicArgumentsSlot", "89", "Argument"};
+    }
+    if (list_name == "EntryPath") {
+        return SlotPlugin{"EntryPathSlot", "88", "EntryPathObject"};
+    }
+    return std::nullopt;
+}
+
+void unwrap_unified_object_lists(XmlElement& object) {
+    const auto lists = find_child(object, "ObjectLists");
+    if (lists == object.children().end()) {
+        return;
+    }
+    for (XmlElement& list : lists->children()) {
+        const auto list_name = list.attribute("Name");
+        const auto slot_info = slot_plugin_for(object.name(), list_name);
+        std::list<XmlElement> converted;
+        std::size_t index = 0;
+        for (XmlElement& entry : list.children()) {
+            if (entry.name() != "Reference" || entry.children().empty()) {
+                converted.push_back(std::move(entry));
+                ++index;
+                continue;
+            }
+            XmlElement& payload = entry.children().front();
+            if (payload.name() == "Local" && !payload.children().empty()) {
+                converted.push_back(std::move(payload.children().front()));
+            } else if (payload.name() == "ObjectRef" && slot_info) {
+                XmlElement slot("PluginInnerObject");
+                slot.attr("Name", "")
+                    .attr("ID", Guid::from_key(std::format("slot:{}:{}:{}", object.attribute("ID"), list_name, index))
+                                    .text())
+                    .attr("PluginName", std::string(slot_info->name))
+                    .attr("CompanyID", "0")
+                    .attr("PluginID", std::string(slot_info->plugin_id));
+                slot.add("ReferenceList")
+                    .add("Reference")
+                    .attr("Name", std::string(slot_info->ref_name))
+                    .add(std::move(payload));
+                converted.push_back(std::move(slot));
+            } else {
+                converted.push_back(std::move(entry));
+            }
+            ++index;
+        }
+        list.children() = std::move(converted);
+    }
+}
+
+void apply_music_object_lists(XmlElement& object) {
+    if (!object.attribute("ID").empty()) {
+        move_music_object_lists(object);
+    }
+    for (auto& child : object.children()) {
+        apply_music_object_lists(child);
+    }
+}
+
+void apply_modern_schema(XmlElement& object, std::string_view work_unit_id) {
     if (!object.attribute("ID").empty()) {
         write_effects(object);
         write_rtpcs(object);
@@ -417,7 +502,7 @@ void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
         if (child.name() == "StateInfo" && object.name() != "EffectSlot") {
             const auto properties = find_child(child, "StatePropertyList");
             if (properties != child.children().end()) {
-                // Wwise 2023 does not infer user auxiliary send volumes from CustomState values.
+                // Modern schemas do not infer user auxiliary send volumes from CustomState values.
                 const bool has_aux_volume = std::ranges::any_of(properties->children(), [](const XmlElement& entry) {
                     return entry.attribute("Name").starts_with("UserAuxSendVolume");
                 });
@@ -431,7 +516,29 @@ void write_2023_object(XmlElement& object, std::string_view work_unit_id) {
                 }
             }
         }
-        write_2023_object(child, work_unit_id);
+        apply_modern_schema(child, work_unit_id);
+    }
+}
+
+void apply_unified_object_lists(XmlElement& object) {
+    if (!object.attribute("ID").empty()) {
+        unwrap_unified_object_lists(object);
+    }
+    for (auto& child : object.children()) {
+        apply_unified_object_lists(child);
+    }
+}
+
+}  // namespace
+
+void adapt_object_schema(XmlElement& object, std::string_view work_unit_id, ProjectVersion version) {
+    if (has_modern_schema(version)) {
+        apply_modern_schema(object, work_unit_id);
+        if (has_unified_schema(version)) {
+            apply_unified_object_lists(object);
+        }
+    } else if (has_music_object_lists(version)) {
+        apply_music_object_lists(object);
     }
 }
 

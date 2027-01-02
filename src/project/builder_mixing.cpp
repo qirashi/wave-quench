@@ -51,11 +51,51 @@ constexpr std::array kCurveSlots = {
 };
 constexpr std::size_t kDistanceCurveSlots = 7;
 
-// Wwise 2025 inserts High Shelf after HPF in the distance and four environmental groups.
-std::int64_t curve_index(const NodeView& initial, std::size_t slot) {
-    constexpr std::array<std::size_t, kCurveSlots.size()> slots2025{0,  1,  2,  3,  4,  6,  7,  8,  9, 10,
-                                                                    12, 13, 14, 16, 17, 18, 20, 21, 22};
-    const auto source = initial.node()->root().version() > 154 ? slots2025[slot] : slot;
+constexpr std::array kDualShelfCurveSlots = {
+    CurveSlot{"VolumeDryUsage", "VolumeDry", 3, false},
+    CurveSlot{"VolumeWetGameUsage", "VolumeWetGame", 3, true},
+    CurveSlot{"VolumeWetUserUsage", "VolumeWetUser", 3, true},
+    CurveSlot{"LowPassFilterUsage", "LowPassFilter", 65537, false},
+    CurveSlot{"HighPassFilterUsage", "HighPassFilter", 65537, false},
+    CurveSlot{"DualShelfUsage", "DualShelf", 3, false},
+    CurveSlot{"SpreadUsage", "Spread", 1, false},
+    CurveSlot{"FocusUsage", "Focus", 1, false},
+    CurveSlot{"ObstructionVolumeUsage", "ObstructionVolume", 3, false},
+    CurveSlot{"ObstructionLPFUsage", "ObstructionLPF", 65537, false},
+    CurveSlot{"ObstructionHPFUsage", "ObstructionHPF", 65537, false},
+    CurveSlot{"ObstructionDSFUsage", "ObstructionDSF", 3, false},
+    CurveSlot{"OcclusionVolumeUsage", "OcclusionVolume", 3, false},
+    CurveSlot{"OcclusionLPFUsage", "OcclusionLPF", 65537, false},
+    CurveSlot{"OcclusionHPFUsage", "OcclusionHPF", 65537, false},
+    CurveSlot{"OcclusionDSFUsage", "OcclusionDSF", 3, false},
+    CurveSlot{"DiffractionVolumeUsage", "DiffractionVolume", 3, false},
+    CurveSlot{"DiffractionLPFUsage", "DiffractionLPF", 65537, false},
+    CurveSlot{"DiffractionHPFUsage", "DiffractionHPF", 65537, false},
+    CurveSlot{"DiffractionDSFUsage", "DiffractionDSF", 3, false},
+    CurveSlot{"TransmissionVolumeUsage", "TransmissionVolume", 3, false},
+    CurveSlot{"TransmissionLPFUsage", "TransmissionLPF", 65537, false},
+    CurveSlot{"TransmissionHPFUsage", "TransmissionHPF", 65537, false},
+    CurveSlot{"TransmissionDSFUsage", "TransmissionDSF", 3, false},
+};
+constexpr std::size_t kDualShelfDistanceSlots = 8;
+
+// Wwise 2025 inserts High/Dual Shelf after HPF in the distance and four environmental groups.
+std::int64_t curve_index(const NodeView& initial, std::size_t slot, bool with_dual_shelf) {
+    const bool bank_has_dual_shelf = initial.node()->root().version() > 154;
+    if (with_dual_shelf) {
+        const std::int64_t missing = slot < kDualShelfDistanceSlots ? -1 : -2;
+        if (bank_has_dual_shelf) {
+            return initial.integer_or(std::format("curveToUse[{}]", slot), missing);
+        }
+        // Map the 19 legacy slots into the 24-slot Dual Shelf layout; DSF slots have no source.
+        constexpr std::array<int, kDualShelfCurveSlots.size()> from_legacy{
+            0, 1, 2, 3, 4, -1, 5, 6, 7, 8, 9, -1, 10, 11, 12, -1, 13, 14, 15, -1, 16, 17, 18, -1};
+        const int source = from_legacy[slot];
+        return source < 0 ? missing : initial.integer_or(std::format("curveToUse[{}]", source), missing);
+    }
+    constexpr std::array<std::size_t, kCurveSlots.size()> kDualShelfSlotIndices{0,  1,  2,  3,  4,  6,  7,  8,  9, 10,
+                                                                                 12, 13, 14, 16, 17, 18, 20, 21, 22};
+    const auto source = bank_has_dual_shelf ? kDualShelfSlotIndices[slot] : slot;
     return initial.integer_or(std::format("curveToUse[{}]", source), slot < kDistanceCurveSlots ? -1 : -2);
 }
 
@@ -102,7 +142,7 @@ std::int64_t device_fx(const wwiser::Object& device) {
 // ------------------------------------------------------------------ identities
 
 void ProjectBuilder::assign_mixing_identities() {
-    const Guid busses_unit = work_unit_id(kMasterMixer, kDefault);
+    const Guid busses_unit = work_unit_id(busses_category(options_.version), kDefault);
     NameScope bus_scope;
     // The authoring tool adds a "Master Audio Bus" of its own when none has that name:
     // with the same id as the bank's master, both end up in Init.bnk.
@@ -198,7 +238,7 @@ void ProjectBuilder::assign_mixing_identities() {
         }
     }
     model_.default_conversion = conversion_ids_.at(4).id;
-    const Guid devices_unit = work_unit_id(kAudioDevices, kDefault);
+    const Guid devices_unit = work_unit_id(devices_category(options_.version), kDefault);
     NameScope device_scope;
     for (const wwiser::Object* device : devices_) {
         const std::int64_t id = id_of(*device);
@@ -242,7 +282,7 @@ std::vector<ObsOccCurve> environment_curves(const NodeView& initial) {
     std::size_t slot = kDistanceCurveSlots;
     for (auto input : {ObsOccInput::Obstruction, ObsOccInput::Occlusion}) {
         for (auto output : {ObsOccOutput::Volume, ObsOccOutput::Lowpass, ObsOccOutput::Highpass}) {
-            const auto index = curve_index(initial, slot++);
+            const auto index = curve_index(initial, slot++, false);
             ObsOccCurve entry{input, output, false, {}};
             if (index >= 0 && static_cast<std::size_t>(index) < curves.size()) {
                 entry.curve = read_curve(curves[static_cast<std::size_t>(index)]);
@@ -265,9 +305,11 @@ double attenuation_radius(const NodeView& attenuation_initial) {
             radius = std::max(radius, point.number_or("From", 0));
         }
     };
-    if (attenuation_initial.node()->root().version() > 141) {
-        for (std::size_t slot = 0; slot < kDistanceCurveSlots; ++slot) {
-            const auto index = curve_index(attenuation_initial, slot);
+    if (const auto version = attenuation_initial.node()->root().version(); version > 141) {
+        const bool has_dual_shelf = version > 154;
+        const std::size_t count = has_dual_shelf ? kDualShelfDistanceSlots : kDistanceCurveSlots;
+        for (std::size_t slot = 0; slot < count; ++slot) {
+            const auto index = curve_index(attenuation_initial, slot, has_dual_shelf);
             if (index >= 0 && static_cast<std::size_t>(index) < curves.size()) {
                 include_curve(curves[static_cast<std::size_t>(index)]);
             }
@@ -370,7 +412,7 @@ void ProjectBuilder::apply_switch_on_parameter(const SyncGroup& group, ProjectOb
 // ------------------------------------------------------------------ busses
 
 void ProjectBuilder::build_busses() {
-    WorkUnit& unit = work_unit(kMasterMixer, kDefault);
+    WorkUnit& unit = work_unit(busses_category(options_.version), kDefault);
     std::vector<std::int64_t> roots;
     for (const wwiser::Object* bus : busses_) {
         const std::int64_t parent = initial_values(*bus).integer_or("OverrideBusId", 0);
@@ -503,7 +545,8 @@ void ProjectBuilder::build_attenuations() {
         const Identity& identity = attenuation_ids_.at(id);
         ProjectObject out("Attenuation", identity.name, identity.id, static_cast<std::uint32_t>(id));
         const NodeView initial = initial_values(*attenuation);
-        const bool modern = options_.version == ProjectVersion::Wwise2023_1;
+        const bool modern = has_modern_schema(options_.version);
+        const bool with_dual_shelf = has_unified_schema(options_.version);
         const bool extended = attenuation->root().version() > 141;
         if (modern && extended && initial.integer_or("bIsHeightSpreadEnabled", 0) != 0) {
             out.set("HeightSpreadEnable", PropType::Bool, true);
@@ -527,11 +570,14 @@ void ProjectBuilder::build_attenuations() {
 
         XmlElement& usages = out.section("CurveUsageInfoList");
         const std::int64_t dry = initial.integer_or("curveToUse[0]", -1);
-        const auto slots = modern ? kCurveSlots.size() : kDistanceCurveSlots;
+        const auto slot_list = with_dual_shelf ? std::span<const CurveSlot>(kDualShelfCurveSlots)
+                                               : std::span<const CurveSlot>(kCurveSlots);
+        const std::size_t distance_slots = with_dual_shelf ? kDualShelfDistanceSlots : kDistanceCurveSlots;
+        const std::size_t slots = modern ? slot_list.size() : kDistanceCurveSlots;
         for (std::size_t slot = 0; slot < slots; ++slot) {
-            const CurveSlot& info = kCurveSlots[slot];
-            const bool environmental = slot >= kDistanceCurveSlots;
-            const auto index = environmental && !extended ? -2 : curve_index(initial, slot);
+            const CurveSlot& info = slot_list[slot];
+            const bool environmental = slot >= distance_slots;
+            const auto index = environmental && !extended ? -2 : curve_index(initial, slot, with_dual_shelf);
             XmlElement& usage = usages.add(std::string(info.usage)).add("CurveUsageInfo");
             usage.attr("Platform", "Linked");
             if (environmental && index == -2) {
@@ -704,7 +750,7 @@ void ProjectBuilder::build_conversions() {
 }
 
 void ProjectBuilder::build_audio_devices() {
-    WorkUnit& unit = work_unit(kAudioDevices, kDefault);
+    WorkUnit& unit = work_unit(devices_category(options_.version), kDefault);
     auto add = [&](const Identity& identity, std::int64_t plugin) {
         ProjectObject device("AudioDevice", identity.name, identity.id);
         device.attr("PluginName", std::string(device_plugin(plugin)));
@@ -728,7 +774,7 @@ void ProjectBuilder::build_audio_devices() {
     if (!has_system) {
         add(*system_device_, 174);
     }
-    if (!has_none && (devices_.empty() || options_.version == ProjectVersion::Wwise2023_1)) {
+    if (!has_none && (devices_.empty() || has_modern_schema(options_.version))) {
         add({"No_Output", Guid::from_key("device:no_output"), unit.id}, 181);
     }
 }
